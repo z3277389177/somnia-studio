@@ -1,5 +1,3 @@
-import './somnia.css'
-
 export function SomniaBrandMark({ size = 28, className, alt = '' }: {
   size?: number
   className?: string

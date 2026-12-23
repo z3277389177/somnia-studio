@@ -12,7 +12,6 @@ import {
 } from '../api/server'
 import { LoginForm } from './LoginForm'
 import { RegistrationForm } from './RegistrationForm'
-import { SomniaBrandMark } from '../ui/brand/SomniaBrandMark'
 import { useAuth } from './store'
 import './loginOverlay.css'
 
@@ -47,7 +46,7 @@ function LoginVideoPane({ videos }: { videos: LoginVideoItem[] }): JSX.Element {
           onError={() => { if (!single) setIndex((i) => (i + 1) % videos.length) }}
         />
       ) : (
-        <div className="tc-login__fallback" aria-hidden="true"><SomniaBrandMark size={184} /></div>
+        <div className="tc-login__fallback" />
       )}
       <div className="tc-login__stage-shade" />
       {active?.caption ? (
@@ -120,8 +119,9 @@ export function LoginOverlay({ opened, onClose }: LoginOverlayProps): JSX.Elemen
             <IconX size={18} />
           </ActionIcon>
           <div className="tc-login__panel-inner">
-            <div className="tc-login__brand"><SomniaBrandMark size={35} />Somnia Studio</div>
-            <h2 className="tc-login__title" id="somnia-auth-title">{registering ? '注册账号' : '登录工作台'}</h2>
+            <div className="tc-login__brand">Somnia Studio</div>
+            <h2 className="tc-login__title" id="somnia-auth-title">{registering ? '注册账号' : '欢迎登录'}</h2>
+            <p className="tc-login__subtitle">{registering ? '创建账号，开启创作之旅' : '继续你的创作之旅'}</p>
             {registering ? (
               <RegistrationForm onRegistered={(username) => {
                 setRegisteredUsername(username)

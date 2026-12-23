@@ -21346,6 +21346,5 @@ body.tc-director-console-open .tc-ai-chat {
   }
 }
 
-.app-home-logo:focus-visible { outline: 2px solid var(--somnia-indigo); outline-offset: 4px; }
-.app-home-logo-img { border-radius: 7px; }
-.app-header .app-home-logo { background: var(--somnia-lilac); border-radius: 9px; }
+.app-home-logo:focus-visible { outline: 2px solid rgba(244, 245, 247, 0.65); outline-offset: 4px; }
+.app-home-logo-img { display: block; border-radius: 7px; }

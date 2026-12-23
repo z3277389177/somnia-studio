@@ -1,69 +1,114 @@
+/* apps/web/src/auth/loginOverlay.css — 全屏登录覆盖层（恒暗色，不随主题） */
 .tc-login {
   position: fixed;
   inset: 0;
   z-index: 1000;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(400px, 46%);
-  background: var(--somnia-paper);
-  color: var(--somnia-ink);
-  font-family: var(--somnia-body);
+  display: flex;
+  background: #08080a;
+  color: #f2f2f5;
 }
-.tc-login__stage { position: relative; min-width: 0; overflow: hidden; background: #2e265f; }
+
+/* 左侧视频舞台 */
+.tc-login__stage { position: relative; flex: 1 1 auto; min-width: 0; overflow: hidden; }
 .tc-login__video { width: 100%; height: 100%; object-fit: cover; display: block; }
 .tc-login__fallback {
-  display: grid; place-items: center; height: 100%; padding: 30px;
+  width: 100%; height: 100%;
   background:
-    repeating-linear-gradient(62deg, transparent 0 33px, #f0d9a368 34px 35px, transparent 36px 81px),
-    repeating-linear-gradient(118deg, transparent 0 34px, #c8bcff6b 35px 36px, transparent 37px 82px),
-    radial-gradient(ellipse at 40% 33%, #584bb2, #292350 72%);
+    radial-gradient(1200px 600px at 20% 20%, rgba(120, 90, 40, 0.35), transparent 60%),
+    radial-gradient(900px 500px at 80% 80%, rgba(40, 44, 70, 0.5), transparent 65%),
+    #0a0a0d;
 }
-.tc-login__fallback img { border-radius: 22%; box-shadow: 0 0 0 12px #f6f4ef17, 0 26px 66px #170e34a3; }
+.tc-login__stage-shade {
+  position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(to right, transparent 55%, rgba(8, 8, 10, 0.55) 85%, rgba(8, 8, 10, 0.92) 100%);
+}
 .tc-login__caption {
-  position: absolute; left: 8%; right: 8%; bottom: 56px; color: white; text-align: center;
-  text-shadow: 0 1px 8px black; white-space: pre-line; pointer-events: none;
+  position: absolute; left: 0; right: 0; bottom: 28px;
+  text-align: center; font-size: 15px; line-height: 1.7;
+  color: rgba(255, 255, 255, 0.88); text-shadow: 0 1px 8px rgba(0, 0, 0, 0.7);
+  white-space: pre-line; pointer-events: none;
 }
-.tc-login__dots { position: absolute; left: 18px; top: 16px; display: flex; gap: 4px; }
-.tc-login__dot { width: 42px; height: 42px; border-radius: 50%; border: 0; background: #211e4cbb; }
-.tc-login__dot::after { display: inline-block; content: ''; width: 8px; height: 8px; border-radius: 50%; background: #ddd6ff; }
-.tc-login__dot--active::after { background: var(--somnia-ochre); }
+.tc-login__dots {
+  position: absolute; left: 18px; top: 50%; transform: translateY(-50%);
+  display: flex; flex-direction: column; gap: 10px;
+}
+.tc-login__dot {
+  width: 8px; height: 8px; border-radius: 50%; border: none; padding: 0;
+  background: rgba(255, 255, 255, 0.35); cursor: pointer; transition: background 0.2s;
+}
+.tc-login__dot--active { background: #fff; }
 
-.tc-login__panel { position: relative; overflow: auto; display: flex; padding: 70px clamp(24px, 5vw, 75px) 38px; }
-.tc-login__panel .tc-login__close {
-  position: absolute;
-  top: 18px;
-  right: 18px;
-  z-index: 2;
-  color: var(--somnia-ink);
-  background: transparent;
+/* 右侧登录面板 */
+.tc-login__panel {
+  position: relative; flex: 0 0 460px; max-width: 100vw;
+  background: #101013; display: flex; align-items: center; justify-content: center;
+  padding: 48px 44px; overflow-y: auto;
 }
-.tc-login__panel .tc-login__close:hover {
-  background: var(--somnia-lilac);
-  color: var(--somnia-indigo);
+.tc-login__panel .tc-login__close { position: absolute; top: 20px; right: 20px; z-index: 2; }
+.tc-login__panel-inner { width: 100%; max-width: 340px; display: flex; flex-direction: column; gap: 14px; }
+.tc-login__brand {
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  text-align: center; font-size: 26px; font-weight: 800; letter-spacing: 0;
 }
-.tc-login__panel-inner { width: 100%; max-width: 440px; margin: auto; display: grid; gap: 14px; }
-.tc-login__brand { display: flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 720; }
-.tc-login__title { margin: 9px 0 5px; font: 700 clamp(36px, 5vw, 58px)/1.1 var(--somnia-display); letter-spacing: -.055em; }
-.tc-login__panel p { margin: 0; font-size: 14px; line-height: 1.6; }
-.tc-login__error { color: #9a2c40; }
-.tc-login__success { color: #316244; }
-.tc-login__switch { justify-self: start; padding: 6px 0; min-height: 44px; border: 0; background: transparent; color: var(--somnia-indigo); font: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.tc-login__title { margin: 4px 0 0; text-align: center; font-size: 30px; font-weight: 700; }
+/* 登录 / 注册切换与状态提示 */
+:where(.tc-login__panel-inner) p { margin: 0; font-size: 13px; line-height: 1.6; color: rgba(255, 255, 255, 0.6); }
+.tc-login__subtitle { margin: 0 0 6px; text-align: center; font-size: 14px; color: rgba(255, 255, 255, 0.55); }
+.tc-login__referral {
+  display: flex; gap: 8px; align-items: flex-start;
+  padding: 10px 12px; border-radius: 10px; background: rgba(150, 120, 255, 0.12);
+}
+.tc-login__error { color: #ff989d; }
+.tc-login__success { padding: 9px 12px; border-radius: 10px; background: rgba(48, 164, 108, 0.14); color: #6ee7b7; }
+.tc-login__switch {
+  align-self: center; margin-top: 4px; padding: 4px 8px;
+  border: 0; border-radius: 8px; background: transparent;
+  color: #2997ff; font-size: 13px; font-weight: 540; cursor: pointer;
+  transition: background 150ms ease;
+}
+.tc-login__switch:hover { background: rgba(41, 151, 255, 0.12); }
+.tc-login__switch:focus-visible { outline: 2px solid #2997ff; outline-offset: 2px; }
+/* 面板内 Mantine 输入控件强制暗色（不随全局主题） */
+.tc-login__panel .mantine-TextInput-input,
+.tc-login__panel .mantine-PasswordInput-input,
+.tc-login__panel .mantine-PasswordInput-innerInput {
+  background: #1a1a1f; border-color: rgba(255, 255, 255, 0.12); color: #f2f2f5;
+}
+.tc-login__panel .mantine-TextInput-label,
+.tc-login__panel .mantine-PasswordInput-label {
+  color: rgba(255, 255, 255, 0.75);
+}
+.tc-login__panel .mantine-SegmentedControl-root {
+  background: #1a1a1f;
+}
+.tc-login__panel .mantine-Divider-label {
+  color: rgba(255, 255, 255, 0.4);
+}
+.tc-login-form__third-party-divider { margin-top: 2px; }
+.tc-login-form__third-party-actions { min-height: 40px; }
+.tc-login-form__third-party-button { border-radius: 50% !important; }
+.tc-login-form__third-party-button--wechat { background: #07c160; color: #fff; }
+.tc-login-form__third-party-button--wechat:hover { background: #06ad56; }
+.tc-login-wechat-modal .mantine-Modal-content { background: #151517; color: #f2f2f5; }
+.tc-login-wechat-modal .mantine-Modal-header { min-height: 46px; background: #151517; }
+.tc-login-wechat-modal .mantine-Modal-title { font-size: 14px; font-weight: 650; }
+.tc-login-wechat-modal .mantine-Modal-body { padding-top: 8px; }
 
-.tc-login__panel :is(.mantine-TextInput-input, .mantine-PasswordInput-input) {
-  min-height: 45px; background: var(--somnia-sheet); border-color: #c4bece; border-radius: 8px; color: var(--somnia-ink);
+/* 窄屏：视频退居背景，面板全宽 */
+@media (max-width: 780px) {
+  .tc-login__stage { position: absolute; inset: 0; }
+  .tc-login__panel { flex: 1 1 auto; background: rgba(16, 16, 19, 0.92); backdrop-filter: blur(6px); }
 }
-.tc-login__panel .mantine-PasswordInput-innerInput { background: transparent; color: var(--somnia-ink); }
-.tc-login__panel :is(.mantine-TextInput-label, .mantine-PasswordInput-label, .mantine-PasswordInput-visibilityToggle) { color: var(--somnia-ink); }
-.tc-login__panel :is(.mantine-TextInput-description, .mantine-PasswordInput-description) { color: var(--somnia-muted); }
-.tc-login__panel .tc-login-form__submit { min-height: 45px; border-radius: 8px; background: var(--somnia-indigo); color: white; }
-.tc-login__panel .tc-login-form__submit:enabled:hover { background: var(--somnia-indigo-hover); }
-.tc-login__panel .tc-login-form__submit:disabled { background: var(--somnia-lilac); color: var(--somnia-muted); }
-.tc-login__panel :is(input, button):focus-visible { outline: 2px solid var(--somnia-indigo); outline-offset: 2px; }
-.tc-login__panel .mantine-PasswordInput-innerInput:focus-visible { outline: 0; }
-.tc-login__panel .mantine-PasswordInput-input:focus-within { border-color: var(--somnia-indigo); }
 
-@media (max-width: 760px) {
-  .tc-login { grid-template-columns: minmax(0, 1fr); grid-template-rows: 78px minmax(0, 1fr); }
-  .tc-login__fallback { padding: 0; background-size: 220px 200px, 220px 200px, cover; }
-  .tc-login__fallback img, .tc-login__caption, .tc-login__dots { display: none; }
-  .tc-login__panel { padding: 52px 23px 28px; }
+/* 微信扫码登录二维码。
+   ⚠️ ManagedImage 会在外层包一个 wrapper，尺寸必须【同时】覆盖 wrapper 和内部 img，
+   只写其中一个会导致图片撑破或塌陷（项目既有约定）。 */
+.wechat-login-qrcode,
+.wechat-login-qrcode img {
+  width: 200px;
+  height: 200px;
+  display: block;
+  border-radius: 8px;
+  background: #fff;
+  object-fit: contain;
 }

@@ -185,8 +185,8 @@ export default defineConfig(({ command, mode }) => {
         manifest: {
           name: 'Somnia Studio',
           short_name: '织梦工坊',
-          theme_color: '#463ba0',
-          background_color: '#f6f4ef',
+          theme_color: '#1a1b1e',
+          background_color: '#1a1b1e',
           display: 'browser',
           icons: [{ src: '/somnia-mark.png', sizes: '192x192', type: 'image/png' }],
         },

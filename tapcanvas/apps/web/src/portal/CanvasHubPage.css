@@ -1,8 +1,8 @@
 .canvas-hub-page {
   min-height: 100vh;
-  background: #201d35;
-  color: #fcf9ff;
-  font-family: var(--somnia-body);
+  background: transparent;
+  color: #f5f5f5;
+  font-family: "SF Pro Text", "Helvetica Neue", Helvetica, Arial, sans-serif;
 }
 
 .canvas-hub-page > .neo-portal-header {
@@ -841,13 +841,4 @@
   .canvas-hub-card__create-icon {
     transition: none;
   }
-}
-
-.canvas-hub-page .canvas-hub-toolbar__create {
-  background: var(--somnia-lilac);
-  color: var(--somnia-indigo);
-}
-.canvas-hub-page .canvas-hub-toolbar__create:hover:not(:disabled) {
-  background: var(--somnia-sheet);
-  color: var(--somnia-indigo-hover);
 }

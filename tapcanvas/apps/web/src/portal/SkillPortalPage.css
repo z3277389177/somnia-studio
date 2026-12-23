@@ -121,21 +121,3 @@
 @media (max-width: 920px) { .skill-portal-main { width: min(100% - 32px, 1440px); padding-top: 32px; } .skill-portal-heading { grid-template-columns: 1fr; align-items: stretch; } .skill-portal-search { width: 100%; } .skill-portal-create { justify-self: start; } .skill-portal-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 520px) { .skill-portal-grid { grid-template-columns: 1fr; } .skill-portal-card { min-height: 300px; } .skill-portal-card__visual { height: 154px; } .skill-portal-detail__header { grid-template-columns: 56px minmax(0, 1fr); } .skill-portal-detail__logo { width: 56px; height: 56px; } .skill-portal-detail__price { grid-column: 2; } }
 @media (max-width: 520px) { .skill-case-player { right: 16px; bottom: 16px; } }
-
-.skill-portal-page {
-  --tc-color-text-primary: var(--somnia-ink);
-  --tc-color-text-secondary: var(--somnia-muted);
-  --tc-color-text-tertiary: var(--somnia-muted);
-  --tc-color-surface: var(--somnia-sheet);
-  --tc-color-surface-raised: #fdfaff;
-  --tc-color-border-strong: var(--somnia-indigo);
-  --tc-color-surface-inline: var(--somnia-lilac);
-  background: var(--somnia-paper);
-}
-.skill-portal-heading__title { font-family: var(--somnia-display); }
-.skill-portal-card { border: 1px solid var(--somnia-line); }
-.skill-portal-category.is-active, .skill-portal-card__try, .skill-portal-create { background: var(--somnia-indigo); color: #fff; }
-.skill-portal-card__favorite:hover, .skill-portal-card__favorite.is-active { color: var(--somnia-indigo); }
-.skill-portal-card__price { color: #705322; }
-.skill-portal-state.is-error { color: #9a2c40; }
-.skill-portal-state.is-success { color: #316244; }

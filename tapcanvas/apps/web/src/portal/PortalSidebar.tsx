@@ -16,7 +16,6 @@ import { upsertProject } from '../api/server'
 import { useAuth } from '../auth/store'
 import { useActiveTeamId } from '../ui/team/activeTeam'
 import { toast } from '../ui/toast'
-import { SomniaBrandMark } from '../ui/brand/SomniaBrandMark'
 import { buildStudioUrl } from '../utils/appRoutes'
 import { spaNavigate } from '../utils/spaNavigate'
 import { useRouteNavigationLease } from '../utils/useRouteNavigationLease'
@@ -58,6 +57,30 @@ function readInitialCollapsed(): boolean {
   } catch {
     return false
   }
+}
+
+export function SomniaBrandMark({ size = 18 }: { size?: number }): JSX.Element {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+    >
+      <path
+        d="M12 2.75L14.55 8.55L20.5 10.6L14.8 13.45L12.85 20.75L9.9 14.35L3.5 12.1L9.45 9.3L12 2.75Z"
+        fill="url(#somnia-mark-grad)"
+      />
+      <circle cx="17.8" cy="5.8" r="1.45" fill="#E6B86A" />
+      <defs>
+        <linearGradient id="somnia-mark-grad" x1="4" y1="3" x2="20" y2="21" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#FFFFFF" />
+          <stop offset="1" stopColor="#AEB6C8" />
+        </linearGradient>
+      </defs>
+    </svg>
+  )
 }
 
 export type PortalSidebarProps = {
@@ -178,7 +201,7 @@ export function PortalSidebar({
             onClick={() => navigate('/home')}
           >
             <span className="somnia-sidebar__emblem">
-              <SomniaBrandMark size={30} />
+              <SomniaBrandMark size={17} />
             </span>
             {!collapsed ? (
               <span className="somnia-sidebar__brand-copy">

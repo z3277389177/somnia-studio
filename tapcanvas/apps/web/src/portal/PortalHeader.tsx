@@ -11,7 +11,7 @@ import { useAuth } from '../auth/store'
 import { spaNavigate } from '../utils/spaNavigate'
 import { preloadPortalRoute } from './portalRouteModules'
 import { usePortalShell } from './PortalShellContext'
-import { SomniaBrandMark } from '../ui/brand/SomniaBrandMark'
+import { SomniaBrandMark } from './PortalSidebar'
 import { ChangelogLauncher } from './changelog/ChangelogLauncher'
 
 const PortalAccountRuntime = React.lazy(() => import('./PortalAccountRuntime'))
@@ -92,7 +92,7 @@ export function PortalHeader({ active, onNavigate, onRequestLogin }: PortalHeade
           >
             <IconMenu2 size={18} stroke={1.8} />
           </button>
-          <SomniaBrandMark size={25} />
+          <SomniaBrandMark size={17} />
           <span className="somnia-mobile-bar__title">Somnia Studio</span>
         </div>
         {auth.token ? (

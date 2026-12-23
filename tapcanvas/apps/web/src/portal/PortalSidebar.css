@@ -1,12 +1,12 @@
 /* Somnia Studio 统一左侧导航栏 */
 .somnia-sidebar {
-  --somnia-rail-bg: #28244a;
+  --somnia-rail-bg: #121317;
   --somnia-rail-border: rgba(255, 255, 255, 0.07);
   --somnia-rail-surface: rgba(255, 255, 255, 0.055);
   --somnia-rail-surface-active: rgba(255, 255, 255, 0.095);
-  --somnia-rail-text: #fcf9ff;
-  --somnia-rail-muted: #c1bbd4;
-  --somnia-rail-gold: var(--somnia-ochre);
+  --somnia-rail-text: #f4f5f7;
+  --somnia-rail-muted: #8b909c;
+  --somnia-rail-gold: #e6b86a;
 
   position: relative;
   z-index: 40;
@@ -19,7 +19,6 @@
   border-right: 1px solid var(--somnia-rail-border);
   color: var(--somnia-rail-text);
   user-select: none;
-  font-family: var(--somnia-body);
   transition: width 200ms cubic-bezier(0.2, 0, 0, 1), flex-basis 200ms cubic-bezier(0.2, 0, 0, 1);
 }
 
@@ -63,8 +62,13 @@
 
 .somnia-sidebar__emblem {
   flex: 0 0 auto;
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #272b36 0%, #15171d 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14), 0 4px 12px rgba(0, 0, 0, 0.35);
 }
 
 .somnia-sidebar__brand-copy {
@@ -130,8 +134,8 @@
   padding: 0 14px;
   border: 0;
   border-radius: 11px;
-  background: #ebe4ff;
-  color: var(--somnia-indigo);
+  background: #f5f6f8;
+  color: #0d0f12;
   font-size: 13.5px;
   font-weight: 640;
   letter-spacing: -0.01em;
@@ -145,7 +149,7 @@
 }
 
 .somnia-sidebar__cta:hover:not(:disabled) {
-  background: #fffefa;
+  background: #ffffff;
 }
 
 .somnia-sidebar__cta:active:not(:disabled) {
@@ -187,12 +191,12 @@
   font-size: 11px;
   font-weight: 550;
   letter-spacing: 0.03em;
-  color: var(--somnia-rail-muted);
+  color: rgba(139, 144, 156, 0.72);
 }
 
 .somnia-sidebar__item {
   width: 100%;
-  height: 44px;
+  height: 38px;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -437,21 +441,21 @@
 }
 
 .somnia-shell-floating-login {
-  height: 36px;
+  height: 34px;
   padding: 0 18px;
-  border: 1px solid #c4bbed;
+  border: 0;
   border-radius: 999px;
-  background: var(--somnia-lilac);
-  color: var(--somnia-indigo);
+  background: #f5f6f8;
+  color: #0d0f12;
   font-size: 13px;
-  font-weight: 650;
+  font-weight: 620;
   cursor: pointer;
-  box-shadow: 0 4px 12px rgba(39, 38, 65, 0.08);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.32);
   transition: background 150ms ease, transform 140ms ease;
 }
 
 .somnia-shell-floating-login:hover {
-  background: #fffefa;
+  background: #ffffff;
 }
 
 .somnia-shell-floating-login:active {
@@ -478,7 +482,7 @@
     flex-basis: 256px;
     transform: translateX(-100%);
     transition: transform 220ms cubic-bezier(0.2, 0, 0, 1);
-    box-shadow: none;
+    box-shadow: 24px 0 60px rgba(0, 0, 0, 0.65);
   }
 
   .somnia-sidebar.is-collapsed {
@@ -488,7 +492,6 @@
 
   .somnia-sidebar.is-mobile-open {
     transform: translateX(0);
-    box-shadow: 24px 0 60px rgba(20, 17, 41, 0.48);
   }
 
   .somnia-sidebar__collapse-btn {
@@ -526,7 +529,7 @@
     align-items: center;
     justify-content: space-between;
     padding: 0 14px;
-    background: #28244a;
+    background: rgba(11, 12, 15, 0.88);
     border-bottom: 1px solid rgba(255, 255, 255, 0.07);
     backdrop-filter: blur(16px);
   }

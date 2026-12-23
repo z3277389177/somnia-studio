@@ -12,17 +12,3 @@
 .portal-changelog__heading { margin: 8px 0; font-size: 14px; font-weight: 600; }
 .portal-changelog__changes { padding-left: 16px; margin: 0; font-size: 13px; line-height: 1.47; }
 .portal-changelog__change + .portal-changelog__change { margin-top: 4px; }
-.mantine-Modal-content.portal-changelog {
-  --mantine-color-body: var(--somnia-sheet);
-  --mantine-color-text: var(--somnia-ink);
-  background: var(--somnia-sheet) !important;
-  color: var(--somnia-ink);
-  color-scheme: light;
-}
-.portal-changelog .mantine-Modal-header {
-  background: var(--somnia-sheet) !important;
-  color: var(--somnia-ink);
-  border-bottom: 1px solid var(--somnia-line);
-}
-.portal-changelog .mantine-Modal-close, .portal-changelog__intro, .portal-changelog__meta { color: var(--somnia-muted); }
-.portal-changelog__latest { color: var(--somnia-indigo); }

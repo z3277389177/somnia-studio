@@ -441,6 +441,15 @@ export function useHomeComposer(input: Readonly<{
     setResult(null)
   }
 
+  const resetResult = React.useCallback((): void => {
+    runVersionRef.current += 1
+    clearPollTimer()
+    setStatus('idle')
+    setStatusMessage('')
+    setError('')
+    setResult(null)
+  }, [clearPollTimer])
+
   return {
     authenticated,
     mode,
@@ -472,6 +481,7 @@ export function useHomeComposer(input: Readonly<{
     selectSession,
     historyRevision,
     recoverablePrompt,
+    resetResult,
     createBlankCanvas,
     openCanvasWithPrompt,
   }
