@@ -41,10 +41,12 @@
 在仓库根目录执行：
 
 ```bash
-cp .env.example .env
-# 编辑 .env，替换所有 [必须替换] 项；或使用脚本生成随机本地密钥：
+# 推荐：首次会从 .env.example 复制生成 .env；对已存在的 .env 会补齐缺失必填项，
+# 并把空值或 change-me*/change_me* 示例占位密钥自动替换为随机值，统一 chmod 600
 scripts/docker-deploy.sh init
 ```
+
+> 若手动 `cp .env.example .env`，请紧接着执行 `scripts/docker-deploy.sh init`（或自行替换全部 `[必须替换]` 项），不要把示例占位值带入启动。
 
 关键变量：
 
@@ -150,7 +152,8 @@ curl -fsS http://127.0.0.1:5176/api/health/ready
 - `muse2api` 的 `MUSE2API_KEY` 统一取 `MUSE2API_API_KEY`，避免两处不一致。
 - 为适配镜像源与构建环境做了最小改动：`tapcanvas/apps/hono-api/Dockerfile` 在 `FROM` 后重新声明 `APT_MIRROR` 并支持 `PGDG_APT_BASE`；`tapcanvas/apps/hono-api/Dockerfile.agents-bridge` 支持 `APT_MIRROR`；`tapcanvas/apps/web/Dockerfile` 的 syntax 镜像与仓库其他 Dockerfile 统一为 daocloud；`muse2api/Dockerfile` 支持 `DOCKERHUB_REGISTRY`/`APT_MIRROR`/`PIP_INDEX_URL`，并新增 `muse2api/.dockerignore`。
 - `agents-bridge` 运行时 bootstrap 复制 `tapcanvas/packages` 到 `/runtime/bootstrap/packages`，修复其引用共享 JSON Schema 包（`../../../../packages/schemas/...`）时的模块缺失。
-- 修复全新数据库首次启动阻塞：`20260715090000_repair_baselined_schema_drift` 原先直接 `ALTER COLUMN` 两列，但全新库由 `schema.sql` 建出的 `referral_config` 尚无这两列；现已在该迁移中 `ADD COLUMN IF NOT EXISTS` 后再调整类型，存量库与全新库均幂等。
+- 修复全新数据库首次启动阻塞：`20260715090000_repair_baselined_schema_drift` 原先直接 `ALTER COLUMN` 两列，但全新库由 `schema.sql` 建出的 `referral_config` 尚无这两列；现改为在 `tapcanvas/apps/hono-api/schema.sql` 的 `referral_config` 定义后幂等 `ADD COLUMN IF NOT EXISTS` 补齐两列（bootstrap 先于迁移执行），不改动任何已发布迁移文件，存量库 checksum 不受影响，全新库与存量库均幂等。
+- `.env` 占位密钥加固：`scripts/docker-deploy.sh init` 对已存在 `.env` 中的空值或 `change-me*`/`*change_me*` 示例占位密钥自动生成随机值，补齐缺失必填 key，并统一 `chmod 600`。
 
 ## 9. 已知限制与待确认项
 

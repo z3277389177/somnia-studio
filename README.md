@@ -17,8 +17,8 @@ AI 无限画布、对话、生图与生视频创作中转平台。本仓库为�
 仓库根目录提供统一 `docker-compose.yml`，一次启动 PostgreSQL(pgvector)、Redis、muse2api 号池、Agents Bridge(+HAProxy)、hono-api、后台 Workers、media-worker、用户端与管理端：
 
 ```bash
-cp .env.example .env                 # 填写/生成密钥；或用 scripts/docker-deploy.sh init
-scripts/docker-deploy.sh up          # 构建并后台启动
+scripts/docker-deploy.sh init         # 生成/检查 .env：占位或缺失密钥自动替换为随机值（权限 600）
+scripts/docker-deploy.sh up           # 构建并后台启动
 scripts/docker-deploy.sh ps          # 查看服务状态
 scripts/docker-deploy.sh down        # 停止（保留数据卷）
 ```

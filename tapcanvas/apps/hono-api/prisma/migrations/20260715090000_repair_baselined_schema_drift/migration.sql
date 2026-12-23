@@ -37,10 +37,6 @@ ADD COLUMN IF NOT EXISTS "published_at" TEXT,
 ADD COLUMN IF NOT EXISTS "view_count" INTEGER NOT NULL DEFAULT 0;
 
 -- AlterTable
--- 全新库 bootstrap 的 schema.sql 建出的 referral_config 早于 20260504 迁移，
--- 缺少以下两列；先幂等补列再调整类型，保证修复迁移在全新库与存量库上都能执行。
-ALTER TABLE "referral_config" ADD COLUMN IF NOT EXISTS "recharge_credits_per_yuan" DOUBLE PRECISION NOT NULL DEFAULT 0.5,
-ADD COLUMN IF NOT EXISTS "min_recharge_yuan_for_bonus" DOUBLE PRECISION NOT NULL DEFAULT 10;
 ALTER TABLE "referral_config" ALTER COLUMN "id" SET DEFAULT 1,
 ALTER COLUMN "recharge_credits_per_yuan" SET DATA TYPE DOUBLE PRECISION,
 ALTER COLUMN "min_recharge_yuan_for_bonus" SET DATA TYPE DOUBLE PRECISION;

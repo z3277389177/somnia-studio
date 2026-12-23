@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Somnia Studio 统一 Docker 部署辅助脚本。
 # 用法：
-#   scripts/docker-deploy.sh init            # 生成/补齐本地 .env（随机密钥，不覆盖已有文件）
+#   scripts/docker-deploy.sh init            # 生成/检查本地 .env（空值/占位密钥自动替换为随机值，chmod 600）
 #   scripts/docker-deploy.sh up [service...] # 构建并后台启动整个栈
 #   scripts/docker-deploy.sh down [args...]  # 停止并移除容器（保留数据卷）
 #   scripts/docker-deploy.sh ps              # 查看服务状态
@@ -44,23 +44,50 @@ PY
   fi
 }
 
+get_env_value() {
+  local key="$1"
+  grep -E "^${key}=" "$ENV_FILE" | tail -1 | cut -d= -f2- || true
+}
+
+is_placeholder_secret() {
+  local value="$1"
+  if [ -z "$value" ]; then
+    return 0
+  fi
+  case "$value" in
+    change-me*|*change-me*|change_me*|*change_me*) return 0 ;;
+  esac
+  return 1
+}
+
+ensure_secret() {
+  local key="$1" generated="$2" current
+  current="$(get_env_value "$key")"
+  if is_placeholder_secret "$current"; then
+    replace_or_append "$key" "$generated"
+    echo "[docker-deploy] 已生成随机值：$key"
+  fi
+}
+
 init_env() {
   local created=0
   if [ ! -f "$ENV_FILE" ]; then
     cp "$ROOT/.env.example" "$ENV_FILE"
-    chmod 600 "$ENV_FILE"
     created=1
   fi
+  # 无论 .env 是否已存在，都把缺失、空值或示例占位密钥替换为随机值，
+  # 避免按文档先 `cp .env.example .env` 时沿用公开弱密钥。
+  ensure_secret POSTGRES_PASSWORD "$(rand_hex 24)"
+  ensure_secret JWT_SECRET "$(rand_hex 32)"
+  ensure_secret INTERNAL_WORKER_TOKEN "$(rand_hex 24)"
+  ensure_secret AGENTS_BRIDGE_TOKEN "$(rand_hex 24)"
+  ensure_secret MUSE2API_API_KEY "m2a_$(rand_hex 24)"
+  ensure_secret TAPCANVAS_ADMIN_PASSWORD "$(rand_hex 12)"
+  chmod 600 "$ENV_FILE"
   if [ "$created" = "1" ]; then
-    replace_or_append POSTGRES_PASSWORD "$(rand_hex 24)"
-    replace_or_append JWT_SECRET "$(rand_hex 32)"
-    replace_or_append INTERNAL_WORKER_TOKEN "$(rand_hex 24)"
-    replace_or_append AGENTS_BRIDGE_TOKEN "$(rand_hex 24)"
-    replace_or_append MUSE2API_API_KEY "m2a_$(rand_hex 24)"
-    replace_or_append TAPCANVAS_ADMIN_PASSWORD "$(rand_hex 12)"
     echo "[docker-deploy] 已生成 $ENV_FILE（随机本地密钥，权限 600；请勿提交）"
   else
-    echo "[docker-deploy] 复用已有 $ENV_FILE"
+    echo "[docker-deploy] 已检查并加固已有 $ENV_FILE（占位/缺失密钥已替换为随机值，权限 600）"
   fi
   local data_dir
   data_dir="$(grep -E '^SOMNIA_DATA_DIR=' "$ENV_FILE" | tail -1 | cut -d= -f2- || true)"
