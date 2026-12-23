@@ -436,11 +436,7 @@
   .banner .ic{font-size:20px;line-height:1.2}
   .banner b{color:var(--warn)}
   .banner code{background:rgba(0,0,0,.35);padding:2px 7px;border-radius:5px;color:#7dd3fc;font-size:12.5px}
-  .keybox.miss{border-color:rgba(251,191,36,.75);box-shadow:0 0 0 3px rgba(251,191,36,.12);animation:pulse 1.8s infinite}
   @keyframes pulse{0%,100%{box-shadow:0 0 0 3px rgba(251,191,36,.12)}50%{box-shadow:0 0 0 5px rgba(251,191,36,.05)}}
-  .keybox .lbl{font-size:11.5px;color:var(--muted);padding-left:4px;white-space:nowrap}
-  .keybox.ok .lbl{color:var(--ok)}
-  .keybox.miss .lbl{color:var(--warn)}
   .langsel{
     width:auto;flex:0 0 auto;background:var(--panel);color:var(--text);
     border:1px solid var(--line2);border-radius:999px;padding:5px 12px;font-size:12px;cursor:pointer

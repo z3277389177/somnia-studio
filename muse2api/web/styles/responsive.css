@@ -39,7 +39,9 @@
   @media (max-width:768px){
     .hwrap{gap:10px;padding:10px 12px}
     .pills{margin-left:0;width:100%}
-    .keybox{flex:1 1 200px}
+    .authbox .pill{display:none}
+    .logout-btn{padding:7px 10px;min-height:36px}
+    .langsel{min-height:36px}
     main{padding:12px}
     .card{padding:12px}
     .banner{padding:12px}
