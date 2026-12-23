@@ -59,6 +59,20 @@ ADMIN_FIXTURE = (
     "<title>admin fixture</title></head><body>"
     '<div id="adminApp">admin fixture</div></body></html>'
 )
+LOGIN_GUARD_FIXTURE = (
+    '<!doctype html><html><head><meta charset="utf-8">'
+    '<meta name="muse2api-base" content="__MUSE2API_BASE__">'
+    "<title>login guard fixture</title></head><body>"
+    "<script>const raw = 'x'; if (!raw || raw === '__MUSE2API_BASE__') return '';</script>"
+    "</body></html>"
+)
+ADMIN_GUARD_FIXTURE = (
+    '<!doctype html><html><head><meta charset="utf-8">'
+    '<meta name="muse2api-base" content="__MUSE2API_BASE__">'
+    "<title>admin guard fixture</title></head><body>"
+    "<script>const raw = 'x'; if (!raw || raw === '__MUSE2API_BASE__') return '';</script>"
+    '<div id="adminApp">admin guard fixture</div></body></html>'
+)
 
 
 class Response:
@@ -338,6 +352,102 @@ class SafeNextTests(unittest.TestCase):
         for raw, expected in cases.items():
             with self.subTest(raw=raw):
                 self.assertEqual(safe_next(raw, "/museapi"), expected)
+
+
+class InjectBaseTests(unittest.TestCase):
+    """D-01 regression: only the meta content attribute is templated."""
+
+    def test_only_meta_attribute_is_replaced_and_js_guard_survives(self):
+        out = admin_auth.inject_base(LOGIN_GUARD_FIXTURE, "/museapi")
+        self.assertIn('<meta name="muse2api-base" content="/museapi">', out)
+        self.assertIn("raw === '__MUSE2API_BASE__'", out)
+        self.assertEqual(out.count("__MUSE2API_BASE__"), 1)
+
+    def test_empty_base_renders_empty_meta_and_keeps_js_guard(self):
+        out = admin_auth.inject_base(ADMIN_GUARD_FIXTURE, "")
+        self.assertIn('<meta name="muse2api-base" content="">', out)
+        self.assertIn("raw === '__MUSE2API_BASE__'", out)
+
+    def test_base_is_html_escaped(self):
+        out = admin_auth.inject_base(LOGIN_GUARD_FIXTURE, '/mu"<&>')
+        self.assertIn('content="/mu&quot;&lt;&amp;&gt;"', out)
+        self.assertIn("raw === '__MUSE2API_BASE__'", out)
+        self.assertNotIn('/mu"<&>', out)
+
+    def test_document_without_meta_is_unchanged(self):
+        source = "<script>if (raw === '__MUSE2API_BASE__') return '';</script>"
+        self.assertEqual(admin_auth.inject_base(source, "/museapi"), source)
+
+    def test_meta_tag_with_single_quotes_and_reordered_attrs(self):
+        source = "<meta content='__MUSE2API_BASE__' name='muse2api-base'>"
+        self.assertEqual(admin_auth.inject_base(source, "/museapi"),
+                         "<meta content='/museapi' name='muse2api-base'>")
+
+
+class InjectBaseRouteTests(AdminAuthTestBase):
+    """Route-level D-01 regression using pages that ship the JS guard."""
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self.guard_dir = tempfile.mkdtemp(prefix="muse-admin-guard-")
+        Path(self.guard_dir, "login.html").write_text(LOGIN_GUARD_FIXTURE, encoding="utf-8")
+        Path(self.guard_dir, "admin.html").write_text(ADMIN_GUARD_FIXTURE, encoding="utf-8")
+        app.BASE_DIR = self.guard_dir
+
+    async def asyncTearDown(self):
+        shutil.rmtree(self.guard_dir, ignore_errors=True)
+        await super().asyncTearDown()
+
+    def assert_guard_page(self, text, prefix, title):
+        self.assertIn(f'<meta name="muse2api-base" content="{prefix}">', text)
+        self.assertIn("raw === '__MUSE2API_BASE__'", text)
+        self.assertEqual(text.count("__MUSE2API_BASE__"), 1)
+        self.assertIn(title, text)
+
+    async def test_login_and_admin_pages_with_public_base_keep_js_guard(self):
+        token = await self.session_token()
+        headers = {"cookie": f"{COOKIE_NAME}={token}"}
+        with self.cfg_override(public_base="https://x.example/museapi"):
+            login = await self.client.get("/login")
+            admin = await self.client.get("/admin", headers=headers)
+        self.assertEqual(login.status_code, 200)
+        self.assertEqual(admin.status_code, 200)
+        self.assert_guard_page(login.text, "/museapi", "login guard fixture")
+        self.assert_guard_page(admin.text, "/museapi", "admin guard fixture")
+
+    async def test_login_and_admin_pages_with_root_path_keep_js_guard(self):
+        token = await self.session_token(root_path="/museapi")
+        headers = {"cookie": f"{COOKIE_NAME}={token}"}
+        login = await self.client.get("/login", root_path="/museapi")
+        admin = await self.client.get("/admin", root_path="/museapi", headers=headers)
+        self.assertEqual(login.status_code, 200)
+        self.assertEqual(admin.status_code, 200)
+        self.assert_guard_page(login.text, "/museapi", "login guard fixture")
+        self.assert_guard_page(admin.text, "/museapi", "admin guard fixture")
+
+    async def test_pages_with_empty_base_render_empty_meta_and_keep_guard(self):
+        token = await self.session_token()
+        headers = {"cookie": f"{COOKIE_NAME}={token}"}
+        login = await self.client.get("/login")
+        admin = await self.client.get("/admin", headers=headers)
+        self.assertEqual(login.status_code, 200)
+        self.assertEqual(admin.status_code, 200)
+        self.assert_guard_page(login.text, "", "login guard fixture")
+        self.assert_guard_page(admin.text, "", "admin guard fixture")
+
+    async def test_real_built_pages_with_public_base_preserve_base_guard(self):
+        token = await self.session_token()
+        headers = {"cookie": f"{COOKIE_NAME}={token}"}
+        app.BASE_DIR = str(ROOT)
+        with self.cfg_override(public_base="https://x.example/museapi"):
+            login = await self.client.get("/login")
+            admin = await self.client.get("/admin", headers=headers)
+        self.assertEqual(login.status_code, 200)
+        self.assertEqual(admin.status_code, 200)
+        for text in (login.text, admin.text):
+            self.assertIn('<meta name="muse2api-base" content="/museapi">', text)
+            self.assertIn("if (!raw || raw === '__MUSE2API_BASE__') return '';", text)
+            self.assertNotIn("raw === '/museapi'", text)
 
 
 class LoginRouteTests(AdminAuthTestBase):
