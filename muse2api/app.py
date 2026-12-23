@@ -25,6 +25,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from urllib.parse import quote
+
 import asyncio
 import copy
 from contextlib import contextmanager
@@ -48,10 +50,16 @@ import zipfile
 from fastapi import Body, Depends, FastAPI, Header, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import (FileResponse, HTMLResponse, JSONResponse,
-                               Response, StreamingResponse)
+                               RedirectResponse, Response, StreamingResponse)
 from pydantic import model_validator, BaseModel, Field, SecretStr, field_validator
 
 from config import API_KEY_FROM_ENV, CFG
+from admin_auth import (ADMIN_AUTH, AdminAuthError, COOKIE_NAME, cookie_token,
+                        ERROR_BAD_PASSWORD, ERROR_CSRF, ERROR_EMPTY_PASSWORD,
+                        ERROR_RATE_LIMITED, ERROR_UNAUTHORIZED,
+                        ERROR_UNSUPPORTED_MEDIA, SERVICE_UNAVAILABLE,
+                        clear_session_cookie, client_ip, inject_base, outer,
+                        public_prefix, safe_next, set_session_cookie)
 from engine import (ESSENTIAL_COOKIES, MAX_REFERENCE_IMAGE_BYTES,
                     MAX_REFERENCE_IMAGES, MAX_REFERENCE_TOTAL_BYTES,
                     REFERENCE_MIME_EXT, MuseAttachmentRejectedError, MuseAuthError,
@@ -438,6 +446,22 @@ def auth(authorization: str | None = Header(default=None),
     if not token or token != CFG.api_key:
         raise HTTPException(401, "API key 无效或缺失 (需提供 x-api-key 或 Authorization: Bearer)")
     return True
+
+
+def admin_auth(request: Request):
+    """Management dependency: valid Header Key first, then session Cookie (+ CSRF)."""
+    try:
+        return ADMIN_AUTH.authenticate(request)
+    except HTTPException:
+        raise
+    except AdminAuthError:
+        log.error("admin auth session store unavailable")
+        raise HTTPException(500, SERVICE_UNAVAILABLE,
+                            headers={"Cache-Control": "no-store"})
+    except Exception as exc:  # noqa: BLE001
+        log.error("admin auth unexpected failure (%s)", type(exc).__name__)
+        raise HTTPException(500, SERVICE_UNAVAILABLE,
+                            headers={"Cache-Control": "no-store"})
 
 
 # ------------------------- 请求模型 -------------------------
@@ -2636,11 +2660,11 @@ def get_media(name: str):
 
 
 @app.get("/admin/generation-queue")
-def get_generation_queue(_=Depends(auth)):
+def get_generation_queue(_=Depends(admin_auth)):
     return QUEUE_POLICY.settings()
 
 @app.put("/admin/generation-queue")
-def save_generation_queue(req: QueueSettings, _=Depends(auth)):
+def save_generation_queue(req: QueueSettings, _=Depends(admin_auth)):
     QUEUE_POLICY.save(req)
     return QUEUE_POLICY.settings()
 
@@ -2667,7 +2691,7 @@ def _clear_media_thumbnail(name: str):
 
 # ------------------------- 管理：总览 -------------------------
 @app.get("/admin/status")
-def admin_status(_=Depends(auth)):
+def admin_status(_=Depends(admin_auth)):
     base = _public_base()
     return {
         "accounts": store.list_accounts(),
@@ -2689,12 +2713,12 @@ def admin_status(_=Depends(auth)):
 
 # ------------------------- 管理：账号池 -------------------------
 @app.get("/admin/accounts")
-def list_accounts(_=Depends(auth)):
+def list_accounts(_=Depends(admin_auth)):
     return {"accounts": store.list_accounts(), "stats": store.stats()}
 
 
 @app.post("/admin/accounts")
-def add_account(req: AccountRequest, _=Depends(auth)):
+def add_account(req: AccountRequest, _=Depends(admin_auth)):
     proxy = req.proxy.configuration() if req.proxy else None
     added: list[dict] = []
     seen: list[dict] = []          # 本次导入的所有 cookie，用来检查核心项是否齐全
@@ -2745,7 +2769,7 @@ def _proxy_test_identity(proxy: dict, cookies: dict | None) -> str:
 
 
 @app.patch("/admin/accounts/{aid}")
-def patch_account(aid: str, req: AccountPatch, _=Depends(auth)):
+def patch_account(aid: str, req: AccountPatch, _=Depends(admin_auth)):
     with ACCOUNT_POOL.cond:
         existing = store.get_account(aid)
         if not existing:
@@ -2774,7 +2798,7 @@ def patch_account(aid: str, req: AccountPatch, _=Depends(auth)):
 
 
 @app.post("/admin/accounts/{aid}/proxy/test")
-def test_account_proxy(aid: str, req: ProxyTestRequest | None = None, _=Depends(auth)):
+def test_account_proxy(aid: str, req: ProxyTestRequest | None = None, _=Depends(admin_auth)):
     import ipaddress
     import requests
     with _account_operation(aid) as acc:
@@ -2826,7 +2850,7 @@ def test_account_proxy(aid: str, req: ProxyTestRequest | None = None, _=Depends(
 
 
 @app.delete("/admin/accounts/{aid}")
-def del_account(aid: str, _=Depends(auth)):
+def del_account(aid: str, _=Depends(admin_auth)):
     ok = store.delete_account(aid)
     if not ok:
         raise HTTPException(404, "账号不存在")
@@ -2836,7 +2860,7 @@ def del_account(aid: str, _=Depends(auth)):
 
 
 @app.post("/admin/accounts/{aid}/test")
-async def test_account(aid: str, _=Depends(auth)):
+async def test_account(aid: str, _=Depends(admin_auth)):
     """真实打开 muse.ai 验证该账号 cookie 是否仍可登录。"""
     acc = store.get_account(aid)
     if not acc:
@@ -2881,12 +2905,12 @@ async def test_account(aid: str, _=Depends(auth)):
 
 
 @app.post("/admin/accounts/{aid}/relogin")
-async def relogin_account(aid: str, _=Depends(auth)):
+async def relogin_account(aid: str, _=Depends(admin_auth)):
     return await test_account(aid, _)
 
 
 @app.post("/admin/accounts/{aid}/cookies")
-def update_cookies(aid: str, payload: dict = Body(...), _=Depends(auth)):
+def update_cookies(aid: str, payload: dict = Body(...), _=Depends(admin_auth)):
     """更新某个账号的 cookie（用于会话过期后补新 cookie）。"""
     cookies = dict(payload.get("cookies") or {})
     if payload.get("cookie_header"):
@@ -2908,7 +2932,7 @@ def update_cookies(aid: str, payload: dict = Body(...), _=Depends(auth)):
 
 
 @app.post("/admin/relogin")
-def relogin(_=Depends(auth)):
+def relogin(_=Depends(admin_auth)):
     acc = store.pick_account(rotate=True)
     if not acc:
         raise HTTPException(400, "没有可用账号")
@@ -2925,7 +2949,7 @@ def relogin(_=Depends(auth)):
 
 # ------------------------- 管理：额度 -------------------------
 @app.post("/admin/accounts/{aid}/quota")
-async def query_quota(aid: str, _=Depends(auth)):
+async def query_quota(aid: str, _=Depends(admin_auth)):
     """打开 muse.ai 的 Settings 面板读该账号的额度（实时），并缓存到账号记录。
 
     返回例：{"plan":"Free plan","weekly_reset":"Sep 30",
@@ -2962,7 +2986,7 @@ async def query_quota(aid: str, _=Depends(auth)):
 
 
 @app.post("/admin/accounts/{aid}/clear-cooldown")
-async def clear_account_cooldown(aid: str, _=Depends(auth)):
+async def clear_account_cooldown(aid: str, _=Depends(admin_auth)):
     if not store.get_account(aid):
         raise HTTPException(404, "账号不存在")
     store.clear_video_cooldown(aid)
@@ -2970,7 +2994,7 @@ async def clear_account_cooldown(aid: str, _=Depends(auth)):
 
 
 @app.post("/admin/quota")
-async def query_any_quota(_=Depends(auth)):
+async def query_any_quota(_=Depends(admin_auth)):
     """用当前最久未用的可用账号查一次额度（同池账号共享同一 muse.ai 计划的
     通常只有一人使用时够用；多账号时建议按账号查）。"""
     acc = store.pick_account(rotate=True)
@@ -2985,7 +3009,7 @@ def _public_base() -> str:
 
 
 @app.get("/admin/apikey")
-def get_apikey(_=Depends(auth)):
+def get_apikey(_=Depends(admin_auth)):
     base = _public_base()
     base_url = f"{base}/v1" if base else ""
     return {"api_key": CFG.api_key, "base_url": base_url,
@@ -3047,7 +3071,7 @@ def _init_api_key():
 
 
 @app.post("/admin/apikey/rotate")
-def rotate_apikey(_=Depends(auth)):
+def rotate_apikey(_=Depends(admin_auth)):
     """Publish the new key only after its durable write succeeds."""
     if API_KEY_FROM_ENV and _data_key_file():
         raise HTTPException(409, "密钥由部署环境指定，请修改 MUSE2API_KEY 后重建容器或重启服务")
@@ -3080,7 +3104,7 @@ def _persist_env(key: str, value: str):
 
 # ------------------------- 管理：Cookie 获取 -------------------------
 @app.get("/admin/cookie-helper")
-def cookie_helper(download: int = 0):
+def cookie_helper(download: int = 0, _=Depends(admin_auth)):
     """返回本机取 cookie 的助手脚本（进阶方式，需要装 Python）。"""
     p = os.path.join(BASE_DIR, "tools", "get_muse_cookie.py")
     if not os.path.isfile(p):
@@ -3092,7 +3116,7 @@ def cookie_helper(download: int = 0):
 
 
 @app.get("/admin/extension")
-def extension_zip():
+def extension_zip(_=Depends(admin_auth)):
     """把浏览器扩展打包成 zip 返回（推荐方式，零命令行）。
 
     用户下载后解压 → chrome://extensions 开发者模式加载 → 点一下就导入 cookie。
@@ -3118,7 +3142,7 @@ def extension_zip():
 
 
 @app.get("/admin/extension/files")
-def extension_files():
+def extension_files(_=Depends(admin_auth)):
     """列出扩展目录内容（前端展示用）。"""
     src = os.path.join(BASE_DIR, "extension")
     if not os.path.isdir(src):
@@ -3134,24 +3158,24 @@ def extension_files():
 
 # ------------------------- 管理：任务 / 媒体 -------------------------
 @app.get("/admin/tasks")
-def admin_tasks(limit: int = 50, _=Depends(auth)):
+def admin_tasks(limit: int = 50, _=Depends(admin_auth)):
     return {"tasks": store.list_tasks(limit)}
 
 
 @app.delete("/admin/tasks/{tid}")
-def del_task(tid: str, _=Depends(auth)):
+def del_task(tid: str, _=Depends(admin_auth)):
     if not store.delete_task(tid):
         raise HTTPException(404, "任务不存在")
     return {"deleted": True}
 
 
 @app.post("/admin/tasks/clear")
-def clear_tasks(payload: dict = Body(default={}), _=Depends(auth)):
+def clear_tasks(payload: dict = Body(default={}), _=Depends(admin_auth)):
     return {"removed": store.clear_tasks(int(payload.get("keep") or 0))}
 
 
 @app.get("/admin/media")
-def admin_media(_=Depends(auth)):
+def admin_media(_=Depends(admin_auth)):
     d = CFG.media_dir
     items = []
     if os.path.isdir(d):
@@ -3173,7 +3197,7 @@ def admin_media(_=Depends(auth)):
 
 
 @app.post("/admin/media/delete")
-def delete_media(payload: dict = Body(default={}), _=Depends(auth)):
+def delete_media(payload: dict = Body(default={}), _=Depends(admin_auth)):
     names = payload.get("names", [])
     if isinstance(names, str):
         names = [names]
@@ -3198,7 +3222,7 @@ def delete_media(payload: dict = Body(default={}), _=Depends(auth)):
 
 
 @app.delete("/admin/media/{name}")
-def delete_single_media(name: str, _=Depends(auth)):
+def delete_single_media(name: str, _=Depends(admin_auth)):
     if "/" in name or "\\" in name or ".." in name:
         raise HTTPException(400, "非法文件名")
     p = os.path.join(CFG.media_dir, name)
@@ -3212,7 +3236,45 @@ def delete_single_media(name: str, _=Depends(auth)):
         raise HTTPException(500, f"删除失败: {e}")
 
 
-# ------------------------- 前端页面 -------------------------
+# ------------------------- 前端页面 / 登录与会话 -------------------------
+_PAGE_SECURITY_HEADERS = {
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+    "X-Content-Type-Options": "nosniff",
+}
+
+
+def _page_headers() -> dict:
+    return {
+        "Cache-Control": "no-store, no-cache, must-revalidate",
+        "Pragma": "no-cache",
+        **_PAGE_SECURITY_HEADERS,
+    }
+
+
+def _redirect_headers() -> dict:
+    return {"Cache-Control": "no-store, no-cache, must-revalidate",
+            "Pragma": "no-cache"}
+
+
+def _json_headers() -> dict:
+    return {"Cache-Control": "no-store"}
+
+
+def _error_json(status: int, detail: str) -> JSONResponse:
+    return JSONResponse(status_code=status, content={"detail": detail},
+                        headers=_json_headers())
+
+
+def _login_html():
+    p = os.path.join(BASE_DIR, "login.html")
+    try:
+        with open(p, encoding="utf-8") as f:
+            return f.read()
+    except OSError:
+        return None
+
+
 def _admin_html() -> str:
     p = os.path.join(BASE_DIR, "admin.html")
     try:
@@ -3226,14 +3288,148 @@ def _admin_html() -> str:
                 "<code>/v1/videos</code></p></body>")
 
 
+@app.get("/login")
+async def login_page(request: Request):
+    base = public_prefix(request)
+    try:
+        session = ADMIN_AUTH.optional_session(request)
+    except AdminAuthError:
+        log.error("login page session lookup failed")
+        return _error_json(500, SERVICE_UNAVAILABLE)
+    if session:
+        target = safe_next(request.query_params.get("next"), base)
+        return RedirectResponse(target, status_code=302, headers=_json_headers())
+    login_html = _login_html()
+    if login_html is None:
+        log.error("login.html is missing; refusing to serve admin.html")
+        return _error_json(500, SERVICE_UNAVAILABLE)
+    return HTMLResponse(inject_base(login_html, base), headers=_page_headers())
+
+
+@app.post("/login")
+async def login_submit(request: Request):
+    base = public_prefix(request)
+    media_type = (request.headers.get("content-type") or "").split(";", 1)[0].strip().lower()
+    if media_type != "application/json":
+        return _error_json(415, ERROR_UNSUPPORTED_MEDIA)
+    ip = client_ip(request)
+    if ADMIN_AUTH.rate_is_locked(ip):
+        log.warning("login locked ip=%s", ip)
+        return _error_json(429, ERROR_RATE_LIMITED)
+
+    try:
+        body = await request.json()
+    except Exception:  # noqa: BLE001
+        body = None
+    if not isinstance(body, dict):
+        return _error_json(400, ERROR_EMPTY_PASSWORD)
+    raw_password = body.get("password")
+    if not isinstance(raw_password, str) or not raw_password.strip():
+        return _error_json(400, ERROR_EMPTY_PASSWORD)
+    raw_next = body.get("next")
+    if not isinstance(raw_next, str):
+        raw_next = None
+
+    try:
+        valid = ADMIN_AUTH.verify_password(raw_password)
+    except AdminAuthError:
+        log.error("login credential check unavailable ip=%s", ip)
+        return _error_json(500, SERVICE_UNAVAILABLE)
+    except Exception as exc:  # noqa: BLE001
+        log.error("login credential check failed ip=%s (%s)", ip, type(exc).__name__)
+        return _error_json(500, SERVICE_UNAVAILABLE)
+
+    if not valid:
+        locked = False
+        try:
+            locked = ADMIN_AUTH.rate_fail(ip)
+        except Exception as exc:  # noqa: BLE001
+            log.error("login rate limit update failed ip=%s (%s)", ip, type(exc).__name__)
+        log.info("login failed ip=%s", ip)
+        if locked:
+            log.warning("login locked ip=%s", ip)
+        return _error_json(401, ERROR_BAD_PASSWORD)
+
+    try:
+        ADMIN_AUTH.rate_clear(ip)
+        session = ADMIN_AUTH.create_session(
+            client_ip_value=ip,
+            user_agent=request.headers.get("user-agent") or "",
+        )
+    except AdminAuthError:
+        log.error("login session write failed ip=%s", ip)
+        return _error_json(500, SERVICE_UNAVAILABLE)
+    except Exception as exc:  # noqa: BLE001
+        log.error("login unexpected failure ip=%s (%s)", ip, type(exc).__name__)
+        return _error_json(500, SERVICE_UNAVAILABLE)
+    redirect_to = safe_next(raw_next, base)
+    response = JSONResponse({"ok": True, "redirect": redirect_to},
+                            headers=_json_headers())
+    set_session_cookie(response, session, request, base)
+    log.info("login ok ip=%s", ip)
+    return response
+
+
+@app.post("/admin/logout")
+async def admin_logout(request: Request):
+    base = public_prefix(request)
+    token = cookie_token(request)
+    try:
+        session = ADMIN_AUTH.get_session(token) if token else None
+    except AdminAuthError:
+        log.error("logout session lookup failed")
+        return _error_json(500, SERVICE_UNAVAILABLE)
+    if session:
+        supplied = request.headers.get("x-csrf-token") or ""
+        expected = session.get("csrf_token") or ""
+        if not supplied or not expected or not secrets.compare_digest(supplied.encode("utf-8"),
+                                                                       expected.encode("utf-8")):
+            return _error_json(403, ERROR_CSRF)
+        try:
+            ADMIN_AUTH.revoke_session(token)
+        except AdminAuthError:
+            log.error("logout revoke failed")
+            return _error_json(500, SERVICE_UNAVAILABLE)
+        log.info("logout ip=%s", client_ip(request))
+    response = JSONResponse(
+        {"ok": True, "redirect": outer(base, "/login?reason=logout")},
+        headers=_json_headers(),
+    )
+    clear_session_cookie(response, request, base)
+    return response
+
+
+@app.get("/admin/session")
+def admin_session(ctx=Depends(admin_auth)):
+    return JSONResponse({
+        "authenticated": True,
+        "via": ctx.via,
+        "csrf_token": ctx.csrf_token,
+        "expires_at": ctx.expires_at,
+    }, headers={"Cache-Control": "no-store"})
+
+
+def _page_requires_session(request: Request, target: str):
+    base = public_prefix(request)
+    try:
+        session = ADMIN_AUTH.optional_session(request)
+    except AdminAuthError:
+        log.error("page session lookup failed")
+        return _error_json(500, SERVICE_UNAVAILABLE)
+    if not session:
+        location = outer(base, "/login") + "?next=" + quote(outer(base, target), safe="")
+        return RedirectResponse(location, status_code=302, headers=_redirect_headers())
+    return HTMLResponse(inject_base(_admin_html(), base), headers=_page_headers())
+
+
 @app.get("/", response_class=HTMLResponse)
-def index():
-    return HTMLResponse(_admin_html(), headers={"Cache-Control": "no-store, no-cache, must-revalidate", "Pragma": "no-cache"})
+def index(request: Request):
+    return _page_requires_session(request, "/")
 
 
 @app.get("/admin", response_class=HTMLResponse)
-def admin_page():
-    return HTMLResponse(_admin_html(), headers={"Cache-Control": "no-store, no-cache, must-revalidate", "Pragma": "no-cache"})
+def admin_page(request: Request):
+    return _page_requires_session(request, "/admin")
 
 
 
@@ -3455,7 +3651,7 @@ async def _keepalive_loop():
 
 
 @app.post("/admin/accounts/keepalive")
-async def trigger_keepalive_all(force: bool = True, _=Depends(auth)):
+async def trigger_keepalive_all(force: bool = True, _=Depends(admin_auth)):
     """管理员手动触发一次全账号保活续期。"""
     if KEEPALIVE_STATE["running"]:
         return {"status": "busy", "message": "保活任务正在执行中，请稍候"}
@@ -3463,13 +3659,13 @@ async def trigger_keepalive_all(force: bool = True, _=Depends(auth)):
 
 
 @app.post("/admin/accounts/{aid}/keepalive")
-async def trigger_keepalive_single(aid: str, _=Depends(auth)):
+async def trigger_keepalive_single(aid: str, _=Depends(admin_auth)):
     """手动针对单个账号执行保活续期。"""
     return await asyncio.to_thread(_probe_account_sync, aid, False)
 
 
 @app.get("/admin/keepalive/status")
-def get_keepalive_status(_=Depends(auth)):
+def get_keepalive_status(_=Depends(admin_auth)):
     """获取保活守护协程状态。"""
     return KEEPALIVE_STATE
 
@@ -3482,9 +3678,9 @@ REPO_REF = os.environ.get("MUSE2API_REPO_REF", "main")
 REPO_URL = f"https://github.com/{REPO_SLUG}"
 MANAGED_DEPLOYMENT = os.environ.get("MUSE2API_MANAGED_DEPLOYMENT", "0") == "1"
 TRACKED_REPO_PATHS = [
-    "app.py", "engine.py", "store.py", "cdp.py", "config.py", "proxy.py",
+    "app.py", "admin_auth.py", "engine.py", "store.py", "cdp.py", "config.py", "proxy.py",
     "generation_timing.py", "thumbnails.py", "GENERATION_QUEUE.md", "VERSION_REPORTING.md",
-    "admin.html", "README.md", "version.json", "requirements.txt",
+    "admin.html", "login.html", "README.md", "version.json", "requirements.txt",
     "Dockerfile", "docker-compose.yml", ".env.example", ".gitignore",
     "LICENSE", "extension", "deploy", "tools", "web",
 ]
@@ -3753,14 +3949,14 @@ def _upgrade_from_github_sync() -> dict:
 
 @app.get("/admin/update/check")
 @app.get("/admin/repo/status")
-async def admin_check_update(force: bool = False):
+async def admin_check_update(force: bool = False, _=Depends(admin_auth)):
     """供所有已部署节点实时检测 GitHub 官方仓库是否有新版本更新。"""
     return await asyncio.to_thread(_check_update_sync, force)
 
 
 @app.post("/admin/update/upgrade")
 @app.post("/admin/repo/pull")
-async def admin_upgrade_now(payload: dict = Body(default={}), _=Depends(auth)):
+async def admin_upgrade_now(payload: dict = Body(default={}), _=Depends(admin_auth)):
     """一键从 GitHub 官方仓库拉取最新更新并自动平滑重启服务。"""
     res = await asyncio.to_thread(_upgrade_from_github_sync)
     restart = payload.get("restart", True) if isinstance(payload, dict) else True
@@ -3777,7 +3973,7 @@ async def admin_upgrade_now(payload: dict = Body(default={}), _=Depends(auth)):
 
 
 @app.post("/admin/repo/push")
-async def admin_repo_push(payload: dict = Body(default={}), _=Depends(auth)):
+async def admin_repo_push(payload: dict = Body(default={}), _=Depends(admin_auth)):
     """维护者专用：将当前节点核心代码推送到 GitHub 仓库（自动过滤 .env 与 data 目录）。"""
     msg = (payload.get("message") or "").strip() or f"chore: sync update ({time.strftime('%Y-%m-%d %H:%M:%S')})"
     new_token = (payload.get("github_token") or "").strip()
@@ -3824,6 +4020,7 @@ async def _startup():
     if _seed_overload_from_tasks(store.list_tasks(200)):
         log.warning("【并行生成】最近的任务遇到过 muse.ai 过载，视频将先按并行模式生成")
     _init_api_key()
+    ADMIN_AUTH.init_admin_password()
     asyncio.create_task(_keepalive_loop())
 
 

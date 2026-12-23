@@ -10,6 +10,9 @@ _DEFAULT_BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 # An explicit deployment key wins; Compose also passes an empty value by default.
 API_KEY_FROM_ENV = bool(os.environ.get("MUSE2API_KEY", "").strip())
+# Same rule for the independent admin login password: an explicit OS value wins,
+# while an empty Compose-style variable still falls back to the .env file.
+ADMIN_PASSWORD_FROM_ENV = bool(os.environ.get("MUSE2API_ADMIN_PASSWORD", "").strip())
 
 
 def _load_dotenv():
@@ -27,7 +30,9 @@ def _load_dotenv():
                 k, v = s.split("=", 1)
                 k = k.strip()
                 v = v.strip().strip("'\"")
-                if k and (k not in os.environ or (k == "MUSE2API_KEY" and not API_KEY_FROM_ENV)):
+                if k and (k not in os.environ
+                          or (k == "MUSE2API_KEY" and not API_KEY_FROM_ENV)
+                          or (k == "MUSE2API_ADMIN_PASSWORD" and not ADMIN_PASSWORD_FROM_ENV)):
                     os.environ[k] = v
     except OSError:
         pass
@@ -38,6 +43,26 @@ _load_dotenv()
 
 def _env(key: str, default: str) -> str:
     return os.environ.get(key, default)
+
+
+def _env_int(key: str, default: int, minimum: int = 0) -> int:
+    """Parse an integer env var: empty/invalid falls back, values clamp at minimum."""
+    raw = os.environ.get(key, "")
+    try:
+        value = int(raw.strip())
+    except (TypeError, ValueError):
+        return default
+    return max(minimum, value)
+
+
+def _env_optional_bool(key: str):
+    """Parse a tri-state switch: "1" -> True, "0" -> False, anything else -> None (auto)."""
+    raw = os.environ.get(key, "").strip()
+    if raw == "1":
+        return True
+    if raw == "0":
+        return False
+    return None
 
 
 def _detect_chromium() -> str:
@@ -92,6 +117,20 @@ class Config:
 
     # 鉴权
     api_key: str = field(default_factory=lambda: _env("MUSE2API_KEY", "").strip())
+
+    # 管理后台独立登录密码（与 MUSE2API_KEY 用途分离；首次启动可自动生成）
+    admin_password: str = field(default_factory=lambda: _env("MUSE2API_ADMIN_PASSWORD", "").strip())
+    # 管理会话与登录限流
+    session_ttl_seconds: int = field(
+        default_factory=lambda: _env_int("MUSE2API_SESSION_TTL_SECONDS", 604800, 1))
+    login_max_failures: int = field(
+        default_factory=lambda: _env_int("MUSE2API_LOGIN_MAX_FAILURES", 5, 1))
+    login_cooldown_seconds: int = field(
+        default_factory=lambda: _env_int("MUSE2API_LOGIN_COOLDOWN", 60, 0))
+    cookie_secure: bool | None = field(
+        default_factory=lambda: _env_optional_bool("MUSE2API_COOKIE_SECURE"))
+    trust_proxy: bool = field(
+        default_factory=lambda: _env("MUSE2API_TRUST_PROXY", "").strip() == "1")
 
     # 对外地址（管理页面显示「接入地址」用；留空则页面用当前域名兜底）
     public_base: str = field(
@@ -166,6 +205,14 @@ class Config:
     @property
     def tasks_file(self) -> str:
         return os.path.join(self.data_dir, "tasks.json")
+
+    @property
+    def admin_password_file(self) -> str:
+        return os.path.join(self.data_dir, "admin_password")
+
+    @property
+    def sessions_db(self) -> str:
+        return os.path.join(self.data_dir, "sessions.db")
 
     def ensure_dirs(self):
         for d in (self.base_dir, self.data_dir, self.media_dir, self.download_dir,
