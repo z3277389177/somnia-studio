@@ -101,10 +101,29 @@ def public_prefix(request=None) -> str:
     return ""
 
 
+_BASE_PLACEHOLDER = "__MUSE2API_BASE__"
+_META_BASE_TAG_RE = re.compile(
+    r"<meta\b[^>]*\sname\s*=\s*(?P<quote>['\"])muse2api-base(?P=quote)[^>]*>",
+    re.IGNORECASE,
+)
+
+
 def inject_base(html_text: str, base: str) -> str:
-    """Replace the __MUSE2API_BASE__ template placeholder with an escaped BASE."""
+    """Fill only the ``<meta name="muse2api-base">`` content placeholder.
+
+    Inline JS keeps its literal ``__MUSE2API_BASE__`` template guard; a global
+    string replace would rewrite that guard to ``raw === '/museapi'``, which
+    then discards the injected BASE at runtime.
+    """
     escaped = html.escape(base or "", quote=True)
-    return html_text.replace("__MUSE2API_BASE__", escaped)
+
+    def _fill_meta(match: re.Match) -> str:
+        tag = match.group(0)
+        if _BASE_PLACEHOLDER not in tag:
+            return tag
+        return tag.replace(_BASE_PLACEHOLDER, escaped)
+
+    return _META_BASE_TAG_RE.sub(_fill_meta, html_text)
 
 
 # ------------------------- safe_next -------------------------
