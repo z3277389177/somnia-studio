@@ -295,7 +295,9 @@ def browser_checks():
 
 def ui_checks(engine):
     """Test the actual dashboard form without touching the running installation."""
-    env = dict(os.environ, MUSE2API_CDP_PORT="19312")
+    admin_password = "ui-test-admin-pass"
+    env = dict(os.environ, MUSE2API_CDP_PORT="19312",
+               MUSE2API_ADMIN_PASSWORD=admin_password)
     server = subprocess.Popen([sys.executable, "-m", "uvicorn", "app:app", "--host", "127.0.0.1",
                                "--port", "18611", "--lifespan", "off"], cwd=ROOT, env=env,
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -310,11 +312,24 @@ def ui_checks(engine):
                 time.sleep(0.1)
         else:
             raise AssertionError("Temporary UI server did not start")
+        # Establish a real admin session through POST /login, then plant the
+        # HttpOnly cookie in Chromium before navigating (no ?key= shortcut).
+        login_req = urllib.request.Request(
+            "http://127.0.0.1:18611/login",
+            data=json.dumps({"password": admin_password, "next": "/admin"}).encode(),
+            headers={"Content-Type": "application/json"}, method="POST")
+        with urllib.request.urlopen(login_req, timeout=5) as response:
+            cookies = response.headers.get_all("Set-Cookie") or []
+            self_cookie = next(c for c in cookies if c.startswith("muse2api_session="))
+            token = self_cookie.split(";", 1)[0].split("=", 1)[1]
         page = engine._open_page()
         engine.page = page
+        page.send("Network.enable")
+        page.send("Network.setCookie", {"name": "muse2api_session", "value": token,
+                                        "url": "http://127.0.0.1:18611/", "httpOnly": True})
         page.send("Page.addScriptToEvaluateOnNewDocument", {"source":
                   "window.__errors=[];window.addEventListener('error',e=>__errors.push(e.message));"})
-        page.send("Page.navigate", {"url": "http://127.0.0.1:18611/admin?key=test-only"})
+        page.send("Page.navigate", {"url": "http://127.0.0.1:18611/admin"})
 
         def wait(expression):
             deadline = time.monotonic() + 10
