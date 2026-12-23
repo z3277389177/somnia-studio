@@ -1,0 +1,9 @@
+{
+  "maxTurns": 12000,
+  "apiBaseUrl": "http://127.0.0.1:18610/v1",
+  "apiKey": "m2a_your_muse_pool_key",
+  "maxSubagentDepth": 50,
+  "stream": true,
+  "model": "muse-spark",
+  "agentIntro": "你是有用的ai助手，完成用户任务"
+}

@@ -1,0 +1,141 @@
+.neo-home {
+  background: var(--somnia-paper);
+  color: var(--somnia-ink);
+  font-family: var(--somnia-body);
+}
+
+.neo-home--standalone { display: flex; height: 100dvh; }
+.neo-home__viewport { display: flex; height: 100%; min-height: 0; min-width: 0; flex: 1; flex-direction: column; }
+.neo-home__scroll { min-height: 0; flex: 1; overflow: auto; overscroll-behavior: contain; }
+.somnia-home-stage { max-width: 1510px; margin: 0 auto; padding: clamp(30px, 4.5vw, 78px) clamp(22px, 4.2vw, 68px) 54px; }
+.somnia-workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(255px, 30%); gap: clamp(24px, 3vw, 48px); align-items: start; }
+.somnia-home-main { min-width: 0; }
+.somnia-home-heading { margin-bottom: 32px; }
+.somnia-home-heading h1 { margin: 0 0 12px; font: 700 clamp(36px, 4.4vw, 66px)/1.1 var(--somnia-display); letter-spacing: -.06em; }
+.somnia-home-heading p { max-width: 56ch; margin: 0; color: var(--somnia-muted); line-height: 1.75; font-size: 15px; }
+
+.somnia-mode-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; margin-bottom: 9px; }
+.somnia-mode-tab, .somnia-activity__tabs button {
+  display: flex; align-items: center; justify-content: center; gap: 7px; min-width: 0; min-height: 44px; padding: 7px 3px;
+  border: 1px solid var(--somnia-line); border-radius: 10px; background: var(--somnia-sheet); color: var(--somnia-muted); font: inherit; font-size: 14px;
+}
+.somnia-mode-tab[aria-pressed="true"], .somnia-activity__tabs button[aria-pressed="true"] {
+  background: var(--somnia-lilac); border-color: #c4bbed; color: var(--somnia-indigo); font-weight: 700;
+}
+.neo-home button:enabled:hover { filter: brightness(.963); }
+.neo-home :is(button, select, a, summary, textarea):focus-visible { outline: 2px solid var(--somnia-indigo); outline-offset: 2px; }
+
+.somnia-composer {
+  padding: 12px; border-radius: 16px; border: 1px solid #ccc6dc; background: var(--somnia-sheet);
+  box-shadow: 0 10px 25px #2925440c;
+}
+.somnia-composer:focus-within, .somnia-composer.is-drag-over { border-color: var(--somnia-indigo); box-shadow: 0 0 0 2px #5246b323; }
+.somnia-composer textarea {
+  display: block; width: 100%; min-height: 128px; max-height: 42vh; padding: 9px 10px 12px;
+  resize: vertical; border: 0; border-radius: 5px; color: inherit; background: transparent; font: inherit; font-size: 16px; line-height: 1.65;
+}
+.somnia-composer textarea::placeholder { color: var(--somnia-muted); }
+.somnia-composer textarea:focus-visible { outline: 0; }
+.somnia-composer__toolbar {
+  display: flex; align-items: flex-end; justify-content: space-between; gap: 8px;
+  padding-top: 10px; border-top: 1px solid var(--somnia-line);
+}
+.somnia-composer__controls { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.somnia-primary, .somnia-upload, .somnia-select, .somnia-text-button, .somnia-icon-button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 42px;
+  border-radius: 8px; background: transparent; border: 1px solid transparent; color: inherit; font: inherit; font-size: 13px;
+}
+.somnia-primary { background: var(--somnia-indigo); color: white; padding: 0 14px; font-weight: 680; }
+.somnia-send { min-height: 44px; flex-shrink: 0; }
+.somnia-primary:disabled { color: #544983; background: #e9e5f5; }
+.somnia-upload { padding: 0 9px; white-space: nowrap; background: var(--somnia-lilac); color: var(--somnia-indigo); }
+.somnia-upload.is-highlighted { outline: 2px solid var(--somnia-indigo); outline-offset: 2px; }
+.somnia-select { position: relative; min-width: 48px; max-width: 100%; background: #f4f2f6; }
+.somnia-select select { min-height: 40px; max-width: min(168px, 41vw); appearance: none; border: 0; border-radius: inherit; background: transparent; padding: 0 25px 0 9px; font: inherit; color: inherit; }
+.somnia-select svg { position: absolute; right: 7px; pointer-events: none; }
+.somnia-text-button { color: var(--somnia-indigo); padding: 0 5px; font-weight: 650; text-decoration: underline; text-underline-offset: 3px; }
+.somnia-icon-button { flex: 0 0 auto; min-height: 38px; min-width: 38px; padding: 0; color: var(--somnia-indigo); }
+.somnia-icon-button:hover { background: var(--somnia-lilac); }
+.neo-home button:disabled { opacity: .66; }
+.somnia-attachments { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 2px 10px; }
+.somnia-attachment {
+  display: flex; align-items: center; gap: 7px; min-width: 0; max-width: 100%; padding: 4px; border: 1px solid var(--somnia-line); border-radius: 8px;
+}
+.somnia-attachment img { display: block; width: 37px; height: 37px; border-radius: 5px; object-fit: cover; }
+.somnia-attachment div { min-width: 0; }
+.somnia-attachment strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 33ch; font-size: 12px; }
+.somnia-attachment span { display: block; font-size: 12px; overflow-wrap: anywhere; color: var(--somnia-muted); }
+.somnia-composer-feedback p { margin: 7px 0 0; font-size: 13px; overflow-wrap: anywhere; }
+.somnia-error, .somnia-attachment .somnia-error { color: #9a2c40; }
+.somnia-spin { animation: somnia-spin .9s linear infinite; }
+@keyframes somnia-spin { to { transform: rotate(360deg); } }
+.somnia-quick-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+.somnia-quick-chips button {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 6px 9px; border: 1px solid transparent;
+  border-radius: 8px; background: transparent; color: var(--somnia-muted); font: inherit; font-size: 13px;
+}
+.somnia-quick-chips button:hover { border-color: var(--somnia-line); background: var(--somnia-sheet); }
+
+.somnia-activity { min-width: 0; border-top: 2px solid var(--somnia-ink); padding-top: 8px; }
+.somnia-activity__heading, .somnia-output__heading, .somnia-message__header { display: flex; min-height: 44px; align-items: center; justify-content: space-between; gap: 8px; }
+.somnia-activity h2, .somnia-output h2, .somnia-showcase h2 { margin: 0; font-family: var(--somnia-display); font-size: 23px; }
+.somnia-activity__tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 8px 0; }
+.somnia-activity__tabs button { font-size: 13px; }
+.somnia-activity__empty { padding: 13px 3px; margin: 0; color: var(--somnia-muted); font-size: 14px; line-height: 1.7; }
+.somnia-activity__empty p { margin: 0; }
+.somnia-activity__session, .somnia-new-session, .somnia-activity__generation summary {
+  display: grid; justify-items: start; gap: 4px; width: 100%; min-width: 0; min-height: 44px; padding: 10px;
+  border: 0; border-bottom: 1px solid var(--somnia-line); background: transparent; color: inherit; text-align: left; font: inherit; font-size: 14px;
+}
+.somnia-new-session { display: flex; align-items: center; color: var(--somnia-indigo); font-weight: 650; }
+.somnia-activity__session[aria-current="true"] { background: var(--somnia-lilac); border-radius: 7px; }
+.somnia-activity :is(summary, button) strong { display: block; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.somnia-activity__line { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.somnia-activity__meta, .somnia-activity .somnia-error { font-size: 12px; line-height: 1.55; }
+.somnia-activity__meta { color: var(--somnia-muted); }
+.somnia-activity__meta--failed { color: #9a2c40; }
+.somnia-activity__generation[open] { padding-bottom: 8px; border-bottom: 1px solid var(--somnia-line); }
+
+.somnia-thread, .somnia-output { margin: 0 0 10px; border: 1px solid var(--somnia-line); border-radius: 12px; background: var(--somnia-sheet); }
+.somnia-thread__scroll { max-height: min(480px, 58vh); overflow: auto; padding: 12px; }
+.somnia-message { padding: 0 8px 8px; }
+.somnia-message + .somnia-message { border-top: 1px solid var(--somnia-line); }
+.somnia-message--user { background: #f3effb; border-radius: 8px; }
+.somnia-message p { margin: 0 0 7px; white-space: pre-wrap; line-height: 1.65; overflow-wrap: anywhere; }
+.somnia-output { padding: 12px; margin-top: 13px; }
+.somnia-media { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); gap: 8px; }
+.somnia-media :is(img, video, audio) { display: block; width: 100%; max-height: 490px; border-radius: 7px; object-fit: contain; }
+.somnia-media video { background: #272641; }
+
+.somnia-home-links { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: clamp(24px, 4vw, 48px); }
+.somnia-feature {
+  display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; min-width: 0; min-height: 94px;
+  padding: 15px; border: 1px solid #d4c9ef; border-radius: 12px; background: var(--somnia-lilac); color: var(--somnia-indigo);
+  text-align: left; font: inherit;
+}
+.somnia-feature--works { border-color: #ddd4bb; background: #f4ecd9; color: #634d26; }
+.somnia-feature span { min-width: 0; }
+.somnia-feature strong { display: block; font-size: 16px; }
+.somnia-feature small { display: block; margin-top: 4px; font-size: 13px; line-height: 1.5; }
+.somnia-showcase { margin-top: 28px; }
+.somnia-showcase__grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 10px; }
+.somnia-showcase__grid button { padding: 0; overflow: hidden; text-align: left; border: 1px solid var(--somnia-line); border-radius: 10px; background: var(--somnia-sheet); color: inherit; font: inherit; }
+.somnia-showcase__grid img { display: block; aspect-ratio: 16/9; width: 100%; object-fit: cover; background: var(--somnia-lilac); }
+.somnia-showcase__grid span { display: block; padding: 10px; font-size: 14px; }
+
+@media (max-width: 860px) {
+  .somnia-workspace { grid-template-columns: minmax(0, 1fr); }
+  .somnia-home-stage { padding: 25px 16px 40px; }
+  .somnia-home-heading { margin-bottom: 22px; }
+}
+@media (max-width: 520px) {
+  .somnia-mode-tab { gap: 4px; font-size: 12px; }
+  .somnia-mode-tab svg { width: 15px; }
+  .somnia-send { min-width: 44px; padding: 0; }
+  .somnia-send span { display: none; }
+  .somnia-home-links { grid-template-columns: minmax(0, 1fr); }
+  .somnia-showcase__grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .somnia-spin { animation: none; }
+}

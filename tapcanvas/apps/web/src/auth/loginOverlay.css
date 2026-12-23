@@ -1,0 +1,69 @@
+.tc-login {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(400px, 46%);
+  background: var(--somnia-paper);
+  color: var(--somnia-ink);
+  font-family: var(--somnia-body);
+}
+.tc-login__stage { position: relative; min-width: 0; overflow: hidden; background: #2e265f; }
+.tc-login__video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.tc-login__fallback {
+  display: grid; place-items: center; height: 100%; padding: 30px;
+  background:
+    repeating-linear-gradient(62deg, transparent 0 33px, #f0d9a368 34px 35px, transparent 36px 81px),
+    repeating-linear-gradient(118deg, transparent 0 34px, #c8bcff6b 35px 36px, transparent 37px 82px),
+    radial-gradient(ellipse at 40% 33%, #584bb2, #292350 72%);
+}
+.tc-login__fallback img { border-radius: 22%; box-shadow: 0 0 0 12px #f6f4ef17, 0 26px 66px #170e34a3; }
+.tc-login__caption {
+  position: absolute; left: 8%; right: 8%; bottom: 56px; color: white; text-align: center;
+  text-shadow: 0 1px 8px black; white-space: pre-line; pointer-events: none;
+}
+.tc-login__dots { position: absolute; left: 18px; top: 16px; display: flex; gap: 4px; }
+.tc-login__dot { width: 42px; height: 42px; border-radius: 50%; border: 0; background: #211e4cbb; }
+.tc-login__dot::after { display: inline-block; content: ''; width: 8px; height: 8px; border-radius: 50%; background: #ddd6ff; }
+.tc-login__dot--active::after { background: var(--somnia-ochre); }
+
+.tc-login__panel { position: relative; overflow: auto; display: flex; padding: 70px clamp(24px, 5vw, 75px) 38px; }
+.tc-login__panel .tc-login__close {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  z-index: 2;
+  color: var(--somnia-ink);
+  background: transparent;
+}
+.tc-login__panel .tc-login__close:hover {
+  background: var(--somnia-lilac);
+  color: var(--somnia-indigo);
+}
+.tc-login__panel-inner { width: 100%; max-width: 440px; margin: auto; display: grid; gap: 14px; }
+.tc-login__brand { display: flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 720; }
+.tc-login__title { margin: 9px 0 5px; font: 700 clamp(36px, 5vw, 58px)/1.1 var(--somnia-display); letter-spacing: -.055em; }
+.tc-login__panel p { margin: 0; font-size: 14px; line-height: 1.6; }
+.tc-login__error { color: #9a2c40; }
+.tc-login__success { color: #316244; }
+.tc-login__switch { justify-self: start; padding: 6px 0; min-height: 44px; border: 0; background: transparent; color: var(--somnia-indigo); font: inherit; text-decoration: underline; text-underline-offset: 3px; }
+
+.tc-login__panel :is(.mantine-TextInput-input, .mantine-PasswordInput-input) {
+  min-height: 45px; background: var(--somnia-sheet); border-color: #c4bece; border-radius: 8px; color: var(--somnia-ink);
+}
+.tc-login__panel .mantine-PasswordInput-innerInput { background: transparent; color: var(--somnia-ink); }
+.tc-login__panel :is(.mantine-TextInput-label, .mantine-PasswordInput-label, .mantine-PasswordInput-visibilityToggle) { color: var(--somnia-ink); }
+.tc-login__panel :is(.mantine-TextInput-description, .mantine-PasswordInput-description) { color: var(--somnia-muted); }
+.tc-login__panel .tc-login-form__submit { min-height: 45px; border-radius: 8px; background: var(--somnia-indigo); color: white; }
+.tc-login__panel .tc-login-form__submit:enabled:hover { background: var(--somnia-indigo-hover); }
+.tc-login__panel .tc-login-form__submit:disabled { background: var(--somnia-lilac); color: var(--somnia-muted); }
+.tc-login__panel :is(input, button):focus-visible { outline: 2px solid var(--somnia-indigo); outline-offset: 2px; }
+.tc-login__panel .mantine-PasswordInput-innerInput:focus-visible { outline: 0; }
+.tc-login__panel .mantine-PasswordInput-input:focus-within { border-color: var(--somnia-indigo); }
+
+@media (max-width: 760px) {
+  .tc-login { grid-template-columns: minmax(0, 1fr); grid-template-rows: 78px minmax(0, 1fr); }
+  .tc-login__fallback { padding: 0; background-size: 220px 200px, 220px 200px, cover; }
+  .tc-login__fallback img, .tc-login__caption, .tc-login__dots { display: none; }
+  .tc-login__panel { padding: 52px 23px 28px; }
+}
