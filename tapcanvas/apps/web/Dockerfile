@@ -1,4 +1,4 @@
-# syntax=docker.io/docker/dockerfile:1.7
+# syntax=docker.m.daocloud.io/docker/dockerfile:1.7
 
 # Build context is the repository root. The Web application imports shared
 # protocol sources from packages/ and two deterministic contracts from hono-api,

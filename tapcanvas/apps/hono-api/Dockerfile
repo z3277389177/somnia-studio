@@ -6,7 +6,9 @@ ARG APT_MIRROR=mirrors.aliyun.com
 FROM ${DOCKERHUB_REGISTRY}/node:22-bookworm-slim
 
 ARG PREINSTALL_APP_DEPS=0
-# 注意：FROM 之前声明的 ARG 在 stage 内不可见（APT_MIRROR 等全靠 shell 的 :- 兜底生效），所以这里在 FROM 后声明
+# 注意：FROM 之前声明的 ARG 在 stage 内不可见，必须在 FROM 后重新声明才能透传进 RUN。
+ARG APT_MIRROR=mirrors.aliyun.com
+ARG PGDG_APT_BASE=http://apt.postgresql.org/pub/repos/apt
 ARG PIP_INDEX_URL=https://mirrors.aliyun.com/pypi/simple/
 
 WORKDIR /app
@@ -18,15 +20,15 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
   && printf "deb http://%s/debian bookworm-updates main\n" "$mirror" >> /etc/apt/sources.list \
   && printf "deb http://%s/debian-security bookworm-security main\n" "$mirror" >> /etc/apt/sources.list \
   && rm -f /etc/apt/sources.list.d/debian.sources \
-  && apt-get update -o Acquire::Retries=5 -o Acquire::http::Timeout=30 \
-  && apt-get install -y --no-install-recommends ca-certificates curl gnupg \
+  && apt-get update -o Acquire::Retries=5 -o Acquire::http::Timeout=120 \
+  && apt-get install -y --no-install-recommends -o Acquire::Retries=5 -o Acquire::http::Timeout=120 ca-certificates curl gnupg \
   && mkdir -p /usr/share/postgresql-common/pgdg \
   && curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc \
     | gpg --dearmor -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.gpg \
-  && echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.gpg] http://apt.postgresql.org/pub/repos/apt bookworm-pgdg main" \
+  && echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.gpg] ${PGDG_APT_BASE} bookworm-pgdg main" \
     > /etc/apt/sources.list.d/pgdg.list \
-  && apt-get update -o Acquire::Retries=5 -o Acquire::http::Timeout=30 \
-  && apt-get install -y --no-install-recommends sqlite3 postgresql-client-16 python3 python3-pip python3-pil fonts-noto-cjk ffmpeg libgl1-mesa-glx chromium \
+  && apt-get update -o Acquire::Retries=5 -o Acquire::http::Timeout=120 \
+  && apt-get install -y --no-install-recommends -o Acquire::Retries=5 -o Acquire::http::Timeout=120 sqlite3 postgresql-client-16 python3 python3-pip python3-pil fonts-noto-cjk ffmpeg libgl1-mesa-glx chromium \
   && rm -rf /var/lib/apt/lists/* \
   # PySceneDetect: 视频镜头切分（detect-content / list-scenes），供 decompose 镜头分解复用。
   # 依赖 ffmpeg(已装) 抽帧 + opencv(libgl1-mesa-glx 提供运行时 libGL)。

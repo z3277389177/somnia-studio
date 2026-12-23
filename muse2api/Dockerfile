@@ -1,4 +1,8 @@
-FROM python:3.11-slim-bookworm
+ARG DOCKERHUB_REGISTRY=docker.io
+FROM ${DOCKERHUB_REGISTRY}/python:3.11-slim-bookworm
+
+ARG APT_MIRROR=mirrors.aliyun.com
+ARG PIP_INDEX_URL=https://mirrors.aliyun.com/pypi/simple/
 
 # 基础环境与 Chromium 安装
 ENV DEBIAN_FRONTEND=noninteractive \
@@ -16,7 +20,11 @@ LABEL org.opencontainers.image.revision=$BUILD_SHA
 WORKDIR /app
 
 # 安装 Chromium、中文字体与核心依赖
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN if [ -n "${APT_MIRROR}" ]; then \
+      sed -i "s|deb.debian.org|${APT_MIRROR}|g" /etc/apt/sources.list.d/debian.sources; \
+    fi \
+    && apt-get update -o Acquire::Retries=5 -o Acquire::http::Timeout=300 \
+    && apt-get install -y --no-install-recommends -o Acquire::Retries=5 -o Acquire::http::Timeout=300 \
     chromium \
     ffmpeg \
     fonts-wqy-zenhei \
@@ -30,7 +38,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # 安装 Python 依赖
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir -i "${PIP_INDEX_URL}" -r requirements.txt
 
 # 复制代码与必要目录
 COPY admin.html app.py cdp.py config.py engine.py store.py proxy.py generation_timing.py thumbnails.py version.json ./

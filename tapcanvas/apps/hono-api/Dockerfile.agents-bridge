@@ -5,6 +5,7 @@ ARG NPM_REGISTRY=https://registry.npmmirror.com
 FROM ${DOCKERHUB_REGISTRY}/node:22.19.0-bookworm-slim
 
 ARG NPM_REGISTRY=https://registry.npmmirror.com
+ARG APT_MIRROR=mirrors.aliyun.com
 
 ENV PNPM_HOME="/pnpm"
 ENV PATH="${PNPM_HOME}:${PATH}"
@@ -25,8 +26,12 @@ WORKDIR /runtime/workspace
 RUN --mount=type=cache,target=/root/.npm,sharing=locked \
   npm config set registry "${NPM_REGISTRY}" \
   && npm install -g pnpm@10.8.1 \
-  && apt-get update \
-  && apt-get install -y --no-install-recommends python3 python-is-python3 python3-openpyxl unzip file \
+  && if [ -n "${APT_MIRROR}" ] && [ -f /etc/apt/sources.list.d/debian.sources ]; then \
+       sed -i "s|deb.debian.org|${APT_MIRROR}|g" /etc/apt/sources.list.d/debian.sources; \
+     fi \
+  && apt-get update -o Acquire::Retries=5 -o Acquire::http::Timeout=120 \
+  && apt-get install -y --no-install-recommends -o Acquire::Retries=5 -o Acquire::http::Timeout=120 \
+       python3 python-is-python3 python3-openpyxl unzip file \
   && rm -rf /var/lib/apt/lists/*
 
 EXPOSE 8799
