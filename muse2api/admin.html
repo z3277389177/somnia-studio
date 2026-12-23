@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="muse2api-base" content="__MUSE2API_BASE__">
 <title>muse2api · 账号池控制台</title>
 <style>
   :root{
@@ -11,7 +12,16 @@
     --line:#1f2a40; --line2:#2c3a57; --text:#edf1f9; --muted:#93a0b8;
     --accent:#4f8cff; --accent2:#2563eb; --acc:var(--accent);
     --ok:#34d399; --bad:#f87171; --warn:#fbbf24; --purple:#a78bfa;
-    --radius:12px; --shadow:0 8px 28px rgba(0,0,0,.26);
+    --accent-hi:#7cb0ff; --bad-text:#fca5a5; --warn-text:#fcd34d;
+    --err-bg:rgba(248,113,113,.10); --err-line:rgba(248,113,113,.42);
+    --warn-bg:rgba(251,191,36,.10); --warn-line:rgba(251,191,36,.42);
+    --ok-bg:rgba(52,211,153,.10); --ok-line:rgba(52,211,153,.38);
+    --info-bg:rgba(79,140,255,.10); --info-line:rgba(79,140,255,.40);
+    --radius:12px; --radius-sm:9px; --radius-pill:999px;
+    --shadow:0 8px 28px rgba(0,0,0,.26);
+    --shadow-card:inset 0 1px 0 rgba(255,255,255,.045),0 8px 28px rgba(0,0,0,.26);
+    --focus-ring:0 0 0 3px rgba(79,140,255,.28);
+    --topbar-h:58px; --control-h:44px;
   }
   *{box-sizing:border-box;scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
   *::-webkit-scrollbar{width:8px;height:8px}
@@ -53,16 +63,29 @@
   .pill.on .led{background:var(--ok);box-shadow:0 0 8px var(--ok)}
   .pill.off .led{background:var(--bad);box-shadow:0 0 8px var(--bad)}
 
-  .keybox{
-    min-width:0;max-width:100%;display:flex;align-items:center;gap:6px;
-    background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:3px 5px 3px 11px;
-    transition:border-color .15s,box-shadow .15s
+  /* 登录态 + 退出入口（替代旧 .keybox） */
+  .authbox{display:inline-flex;align-items:center;gap:7px;min-width:0}
+  .authbox[hidden]{display:none}
+  .authbox .pill{padding:5px 11px}
+  .logout-btn{
+    display:inline-flex;align-items:center;gap:6px;
+    border:1px solid var(--line);background:var(--panel);color:var(--muted);
+    border-radius:var(--radius-sm,9px);padding:6px 11px;font-size:12px;font-weight:600;line-height:1.4;
+    box-shadow:none;
+    transition:border-color .12s,color .12s,background .12s
   }
-  .keybox:hover{border-color:var(--line2)}
-  .keybox:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px rgba(79,140,255,.15)}
-  .keybox input{min-width:0;flex:1 1 120px;background:transparent;border:0;color:var(--text);outline:none;box-shadow:none;width:210px;font-size:12.5px;font-family:ui-monospace,monospace}
-  .keybox input:focus{border:0;box-shadow:none}
-  .keybox button{padding:5px 10px;font-size:12px}
+  .logout-btn:hover:not(:disabled){color:var(--text);border-color:rgba(248,113,113,.55);background:rgba(248,113,113,.10)}
+  .logout-btn:disabled{opacity:.68;cursor:not-allowed;transform:none}
+  .logout-btn svg{width:15px;height:15px;flex:0 0 15px}
+  .logout-btn .spinner{
+    display:none;width:13px;height:13px;border-radius:50%;flex:0 0 auto;
+    border:1.8px solid rgba(255,255,255,.30);border-top-color:currentColor;
+    animation:spin .7s linear infinite
+  }
+  .logout-btn[aria-busy="true"] .spinner{display:inline-block}
+  .logout-btn[aria-busy="true"] .ic-out{display:none}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  body.auth-lost main,body.auth-lost aside.sidebar{visibility:hidden}
 
   /* ---------- 布局（顶栏 + 左侧边栏 + 右侧工作区） ---------- */
   .app-shell{display:flex;align-items:stretch;min-height:calc(100vh - var(--header-h,58px))}
@@ -556,11 +579,7 @@
   .banner .ic{font-size:20px;line-height:1.2}
   .banner b{color:var(--warn)}
   .banner code{background:rgba(0,0,0,.35);padding:2px 7px;border-radius:5px;color:#7dd3fc;font-size:12.5px}
-  .keybox.miss{border-color:rgba(251,191,36,.75);box-shadow:0 0 0 3px rgba(251,191,36,.12);animation:pulse 1.8s infinite}
   @keyframes pulse{0%,100%{box-shadow:0 0 0 3px rgba(251,191,36,.12)}50%{box-shadow:0 0 0 5px rgba(251,191,36,.05)}}
-  .keybox .lbl{font-size:11.5px;color:var(--muted);padding-left:4px;white-space:nowrap}
-  .keybox.ok .lbl{color:var(--ok)}
-  .keybox.miss .lbl{color:var(--warn)}
   .langsel{
     width:auto;flex:0 0 auto;background:var(--panel);color:var(--text);
     border:1px solid var(--line2);border-radius:999px;padding:5px 12px;font-size:12px;cursor:pointer
@@ -610,7 +629,9 @@
   @media (max-width:768px){
     .hwrap{gap:10px;padding:10px 12px}
     .pills{margin-left:0;width:100%}
-    .keybox{flex:1 1 200px}
+    .authbox .pill{display:none}
+    .logout-btn{padding:7px 10px;min-height:36px}
+    .langsel{min-height:36px}
     main{padding:12px}
     .card{padding:12px}
     .banner{padding:12px}
@@ -630,7 +651,7 @@
 </head>
 <body>
 
-<header>
+<header id="topbar" data-auth-state="loading">
   <div class="hwrap">
     <div class="logo">
       <span class="dot"></span>muse2api <small>Muse 网页额度 · 反代 API</small>
@@ -643,11 +664,14 @@
       <span class="pill" id="pAcc"><span class="led"></span>账号 <b>—</b></span>
       <span class="pill" id="pBr"><span class="led"></span>浏览器 <b>—</b></span>
       <span class="live" id="live"><span class="led"></span>自动刷新</span>
-      <span class="keybox" id="keyBox">
-        <span class="lbl" id="keyLbl">API Key</span>
-        <input id="key" type="password" placeholder="粘贴 API Key" autocomplete="off">
-        <button class="ghost mini" onclick="saveKey()">保存</button>
-      </span>
+      <div class="authbox" id="sessionBox" data-state="loading" hidden>
+        <span class="pill on" id="sessionLabel"><span class="led"></span>已登录</span>
+        <button class="logout-btn" id="logoutBtn" type="button" data-state="idle" aria-busy="false" onclick="doLogout()">
+          <span class="spinner sm" id="logoutSpinner" aria-hidden="true"></span>
+          <svg class="ic-out" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          <span id="logoutLabel">退出登录</span>
+        </button>
+      </div>
       <select id="langSel" class="langsel" data-no-i18n onchange="setLang(this.value)" title="Language / 语言">
         <option value="zh">中文</option>
         <option value="en">English</option>
@@ -731,21 +755,9 @@
     </div>
   </div>
 
-  <div class="banner" id="authBanner">
-    <span class="ic">🔑</span>
-    <div data-i18n="auth-banner">
-      <b>需要先填入 API Key，页面才能读到数据</b><br>
-      <span style="color:var(--muted)">
-        API Key 是这个服务自己的「访问密码」，用来防止别人白用你的 Muse 账号额度。
-        它<b style="color:var(--text)">不是</b> Muse 的账号密码，是部署时自动生成的一串随机字符。<br>
-        粘贴后自动验证，仅在本页生效。点击「保存」或按回车，下次打开时自动使用。
-      </span>
-    </div>
-  </div>
-
   <div class="notice-card" id="extensionUpgradeNotice" role="note">
     <span class="notice-ic" aria-hidden="true">⚠️</span>
-    <div class="notice-body" data-i18n="extension-upgrade-notice"><b>重要：请手动升级浏览器插件至 1.0.3</b><br>更新服务不会自动升级已加载的扩展。下载新包，替换原扩展目录文件，再到 <code>chrome://extensions</code> 或 <code>edge://extensions</code> 点击“重新加载”。不同浏览器个人资料需分别升级。<br><a href="/admin/extension">下载扩展 1.0.3</a>；油猴用户请升级脚本至 1.1.2。</div>
+    <div class="notice-body" data-i18n="extension-upgrade-notice"><b>重要：请手动升级浏览器插件至 1.0.3</b><br>更新服务不会自动升级已加载的扩展。下载新包，替换原扩展目录文件，再到 <code>chrome://extensions</code> 或 <code>edge://extensions</code> 点击“重新加载”。不同浏览器个人资料需分别升级。<br><a href="/admin/extension" data-base-href="/admin/extension">下载扩展 1.0.3</a>；油猴用户请升级脚本至 1.1.2。</div>
     <button class="notice-close" type="button" aria-label="关闭提示" onclick="this.parentElement.style.display='none'">×</button>
   </div>
 
@@ -904,7 +916,7 @@
               解压到一个你不会删掉的目录，比如 <code>D:\muse2api-extension</code>。
             </div>
             <div class="step-btns">
-              <a class="btnlike" href="/admin/extension" download>⬇ 下载 muse2api-extension.zip</a>
+              <a class="btnlike" href="/admin/extension" data-base-href="/admin/extension" download>⬇ 下载 muse2api-extension.zip</a>
               <button class="ghost" onclick="loadExtFiles()">查看包含哪些文件</button>
             </div>
             <div class="hint" id="extFiles" style="margin:8px 0 0"></div>
@@ -1056,8 +1068,8 @@
           <div style="flex:2">
             <label>① 下载脚本</label>
             <div class="copyline">
-              <a class="btnlike ghostlike" href="/admin/cookie-helper?download=1" download>⬇ get_muse_cookie.py</a>
-              <a class="btnlike ghostlike" href="/admin/cookie-helper" target="_blank">查看源码</a>
+              <a class="btnlike ghostlike" href="/admin/cookie-helper?download=1" data-base-href="/admin/cookie-helper?download=1" download>⬇ get_muse_cookie.py</a>
+              <a class="btnlike ghostlike" href="/admin/cookie-helper" data-base-href="/admin/cookie-helper" target="_blank">查看源码</a>
             </div>
           </div>
           <div style="flex:4;min-width:0">
@@ -1480,6 +1492,7 @@ t = requests.post(<span class="s">"BASE/v1/videos"</span>, json={<span class="s"
             </div>
           </div>
         </div>
+        <div class="hint" style="margin:10px 0 0" data-i18n="admin-password-reset-hint">管理员密码用于登录本后台，不在此处展示或修改；如需查看或重置，请在服务器本地按登录页「如何获取密码？」说明操作。</div>
         <div class="hint" style="margin:14px 0 0" data-i18n="model-names-hint">
           模型名：<code>muse-spark</code>（对话/代码）、<code>muse-image</code>（生图）、<code>muse-video</code>（生视频）。
           完整调用示例见「接入文档」页签。
@@ -2025,11 +2038,83 @@ const I18N_EN = {
   "免费方案": "Free",
   "免費方案": "Free",
   "✓ 会话有效，可正常生成": "✓ Session valid; generation should work",
-  "✗ 保活失败: 未知错误": "✗ Keep-alive failed: unknown error",
+  "✗ 保活失败: 未知错误": "✗ Keep-alive failed: unknown error",  "muse2api · 管理后台登录": "muse2api · Admin sign-in",
+  "Switch language / 切换语言": "Switch language",
+  "已登录，正在进入后台…": "Already signed in. Redirecting…",
+  "正在跳转到目标页面，无需重复登录。": "Taking you to your destination — no need to sign in again.",
+  "如未自动跳转，请点击这里进入后台": "If not redirected automatically, click here to open the console",
+  "登录管理后台": "Sign in to Admin",
+  "输入管理员密码以继续": "Enter the administrator password to continue",
+  "管理员密码": "Administrator password",
+  "请输入部署时生成的管理员密码（不是 /v1 API Key）。": "Enter the administrator password generated at deployment (not the /v1 API Key).",
+  "请输入管理员密码": "Enter the administrator password",
+  "显示密码": "Show password",
+  "隐藏密码": "Hide password",
+  "登录": "Sign in",
+  "正在登录…": "Signing in…",
+  "不要把密码或密钥写进 URL、截图或 Issue；生产环境请通过受信任的 HTTPS 地址访问。": "Never put passwords or keys in URLs, screenshots, or issues. In production, always access over a trusted HTTPS address.",
+  "如何获取密码？": "How to get your password?",
+  "两类凭据 × 三种部署方式": "Two credentials × three deployments",
+  "① 凭据类型": "① Credential type",
+  "② 部署方式": "② Deployment",
+  "凭据类型 / Credential type": "Credential type",
+  "部署方式 / Deployment": "Deployment",
+  "登录后台": "Console sign-in",
+  "/v1 接口调用": "/v1 API calls",
+  "源码 · systemd": "Source · systemd",
+  "Windows 裸机": "Windows bare metal",
+  "初始来源": "Initial source",
+  "查看位置": "Where to view",
+  "重置方式": "How to reset",
+  "管理员密码错误，请检查后重试": "Incorrect administrator password. Check it and try again.",
+  "请求格式不支持": "Unsupported request format",
+  "尝试过于频繁，请稍后再试": "Too many attempts. Please try again later.",
+  "无法连接服务，请检查网络后重试": "Cannot reach the service. Check your network and try again.",
+  "服务暂时不可用，请稍后重试": "Service temporarily unavailable. Please try again later.",
+  "登录已失效，请重新登录": "Your session has expired. Please sign in again.",
+  "已退出登录": "You have been signed out.",
+  "切换为英文": "Switch to English",
+  "切换为中文": "Switch to Chinese",
+  "已登录": "Signed in",
+  "退出登录": "Sign out",
+  "正在退出…": "Signing out…",
+  "未登录或凭据无效": "Not signed in or credentials are invalid",
+  "登录状态已失效，请重新登录": "Your session has expired. Please sign in again.",
+  "（登录后这里会生成完整命令）": "(The full command will appear here after signing in)",
+  "请求来源校验失败": "Request origin check failed",
+  "管理员密码用于登录本后台，不在此处展示或修改；如需查看或重置，请在服务器本地按登录页「如何获取密码？」说明操作。": "The administrator password is used to sign in to this console and is neither shown nor changed here. To view or reset it, follow \"How to get your password?\" on the sign-in page on the server.",
+  "# 查看（自动生成）\ndocker compose exec muse2api cat /app/data/admin_password\n# 或宿主机：cat ./data/admin_password\n# 重置（自动生成）：删除后重启\nrm ./data/admin_password && docker compose restart muse2api": "# View (auto-generated)\ndocker compose exec muse2api cat /app/data/admin_password\n# or on host: cat ./data/admin_password\n# Reset (auto-generated): delete and restart\nrm ./data/admin_password && docker compose restart muse2api",
+  "sudo -u ubuntu grep '^MUSE2API_ADMIN_PASSWORD=' /opt/muse2api/.env\n# 编辑 /opt/muse2api/.env 后重启\nsudo systemctl restart muse2api": "sudo -u ubuntu grep '^MUSE2API_ADMIN_PASSWORD=' /opt/muse2api/.env\n# edit /opt/muse2api/.env, then restart\nsudo systemctl restart muse2api",
+  "Select-String -Path .env -Pattern '^MUSE2API_ADMIN_PASSWORD='\n# 编辑 .env 后重启\ndeploy\\windows\\muse2api.bat restart": "Select-String -Path .env -Pattern '^MUSE2API_ADMIN_PASSWORD='\n# edit .env, then restart\ndeploy\\windows\\muse2api.bat restart",
+  "cat ./data/muse2api.key      # 自动生成：宿主机数据卷路径\ngrep '^MUSE2API_KEY=' .env  # 显式设置：宿主机 .env": "cat ./data/muse2api.key      # auto-generated: host data volume path\ngrep '^MUSE2API_KEY=' .env  # explicitly set: host .env",
+  "Select-String '^MUSE2API_KEY=' .env": "Select-String '^MUSE2API_KEY=' .env",
 };
 /* 含富文本的块：data-i18n="key" → 英文 innerHTML（须保留原有子元素的 id/class/属性） */
 const I18N_EN_HTML = {
-  "extension-upgrade-notice": "<b>Important: manually upgrade the extension to 1.0.3</b><br>Updating the service does not update unpacked extensions. Replace files in the original folder and click Reload at <code>chrome://extensions</code> or <code>edge://extensions</code>, separately for each browser profile.<br><a href=\"/admin/extension\">Download extension 1.0.3</a>; upgrade the userscript to 1.1.2.",
+  "login-help-intro": "This service has two separate credentials that must not be mixed: the <b>administrator password</b> is only for signing in to this console, and <code>MUSE2API_KEY</code> is for <code>/v1</code> API calls. The notes below only describe where to look and how to reset — they never show real passwords or keys.",
+  "login-help-admin-intro": "The standalone administrator password signs in to this console only and is independent of <code>MUSE2API_KEY</code>; there is <b>no in-console password change</b> (TD-01). On first start it is generated as <code>adm_</code> + 48 hex characters, or specified at deployment via <code>MUSE2API_ADMIN_PASSWORD</code> (an explicit environment variable takes precedence). Viewing and resetting happen on the server. Resetting it invalidates the old password immediately and <b>signs out every signed-in device</b>; <code>MUSE2API_KEY</code> and <code>/v1</code> calls are unaffected.",
+  "login-help-apikey-intro": "<code>MUSE2API_KEY</code> authenticates downstream <code>/v1/*</code> API calls and remains supported as a Header Key for admin APIs (<code>Authorization: Bearer</code> or <code>x-api-key</code>). It <strong>cannot</strong> be used to sign in to this page. After rotation the old key stops working immediately — update downstream callers.",
+  "login-help-admin-docker-source": "Generated on first start (<code>adm_</code> + 48 hex) into the data volume, or specified via <code>MUSE2API_ADMIN_PASSWORD</code> from the host <code>.env</code> / compose (explicit environment variable wins).",
+  "login-help-admin-docker-view": "Auto-generated: data volume <code>/app/data/admin_password</code> (host <code>./data/admin_password</code>, mode 0600); explicit: check host <code>.env</code> or platform environment variables.",
+  "login-help-admin-docker-reset": "Auto-generated: delete <code>./data/admin_password</code> and run <code>docker compose restart muse2api</code>; or set <code>MUSE2API_ADMIN_PASSWORD=</code> in the host <code>.env</code> and run <code>docker compose up -d</code>. The old password and all existing sessions stop working immediately.",
+  "login-help-admin-source-source": "Generated on first start (<code>adm_</code> + 48 hex) into the project-root <code>.env</code>, or set explicitly in the systemd unit / shell (explicit environment variable wins).",
+  "login-help-admin-source-view": "Using <code>/opt/muse2api</code> as the source deployment example: check the <code>MUSE2API_ADMIN_PASSWORD=</code> line in <code>/opt/muse2api/.env</code>; if set explicitly, check the systemd unit / shell environment.",
+  "login-help-admin-source-reset": "Edit or remove the line in <code>/opt/muse2api/.env</code> (removing it regenerates on next start), then run <code>sudo systemctl restart muse2api</code>; if set explicitly, change the environment variable itself. The old password and all existing sessions stop working immediately.",
+  "login-help-admin-windows-source": "Generated on first start (<code>adm_</code> + 48 hex) into the project-root <code>.env</code>, or set explicitly via the system / process environment variable <code>MUSE2API_ADMIN_PASSWORD</code> (wins).",
+  "login-help-admin-windows-view": "The <code>MUSE2API_ADMIN_PASSWORD=</code> line in the project-root <code>.env</code> (PowerShell command below), or the system / process environment variable.",
+  "login-help-admin-windows-reset": "Edit or remove the line in the project-root <code>.env</code> (removing it regenerates on next start), then run <code>deploy\\windows\\muse2api.bat restart</code>; if set explicitly, change the environment variable itself. The old password and all existing sessions stop working immediately.",
+  "login-help-admin-warning": "<b>Caution:</b> There is no in-console password change (TD-01) — modify or reset on the server; all signed-in devices must sign in again afterwards. This page only accepts the administrator password; <code>MUSE2API_KEY</code> cannot be used to sign in.",
+  "login-help-apikey-docker-source": "When <code>MUSE2API_KEY</code> is not set explicitly, generated on first start as <code>m2a_</code> + 48 hex characters; an explicit environment variable takes precedence.",
+  "login-help-apikey-docker-view": "Auto-generated key lives in the data volume at <code>/app/data/muse2api.key</code> (mapped to host <code>./data/muse2api.key</code> by default); when set explicitly, check the host <code>.env</code> or deployment platform environment variables.",
+  "login-help-apikey-docker-reset": "After signing in, use Settings → API access → Regenerate. If the key is explicitly set by the deployment environment this returns 409 — change <code>MUSE2API_KEY</code> and recreate/restart the container. The old key stops working immediately.",
+  "login-help-apikey-source-source": "Generated on first start into <code>MUSE2API_KEY=</code> in the project-root <code>.env</code>, or specified in <code>.env</code> before deployment.",
+  "login-help-apikey-source-view": "The <code>MUSE2API_KEY=</code> entry in the project-root <code>.env</code>. Keep file permissions restricted and never commit it to Git.",
+  "login-help-apikey-source-reset": "After signing in, use Settings → API access → Regenerate (writes back to <code>.env</code>), or edit <code>.env</code> and restart the service. The old key stops working immediately.",
+  "login-help-apikey-windows-source": "Same as source deployment: reads <code>MUSE2API_KEY</code> from the project-root <code>.env</code>; follow the repository Windows deploy script.",
+  "login-help-apikey-windows-view": "The <code>MUSE2API_KEY=</code> entry in the project-root <code>.env</code>.",
+  "login-help-apikey-windows-reset": "After signing in, use Settings → API access → Regenerate, or edit <code>.env</code> and restart via the Windows deploy script. The old key stops working immediately.",
+  "login-help-apikey-warning": "<b>Caution:</b> <code>MUSE2API_KEY</code> also works as a Header Key for admin APIs — do not share it with untrusted downstream users. Update downstream callers and scripts after rotation.",
+  "extension-upgrade-notice": "<b>Important: manually upgrade the extension to 1.0.3</b><br>Updating the service does not update unpacked extensions. Replace files in the original folder and click Reload at <code>chrome://extensions</code> or <code>edge://extensions</code>, separately for each browser profile.<br><a href=\"/admin/extension\" data-base-href=\"/admin/extension\">Download extension 1.0.3</a>; upgrade the userscript to 1.1.2.",
   "repo-status-desc": "Comparing your local version with the latest version in the official GitHub repository… (online upgrades keep your <code>.env</code> keys and the <code>data/</code> Account Pool and media data)",
   "auth-banner": "\n      <b>Enter your API Key first so the page can load data</b><br>\n      <span style=\"color:var(--muted)\">\n        The API Key is this service's own \"access password\". It stops other people from using your Muse account quota.\n        It is <b style=\"color:var(--text)\">not</b> your Muse password. It is a random string generated at deploy time.<br>\n        Paste to verify and use the key on this page. Click Save or press Enter to remember it in this browser.\n      </span>\n    ",
   "model-names-hint": "\n        Model names: <code>muse-spark</code> (chat/code), <code>muse-image</code> (images), <code>muse-video</code> (videos).\n        See the \"Integration Docs\" tab for full examples.\n      ",
@@ -2218,7 +2303,8 @@ function translateTree(root){
   while (w.nextNode()) if (HAN_RE.test(w.currentNode.nodeValue)) nodes.push(w.currentNode);
   nodes.forEach(translateTree);
 }
-document.getElementById('langSel').value = LANG;
+const langSelEl = document.getElementById('langSel');
+if (langSelEl) langSelEl.value = LANG;
 if (LANG === 'en') {
   document.documentElement.lang = 'en';
   document.title = t(document.title);
@@ -2238,68 +2324,175 @@ if (LANG === 'en') {
 
 /* ================= 基础 ================= */
 const $ = id => document.getElementById(id);
-const KEY_STORE = 'muse2api_key';
-let KEY = localStorage.getItem(KEY_STORE) || new URLSearchParams(location.search).get('key') || '';
-$('key').value = KEY;
-$('dBase').textContent = location.origin + '/v1';
 
-/* 登录状态：控制提示条和 Key 输入框高亮 */
-let authOK = null;
-function setAuth(ok){
-  if (authOK === ok) return;
-  authOK = ok;
-  $('authBanner').classList.toggle('show', !ok);
-  $('keyBox').classList.toggle('ok', ok);
-  $('keyBox').classList.toggle('miss', !ok);
-  $('keyLbl').textContent = ok ? '✓ 已登录' : KEY ? 'API Key 无效' : 'API Key 必填';
-}
+/* 对外路径前缀 BASE：后端注入 <meta name="muse2api-base">；未注入时回退 "" */
+const BASE = (() => {
+  const meta = document.querySelector('meta[name="muse2api-base"]');
+  let raw = meta ? (meta.getAttribute('content') || '') : '';
+  if (!raw || raw === '__MUSE2API_BASE__') return '';
+  raw = raw.trim();
+  if (!raw) return '';
+  if (raw.charAt(0) !== '/') raw = '/' + raw;
+  return raw.replace(/\/+$/, '');
+})();
+function outer(path){ return BASE + path; }
+function tr(s){ return typeof t === 'function' ? t(s) : s; }
 
-let keyAttempt = 0;
-$('key').addEventListener('input', event => {
-  ++keyAttempt; // Ignore pending validation if the user edits the field.
-  if (event.inputType === 'insertFromPaste' && event.target.value.trim()) saveKey(false);
-});
-$('key').addEventListener('keydown', event => {
-  if (event.key === 'Enter' && !event.isComposing) saveKey();
-});
-
-async function saveKey(remember = true){
-  const candidate = $('key').value.trim();
-  const attempt = ++keyAttempt;
-  if (!candidate){
-    KEY = '';
-    localStorage.removeItem(KEY_STORE);
-    authOK = null;
-    setAuth(false);
-    toast('已清除 API Key', 'warn');
-    return;
-  }
-  // Validate before replacing a working key or writing to browser storage.
+/* 旧本地存储与 URL ?key= 清理：不作为登录态、不迁移、不提示（TD-07） */
+(function cleanupLegacyKey(){
+  try { localStorage.removeItem('muse2api_key'); } catch (e) {}
   try {
-    const r = await fetch('/admin/status', {headers:{Authorization:'Bearer ' + candidate}});
-    if (attempt !== keyAttempt) return;
-    if (r.status === 401){
-      $('key').value = KEY;
-      return toast('密钥无效，请检查粘贴的内容', 'bad');
+    const u = new URL(location.href);
+    if (u.searchParams.has('key')) {
+      u.searchParams.delete('key');
+      history.replaceState(null, '', u.pathname + u.search + u.hash);
     }
-    if (!r.ok || typeof (await r.json()).browser_running !== 'boolean') throw new Error();
-  } catch (e) {
-    if (attempt === keyAttempt) toast('无法验证密钥，请稍后重试', 'warn');
-    return;
-  }
-  if (attempt !== keyAttempt) return;
-  KEY = candidate;
-  setAuth(true);
-  if (remember){
-    try {
-      localStorage.setItem(KEY_STORE, KEY);
-      toast('API Key 已保存到本机浏览器，下次打开自动带上', 'ok');
-    } catch (e) { toast('本页已登录，浏览器未能保存密钥', 'warn'); }
-  } else {
-    toast('已验证，仅本页有效。点击「保存」可记住密钥', 'ok');
-  }
-  refreshAll();
+  } catch (e) {}
+})();
+
+/* 登录态 / CSRF（Cookie 会话；前端不保存 API Key，也不发送 Authorization） */
+let csrfToken = '';
+let authOK = null;
+let sessionVia = null;
+let unauthorizedRedirected = false;
+let loggingOut = false;
+
+if ($('dBase')) $('dBase').textContent = location.origin + outer('/v1');
+
+/* 带 BASE 前缀的站内链接（data-base-href 标注原始站内路径） */
+function applyBaseLinks(){
+  document.querySelectorAll('[data-base-href]').forEach(el => {
+    const raw = el.getAttribute('data-base-href') || '';
+    if (raw.charAt(0) === '/' && raw.charAt(1) !== '/') el.setAttribute('href', outer(raw));
+  });
 }
+applyBaseLinks();
+
+/* 清理敏感 DOM（登出 / 会话失效 / bfcache 恢复前） */
+function clearSensitiveDom(){
+  document.body.classList.add('auth-lost');
+  realKey = '';
+  keyShown = false;
+  if ($('inBase')) $('inBase').value = '';
+  if ($('inKey')) $('inKey').value = '';
+  if ($('exBase')) $('exBase').value = '';
+  if ($('exKey')) $('exKey').value = '';
+  if ($('cmdText')) $('cmdText').textContent = '';
+  if ($('newCookie')) $('newCookie').value = '';
+  if ($('poolBody')) $('poolBody').innerHTML = '';
+  if ($('taskBody')) $('taskBody').innerHTML = '';
+  if ($('mediaGrid')) $('mediaGrid').innerHTML = '';
+  try { if (typeof _lastRepoStatus !== 'undefined') _lastRepoStatus = null; } catch (e) {}
+}
+
+function renderSession(data){
+  const box = $('sessionBox');
+  if (box) { box.hidden = false; box.setAttribute('data-state', 'signed-in'); }
+  const topbar = $('topbar');
+  if (topbar) topbar.setAttribute('data-auth-state', 'signed-in');
+  const btn = $('logoutBtn');
+  if (btn) {
+    btn.disabled = false;
+    btn.setAttribute('aria-busy', 'false');
+    btn.setAttribute('data-state', 'idle');
+  }
+  if ($('logoutLabel')) $('logoutLabel').textContent = tr('退出登录');
+}
+
+/* 首屏与 bfcache 恢复时获取当前会话（GET /admin/session）；401 走 handleUnauthorized() */
+async function loadSession(){
+  let r;
+  try {
+    r = await fetch(outer('/admin/session'), {
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: { 'Accept': 'application/json' }
+    });
+  } catch (e) {
+    throw new Error('无法连接服务，请检查网络后重试');
+  }
+  let data = null;
+  try { data = await r.json(); } catch (e) { data = null; }
+  if (r.status === 401) {
+    handleUnauthorized();
+    throw new Error('未登录或凭据无效');
+  }
+  if (!r.ok) {
+    const detail = data && typeof data.detail === 'string' ? data.detail : '';
+    throw new Error(detail || '服务暂时不可用，请稍后重试');
+  }
+  csrfToken = data && typeof data.csrf_token === 'string' ? data.csrf_token : '';
+  sessionVia = data && data.via ? data.via : null;
+  authOK = true;
+  unauthorizedRedirected = false;
+  document.body.classList.remove('auth-lost');
+  renderSession(data);
+  return data;
+}
+
+/* 会话失效统一处理：api() 与 loadSession() 共用（唯一入口） */
+function handleUnauthorized(){
+  if (unauthorizedRedirected) return;
+  unauthorizedRedirected = true;
+  csrfToken = '';
+  authOK = false;
+  clearSensitiveDom();
+  const u = new URL(location.href);
+  u.searchParams.delete('key');
+  const next = u.pathname + u.search;   // 已含 BASE 前缀
+  location.replace(outer('/login') + '?next=' + encodeURIComponent(next) + '&reason=expired');
+}
+
+/* 退出登录：无论响应结果，清空本地状态并跳转登录页（不带 next） */
+async function doLogout(){
+  if (loggingOut) return;
+  loggingOut = true;
+  const token = csrfToken;
+  const btn = $('logoutBtn');
+  if (btn) {
+    btn.disabled = true;
+    btn.setAttribute('aria-busy', 'true');
+    btn.setAttribute('data-state', 'loading');
+  }
+  if ($('topbar')) $('topbar').setAttribute('data-auth-state', 'signing-out');
+  if ($('sessionBox')) $('sessionBox').setAttribute('data-state', 'signing-out');
+  if ($('logoutLabel')) $('logoutLabel').textContent = tr('正在退出…');
+
+  let target = outer('/login?reason=logout');
+  try {
+    const headers = { 'Accept': 'application/json' };
+    if (token) headers['X-CSRF-Token'] = token;
+    const r = await fetch(outer('/admin/logout'), {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers
+    });
+    let data = null;
+    try { data = await r.json(); } catch (e) { data = null; }
+    if (r.ok && data && typeof data.redirect === 'string') {
+      const raw = data.redirect;
+      if (raw.charAt(0) === '/' && raw.charAt(1) !== '/' && raw.charAt(1) !== '\\' &&
+          !/[\u0000-\u001f]/.test(raw)) target = raw;
+    }
+  } catch (e) {}
+  csrfToken = '';
+  authOK = false;
+  clearSensitiveDom();
+  location.replace(target);
+}
+
+/* 浏览器后退 / bfcache 恢复：先清敏感 DOM，再重新校验会话并刷新数据 */
+window.addEventListener('pageshow', event => {
+  if (!event.persisted) return;
+  csrfToken = '';
+  authOK = null;
+  unauthorizedRedirected = false;
+  loggingOut = false;
+  clearSensitiveDom();
+  loadSession()
+    .then(() => { refreshAll(); })
+    .catch(() => {});
+});
 
 function toast(msg, kind){
   const d = document.createElement('div');
@@ -2312,20 +2505,23 @@ function toast(msg, kind){
 
 async function api(path, opts){
   opts = opts || {};
+  opts.credentials = 'same-origin';
   opts.headers = Object.assign({'Content-Type':'application/json'}, opts.headers || {});
-  const requestKey = KEY;
-  const checksAuth = ['/admin/status', '/admin/accounts', '/admin/apikey'].includes(path);
-  if (requestKey) opts.headers['Authorization'] = 'Bearer ' + requestKey;
-  const r = await fetch(path, opts);
+  const method = String(opts.method || 'GET').toUpperCase();
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(method) && csrfToken && !opts.headers['X-CSRF-Token']) {
+    opts.headers['X-CSRF-Token'] = csrfToken;
+  }
+  let r;
+  try {
+    r = await fetch(outer(path), opts);
+  } catch (e) {
+    throw new Error('无法连接服务，请检查网络后重试');
+  }
   const txt = await r.text();
   let data; try { data = JSON.parse(txt); } catch(e){ data = null; }
-  // Public update checks, proxy errors and responses for previous keys cannot prove login.
-  if (checksAuth && requestKey === KEY){
-    if (r.status === 401) setAuth(false);
-    else if (r.ok && data) setAuth(true);
-  }
   if (r.status === 401){
-    throw new Error('API Key 未填写或填写错误');
+    handleUnauthorized();
+    throw new Error('未登录或凭据无效');
   }
   if (!r.ok) {
     let msg = '';
@@ -2430,17 +2626,19 @@ let realKey = '';
 let keyShown = false;
 
 async function loadApikey(){
+  const fallbackBase = location.origin + outer('/v1');
   try{
     const d = await api('/admin/apikey');
     realKey = d.api_key || '';
-    $('inBase').value = d.base_url || (location.origin + '/v1');
+    $('inBase').value = d.base_url || fallbackBase;
     renderKey();
     fillExtFields(d.base_url);
     $('cmdText').textContent = buildCmd(d.base_url);
   }catch(e){
-    $('inBase').value = location.origin + '/v1';
-    fillExtFields(location.origin);
-    $('cmdText').textContent = '（先在右上角填入 API Key，这里会生成完整命令）';
+    if (authOK === false || document.body.classList.contains('auth-lost')) return;
+    $('inBase').value = fallbackBase;
+    fillExtFields('');
+    $('cmdText').textContent = tr('（登录后这里会生成完整命令）');
   }
 }
 
@@ -2455,7 +2653,7 @@ function renderKey(){
 function toggleKey(){ keyShown = !keyShown; renderKey(); }
 
 function buildCmd(baseUrl){
-  const root = (baseUrl || location.origin).replace(/\/v1\/?$/, '').replace(/\/+$/, '');
+  const root = (baseUrl || (location.origin + BASE)).replace(/\/v1\/?$/, '').replace(/\/+$/, '');
   return `python get_muse_cookie.py --base ${root} --key ${realKey || '你的API_KEY'} --label muse-01`;
 }
 
@@ -2480,7 +2678,7 @@ async function copyExKey(){ await copyText($('exKey').value); }
 
 /* 扩展方案：把 BASE URL / API Key 填进页面上的复制框 */
 function fillExtFields(baseUrl){
-  const root = (baseUrl || location.origin)
+  const root = (baseUrl || (location.origin + BASE))
     .replace(/\/v1\/?$/i, '').replace(/\/+$/, '');
   if ($('exBase')) $('exBase').value = root;
   if ($('exKey')) $('exKey').value = realKey || '';
@@ -2505,10 +2703,6 @@ async function rotateKey(){
   try{
     const d = await api('/admin/apikey/rotate', {method:'POST'});
     realKey = d.api_key;
-    ++keyAttempt;
-    KEY = d.api_key;
-    localStorage.setItem(KEY_STORE, KEY);
-    $('key').value = KEY;
     keyShown = true; renderKey();
     $('cmdText').textContent = buildCmd($('inBase').value);
     toast('已生成新 Key 并立即生效，本页已自动更新', 'ok');
@@ -2686,7 +2880,7 @@ async function loadPool(){
     }).join('');
   }catch(e){
     $('poolBody').innerHTML = authOK === false
-      ? '<tr><td colspan="10" class="empty">🔑 请先在右上角填入 API Key 并点「保存」</td></tr>'
+      ? '<tr><td colspan="10" class="empty">登录状态已失效，请重新登录</td></tr>'
       : `<tr><td colspan="10" class="empty">加载失败：${esc(e.message)}</td></tr>`;
   }
 }
@@ -3454,6 +3648,7 @@ function dismissUpdateBanner(){
 }
 
 async function loadRepoStatus(force){
+  if (!authOK) return;
   try{
     let s = await api('/admin/update/check' + (force ? '?force=true' : ''));
     _lastRepoStatus = s;
@@ -3513,6 +3708,7 @@ async function loadRepoStatus(force){
     if (box) box.innerHTML = html || '<span style="color:var(--muted)">暂无提交记录</span>';
     if (force) toast(state, sameRelease ? '' : s.up_to_date === true ? 'ok' : 'warn');
   }catch(e){
+    if (unauthorizedRedirected || !authOK) return;
     if ($('repoBadge')) { $('repoBadge').className = 'badge mute'; $('repoBadge').textContent = '待鉴权'; }
   }
 }
@@ -3534,7 +3730,7 @@ async function upgradeNow(){
     const waitReady = async () => {
       tries++;
       try{
-        const hr = await fetch('/healthz?t=' + Date.now(), {cache: 'no-store'});
+        const hr = await fetch(outer('/healthz?t=' + Date.now()), {cache: 'no-store'});
         if (hr.ok) { location.reload(); return; }
       }catch(_){}
       if (tries < 20) setTimeout(waitReady, 1000);
@@ -3595,12 +3791,25 @@ async function loadStatus(){
 
 function refreshAll(){ loadStatus(); loadPool(); loadApikey(); loadRepoStatus(false); }
 
-refreshAll();
+/* 首屏：先取会话（CSRF / 登录态），成功后再加载数据；401 由 loadSession() 统一跳转 */
+async function bootAdmin(){
+  try {
+    await loadSession();
+    refreshAll();
+  } catch (e) {
+    if (!document.body.classList.contains('auth-lost')) {
+      toast(e && e.message ? e.message : tr('无法连接服务，请检查网络后重试'), 'bad');
+    }
+  }
+}
+bootAdmin();
 setInterval(() => {
+  if (!authOK) return;
   loadStatus(); loadPool();
-  if ($('tab-tasks').classList.contains('active')) loadTasks();
+  if ($('tab-tasks') && $('tab-tasks').classList.contains('active')) loadTasks();
 }, 8000);
 setInterval(() => {
+  if (!authOK) return;
   loadRepoStatus(false);
 }, 60000);
 </script>
