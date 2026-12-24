@@ -124,7 +124,7 @@ class Config:
     api_key: str = field(default_factory=lambda: _env("MUSE2API_KEY", "").strip())
 
     # 管理面 Key（/admin/* header 通道专用；未配置时回退 api_key 以兼容旧部署）。
-    # 生产由部署环境以 env 注入（compose `:?` 必填），必须与生成 Key 不同值。
+    # 生产由部署环境以 env 可选注入（compose `:-`），严格双 Key 由 deploy.sh 校验强制（必填且 ≠ 生成 Key）。
     admin_key: str = field(default_factory=lambda: _env("MUSE2API_ADMIN_KEY", "").strip())
 
     # 管理后台独立登录密码（与 MUSE2API_KEY 用途分离；首次启动可自动生成）
@@ -221,7 +221,7 @@ class Config:
 
     @property
     def admin_key_file(self) -> str:
-        """Docker 形态兜底落盘路径（ADMIN_KEY_FROM_ENV 时不使用）。"""
+        """Docker 形态只读文件注入路径（存在则读取、从不生成；ADMIN_KEY_FROM_ENV 时不使用）。"""
         return os.path.join(self.data_dir, "admin.key")
 
     @property

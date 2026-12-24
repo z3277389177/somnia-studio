@@ -314,8 +314,9 @@ class AdminAuth:
         """Return (management key for the header channel, fallback_used).
 
         Falls back to the generation key when MUSE2API_ADMIN_KEY is absent so
-        legacy deployments keep working; production compose requires the
-        explicit value via ``:?``, making the strict two-key mode the default.
+        legacy deployments keep working; deploy.sh enforces the explicit value
+        in production (required and distinct), making the strict two-key mode
+        the default.
         """
         cfg = _cfg()
         admin_key = (getattr(cfg, "admin_key", "") or "").strip()
@@ -592,7 +593,7 @@ class AdminAuth:
                 parts = authorization.split(None, 1)
                 token = parts[1].strip() if len(parts) > 1 else ""
         # 管理 Key 分离（EXP-66 阶段 1）：header 通道校验管理 Key；未配置时
-        # 回退生成 Key 保持旧部署兼容（compose `:?` 必填使生产默认严格双 Key）。
+        # 回退生成 Key 保持旧部署兼容（deploy.sh 强制生产默认严格双 Key）。
         admin_key, fallback = self._resolve_admin_key()
         if token and admin_key and _const_eq(token, admin_key):
             if fallback:
