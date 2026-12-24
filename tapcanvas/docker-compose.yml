@@ -47,6 +47,8 @@ services:
       # 启动校验使用部署级 Muse 号池网关；Hono 每轮仍会传入 owner-scoped 精确地址与短期凭据。
       AGENTS_API_BASE_URL: ${AGENTS_API_BASE_URL:-http://muse2api:18610/v1}
       AGENTS_API_KEY: ${AGENTS_API_KEY:-${MUSE2API_API_KEY:-}}
+      # bridge 是纯生成面消费者（EXP-66 阶段 1）：显式置空 env_file 透传的管理 Key，收缩持有面。
+      MUSE2API_ADMIN_KEY: ""
       AGENTS_API_STYLE: ${AGENTS_API_STYLE:-chat}
       AGENTS_EMBEDDING_BASE_URL: ${AGENTS_EMBEDDING_BASE_URL:-}
       AGENTS_EMBEDDING_MODEL: ${AGENTS_EMBEDDING_MODEL:-doubao-embedding-vision-251215}
@@ -233,6 +235,9 @@ services:
       MUSE2API_BASE_URL: ${MUSE2API_BASE_URL_DOCKER:-http://muse2api:18610}
       LOCAL_ASSET_PUBLIC_BASE_URL: ${LOCAL_ASSET_PUBLIC_BASE_URL:-http://127.0.0.1:${WEB_DEV_HOST_PORT:-5175}/assets/local}
       MUSE2API_API_KEY: ${MUSE2API_API_KEY:-}
+      # 号池管理面 Key（EXP-66 阶段 1）：/admin/* 转发专用；未配置时 api 回退
+      # 生成 Key（旧行为）。生产由 deploy.sh 保证必填且 ≠ MUSE2API_API_KEY。
+      MUSE2API_ADMIN_KEY: ${MUSE2API_ADMIN_KEY:-}
       TAPCANVAS_API_INTERNAL_BASE: http://api:8788
       # media-worker(Go) gRPC：设了地址即启用（poster 抽帧优先走 worker，RPC 失败自动回退本地 ffmpeg）。
       # 整体回退 = 置空 MEDIA_WORKER_GRPC_ADDR 重建 api。
@@ -438,6 +443,8 @@ services:
       # 超限任务返回 RESOURCE_EXHAUSTED → api 回退本地。加副本优先于调大并发。
       MEDIA_WORKER_MAX_FFMPEG: ${MEDIA_WORKER_MAX_FFMPEG:-4}
       FFMPEG_SUBPROCESS_TIMEOUT_MS: ${FFMPEG_SUBPROCESS_TIMEOUT_MS:-900000}
+      # Go 代码不读号池凭证（OP-11 核验）：显式置空 env_file 透传的管理 Key（EXP-66 阶段 1）。
+      MUSE2API_ADMIN_KEY: ""
       HTTP_PROXY: ""
       HTTPS_PROXY: ""
       NO_PROXY: ""
@@ -515,6 +522,8 @@ services:
       VIDEO_RUN_RECOVERY: ${VIDEO_RUN_RECOVERY:-true}
       VIDEO_RUN_RECOVERY_STALE_MS: ${VIDEO_RUN_RECOVERY_STALE_MS:-300000}
       VIDEO_AUTHORING_DRIVE_STALE_MS: ${VIDEO_AUTHORING_DRIVE_STALE_MS:-5000}
+      # 仅生成面消费者（/v1/* 轮询，OP-11 核验）：显式置空 env_file 透传的管理 Key（EXP-66 阶段 1）。
+      MUSE2API_ADMIN_KEY: ""
       INPROCESS_MEDIA_RECOVERY_EVERY_MS: ${INPROCESS_MEDIA_RECOVERY_EVERY_MS:-60000}
       # 真实媒体一旦落入 task_results，用户级任务最多只等待一个 5 秒扫描窗口收口。
       INPROCESS_ASYNC_CONTINUATION_SWEEP_EVERY_MS: ${INPROCESS_ASYNC_CONTINUATION_SWEEP_EVERY_MS:-5000}
@@ -593,6 +602,8 @@ services:
       WORKFLOW_LOCAL_JAVASCRIPT_ENABLED: ${WORKFLOW_LOCAL_JAVASCRIPT_ENABLED:-true}
       # 显式清空，防止 env_file 把 Worker 自身错误切成远程代理。
       WORKFLOW_RUNTIME_REMOTE_BASE_URL: ""
+      # 仅生成面消费者（全 /v1/*，OP-11 核验）：显式置空 env_file 透传的管理 Key（EXP-66 阶段 1）。
+      MUSE2API_ADMIN_KEY: ""
       HTTP_PROXY: ""
       HTTPS_PROXY: ""
       http_proxy: ""
@@ -652,6 +663,8 @@ services:
       MUSE2API_BASE_URL: ${MUSE2API_BASE_URL_DOCKER:-http://muse2api:18610}
       LOCAL_ASSET_PUBLIC_BASE_URL: ${LOCAL_ASSET_PUBLIC_BASE_URL:-http://127.0.0.1:${WEB_DEV_HOST_PORT:-5175}/assets/local}
       AGENTS_BRIDGE_TIMEOUT_MS: "1800000"
+      # 仅生成面消费者（POST /v1/images/generations，OP-11 核验）：显式置空 env_file 透传的管理 Key（EXP-66 阶段 1）。
+      MUSE2API_ADMIN_KEY: ""
       HTTP_PROXY: ""
       HTTPS_PROXY: ""
       http_proxy: ""

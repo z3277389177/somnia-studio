@@ -111,6 +111,9 @@ services:
       # 容器内走 Compose 服务名；独立变量避免同一 .env 的 host-local 地址污染容器网络。
       MUSE2API_BASE_URL: ${MUSE2API_BASE_URL_DOCKER:-http://muse2api:18610}
       MUSE2API_API_KEY: ${MUSE2API_API_KEY:?MUSE2API_API_KEY is required}
+      # 号池管理面 Key（EXP-66 阶段 1）：/admin/* 转发专用；未配置时 api 回退
+      # 生成 Key（旧行为）。生产严格双 Key 由 deploy.sh 校验保证（必填且 ≠ 生成 Key）。
+      MUSE2API_ADMIN_KEY: ${MUSE2API_ADMIN_KEY:-}
       TAPCANVAS_API_INTERNAL_BASE: http://api:8788
       AGENTS_BRIDGE_TOKEN: ${AGENTS_BRIDGE_TOKEN:?AGENTS_BRIDGE_TOKEN is required}
       AGENTS_BRIDGE_TIMEOUT_MS: "1800000"
@@ -220,6 +223,8 @@ services:
       VIDEO_RUN_RECOVERY: ${VIDEO_RUN_RECOVERY:-true}
       VIDEO_RUN_RECOVERY_STALE_MS: ${VIDEO_RUN_RECOVERY_STALE_MS:-1800000}
       VIDEO_AUTHORING_DRIVE_STALE_MS: ${VIDEO_AUTHORING_DRIVE_STALE_MS:-5000}
+      # 仅生成面消费者（/v1/* 轮询，OP-11 核验）：显式置空 env_file 透传的管理 Key（EXP-66 阶段 1）。
+      MUSE2API_ADMIN_KEY: ""
       INPROCESS_MEDIA_RECOVERY_EVERY_MS: ${INPROCESS_MEDIA_RECOVERY_EVERY_MS:-60000}
       INPROCESS_ASYNC_CONTINUATION_SWEEP_EVERY_MS: ${INPROCESS_ASYNC_CONTINUATION_SWEEP_EVERY_MS:-5000}
       INPROCESS_HEALTH_MAX_AGE_MS: ${INPROCESS_HEALTH_MAX_AGE_MS:-180000}
@@ -276,6 +281,8 @@ services:
       WORKFLOW_LOCAL_JAVASCRIPT_ENABLED: ${WORKFLOW_LOCAL_JAVASCRIPT_ENABLED:-true}
       WORKFLOW_RUNTIME_PORT: "8790"
       WORKFLOW_RUNTIME_REMOTE_BASE_URL: ""
+      # 仅生成面消费者（全 /v1/*，OP-11 核验）：显式置空 env_file 透传的管理 Key（EXP-66 阶段 1）。
+      MUSE2API_ADMIN_KEY: ""
       HTTP_PROXY: ""
       HTTPS_PROXY: ""
       http_proxy: ""
@@ -309,6 +316,8 @@ services:
       MEDIA_WORKER_PORT: "9090"
       MEDIA_WORKER_MAX_FFMPEG: ${MEDIA_WORKER_MAX_FFMPEG:-4}
       FFMPEG_SUBPROCESS_TIMEOUT_MS: ${FFMPEG_SUBPROCESS_TIMEOUT_MS:-900000}
+      # Go 代码不读号池凭证（OP-11 核验）：显式置空 env_file 透传的管理 Key（EXP-66 阶段 1）。
+      MUSE2API_ADMIN_KEY: ""
       HTTP_PROXY: ""
       HTTPS_PROXY: ""
       NO_PROXY: ""
@@ -356,6 +365,8 @@ services:
       TAPCANVAS_API_INTERNAL_BASE: http://api:8788
       MUSE2API_BASE_URL: ${MUSE2API_BASE_URL_DOCKER:-http://muse2api:18610}
       AGENTS_BRIDGE_TIMEOUT_MS: "1800000"
+      # 仅生成面消费者（POST /v1/images/generations，OP-11 核验）：显式置空 env_file 透传的管理 Key（EXP-66 阶段 1）。
+      MUSE2API_ADMIN_KEY: ""
       HTTP_PROXY: ""
       HTTPS_PROXY: ""
       http_proxy: ""
@@ -402,6 +413,8 @@ services:
       # agents-cli 启动校验用的号池令牌；默认复用 MUSE2API_API_KEY（须与 muse2api 的 MUSE2API_KEY 一致）。
       # 缺这一行会导致 bridge 校验失败、无法启动。
       AGENTS_API_KEY: ${AGENTS_API_KEY:-${MUSE2API_API_KEY:-}}
+      # bridge 是纯生成面消费者（EXP-66 阶段 1）：显式置空 env_file 透传的管理 Key，收缩持有面。
+      MUSE2API_ADMIN_KEY: ""
       # 每轮模型由前端动态目录显式传入；生产部署不保存历史默认模型。
       AGENTS_MODEL: ${AGENTS_MODEL:-}
       AGENTS_CAPABILITY_ANALYSIS_MODEL: ${AGENTS_CAPABILITY_ANALYSIS_MODEL:-muse-spark}
