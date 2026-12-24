@@ -1,12 +1,12 @@
 /* Somnia Studio 统一左侧导航栏 */
 .somnia-sidebar {
-  --somnia-rail-bg: #121317;
-  --somnia-rail-border: rgba(255, 255, 255, 0.07);
-  --somnia-rail-surface: rgba(255, 255, 255, 0.055);
-  --somnia-rail-surface-active: rgba(255, 255, 255, 0.095);
-  --somnia-rail-text: #f4f5f7;
-  --somnia-rail-muted: #8b909c;
-  --somnia-rail-gold: #e6b86a;
+  --somnia-rail-bg: var(--tc-color-rail);
+  --somnia-rail-border: var(--tc-color-border-subtle);
+  --somnia-rail-surface: var(--tc-color-surface);
+  --somnia-rail-surface-active: color-mix(in srgb, var(--tc-color-indigo) 17%, var(--tc-color-surface));
+  --somnia-rail-text: var(--tc-color-text-primary);
+  --somnia-rail-muted: var(--tc-color-text-secondary);
+  --somnia-rail-gold: var(--tc-color-gold);
 
   position: relative;
   z-index: 40;
@@ -62,13 +62,7 @@
 
 .somnia-sidebar__emblem {
   flex: 0 0 auto;
-  width: 28px;
-  height: 28px;
-  display: grid;
-  place-items: center;
-  border-radius: 8px;
-  background: linear-gradient(135deg, #272b36 0%, #15171d 100%);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14), 0 4px 12px rgba(0, 0, 0, 0.35);
+  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.35));
 }
 
 .somnia-sidebar__brand-copy {
@@ -134,8 +128,8 @@
   padding: 0 14px;
   border: 0;
   border-radius: 11px;
-  background: #f5f6f8;
-  color: #0d0f12;
+  background: var(--tc-gold-fill);
+  color: var(--tc-color-on-gold);
   font-size: 13.5px;
   font-weight: 640;
   letter-spacing: -0.01em;
@@ -149,7 +143,7 @@
 }
 
 .somnia-sidebar__cta:hover:not(:disabled) {
-  background: #ffffff;
+  background: var(--tc-color-gold-hover);
 }
 
 .somnia-sidebar__cta:active:not(:disabled) {
@@ -225,8 +219,9 @@
 .somnia-sidebar__item.is-active {
   background: var(--somnia-rail-surface-active);
   border-color: rgba(255, 255, 255, 0.08);
-  color: #ffffff;
+  color: var(--tc-color-gold);
   font-weight: 600;
+  box-shadow: inset 0 0 0 1px var(--tc-color-border-strong);
 }
 
 .somnia-sidebar__item-icon {
@@ -245,7 +240,207 @@
   white-space: nowrap;
 }
 
-/* 底部停靠区：领积分 + 个人中心 + 更新日志 */
+/* 登录后导航不再撑满，剩余高度留给下方独立滚动的「最近对话」 */
+.somnia-sidebar.has-sessions .somnia-sidebar__nav {
+  flex: 0 1 auto;
+  min-height: 0;
+}
+
+/* 最近对话 */
+.somnia-sidebar__sessions {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 14px 10px 10px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.055);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.somnia-sidebar__sessions::-webkit-scrollbar {
+  display: none;
+}
+
+.somnia-sidebar__sessions .somnia-sidebar__group-label {
+  padding-bottom: 4px;
+}
+
+.somnia-sidebar__session {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  min-height: 34px;
+  border-radius: 9px;
+  transition: background 150ms ease;
+}
+
+.somnia-sidebar__session:hover,
+.somnia-sidebar__session:focus-within,
+.somnia-sidebar__session.is-active {
+  background: var(--somnia-rail-surface-active);
+}
+
+.somnia-sidebar__session-open {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 34px;
+  /* 右侧留出悬停操作图标的位置，标题不被遮挡 */
+  padding: 0 62px 0 10px;
+  border: 0;
+  background: transparent;
+  color: rgba(244, 245, 247, 0.76);
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: color 150ms ease;
+}
+
+.somnia-sidebar__session-open:hover:not(:disabled) {
+  color: #ffffff;
+}
+
+.somnia-sidebar__session.is-active .somnia-sidebar__session-open {
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.somnia-sidebar__session-open:disabled {
+  cursor: default;
+}
+
+.somnia-sidebar__session-title {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.somnia-sidebar__session-tools {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  display: inline-flex;
+  gap: 1px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--somnia-rail-bg);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-50%);
+  transition: opacity 140ms ease;
+}
+
+.somnia-sidebar__session:hover .somnia-sidebar__session-tools,
+.somnia-sidebar__session:focus-within .somnia-sidebar__session-tools {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.somnia-sidebar__session-tool {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--somnia-rail-muted);
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.somnia-sidebar__session-tool:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.11);
+  color: var(--somnia-rail-text);
+}
+
+.somnia-sidebar__session-tool--danger:hover:not(:disabled) {
+  color: #ff989d;
+}
+
+.somnia-sidebar__session-tool:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.somnia-sidebar__session-input {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.07);
+  color: #ffffff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  user-select: text;
+  outline: none;
+}
+
+.somnia-sidebar__session.is-confirming {
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 7px 6px 7px 10px;
+  background: var(--somnia-rail-surface-active);
+}
+
+.somnia-sidebar__session-confirm {
+  flex: 1 0 100%;
+  color: var(--somnia-rail-text);
+  font-size: 12.5px;
+  line-height: 20px;
+}
+
+.somnia-sidebar__session-choice {
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--somnia-rail-text);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: filter 140ms ease;
+}
+
+.somnia-sidebar__session-choice.is-danger {
+  background: rgba(255, 92, 102, 0.2);
+  color: #ff9da2;
+}
+
+.somnia-sidebar__session-choice:hover:not(:disabled) {
+  filter: brightness(1.2);
+}
+
+.somnia-sidebar__session-choice:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+.somnia-sidebar__sessions-note {
+  margin: 0;
+  padding: 4px 10px;
+  color: var(--somnia-rail-muted);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+@media (hover: none) {
+  .somnia-sidebar__session-tools {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+/* 底部停靠区：领积分 + 更新日志 */
 .somnia-sidebar__footer {
   flex: 0 0 auto;
   display: flex;
@@ -273,14 +468,9 @@
   transition: border-color 150ms ease, background 150ms ease;
 }
 
-.somnia-sidebar__reward-card:hover:not(:disabled) {
+.somnia-sidebar__reward-card:hover {
   border-color: rgba(230, 184, 106, 0.38);
   background: linear-gradient(90deg, rgba(230, 184, 106, 0.16) 0%, rgba(230, 184, 106, 0.07) 100%);
-}
-
-.somnia-sidebar__reward-card:disabled {
-  opacity: 0.6;
-  cursor: wait;
 }
 
 .somnia-sidebar.is-collapsed .somnia-sidebar__reward-card {
@@ -304,88 +494,6 @@
   font-size: 10.5px;
   font-weight: 600;
   letter-spacing: 0.01em;
-}
-
-.somnia-sidebar__account-trigger {
-  width: 100%;
-  min-height: 44px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 6px 8px;
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  border-radius: 11px;
-  background: rgba(255, 255, 255, 0.03);
-  color: var(--somnia-rail-text);
-  text-align: left;
-  cursor: pointer;
-  transition: background 150ms ease, border-color 150ms ease;
-}
-
-.somnia-sidebar__account-trigger:hover {
-  background: var(--somnia-rail-surface);
-  border-color: rgba(255, 255, 255, 0.1);
-}
-
-.somnia-sidebar.is-collapsed .somnia-sidebar__account-trigger {
-  justify-content: center;
-  padding: 6px 0;
-}
-
-.somnia-sidebar__account-meta {
-  min-width: 0;
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-
-.somnia-sidebar__account-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 13px;
-  font-weight: 600;
-  color: #f4f5f7;
-  line-height: 1.25;
-}
-
-.somnia-sidebar__account-credits {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-  color: var(--somnia-rail-muted);
-  line-height: 1.25;
-}
-
-.somnia-sidebar__account-chevron {
-  flex: 0 0 auto;
-  color: var(--somnia-rail-muted);
-}
-
-.somnia-sidebar__login-btn {
-  width: 100%;
-  height: 38px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  padding: 0 12px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.045);
-  color: var(--somnia-rail-text);
-  font-size: 13px;
-  font-weight: 560;
-  cursor: pointer;
-  transition: background 150ms ease, border-color 150ms ease;
-}
-
-.somnia-sidebar__login-btn:hover {
-  background: rgba(255, 255, 255, 0.09);
-  border-color: rgba(255, 255, 255, 0.18);
 }
 
 .somnia-sidebar__meta-row {
@@ -422,14 +530,7 @@
   background: var(--somnia-rail-surface);
 }
 
-.somnia-sidebar__account-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  width: 100%;
-}
-
-/* 顶部浮动操作区（未登录时右上角精简登录按钮） */
+/* 顶部浮动账户区：未登录时右上角并排「登录」「注册」，登录后为头像与积分菜单 */
 .somnia-shell-floating-auth {
   position: fixed;
   top: 16px;
@@ -440,25 +541,43 @@
   gap: 10px;
 }
 
-.somnia-shell-floating-login {
+.somnia-shell-floating-login,
+.somnia-shell-floating-register {
   height: 34px;
   padding: 0 18px;
-  border: 0;
   border-radius: 999px;
-  background: #f5f6f8;
-  color: #0d0f12;
   font-size: 13px;
   font-weight: 620;
   cursor: pointer;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.32);
-  transition: background 150ms ease, transform 140ms ease;
+  transition: background 150ms ease, border-color 150ms ease, transform 140ms ease;
+}
+
+.somnia-shell-floating-login {
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: var(--tc-color-input);
+  color: #f4f5f7;
+  backdrop-filter: blur(8px);
+  border-color: var(--tc-color-border-strong);
+}
+
+.somnia-shell-floating-register {
+  border: 0;
+  background: var(--tc-gold-fill);
+  color: var(--tc-color-on-gold);
 }
 
 .somnia-shell-floating-login:hover {
-  background: #ffffff;
+  border-color: rgba(255, 255, 255, 0.4);
+  background: var(--tc-color-surface-raised);
 }
 
-.somnia-shell-floating-login:active {
+.somnia-shell-floating-register:hover {
+  background: var(--tc-color-gold-hover);
+}
+
+.somnia-shell-floating-login:active,
+.somnia-shell-floating-register:active {
   transform: scale(0.97);
 }
 
@@ -563,10 +682,12 @@
 .somnia-sidebar__collapse-btn:focus-visible,
 .somnia-sidebar__cta:focus-visible,
 .somnia-sidebar__item:focus-visible,
+.somnia-sidebar__session-open:focus-visible,
+.somnia-sidebar__session-tool:focus-visible,
+.somnia-sidebar__session-choice:focus-visible,
 .somnia-sidebar__reward-card:focus-visible,
-.somnia-sidebar__account-trigger:focus-visible,
-.somnia-sidebar__login-btn:focus-visible,
-.somnia-shell-floating-login:focus-visible {
+.somnia-shell-floating-login:focus-visible,
+.somnia-shell-floating-register:focus-visible {
   outline: 2px solid rgba(244, 245, 247, 0.65);
   outline-offset: 2px;
 }
@@ -575,7 +696,12 @@
   .somnia-sidebar,
   .somnia-sidebar__cta,
   .somnia-sidebar__item,
+  .somnia-sidebar__session,
   .somnia-sidebar-backdrop {
     transition: none;
   }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .somnia-sidebar, .somnia-mobile-panel { transition: none; }
 }

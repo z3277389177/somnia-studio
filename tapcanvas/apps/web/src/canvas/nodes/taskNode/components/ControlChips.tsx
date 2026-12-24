@@ -643,7 +643,7 @@ function ControlChips({
               </Popover.Dropdown>
             </Popover>
           )}
-          {/* 运行 pill：深色胶囊 [积分 · 浅色圆形↑]，整体可点击 */}
+          {/* 暖金运行控件保留积分与箭头的原有位置。 */}
           <button
             className="control-chips-run-pill"
             type="button"
@@ -657,8 +657,8 @@ function ControlChips({
               height: 28,
               padding: '3px 3px 3px 12px',
               borderRadius: 999,
-              background: 'rgba(58, 60, 66, 0.92)',
-              border: '1px solid rgba(255, 255, 255, 0.06)',
+              background: 'var(--control-chip-run-surface, rgba(58, 60, 66, 0.92))',
+              border: '1px solid var(--control-chip-run-border, rgba(255, 255, 255, 0.06))',
               opacity: isRunning ? 0.65 : 1,
               cursor: isRunning ? 'not-allowed' : 'pointer',
               transition: 'opacity 140ms ease',
@@ -667,19 +667,19 @@ function ControlChips({
             onMouseEnter={(e) => {
               if (isRunning) return
               const circle = e.currentTarget.querySelector('.control-chips-run-toggle') as HTMLElement | null
-              if (circle) circle.style.background = '#ffffff'
+              if (circle) circle.style.background = 'var(--control-chip-run-hover, #ffffff)'
             }}
             onMouseLeave={(e) => {
               if (isRunning) return
               const circle = e.currentTarget.querySelector('.control-chips-run-toggle') as HTMLElement | null
-              if (circle) circle.style.background = '#d8dade'
+              if (circle) circle.style.background = 'var(--control-chip-run-bg, #d8dade)'
             }}
           >
             {requiredCreditsLabel && (
               <span
                 className="control-chips-run-credits"
                 style={{
-                  color: 'rgba(214, 217, 224, 0.78)',
+                  color: 'var(--control-chip-run-credits, rgba(214, 217, 224, 0.78))',
                   fontSize: 11,
                   fontWeight: 600,
                   letterSpacing: 0.2,
@@ -698,8 +698,8 @@ function ControlChips({
                 width: 22,
                 height: 22,
                 borderRadius: 999,
-                background: isRunning ? 'rgba(170, 173, 180, 0.35)' : '#d8dade',
-                color: '#27292e',
+                background: isRunning ? 'rgba(170, 173, 180, 0.35)' : 'var(--control-chip-run-bg, #d8dade)',
+                color: 'var(--control-chip-run-color, #27292e)',
                 transition: 'transform 120ms ease, background 120ms ease',
                 flexShrink: 0,
               }}

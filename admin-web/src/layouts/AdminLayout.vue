@@ -65,7 +65,7 @@ async function handleLogout() {
   <div class="admin-shell">
     <aside class="admin-rail" :class="{ 'is-collapsed': collapsed }">
       <div class="admin-brand" @click="router.push('/dashboard')">
-        <div class="admin-brand__mark">S</div>
+        <img class="admin-brand__mark" src="/somnia-favicon.svg" width="30" height="30" alt="" />
         <div v-if="!collapsed" class="admin-brand__text">
           <div class="admin-brand__name">Somnia Studio</div>
           <div class="admin-brand__badge">ADMIN</div>
@@ -158,15 +158,6 @@ async function handleLogout() {
 }
 
 .admin-brand__mark {
-  width: 30px;
-  height: 30px;
-  border-radius: 8px;
-  background: linear-gradient(135deg, #2563eb, #4f46e5);
-  color: #ffffff;
-  font-weight: 800;
-  font-size: 15px;
-  display: grid;
-  place-items: center;
   flex-shrink: 0;
 }
 

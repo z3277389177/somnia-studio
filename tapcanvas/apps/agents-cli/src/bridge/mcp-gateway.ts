@@ -421,7 +421,7 @@ function executeDeliveryReport(
       id: requirement.id,
       statement: requirement.statement,
       source: "agent",
-      evidence: ["DeepSeek Harness final self-check"],
+      evidence: ["小 T final self-check"],
     })),
     forbid: [],
     prefer: [],

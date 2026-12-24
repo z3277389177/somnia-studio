@@ -25,14 +25,6 @@ function readHostedUrl(asset: ServerAssetDto): string {
   return /^https?:\/\//i.test(url) ? url : ''
 }
 
-export async function dataUrlToBlob(dataUrl: string): Promise<Blob> {
-  const res = await fetch(dataUrl)
-  if (!res.ok) throw new Error('读取截图结果失败')
-  const blob = await res.blob()
-  if (!(blob.type || '').toLowerCase().startsWith('image/')) throw new Error('截图结果不是图片')
-  return blob
-}
-
 export async function uploadCanvasImageBlob(input: {
   blob: Blob
   label: string

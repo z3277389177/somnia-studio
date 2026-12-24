@@ -3,7 +3,6 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { characterIdentityBoardSpecToolSchema } from "../ai/tool-schemas";
-import { CharacterIdentityBoardSpecSchema } from "./character-identity-board-contract";
 import { parseCharacterIdentityBoardSpec } from "../execution/execution.character-identity-contract";
 import * as imageGenerationRuntime from "./agents-tool-bridge.generate-image-to-canvas";
 
@@ -21,69 +20,13 @@ const completeIdentityBoard = {
   ipSafeOriginal: true,
 } as const;
 
-describe("CharacterIdentityBoardSpecSchema", () => {
-  it("accepts the source-grounded four-view identity board", () => {
-    expect(CharacterIdentityBoardSpecSchema.safeParse(completeIdentityBoard).success).toBe(true);
-  });
-
-  it("rejects removed style and body defaults instead of preserving a legacy branch", () => {
-    const result = CharacterIdentityBoardSpecSchema.safeParse({
-      ...completeIdentityBoard,
-      bodyProportion: "nine_head_supermodel",
-      renderingMode: "photorealistic_studio_photography",
-      lens: "85mm_portrait",
-    });
-    expect(result.success).toBe(false);
-  });
-
-  it("rejects the retired four-view animation research board", () => {
-    const result = CharacterIdentityBoardSpecSchema.safeParse({
-      layout: "character_identity_board",
-      heroView: "three_quarter_full_body",
-      fullBodyViews: ["front", "back", "left", "right"],
-      faceCloseups: ["front", "three_quarter", "profile"],
-      detailStudies: ["hair", "costume", "material"],
-      expressionStudies: 3,
-      neutralBaseState: true,
-      canonicalNameVisible: false,
-      ipSafeOriginal: true,
-    });
-    expect(result.success).toBe(false);
-  });
-
-  it("requires face and full-body views in their canonical order", () => {
-    const reversedFaceResult = CharacterIdentityBoardSpecSchema.safeParse({
-      ...completeIdentityBoard,
-      faceViews: ["profile", "front"],
-    });
-    const duplicateResult = CharacterIdentityBoardSpecSchema.safeParse({
-      ...completeIdentityBoard,
-      fullBodyViews: ["front", "front"],
-    });
-    const reversedResult = CharacterIdentityBoardSpecSchema.safeParse({
-      ...completeIdentityBoard,
-      fullBodyViews: ["back", "front"],
-    });
-    expect(reversedFaceResult.success).toBe(false);
-    expect(duplicateResult.success).toBe(false);
-    expect(reversedResult.success).toBe(false);
-  });
-
-  it("requires canonical binding names to remain invisible in the rendered board", () => {
-    const result = CharacterIdentityBoardSpecSchema.safeParse({
-      ...completeIdentityBoard,
-      canonicalNameVisible: true,
-    });
-    expect(result.success).toBe(false);
-  });
-
+describe("character identity board runtime contract", () => {
   it("does not expose a Hono runtime quality gate for identity-board generation", () => {
     expect(imageGenerationRuntime).not.toHaveProperty("assertCharacterIdentityBoardContract");
   });
 
   it("accepts the same identity board that the execution-side parser accepts", () => {
     expect(parseCharacterIdentityBoardSpec(completeIdentityBoard, "identityBoardSpec")).toEqual(completeIdentityBoard);
-    expect(CharacterIdentityBoardSpecSchema.safeParse(completeIdentityBoard).success).toBe(true);
     const toolEnums = characterIdentityBoardSpecToolSchema.properties;
     for (const [key, value] of Object.entries(completeIdentityBoard)) {
       const property = (toolEnums as unknown as Record<string, { enum?: unknown[]; items?: { enum?: unknown[] } }>)[key];

@@ -1,17 +1,17 @@
 :root {
-  --neo-bg: #090909;
-  --neo-surface: #141414;
-  --neo-surface-raised: #1c1c1d;
+  --neo-bg: var(--tc-color-app-bg);
+  --neo-surface: var(--tc-color-surface);
+  --neo-surface-raised: var(--tc-color-surface-raised);
   --neo-surface-light: #f3f3f1;
-  --neo-text: #f7f7f5;
+  --neo-text: var(--tc-color-text-primary);
   --neo-text-dark: #171719;
-  --neo-muted: #9b9b9f;
+  --neo-muted: var(--tc-color-text-secondary);
   --neo-muted-dark: #626267;
-  --neo-blue: #5b8cff;
-  --neo-blue-strong: #3973ff;
+  --neo-blue: var(--tc-color-lavender);
+  --neo-blue-strong: var(--tc-color-indigo);
   --neo-green: #50c878;
   --neo-danger: #ff7777;
-  --neo-divider: rgba(255, 255, 255, 0.1);
+  --neo-divider: var(--tc-color-border-subtle);
   --neo-divider-dark: rgba(0, 0, 0, 0.12);
 }
 
@@ -22,7 +22,7 @@
   min-height: 0;
   isolation: isolate;
   overflow: hidden;
-  background: #0b0c0f;
+  background: var(--tc-color-app-bg);
 }
 
 .tc-portal-shell--has-sidebar {
@@ -59,7 +59,8 @@
 
 .tc-portal-shell .neo-home,
 .tc-portal-shell .neo-tv-page,
-.tc-portal-shell .canvas-hub-page {
+.tc-portal-shell .canvas-hub-page,
+.tc-portal-shell .asset-library-page {
   height: 100%;
   min-height: 0;
   display: flex;
@@ -77,7 +78,8 @@
 
 .neo-home > .neo-portal-header,
 .neo-tv-page > .neo-portal-header,
-.canvas-hub-page > .neo-portal-header {
+.canvas-hub-page > .neo-portal-header,
+.asset-library-page > .neo-portal-header {
   position: relative;
   flex: 0 0 62px;
 }
@@ -87,83 +89,54 @@
   flex: 0 0 62px;
 }
 
+/* 壳层 flex 已把滚动区撑到整屏高：这里纵向排布内容与页脚，内容不足一屏时页脚沉底。 */
 .tc-portal-scroll-area {
   min-height: 0;
   flex: 1;
+  display: flex;
+  flex-direction: column;
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior-y: contain;
   scrollbar-gutter: stable;
 }
 
+/* 内容超出一屏时各段保持自身高度，照常随内容滚动，不被压缩。 */
+.tc-portal-scroll-area > * {
+  flex-shrink: 0;
+}
+
 .tc-portal-atmosphere {
-  --tc-portal-pointer-x: -320px;
-  --tc-portal-pointer-y: -320px;
-  --tc-portal-pointer-active: 0;
-  position: fixed;
+  position: absolute;
   inset: 0;
-  z-index: 0;
   overflow: hidden;
   pointer-events: none;
-  background: var(--tc-color-app-bg, #05070b);
+  background:
+    radial-gradient(ellipse at 53% 41%, #6d5ef514, transparent 63%),
+    var(--tc-color-app-bg);
   contain: strict;
 }
 
-.tc-portal-atmosphere__dots,
-.tc-portal-atmosphere__dots::before,
-.tc-portal-atmosphere__dots::after,
-.tc-portal-atmosphere__radiance {
-  position: absolute;
-  inset: 0;
+.tc-portal-shell [data-stardust-near]:not(:focus-visible) {
+  outline: 1px solid color-mix(in srgb, var(--tc-color-gold) 64%, transparent);
+  outline-offset: -1px;
 }
 
-.tc-portal-atmosphere__dots::before,
-.tc-portal-atmosphere__dots::after {
-  content: "";
-  background-image: radial-gradient(
-    circle at center,
-    rgba(237, 243, 255, 0.7) 0,
-    rgba(237, 243, 255, 0.7) 0.8px,
-    transparent 1.45px
-  );
-  background-position: 13px 13px;
-  background-size: 26px 26px;
-}
+@media (prefers-reduced-motion: no-preference) {
+  .tc-portal-shell :is(.somnia-composer, .somnia-entry-card, .canvas-hub-card, .canvas-hub-template-card, .asset-card,
+    .neo-tv-work-card, .prompt-library-card, .skill-portal-card) {
+    outline: 1px solid transparent;
+    outline-offset: -1px;
+    transition: outline-color 180ms ease, background 180ms ease, border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
+  }
 
-.tc-portal-atmosphere__dots::before {
-  opacity: 0.12;
-}
-
-.tc-portal-atmosphere__dots::after {
-  opacity: var(--tc-portal-pointer-active);
-  -webkit-mask-image: radial-gradient(
-    circle 190px at var(--tc-portal-pointer-x) var(--tc-portal-pointer-y),
-    #000 0%,
-    rgba(0, 0, 0, 0.62) 46%,
-    transparent 78%
-  );
-  mask-image: radial-gradient(
-    circle 190px at var(--tc-portal-pointer-x) var(--tc-portal-pointer-y),
-    #000 0%,
-    rgba(0, 0, 0, 0.62) 46%,
-    transparent 78%
-  );
-  transition: opacity 160ms ease;
-}
-
-.tc-portal-atmosphere__radiance {
-  opacity: var(--tc-portal-pointer-active);
-  background: radial-gradient(
-    circle 250px at var(--tc-portal-pointer-x) var(--tc-portal-pointer-y),
-    rgba(96, 165, 250, 0.055),
-    rgba(34, 211, 238, 0.025) 38%,
-    transparent 74%
-  );
-  transition: opacity 160ms ease;
+  .tc-portal-shell [data-stardust-near]:not(:focus-visible) {
+    box-shadow: 0 0 24px #e6b86a25, inset 0 0 18px #e6b86a0d;
+  }
 }
 
 .tc-portal-skeleton {
-  background: #252527;
+  background: var(--tc-color-surface-raised);
   animation: tc-portal-skeleton-pulse 1.35s ease-in-out infinite alternate;
 }
 
@@ -276,7 +249,7 @@
   left: 18px;
   height: 2px;
   border-radius: 1px;
-  background: #fff;
+  background: var(--tc-color-gold);
   content: "";
   transform-origin: center;
   animation: neo-portal-active-in 180ms ease-out both;
@@ -366,8 +339,8 @@
   padding: 0 14px;
   border: 0;
   border-radius: 6px;
-  background: #f4f4f2;
-  color: #111;
+  background: var(--tc-gold-fill);
+  color: var(--tc-color-on-gold);
   font-size: 12px;
   font-weight: 650;
   cursor: pointer;
@@ -376,7 +349,7 @@
 }
 
 .neo-portal-header__login:hover {
-  background: #fff;
+  background: var(--tc-color-gold-hover);
 }
 
 .neo-portal-header__login:active {
@@ -1420,14 +1393,15 @@
 }
 
 .neo-portal-footer {
+  margin-top: auto;
   min-height: 76px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 24px;
   padding: 18px 20px;
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
-  background: #101010;
+  border-top: 1px solid var(--tc-color-border-subtle);
+  background: transparent;
   color: rgba(255, 255, 255, 0.4);
 }
 
@@ -1723,13 +1697,13 @@
 
 /* Neo TV hard cutover: dimensions and interaction match the reference workspace. */
 .neo-tv-page {
-  --neo-tv-bg: #141414;
-  --neo-tv-surface: rgba(30, 30, 34, 0.72);
-  --neo-tv-surface-hover: rgba(255, 255, 255, 0.08);
-  --neo-tv-border: rgba(255, 255, 255, 0.12);
-  --neo-tv-border-focus: rgba(255, 255, 255, 0.34);
-  --neo-tv-text: #f0f0f0;
-  --neo-tv-muted: rgba(255, 255, 255, 0.48);
+  --neo-tv-bg: var(--tc-color-app-bg);
+  --neo-tv-surface: var(--tc-color-surface);
+  --neo-tv-surface-hover: var(--tc-color-surface-raised);
+  --neo-tv-border: var(--tc-color-border-subtle);
+  --neo-tv-border-focus: var(--tc-color-gold);
+  --neo-tv-text: var(--tc-color-text-primary);
+  --neo-tv-muted: var(--tc-color-text-secondary);
   min-height: 100vh;
   color: var(--neo-tv-text);
   background: transparent;
@@ -1777,8 +1751,7 @@
   transition: border-color 200ms ease, background 200ms ease, box-shadow 200ms ease;
 }
 
-.neo-tv-launcher__box:focus-within,
-.neo-tv-launcher__box.is-listening {
+.neo-tv-launcher__box:focus-within {
   border-color: var(--neo-tv-border-focus);
   background: #202021;
   box-shadow: 0 3px 14px rgba(0, 0, 0, 0.28);
@@ -1820,7 +1793,6 @@
 }
 
 .neo-tv-launcher__tool,
-.neo-tv-launcher__voice,
 .neo-tv-launcher__send {
   width: 28px;
   height: 28px;
@@ -1836,16 +1808,9 @@
   transition: color 180ms ease, background 180ms ease, transform 180ms ease, box-shadow 180ms ease;
 }
 
-.neo-tv-launcher__tool:hover,
-.neo-tv-launcher__voice:hover {
+.neo-tv-launcher__tool:hover {
   color: #fff;
   background: rgba(255, 255, 255, 0.15);
-}
-
-.neo-tv-launcher__voice.is-active {
-  color: #fff;
-  background: #d84b4b;
-  box-shadow: 0 0 0 4px rgba(216, 75, 75, 0.18);
 }
 
 .neo-tv-launcher__send {
@@ -1864,8 +1829,7 @@
 }
 
 .neo-tv-launcher__send.is-active:active,
-.neo-tv-launcher__tool:active,
-.neo-tv-launcher__voice:active {
+.neo-tv-launcher__tool:active {
   transform: scale(0.94);
 }
 
@@ -2008,9 +1972,9 @@
 
 .neo-tv-project-shelf__tab.is-active,
 .neo-tv-feed__tab.is-active {
-  color: #fff;
+  color: var(--tc-color-gold);
   font-weight: 600;
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--neo-tv-surface-hover);
 }
 
 .neo-tv-project-shelf__tab.is-active::after,
@@ -2041,7 +2005,7 @@
   padding: 0 10px;
   border: 1px solid var(--neo-tv-border);
   border-radius: 18px;
-  background: rgba(30, 30, 35, 0.6);
+  background: var(--tc-color-input);
   color: var(--neo-tv-muted);
   transition: border-color 200ms ease;
 }
@@ -2595,7 +2559,7 @@
   padding: 3px 3px 3px 16px;
   border: 1px solid var(--neo-tv-border);
   border-radius: 22px;
-  background: rgba(30, 30, 35, 0.6);
+  background: var(--tc-color-input);
   transition: border-color 200ms ease, background 200ms ease;
 }
 
@@ -2675,14 +2639,15 @@
   color: var(--neo-tv-text);
   cursor: pointer;
   isolation: isolate;
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.18);
+  box-shadow: inset 0 0 0 1px var(--tc-color-border-subtle);
   transition: border-color 250ms ease, background 250ms ease, box-shadow 250ms ease;
+  background: var(--tc-glass);
 }
 
 .neo-tv-work-card:hover,
 .neo-tv-work-card:focus-visible {
   outline: 0;
-  background: linear-gradient(180deg, rgba(34, 34, 38, 0.96), rgba(22, 22, 24, 0.98));
+  background: var(--tc-color-surface-raised);
   box-shadow: 0 18px 36px rgba(0, 0, 0, 0.28), inset 0 0 0 1px rgba(255, 255, 255, 0.06);
 }
 
@@ -3639,8 +3604,10 @@
     opacity: 0.72;
   }
 
-  .tc-portal-atmosphere__dots::after,
-  .tc-portal-atmosphere__radiance {
-    transition: none;
-  }
+}
+
+.tc-portal-shell :is(.somnia-composer, .somnia-entry-card, .canvas-hub-card, .asset-card,
+  .neo-tv-work-card, .prompt-library-card, .skill-portal-card):focus-visible {
+  outline: 2px solid var(--tc-color-gold);
+  outline-offset: -2px;
 }

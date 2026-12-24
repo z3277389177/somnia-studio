@@ -17,7 +17,7 @@ import {
 	CanvasFlowNotFoundError,
 	CanvasFlowCorruptedError,
 } from "./chapter.canvas-flow.service";
-import { makeCtx, type FakeChapter } from "./chapter.canvas-flow.test-helpers";
+import { makeCtx, type FakeChapter } from "../../test-utils/chapter.canvas-flow.test-helpers";
 
 describe("chapter.canvas-flow.service", () => {
 	let chapters: Map<string, FakeChapter>;

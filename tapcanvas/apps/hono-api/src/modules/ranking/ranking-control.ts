@@ -571,7 +571,7 @@ export async function listSkillMarketplace(userId: string) {
 			owned: isSystemSkill || (product ? ownedProductIds.has(product.id) || seed.sellerUserId === userId : true),
 			sourceType: seed.sourceType,
 			sellerUserId: seed.sellerUserId,
-			sellerName: seed.sellerUserId ? sellerNameById.get(seed.sellerUserId) ?? null : "TapCanvas",
+			sellerName: seed.sellerUserId ? sellerNameById.get(seed.sellerUserId) ?? null : "Somnia Studio",
 			sizeBytes: "sizeBytes" in seed ? seed.sizeBytes : null,
 			promptCharacterCount: seed.promptCharacterCount,
 			listedAt: "listedAt" in seed ? seed.listedAt : null,

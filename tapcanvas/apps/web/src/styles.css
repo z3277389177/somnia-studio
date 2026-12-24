@@ -1,23 +1,17 @@
-/* 注册 spotlight 动态变量为 non-inheriting，变量变更只影响 spotlight 元素本身，
-   不触发 50+ 节点子孙的级联 style recalculation（Chrome 85+, Firefox 128+, Safari 16.4+） */
-@property --tc-spotlight-x {
-  syntax: "<length-percentage>";
-  inherits: false;
-  initial-value: 50%;
-}
-@property --tc-spotlight-y {
-  syntax: "<length-percentage>";
-  inherits: false;
-  initial-value: 50%;
-}
-@property --tc-spotlight-opacity {
-  syntax: "<number>";
-  inherits: false;
-  initial-value: 0;
-}
-
 :root {
   color-scheme: light dark;
+  --tc-color-rail: #14111d;
+  --tc-color-input: #14111c;
+  --tc-color-gold: #e6b86a;
+  --tc-color-gold-hover: #f3cc86;
+  --tc-color-on-gold: #271b10;
+  --tc-color-indigo: #6d5ef5;
+  --tc-color-lavender: #b8a8fb;
+  --tc-glass: linear-gradient(150deg, var(--tc-color-surface-raised), var(--tc-color-surface) 72%);
+  --tc-gold-fill: linear-gradient(120deg, var(--tc-color-gold-hover), var(--tc-color-gold) 75%);
+  --tc-font-system: "PingFang SC", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --tc-font-display: "Songti SC", "Noto Serif CJK SC", Georgia, serif;
+  --tc-font-mono: "SFMono-Regular", Menlo, ui-monospace, monospace;
   --tc-ai-chat-reserved-width: 0px;
   --tc-asset-drawer-width: 0px;
   --tc-radius-sharp: 0px;
@@ -58,20 +52,20 @@
   --tc-gen-overlay-body-from: rgba(0, 0, 0, 0.35);
   --tc-gen-overlay-body-to: rgba(0, 0, 0, 0.05);
   --tc-gen-overlay-text: rgba(255, 255, 255, 0.85);
-  --tc-color-app-bg: #0a0a0b;
-  --tc-color-app-bg-strong: #050506;
-  --tc-color-surface: #0f0f11;
-  --tc-color-surface-raised: #151517;
-  --tc-color-surface-subtle: #19191c;
+  --tc-color-app-bg: #0e0c15;
+  --tc-color-app-bg-strong: #0b0912;
+  --tc-color-surface: #1c1727;
+  --tc-color-surface-raised: #252031;
+  --tc-color-surface-subtle: #201a2c;
   --tc-color-surface-inline: rgba(255, 255, 255, 0.035);
   --tc-color-surface-inline-weak: rgba(255, 255, 255, 0.03);
-  --tc-color-border-subtle: rgba(212, 215, 220, 0.08);
-  --tc-color-border-strong: rgba(198, 203, 211, 0.24);
-  --tc-color-text-primary: #eef0f4;
-  --tc-color-text-secondary: #a9afb9;
-  --tc-color-text-tertiary: #7b828e;
-  --tc-color-accent-blue: #989ea8;
-  --tc-color-accent-cyan: #a8aeb8;
+  --tc-color-border-subtle: #352d43;
+  --tc-color-border-strong: #514463;
+  --tc-color-text-primary: #f4eef9;
+  --tc-color-text-secondary: #bdb1c9;
+  --tc-color-text-tertiary: #a397b0;
+  --tc-color-accent-blue: var(--tc-color-lavender);
+  --tc-color-accent-cyan: var(--tc-color-lavender);
   --tc-color-success: #34d399;
   --tc-color-warning: #fbbf24;
   --tc-color-danger: #f87171;
@@ -116,12 +110,12 @@
 body {
   margin: 0;
   min-height: 100%;
-  font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-family: var(--tc-font-system);
   background-color: var(--tc-color-app-bg);
   background-image:
-    radial-gradient(circle at 18% 14%, rgba(168,174,184,0.07), transparent 32%),
-    radial-gradient(circle at 82% 0%, rgba(152,158,168,0.06), transparent 28%),
-    linear-gradient(180deg, var(--tc-color-app-bg-strong) 0%, var(--tc-color-app-bg) 52%, #0a0a0b 100%);
+    radial-gradient(circle at 18% 14%, #6d5ef514, transparent 32%),
+    radial-gradient(circle at 82% 0%, #e6b86a0a, transparent 28%),
+    linear-gradient(180deg, var(--tc-color-app-bg-strong) 0%, var(--tc-color-app-bg) 52%, var(--tc-color-app-bg) 100%);
   color: var(--mantine-color-text, var(--tc-color-text-primary));
 }
 
@@ -471,18 +465,23 @@ body {
 }
 
 .tc-canvas__flow {
+  isolation: isolate;
   background: var(--canvas-surface-bg);
   transition: background 140ms ease;
 }
 
 .tc-canvas {
-  /* spotlight radius 供圆形 div 尺寸和定位 calc() 使用 */
-  --tc-spotlight-radius: 168px;
+  isolation: isolate;
 }
 
-.tc-canvas__background.react-flow__background {
-  /* 移除过渡动画：spotlight 渐变覆盖整个画布，每次 pan 都会引发全屏亮度变化视觉闪烁 */
+.tc-canvas__flow > .tc-stardust-glow {
+  z-index: -1;
 }
+
+.tc-canvas__flow > .react-flow__background {
+  z-index: -2;
+}
+
 
 .tc-canvas .react-flow__edges {
   contain: layout style;
@@ -513,10 +512,9 @@ body {
   box-shadow: none !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
-  /* 轻量壳与聚焦态完整卡片同色（TaskNode.tsx shellBackground/shellBorder）。
-     暗色=科技灰渐变（左侧抽屉同款），按主题切换；壳本身保持零 JS 订阅。 */
-  --tc-node-shell-bg: linear-gradient(180deg, rgba(24, 24, 27, 0.98), rgba(18, 18, 21, 0.98));
-  --tc-node-shell-border-color: rgba(255, 255, 255, 0.07);
+  /* 轻量壳与聚焦态完整卡片共用玻璃令牌，按主题切换。 */
+  --tc-node-shell-bg: var(--tc-glass);
+  --tc-node-shell-border-color: var(--tc-color-border-subtle);
   --tc-text-node-color: #f6f7f8;
   --tc-text-node-background: rgba(12, 17, 28, 0.125);
   --tc-text-node-icon-background: rgba(77, 171, 247, 0.2);
@@ -548,47 +546,6 @@ body {
 .tc-canvas[data-heavy-selection-dragging='true'] .react-flow__viewport .tc-task-node__gen-overlay-sheen {
   opacity: 0 !important;
   animation: none !important;
-}
-
-/* spotlight 圆形 div: transform 定位（compositor-only），静态 gradient（无逐帧 repaint）
-   原 mask-image 方案：每帧写入 --tc-spotlight-x/y → 全画布 SVG repaint → 帧率抖动
-   新方案：写入同样的 CSS 变量 → 仅触发 transform 重算 → compositor 更新，无 repaint */
-.tc-canvas__spotlight-circle {
-  /* @property inherits:false 变量必须在消费元素上初始化 */
-  --tc-spotlight-x: 0px;
-  --tc-spotlight-y: 0px;
-  --tc-spotlight-opacity: 0;
-
-  position: absolute;
-  top: 0;
-  left: 0;
-  pointer-events: none;
-
-  /* 圆形直径 = 2 × spotlight 半径，自动适配深色(180px)/浅色(168px) */
-  width: calc(var(--tc-spotlight-radius) * 2);
-  height: calc(var(--tc-spotlight-radius) * 2);
-  border-radius: 50%;
-
-  /* 静态渐变，圆心永远在 50% 50%，从不因鼠标位置重绘 */
-  background: radial-gradient(
-    circle at 50% 50%,
-    rgba(255, 255, 255, 0.065) 0%,
-    rgba(255, 255, 255, 0.03) 48%,
-    transparent 100%
-  );
-
-  /* 鼠标位置通过 transform 定位 — compositor 更新，0 repaint */
-  transform: translate(
-    calc(var(--tc-spotlight-x) - var(--tc-spotlight-radius)),
-    calc(var(--tc-spotlight-y) - var(--tc-spotlight-radius))
-  );
-
-  /* 独立 GPU 合成层，确保 transform 更新不触发其他层 repaint */
-  will-change: transform;
-
-  opacity: var(--tc-spotlight-opacity);
-  /* pan 结束后渐显，避免从 0→1 瞬间亮起 */
-  transition: opacity 100ms ease;
 }
 
 .tc-canvas__minimap.react-flow__panel.bottom.left {
@@ -1331,8 +1288,16 @@ body {
 }
 
 .app-save-button {
-  background: #fff !important;
-  color: #131316 !important;
+  background: var(--tc-gold-fill) !important;
+  color: var(--tc-color-on-gold) !important;
+}
+
+.app-save-button:hover:enabled {
+  background: var(--tc-color-gold-hover) !important;
+}
+
+.app-save-button:disabled {
+  opacity: 0.53;
 }
 
 .app-help-toggle,
@@ -11304,17 +11269,17 @@ body.tc-director-console-open .tc-ai-chat {
 
 /* 雅黑偏黑扁平基调：近黑实底 + 细边框，去阴影/玻璃光 */
 :root[data-mantine-color-scheme="dark"] .tc-ai-chat {
-  --tc-ai-chat-surface-bg: rgba(17, 18, 21, 0.97);
-  --tc-ai-chat-surface-bg-light: #131418;
-  --tc-ai-chat-surface-border: rgba(255, 255, 255, 0.07);
+  --tc-ai-chat-surface-bg: var(--tc-color-rail);
+  --tc-ai-chat-surface-bg-light: var(--tc-color-surface);
+  --tc-ai-chat-surface-border: var(--tc-color-border-subtle);
   --tc-ai-chat-surface-shadow: none;
   --tc-ai-chat-surface-shadow-sm: none;
   --tc-ai-chat-backdrop-bg: rgba(0, 0, 0, 0.52);
 }
 
 .tc-ai-chat {
-  --tc-ai-chat-accent: rgba(152, 158, 168, 0.92);
-  --tc-ai-chat-accent-soft: rgba(152, 158, 168, 0.12);
+  --tc-ai-chat-accent: var(--tc-color-lavender);
+  --tc-ai-chat-accent-soft: #6d5ef51f;
   --tc-ai-chat-neutral-panel: rgba(255, 255, 255, 0.04);
   --tc-ai-chat-neutral-panel-strong: rgba(255, 255, 255, 0.07);
   font-family: -apple-system, "PingFang SC", "Microsoft YaHei", "微软雅黑", "Helvetica Neue", sans-serif;
@@ -18785,15 +18750,15 @@ body.tc-director-console-open .tc-ai-chat {
   color: rgba(17, 18, 21, 0.85);
 }
 
-/* 发送按钮：白色圆钮（对标），中断态保持红 */
+/* 暖金发送按钮与红色中断状态共用原控件。 */
 :root[data-mantine-color-scheme="dark"] .tc-ai-chat__send {
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.96) !important;
+  background: var(--tc-gold-fill) !important;
   border-color: transparent;
 }
 
 :root[data-mantine-color-scheme="dark"] .tc-ai-chat__send .tc-ai-chat__send-icon {
-  color: #101114;
+  color: var(--tc-color-on-gold);
   opacity: 1;
 }
 
@@ -18816,8 +18781,8 @@ body.tc-director-console-open .tc-ai-chat {
 /* 输入区：纯黑容器内的扁平输入块 */
 :root[data-mantine-color-scheme="dark"] .tc-ai-chat--dock-right.tc-ai-chat--expanded .tc-ai-chat__composer,
 :root[data-mantine-color-scheme="dark"] .tc-ai-chat--dock-right.tc-ai-chat--maximized .tc-ai-chat__composer {
-  background: #151517 !important;
-  border-color: rgba(255, 255, 255, 0.08) !important;
+  background: var(--tc-color-input) !important;
+  border-color: var(--tc-color-border-subtle) !important;
 }
 
 /* ─── 输入区钉死纯中性 + 紧凑高度（对标） ─── */
@@ -18827,8 +18792,8 @@ body.tc-director-console-open .tc-ai-chat {
 }
 
 :root[data-mantine-color-scheme="dark"] .tc-ai-chat__composer {
-  background: #141415 !important;
-  border-color: rgba(255, 255, 255, 0.08) !important;
+  background: var(--tc-color-input) !important;
+  border-color: var(--tc-color-border-subtle) !important;
 }
 
 .tc-ai-chat--dock-right.tc-ai-chat--expanded .tc-ai-chat__composer-shell,
@@ -18874,7 +18839,7 @@ body.tc-director-console-open .tc-ai-chat {
   z-index: 330;
   display: flex;
   flex-direction: column;
-  background: linear-gradient(180deg, rgba(24, 24, 27, 0.98), rgba(18, 18, 21, 0.98));
+  background: var(--tc-glass);
   border-right: 1px solid rgba(255, 255, 255, 0.07);
   box-shadow: 0 18px 50px rgba(0, 0, 0, 0.42);
   backdrop-filter: blur(18px);
@@ -21348,3 +21313,18 @@ body.tc-director-console-open .tc-ai-chat {
 
 .app-home-logo:focus-visible { outline: 2px solid rgba(244, 245, 247, 0.65); outline-offset: 4px; }
 .app-home-logo-img { display: block; border-radius: 7px; }
+
+:root[data-mantine-color-scheme="dark"] .control-chips-run-pill {
+  --control-chip-run-surface: var(--tc-color-surface-raised);
+  --control-chip-run-border: var(--tc-color-border-subtle);
+  --control-chip-run-bg: var(--tc-color-gold);
+  --control-chip-run-hover: var(--tc-color-gold-hover);
+  --control-chip-run-color: var(--tc-color-on-gold);
+  --control-chip-run-credits: var(--tc-color-gold);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tc-canvas .react-flow__edge.tc-edge-flowing .react-flow__edge-path {
+    animation: none;
+  }
+}

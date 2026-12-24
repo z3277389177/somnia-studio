@@ -9,7 +9,6 @@ import {
 } from "./muse-pool.schemas";
 import { getMusePoolNode, requestMusePool } from "./muse-pool.service";
 
-export const MUSE_POOL_API_PATH = "/api/admin/muse-pool";
 export const MUSE_POOL_PROXY_PATH = "/admin/muse-pool";
 export const musePoolRouter = new Hono<AppEnv>();
 

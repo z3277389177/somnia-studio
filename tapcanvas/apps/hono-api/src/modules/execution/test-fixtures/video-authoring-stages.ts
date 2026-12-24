@@ -1,5 +1,5 @@
 import { parseSourceUnitLedger } from "../execution.source-unit-ledger";
-import { sceneReferenceFixture } from "../execution.scene-reference-fixture";
+import { sceneReferenceFixture } from "../../../test-utils/execution.scene-reference-fixture";
 import { parseChapterBeatPlan, parseChapterAssetPlan, parseClipDesign } from "../execution.video-authoring-stages";
 
 export function stagedAuthoringFixture() {

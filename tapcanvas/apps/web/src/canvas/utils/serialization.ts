@@ -3,7 +3,6 @@
  * 参考雅虎军规：数据序列化安全，版本兼容，错误处理完善
  */
 
-import { STORAGE_KEYS } from './constants';
 import type { Node, Edge } from '@xyflow/react';
 import { sanitizeFlowValueForPersistence } from './persistenceSanitizer'
 
@@ -152,7 +151,7 @@ export function serializeCanvas(
     if (includeMetadata) {
       data.metadata = {
         title: 'Untitled Canvas',
-        description: 'Created with TapCanvas',
+        description: 'Created with Somnia Studio',
         tags: [],
         author: 'User',
         ...(metadataOverride || {}),
@@ -207,97 +206,6 @@ export function deserializeCanvas(jsonString: string): SerializedCanvas {
   } catch (error) {
     throw new Error(`Failed to deserialize canvas: ${error instanceof Error ? error.message : 'Unknown error'}`);
   }
-}
-
-/**
- * 保存画布到本地存储
- * @param nodes 节点数组
- * @param edges 边数组
- * @param options 序列化选项
- * @returns 是否保存成功
- */
-export function saveCanvasToLocalStorage(
-  nodes: Node[],
-  edges: Edge[],
-  options: SerializationOptions = {}
-): boolean {
-  try {
-    const serialized = serializeCanvas(nodes, edges, options);
-    localStorage.setItem(STORAGE_KEYS.CANVAS_DATA, serialized);
-    return true;
-  } catch (error) {
-    console.error('Failed to save canvas to localStorage:', error);
-    return false;
-  }
-}
-
-/**
- * 从本地存储加载画布
- * @returns 画布数据或null
- */
-export function loadCanvasFromLocalStorage(): SerializedCanvas | null {
-  try {
-    const jsonString = localStorage.getItem(STORAGE_KEYS.CANVAS_DATA);
-    if (!jsonString) return null;
-
-    return deserializeCanvas(jsonString);
-  } catch (error) {
-    console.error('Failed to load canvas from localStorage:', error);
-    return null;
-  }
-}
-
-/**
- * 清除本地存储中的画布数据
- * @returns 是否清除成功
- */
-export function clearCanvasFromLocalStorage(): boolean {
-  try {
-    localStorage.removeItem(STORAGE_KEYS.CANVAS_DATA);
-    localStorage.removeItem(STORAGE_KEYS.CANVAS_LAYOUT);
-    return true;
-  } catch (error) {
-    console.error('Failed to clear canvas from localStorage:', error);
-    return false;
-  }
-}
-
-/**
- * 深度克隆对象，移除循环引用
- * @param obj 要克隆的对象
- * @param visited 已访问的对象集合
- * @returns 克隆后的对象
- */
-export function deepClone(obj: any, visited = new WeakSet()): any {
-  if (obj === null || typeof obj !== 'object') {
-    return obj;
-  }
-
-  if (visited.has(obj)) {
-    return '[Circular Reference]';
-  }
-
-  visited.add(obj);
-
-  if (obj instanceof Date) {
-    return new Date(obj.getTime());
-  }
-
-  if (obj instanceof Array) {
-    return obj.map(item => deepClone(item, visited));
-  }
-
-  if (typeof obj === 'object') {
-    const cloned: any = {};
-    for (const key in obj) {
-      if (obj.hasOwnProperty(key)) {
-        cloned[key] = deepClone(obj[key], visited);
-      }
-    }
-    return cloned;
-  }
-
-  return obj;
 }
 
 function isRemoteUrl(url: unknown): boolean {
@@ -526,40 +434,4 @@ export function importCanvasFromFile(file: File): Promise<SerializedCanvas> {
 
     reader.readAsText(file);
   });
-}
-
-/**
- * 获取画布数据的统计信息
- * @param data 序列化数据
- * @returns 统计信息
- */
-export function getCanvasStats(data: SerializedCanvas): {
-  nodeCount: number;
-  edgeCount: number;
-  nodeTypes: Record<string, number>;
-  edgeTypes: Record<string, number>;
-  size: number;
-  lastModified: Date;
-} {
-  const nodeTypes: Record<string, number> = {};
-  const edgeTypes: Record<string, number> = {};
-
-  data.nodes.forEach(node => {
-    const type = node.type || 'unknown';
-    nodeTypes[type] = (nodeTypes[type] || 0) + 1;
-  });
-
-  data.edges.forEach(edge => {
-    const type = edge.type || 'default';
-    edgeTypes[type] = (edgeTypes[type] || 0) + 1;
-  });
-
-  return {
-    nodeCount: data.nodes.length,
-    edgeCount: data.edges.length,
-    nodeTypes,
-    edgeTypes,
-    size: JSON.stringify(data).length,
-    lastModified: new Date(data.timestamp),
-  };
 }

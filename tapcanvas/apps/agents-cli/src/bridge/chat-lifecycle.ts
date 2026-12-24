@@ -38,13 +38,13 @@ function requiredIdentity(request: AgentsChatRequest): { sessionId: string; turn
     ?? nonEmptyString(request.turnContext.publicTurnId);
   if (!sessionId) {
     throw new BridgeRequestError(
-      "DeepSeek Harness chat lifecycle requires sessionId",
+      "Somnia 创作引擎的对话回合缺少 sessionId",
       "deepseek_harness_session_id_required",
     );
   }
   if (!turnId) {
     throw new BridgeRequestError(
-      "DeepSeek Harness chat lifecycle requires logicalTaskId/publicTurnId",
+      "Somnia 创作引擎的对话回合缺少 logicalTaskId/publicTurnId",
       "deepseek_harness_logical_task_id_required",
     );
   }
@@ -115,7 +115,7 @@ function runningSnapshot(request: AgentsChatRequest, internalTurnId: string): Ch
       userIntentContract: userIntentContract(request),
       suspension: null,
       recoveryCheckpoint: null,
-      lastConfirmedSummary: "DeepSeek Harness 正在执行当前回合",
+      lastConfirmedSummary: "小 T 正在执行当前回合",
       finalResponse: null,
       terminalDelivery: null,
       pendingUserInput: null,
@@ -146,7 +146,7 @@ function terminalSnapshot(
   result: HarnessBridgeResult,
 ): ChatTurnSnapshot {
   const priorTurn = isJsonObject(prior.turn) ? prior.turn : null;
-  if (!priorTurn) throw new Error("DeepSeek Harness lifecycle lost its active turn");
+  if (!priorTurn) throw new Error("Somnia creative engine lifecycle lost its active turn");
   const now = new Date().toISOString();
   const { runtime, runOutcome } = responseTrace(result);
   const succeeded = runOutcome.status === "succeeded";
@@ -159,7 +159,7 @@ function terminalSnapshot(
     ? runtime.terminalDelivery
     : null;
   const turnId = nonEmptyString(priorTurn.turnId);
-  if (!turnId) throw new Error("DeepSeek Harness lifecycle turnId is missing");
+  if (!turnId) throw new Error("Somnia creative engine lifecycle turnId is missing");
   return {
     sessionId: prior.sessionId,
     durable: true,
@@ -189,8 +189,8 @@ function terminalSnapshot(
       submissionHandoff: runtime.submissionHandoff,
       durableTaskReferences: runtime.durableTaskReferences,
       lastConfirmedSummary: submitted ? "工作流提交交接完成；持久执行器继续生产，尚未确认成片交付" : pending ? "持久工作流已受理，等待真实交付证据" : succeeded
-        ? "DeepSeek Harness 已完成并验证当前回合交付"
-        : `DeepSeek Harness 当前回合失败：${failureMessage ?? reasonCode}`,
+        ? "小 T 已完成并验证当前回合交付"
+        : `小 T 当前回合失败：${failureMessage ?? reasonCode}`,
       finalResponse: succeeded && result.text.trim() ? result.text.trim() : null,
       terminalDelivery,
       recentEvents: [
@@ -238,7 +238,7 @@ function failedSnapshot(prior: ChatTurnSnapshot, error: unknown): ChatTurnSnapsh
       updatedAt: now,
       lastConfirmedAt: now,
       reasonCode,
-      lastConfirmedSummary: `DeepSeek Harness 当前回合异常终止：${reasonCode}`,
+      lastConfirmedSummary: `小 T 当前回合异常终止：${reasonCode}`,
       finalResponse: null,
       terminalDelivery: null,
       recentEvents: [
@@ -275,7 +275,7 @@ function cancelledSnapshot(prior: ChatTurnSnapshot, reasonCode: string): ChatTur
       updatedAt: now,
       lastConfirmedAt: now,
       reasonCode,
-      lastConfirmedSummary: userCancelled ? "DeepSeek Harness 当前回合已按用户请求中断" : reasonCode === "provider_stream_interrupted"
+      lastConfirmedSummary: userCancelled ? "小 T 当前回合已按用户请求中断" : reasonCode === "provider_stream_interrupted"
         ? "供应商连接已中断，当前物理执行已暂停；逻辑任务未取消"
         : `当前物理执行已中断（${reasonCode}）；逻辑任务未取消`,
       finalResponse: null,
@@ -371,7 +371,7 @@ export class HarnessChatLifecycleStore {
         await this.persist(userId, orphaned);
         return orphaned;
       }
-      throw new Error("persisted DeepSeek Harness chat status is invalid");
+      throw new Error("persisted Somnia creative engine chat status is invalid");
     } catch (error: unknown) {
       if (isJsonObject(error) && error.code === "ENOENT") return idleSnapshot(sessionId);
       throw error;

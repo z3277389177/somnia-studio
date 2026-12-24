@@ -1,67 +1,96 @@
 import React from 'react'
 import { Button, PasswordInput, Stack, TextInput } from '@mantine/core'
-import { getPasswordRegistrationStatus, registerWithCredentials } from '../api/server'
+import { registerWithEmailCode, type RegistrationResultDto } from '../api/server'
+import { EmailCodeField } from './EmailCodeField'
+import { EMAIL_CODE_LENGTH, PASSWORD_MAX_LENGTH, getErrorMessage, isValidEmail, normalizeEmail, passwordError, useAsyncAction } from './authForm'
 
-export function RegistrationForm({ onRegistered }: { onRegistered: (username: string) => void }): JSX.Element {
-  const [status, setStatus] = React.useState<'checking' | 'open' | 'closed' | 'failed'>('checking')
-  const [attempt, setAttempt] = React.useState(0)
-  const [username, setUsername] = React.useState('')
+export interface RegistrationFormProps {
+  onRegistered: (result: RegistrationResultDto) => void
+}
+
+/** 邮箱验证码注册：邮箱 → 验证码 → 设置密码。注册成功即自动登录。 */
+export function RegistrationForm({ onRegistered }: RegistrationFormProps): JSX.Element {
+  const [email, setEmail] = React.useState('')
+  const [code, setCode] = React.useState('')
   const [password, setPassword] = React.useState('')
   const [confirmation, setConfirmation] = React.useState('')
-  const [error, setError] = React.useState('')
-  const [loading, setLoading] = React.useState(false)
-  const submitting = React.useRef(false)
+  const [touched, setTouched] = React.useState({ password: false, confirmation: false })
+  // 首次提交后即时校验；提交前只在对应输入框失焦时提示。
+  const [submitted, setSubmitted] = React.useState(false)
+  const [formError, setFormError] = React.useState('')
+  const [loading, run] = useAsyncAction()
 
-  React.useEffect(() => {
-    const request = new AbortController()
-    void getPasswordRegistrationStatus(request.signal).then(
-      ({ enabled }) => { if (!request.signal.aborted) setStatus(enabled ? 'open' : 'closed') },
-      () => { if (!request.signal.aborted) setStatus('failed') },
-    )
-    return () => request.abort()
-  }, [attempt])
+  const normalizedEmail = normalizeEmail(email)
+  const emailValid = isValidEmail(normalizedEmail)
+  const passwordIssue = touched.password || submitted ? passwordError(password) : ''
+  const confirmationIssue = touched.confirmation || submitted
+    ? confirmation !== password ? '两次输入的密码不一致' : ''
+    : ''
+  const emailIssue = submitted && !emailValid ? '请输入正确的邮箱' : ''
+  const codeIssue = submitted && code.length !== EMAIL_CODE_LENGTH ? `请输入 ${EMAIL_CODE_LENGTH} 位验证码` : ''
+  const valid = emailValid && code.length === EMAIL_CODE_LENGTH && !passwordError(password) && confirmation === password
 
-  async function register(event: React.FormEvent<HTMLFormElement>) {
+  const register = (event: React.FormEvent<HTMLFormElement>): void => {
     event.preventDefault()
-    if (submitting.current) return
-    if (password !== confirmation) {
-      setError('两次输入的密码不一致')
-      return
-    }
-    submitting.current = true
-    setLoading(true)
-    setError('')
-    try {
-      const result = await registerWithCredentials(username.trim(), password)
-      onRegistered(result.username)
-    } catch (reason: unknown) {
-      setError(reason instanceof Error ? reason.message : '注册失败，请稍后再试')
-    } finally {
-      submitting.current = false
-      setLoading(false)
-    }
-  }
-
-  if (status === 'checking') return <p role="status">正在检查注册状态…</p>
-  if (status === 'closed') return <p role="status">当前未开放注册，请联系管理员。</p>
-  if (status === 'failed') {
-    return <p role="alert">无法确认注册状态。 <button className="tc-login__switch" type="button" onClick={() => {
-      setStatus('checking')
-      setAttempt((value) => value + 1)
-    }}>重试</button></p>
+    setSubmitted(true)
+    setFormError('')
+    if (!valid) return
+    void run(async () => {
+      try {
+        onRegistered(await registerWithEmailCode({ email: normalizedEmail, code, password }))
+      } catch (error) {
+        setFormError(getErrorMessage(error, '注册失败，请稍后再试'))
+      }
+    })
   }
 
   return (
-    <form onSubmit={(event) => void register(event)}>
+    <form className="tc-login-form" onSubmit={register}>
       <Stack gap="sm">
-        <TextInput label="账号" description="3–64 位字母、数字、点、下划线或短横线" placeholder="请输入账号" autoComplete="username"
-          autoFocus required withAsterisk={false} maxLength={64} value={username} onChange={(event) => setUsername(event.currentTarget.value)} />
-        <PasswordInput label="密码" description="至少 12 位，最多 128 位" placeholder="请输入密码" autoComplete="new-password"
-          required withAsterisk={false} maxLength={128} value={password} onChange={(event) => setPassword(event.currentTarget.value)} />
-        <PasswordInput label="确认密码" placeholder="再次输入密码" autoComplete="new-password" required withAsterisk={false} maxLength={128} value={confirmation}
-          onChange={(event) => setConfirmation(event.currentTarget.value)} />
-        {error && <p className="tc-login__error" role="alert">{error}</p>}
-        <Button className="tc-login-form__submit" type="submit" loading={loading} fullWidth>创建账号</Button>
+        <TextInput
+          className="tc-login-form__email-input"
+          label="邮箱"
+          type="email"
+          placeholder="请输入邮箱"
+          error={emailIssue || undefined}
+          value={email}
+          autoComplete="email"
+          autoFocus
+          onChange={(event) => setEmail(event.currentTarget.value)}
+        />
+        <EmailCodeField
+          value={code}
+          onChange={setCode}
+          email={emailValid ? normalizedEmail : ''}
+          purpose="register"
+          error={codeIssue}
+        />
+        <PasswordInput
+          className="tc-login-form__password-input"
+          label="设置密码"
+          placeholder={`请设置密码（6–${PASSWORD_MAX_LENGTH} 位）`}
+          error={passwordIssue || undefined}
+          value={password}
+          maxLength={PASSWORD_MAX_LENGTH}
+          autoComplete="new-password"
+          onBlur={() => setTouched((state) => ({ ...state, password: true }))}
+          onChange={(event) => setPassword(event.currentTarget.value)}
+        />
+        <PasswordInput
+          className="tc-login-form__confirm-input"
+          label="确认密码"
+          placeholder="请再次输入密码"
+          error={confirmationIssue || undefined}
+          value={confirmation}
+          maxLength={PASSWORD_MAX_LENGTH}
+          autoComplete="new-password"
+          onBlur={() => setTouched((state) => ({ ...state, confirmation: true }))}
+          onChange={(event) => setConfirmation(event.currentTarget.value)}
+        />
+        {formError ? <p className="tc-login__error" role="alert">{formError}</p> : null}
+        <Button className="tc-login-form__submit" type="submit" fullWidth loading={loading} disabled={loading}>
+          注册
+        </Button>
       </Stack>
     </form>
   )

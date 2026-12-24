@@ -247,20 +247,25 @@ export async function waitForUploadJob(input: {
 }
 
 export async function waitForReconfirmWorker(input: {
-	app: Hono<AppEnv>;
+	repoRoot: string;
 	bookId: string;
 }): Promise<void> {
+	// 重确认任务没有 HTTP 读取接口，直接读会话目录里的任务文件。
+	const sessionDir = path.dirname(buildUploadSessionMetaPath(input.repoRoot, "session"));
 	for (let attempt = 0; attempt < 200; attempt += 1) {
-		const response = await input.app.request(
-			`/assets/books/reconfirm/jobs/latest?projectId=${encodeURIComponent(TEST_PROJECT_ID)}&bookId=${encodeURIComponent(input.bookId)}`,
-			{},
-			TEST_ENV,
+		const entries = await fs.readdir(sessionDir, { withFileTypes: true }).catch(() => []);
+		const jobs = await Promise.all(
+			entries
+				.filter((entry) => entry.isFile() && entry.name.endsWith(".reconfirm.job.json"))
+				.map(async (entry) =>
+					JSON.parse(await fs.readFile(path.join(sessionDir, entry.name), "utf8")) as {
+						bookId: string;
+						status: string;
+					},
+				),
 		);
-		const payload = await readJson<{
-			job: { status: "queued" | "running" | "succeeded" | "failed" } | null;
-		}>(response);
-		expect(response.status, JSON.stringify(payload)).toBe(200);
-		if (payload.job?.status === "succeeded" || payload.job?.status === "failed") {
+		const job = jobs.find((candidate) => candidate.bookId === input.bookId);
+		if (job && (job.status === "succeeded" || job.status === "failed")) {
 			return;
 		}
 		await new Promise<void>((resolve) => setTimeout(resolve, 5));

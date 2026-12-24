@@ -1,0 +1,56 @@
+.tc-stardust-pattern,
+.tc-stardust-glow::before {
+  --star-ray: color-mix(in srgb, var(--tc-color-lavender) 70%, transparent);
+  --star-dust: color-mix(in srgb, var(--tc-color-gold) 72%, transparent);
+  background-image:
+    radial-gradient(ellipse 2.8px 0.65px at 50% 50%, var(--star-ray) 30%, transparent),
+    radial-gradient(ellipse 0.65px 2.8px at 50% 50%, var(--star-ray) 30%, transparent),
+    radial-gradient(circle 1.05px at 50% 50%, var(--star-dust) 26%, transparent),
+    radial-gradient(circle 0.85px at 50% 50%, var(--star-ray) 20%, transparent);
+  background-size: 59px 67px, 59px 67px, 31px 37px, 49px 41px;
+  background-position: 0 0, 0 0, 9px 7px, 21px 28px;
+}
+
+.tc-stardust-pattern {
+  position: absolute;
+  inset: 0;
+  opacity: 0.38;
+  pointer-events: none;
+}
+
+.tc-stardust-glow {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 492px;
+  height: 392px;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 135px 108px at center, color-mix(in srgb, var(--tc-color-gold) 22%, transparent),
+      color-mix(in srgb, var(--tc-color-gold) 8%, transparent) 47%, transparent),
+    radial-gradient(ellipse 246px 196px at center, color-mix(in srgb, var(--tc-color-indigo) 32%, transparent),
+      color-mix(in srgb, var(--tc-color-indigo) 15%, transparent) 43%, transparent);
+  opacity: 0;
+  will-change: transform;
+  transition: opacity 180ms ease;
+}
+
+.tc-stardust-glow::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  mask-image: radial-gradient(ellipse 132px 113px at center, #000 4%, #0009 49%, transparent);
+}
+
+.tc-stardust-glow[data-visible] {
+  opacity: 1;
+}
+
+.tc-canvas:is([data-viewport-moving='true'], [data-dragging='true']) .tc-stardust-glow {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce), (any-hover: none) {
+  .tc-stardust-glow {
+    display: none;
+  }
+}

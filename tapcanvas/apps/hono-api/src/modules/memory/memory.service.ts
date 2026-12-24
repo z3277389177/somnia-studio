@@ -160,6 +160,7 @@ export async function persistUserConversationTurn(
 		turnId: string;
 		userText: string;
 		assistantText: string;
+		userAssets?: unknown[];
 		assistantAssets?: unknown[];
 		assistantExecutionProvenance?: unknown;
 	},

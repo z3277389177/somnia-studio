@@ -193,7 +193,7 @@ docker-compose exec api dreamina version
 
 ## AI 对话架构（当前）
 
-首页沿用 `POST /public/agents/chat` 的会话存档。新会话使用 `home:<uuid>`，旧版首页使用裸 UUID。首页通过鉴权后的 `GET /memory/home-sessions` 读取当前账号最近 20 个已存档会话，并通过 `GET /memory/home-sessions/:sessionKey` 读取最近 80 条消息，继续对话时沿用所选会话的原始 key。项目与章节会话继续由各自的历史入口读取。
+首页沿用 `POST /public/agents/chat` 的会话存档。新会话使用 `home:<uuid>`，旧版首页使用裸 UUID。首页通过鉴权后的 `GET /memory/home-sessions` 读取当前账号最近 30 个已存档会话（含自定义标题 `title`），并通过 `GET /memory/home-sessions/:sessionKey` 读取最近 80 条消息，继续对话时沿用所选会话的原始 key。`PATCH /memory/home-sessions/:sessionKey` 重命名，`DELETE /memory/home-sessions/:sessionKey` 删除整个会话；首页发起的生图 / 生视频在任务到达终态后经 `POST /memory/home-sessions/:sessionKey/turns` 写入成对消息，同一 `clientTurnId` 重试时整对替换。对话与生成消息的参考图、结果媒体都保存在 `public_chat_messages.assets_json`，项目与章节会话继续由各自的历史入口读取。
 
 本地 `start.sh` 启动的 DeepSeek Harness Bridge 读取后端配置中的 `AGENTS_BRIDGE_TOKEN`，Hono 使用同一值调用 Bridge。独立启动 Bridge 时可通过 `--token` 覆盖环境配置。
 

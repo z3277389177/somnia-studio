@@ -103,13 +103,6 @@ export function deleteProduct(id: string) {
   return apiRequest<void>(`/products/${encodeURIComponent(id)}`, { method: 'DELETE' })
 }
 
-export function bindProductEntitlement(productId: string, entitlementType: string, config: Record<string, unknown>) {
-  return apiRequest<Record<string, unknown>>(`/commerce/products/${encodeURIComponent(productId)}/entitlement`, {
-    method: 'POST',
-    body: { entitlementType, config },
-  })
-}
-
 export function listDictionaries(dictType?: string) {
   return apiRequest<DictionaryItemDto[]>('/commerce/dictionaries', { query: { dictType } })
 }

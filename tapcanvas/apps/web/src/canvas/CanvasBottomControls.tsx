@@ -125,15 +125,15 @@ export function CanvasBottomControls({
   )
 
   const pillBg = isDarkCanvas
-    ? 'rgba(22,22,26,0.95)'
+    ? 'var(--tc-glass)'
     : 'rgba(255,255,255,0.92)'
   const pillBorder = isDarkCanvas
-    ? '1px solid rgba(255,255,255,0.06)'
+    ? '1px solid var(--tc-color-border-subtle)'
     : '1px solid rgba(0,0,0,0.08)'
   const pillShadow = '0 4px 20px rgba(0,0,0,0.40)'
-  const iconColor = isDarkCanvas ? 'rgba(255,255,255,0.55)' : 'rgba(0,0,0,0.48)'
+  const iconColor = isDarkCanvas ? 'var(--tc-color-text-secondary)' : 'rgba(0,0,0,0.48)'
   const iconActiveColor = isDarkCanvas
-    ? 'rgba(255,255,255,1)'
+    ? 'var(--tc-color-gold)'
     : 'rgba(0,0,0,0.88)'
 
   // minimap 宽度（缩小为原 300 的 1/2）
@@ -150,9 +150,9 @@ export function CanvasBottomControls({
             height: Math.round(CONTROLS_WIDTH * 0.55),
             border: isDarkCanvas ? '1px solid rgba(255,255,255,0.07)' : '1px solid rgba(0,0,0,0.08)',
           }}
-          bgColor={isDarkCanvas ? '#222327' : '#f1f2f4'}
-          maskColor={isDarkCanvas ? 'rgba(13, 13, 15, 0.78)' : 'rgba(15, 17, 20, 0.08)'}
-          nodeColor={isDarkCanvas ? 'rgba(255, 255, 255, 0.3)' : 'rgba(15, 17, 20, 0.18)'}
+          bgColor={isDarkCanvas ? 'var(--tc-color-surface)' : '#f1f2f4'}
+          maskColor={isDarkCanvas ? '#0e0c15b8' : 'rgba(15, 17, 20, 0.08)'}
+          nodeColor={isDarkCanvas ? '#b8a8fb82' : 'rgba(15, 17, 20, 0.18)'}
           nodeStrokeColor="transparent"
           maskStrokeColor={isDarkCanvas ? 'rgba(255, 255, 255, 0.16)' : 'rgba(15, 17, 20, 0.2)'}
           maskStrokeWidth={1}
@@ -229,6 +229,7 @@ export function CanvasBottomControls({
                   fontSize: 13,
                   fontWeight: 600,
                   fontVariantNumeric: 'tabular-nums',
+                  fontFamily: 'var(--tc-font-mono)',
                 }}
               >
                 {Math.round(zoom * 100)}%
@@ -238,7 +239,7 @@ export function CanvasBottomControls({
               style={{
                 width: 220,
                 padding: 10,
-                background: isDarkCanvas ? '#141519' : 'rgba(255,255,255,0.98)',
+                background: isDarkCanvas ? 'var(--tc-glass)' : 'rgba(255,255,255,0.98)',
                 border: isDarkCanvas ? '1px solid rgba(255,255,255,0.08)' : '1px solid rgba(0,0,0,0.1)',
               }}
             >

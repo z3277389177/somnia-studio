@@ -1,15 +1,19 @@
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import type { AppEnv } from "../../types";
+import type { AppContext, AppEnv } from "../../types";
 import {
 	AuthResponseSchema,
 	BrowserAuthResponseSchema,
+	EmailCodeRequestSchema,
+	EmailCodeVerifySchema,
+	EmailRegistrationRequestSchema,
 	GithubExchangeRequestSchema,
 	CredentialLoginRequestSchema,
-	CredentialRegistrationRequestSchema,
+	PasswordResetRequestSchema,
 } from "./auth.schemas";
 import {
 	exchangeGithubCode,
+	issueAuthPayload,
 	loginWithCredentials,
 } from "./auth.service";
 import { getConfig } from "../../config";
@@ -24,11 +28,36 @@ import { agentsCliAuthRouter } from "./agents-cli-auth.routes";
 import { attachAuthCookies, clearAuthCookies } from "./auth.cookies";
 import { refreshBrowserAuthSession } from "./auth-token.service";
 import { AppError } from "../../middleware/error";
-import { isPasswordRegistrationEnabled, registerPasswordAccount } from "./auth.registration";
+import { isPasswordRegistrationEnabled, registerEmailAccount } from "./auth.registration";
+import { loginWithEmailCode, requestEmailCode, resetPasswordWithEmailCode } from "./auth.email-code";
+import { resolveEmailChannel } from "./email-channel";
+import { isWechatOfficialEnabled } from "./wechat-official.service";
+import { wechatOfficialRouter } from "./wechat-official.routes";
 
 export const authRouter = new Hono<AppEnv>();
 
 authRouter.route("/agents-cli", agentsCliAuthRouter);
+authRouter.route("/wechat-official", wechatOfficialRouter);
+
+const authBodyLimit = bodyLimit({
+	maxSize: 2048,
+	onError: (c) => c.json({ error: "请求体过大" }, 413),
+});
+
+// 前端按这组能力位渲染登录层：未配置的通道与第三方登录对应位为 false，入口自动隐藏。
+function readAuthProviders(c: AppContext) {
+	const config = getConfig(c.env);
+	const emailReady = Boolean(resolveEmailChannel(config)) || config.authEmailDevEcho;
+	return {
+		passwordLogin: true,
+		emailRegistration: isPasswordRegistrationEnabled(c.env) && emailReady,
+		emailCodeLogin: emailReady,
+		passwordReset: emailReady,
+		wechatOfficial: isWechatOfficialEnabled(c.env),
+		github: Boolean(config.githubClientId && config.githubClientSecret),
+		welcomeCredits: config.registerWelcomeCredits,
+	};
+}
 
 function normalizeRedirectTarget(
 	raw: string | null,
@@ -176,70 +205,99 @@ authRouter.post("/github/exchange", async (c) => {
 	return c.json(browserAuthResponse(validated));
 });
 
-authRouter.post("/guest", async (c) => {
-	return c.json(
-		{
-			success: false,
-			error: "游客模式已下线，请使用管理员账号登录",
-			code: "guest_login_disabled",
-		},
-		410,
-	);
+function validationError(c: AppContext, error: { issues: { message: string }[] }): Response {
+	return c.json({ error: error.issues[0]?.message ?? "请求参数不合法" }, 400);
+}
+
+authRouter.get("/providers", (c) => {
+	c.header("Cache-Control", "no-store");
+	return c.json(readAuthProviders(c));
 });
 
-authRouter.post("/email/request", async (c) => {
-	return c.json(
-		{
-			success: false,
-			error: "邮箱登录已下线，请使用管理员账号登录",
-			code: "email_login_disabled",
-		},
-		410,
-	);
-});
-
-authRouter.post("/email/verify", async (c) => {
-	return c.json(
-		{
-			success: false,
-			error: "邮箱登录已下线，请使用管理员账号登录",
-			code: "email_login_disabled",
-		},
-		410,
-	);
-});
-
+// 兼容旧客户端：只返回注册开关。
 authRouter.get("/registration", (c) => {
 	c.header("Cache-Control", "no-store");
-	return c.json({ enabled: isPasswordRegistrationEnabled(c.env) });
+	return c.json({ enabled: readAuthProviders(c).emailRegistration });
 });
 
-authRouter.post("/register", bodyLimit({
-	maxSize: 2048,
-	onError: (c) => c.json({ error: "注册请求过大" }, 413),
-}), async (c) => {
+const sendEmailCode = async (c: AppContext): Promise<Response> => {
+	const body: unknown = await c.req.json().catch(() => null);
+	const parsed = EmailCodeRequestSchema.safeParse(body);
+	if (!parsed.success) return validationError(c, parsed.error);
+	if (parsed.data.purpose === "register" && !isPasswordRegistrationEnabled(c.env)) {
+		return c.json({ error: "当前未开放注册，请联系管理员", code: "registration_disabled" }, 403);
+	}
+	const result = await requestEmailCode(c, parsed.data);
+	return result instanceof Response ? result : c.json(result);
+};
+authRouter.post("/email/code", authBodyLimit, sendEmailCode);
+authRouter.post("/email/request", authBodyLimit, sendEmailCode);
+
+authRouter.post("/email/verify", authBodyLimit, async (c) => {
+	const body: unknown = await c.req.json().catch(() => null);
+	const parsed = EmailCodeVerifySchema.safeParse(body);
+	if (!parsed.success) return validationError(c, parsed.error);
+	const result = await loginWithEmailCode(c, parsed.data.email, parsed.data.code);
+	if (result instanceof Response) return result;
+	const validated = AuthResponseSchema.parse(result);
+	attachValidatedAuthCookies(c, validated);
+	return c.json(browserAuthResponse({ user: validated.user }));
+});
+
+authRouter.post("/register", authBodyLimit, async (c) => {
 	if (!isPasswordRegistrationEnabled(c.env)) {
 		return c.json({ error: "当前未开放注册，请联系管理员", code: "registration_disabled" }, 403);
 	}
 	const body: unknown = await c.req.json().catch(() => null);
-	const parsed = CredentialRegistrationRequestSchema.safeParse(body);
-	if (!parsed.success) {
-		return c.json({ error: parsed.error.issues[0]?.message ?? "注册信息不合法" }, 400);
-	}
-	const result = await registerPasswordAccount(parsed.data);
-	if (!result) return c.json({ error: "该账号不可用，请换一个账号", code: "username_unavailable" }, 409);
-	return c.json({ username: result.login }, 201);
+	const parsed = EmailRegistrationRequestSchema.safeParse(body);
+	if (!parsed.success) return validationError(c, parsed.error);
+
+	const registered = await registerEmailAccount(c, parsed.data);
+	if (registered instanceof Response) return registered;
+
+	// 注册即登录：直接下发 HttpOnly 会话 Cookie。
+	const validated = AuthResponseSchema.parse(
+		await issueAuthPayload(c, {
+			userId: registered.userId,
+			login: registered.login,
+			name: registered.name,
+			avatarUrl: null,
+			email: registered.email,
+			phone: null,
+			guest: false,
+		}),
+	);
+	attachValidatedAuthCookies(c, validated);
+	return c.json(
+		{ authenticated: true, user: validated.user, welcomeCreditsGranted: registered.welcomeCreditsGranted },
+		201,
+	);
 });
+
+authRouter.post("/password/reset", authBodyLimit, async (c) => {
+	const body: unknown = await c.req.json().catch(() => null);
+	const parsed = PasswordResetRequestSchema.safeParse(body);
+	if (!parsed.success) return validationError(c, parsed.error);
+	const result = await resetPasswordWithEmailCode(c, parsed.data);
+	return result instanceof Response ? result : c.json(result);
+});
+
+// 登录参数不合规时不向用户暴露校验规则：账号或密码没填单独提示，
+// 其余（长度、格式不符）与校验不通过一样按「账号或密码错误」处理。
+function rejectLoginRequest(c: AppContext, body: unknown): Response {
+	const credentials = body && typeof body === "object" ? (body as Record<string, unknown>) : {};
+	const missing = [credentials.username, credentials.password].some(
+		(value) => typeof value !== "string" || !value.trim(),
+	);
+	return missing
+		? c.json({ success: false, error: "请输入账号和密码", code: "login_credentials_required" }, 400)
+		: c.json({ success: false, error: "账号或密码错误" }, 401);
+}
 
 authRouter.post("/login", async (c) => {
 	const body = (await c.req.json().catch(() => ({}))) ?? {};
 	const parsed = CredentialLoginRequestSchema.safeParse(body);
-	if (!parsed.success) {
-		return c.json(
-			{ success: false, error: "请求参数不合法", issues: parsed.error.issues },
-			400,
-		);
-	}
+	if (!parsed.success) return rejectLoginRequest(c, body);
 
 	const result = await loginWithCredentials(
 		c,

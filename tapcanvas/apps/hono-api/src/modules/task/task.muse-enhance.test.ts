@@ -112,12 +112,6 @@ vi.mock("../asset/asset.hosting", () => ({
   stageTaskAssetsForAsyncHosting: async () => undefined,
 }));
 
-vi.mock("./task.http-utils", () => ({
-  extractUpstreamErrorMessage: () => null,
-  fetchJsonWithDebug: async () => ({}),
-  resolveRequiredVendorHttpContext: async () => ({ baseUrl: "", token: "" }),
-}));
-
 vi.mock("./task.billing", () => ({
   attachBillingSpecKeyToRaw: (r: unknown) => r,
   extractBillingSpecKeyFromTaskRequest: () => null,

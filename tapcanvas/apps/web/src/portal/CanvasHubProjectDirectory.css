@@ -1,5 +1,13 @@
-.canvas-hub-toolbar__folder {
-  color: rgba(255, 255, 255, 0.62);
+.canvas-hub-toolbar__create.canvas-hub-toolbar__folder {
+  border-color: var(--tc-color-border-subtle);
+  background: var(--tc-color-surface-raised);
+  color: var(--tc-color-text-primary);
+}
+
+.canvas-hub-toolbar__create.canvas-hub-toolbar__folder:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--tc-color-indigo) 46%, var(--tc-color-border-subtle));
+  background: color-mix(in srgb, var(--tc-color-indigo) 14%, var(--tc-color-surface-raised));
+  color: var(--tc-color-text-primary);
 }
 
 .canvas-hub-directory {
@@ -7,7 +15,8 @@
   margin: 0 0 14px;
   padding: 8px 10px;
   border-radius: 9px;
-  background: rgba(255, 255, 255, 0.035);
+  background: var(--tc-color-surface);
+  box-shadow: inset 0 0 0 1px var(--tc-color-border-subtle);
 }
 
 .canvas-hub-directory__row,

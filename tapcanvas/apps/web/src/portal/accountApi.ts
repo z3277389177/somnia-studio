@@ -184,10 +184,6 @@ export function parseAccountCreditsPage(value: unknown): AccountCreditsPage {
 
 type CursorPage<T> = { items: T[]; nextCursor: string | null }
 
-export type SavedAccountValidation =
-  | { valid: true; overview: AccountOverview }
-  | { valid: false; status: number; message: string }
-
 export const SAVED_ACCOUNT_PROBE_HEADER = 'X-TapCanvas-Source'
 export const SAVED_ACCOUNT_PROBE_VALUE = 'saved-account-candidate'
 
@@ -220,18 +216,7 @@ function cursorPath(path: string, cursor?: string | null): string {
 }
 
 export const getAccountOverview = (): Promise<AccountOverview> => accountRequest('/account/overview')
-export async function validateSavedAccount(): Promise<SavedAccountValidation> {
-  const response = await fetch(`${API_BASE}/account/overview`, {
-    credentials: 'include',
-    headers: {
-      [SAVED_ACCOUNT_PROBE_HEADER]: SAVED_ACCOUNT_PROBE_VALUE,
-    },
-  })
-  if (!response.ok) {
-    return { valid: false, status: response.status, message: await readErrorMessage(response) }
-  }
-  return { valid: true, overview: await response.json() as AccountOverview }
-}
+
 export const getAccountProfile = (): Promise<AccountProfile> => accountRequest('/account/profile')
 export const updateAccountProfile = (payload: { name?: string; bio?: string | null; avatarUrl?: string | null }): Promise<AccountProfile> =>
   accountRequest('/account/profile', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })

@@ -16,7 +16,6 @@ describe('buildMediaGenerationSettings', () => {
       effectiveVideoResolution: '720p',
       imageResolution: '',
       imageSize: '',
-      videoReferType: 'base',
       mappedControls: [
         {
           key: 'size',
@@ -70,7 +69,6 @@ describe('buildMediaGenerationSettings', () => {
       effectiveVideoResolution: '',
       imageResolution: '2K',
       imageSize: '2K',
-      videoReferType: 'base',
       mappedControls: [],
       fallbackAspectOptions: [{ value: '1:1', label: '1:1' }],
       onFallbackAspectChange: vi.fn(),

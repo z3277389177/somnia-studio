@@ -5,7 +5,7 @@ import React from 'react'
 import { AsyncDialogLoading } from '../AsyncLoadingFeedback'
 import { ActionIcon, Badge, Button, Group, Menu, Modal, Paper, ScrollArea, Stack, Text, Textarea, Tooltip } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
-import { IconArrowsMaximize, IconArrowsMinimize, IconBook2, IconChevronDown, IconChevronLeft, IconChevronRight, IconFileText, IconHistory, IconMapPin, IconMessageCircle, IconMessagePlus, IconMicrophone, IconMicrophoneOff, IconPhoto, IconPlayerStop, IconRefresh, IconSend2, IconSparkles, IconTerminal2, IconTrash, IconUpload, IconX } from '@tabler/icons-react'
+import { IconArrowsMaximize, IconArrowsMinimize, IconBook2, IconChevronDown, IconChevronLeft, IconChevronRight, IconFileText, IconHistory, IconMapPin, IconMessageCircle, IconMessagePlus, IconPhoto, IconPlayerStop, IconRefresh, IconSend2, IconSparkles, IconTrash, IconUpload, IconX } from '@tabler/icons-react'
 import { SkillPickerPopover } from './SkillPickerPopover'
 import {
   PendingUserInputChoices,
@@ -152,7 +152,6 @@ import { useChatCommandStore, type ChatSendCommand, type GenerationProposalConte
 import { XIAOT_ROLE, getTeamRole, teamRoleAvatar, teamRoleName, type TeamRole } from './teamRoster'
 import { getProjectRoleSkillAssignments, useProjectRoleSkillConfigStore } from './roleSkillConfigStore'
 import { chapterOverrideToChatContext } from '../../projects/chapterCreative'
-import { useVoiceInput } from './useVoiceInput'
 import { PanelCard } from '../PanelCard'
 import { AppErrorBoundary } from '../AppErrorBoundary'
 import {
@@ -229,29 +228,12 @@ import {
 } from './textFileImport'
 import { findModelOptionByIdentifier, useModelOptionsState } from '../../config/useModelOptions'
 import { stopPanelWheelPropagation } from '../utils/panelWheel'
-import {
-  persistCodexCanvasBeforeDispatch,
-  type PersistedCodexCanvasScope,
-} from './codex/codexCanvasPersistence'
-import { buildCodexTimeline } from './codex/codexConversation'
-import { useCodexDispatch } from './codex/useCodexDispatch'
 
 const SkillLibraryDialog = React.lazy(() => import('../skills/SkillLibraryDialog').then((module) => ({
   default: module.SkillLibraryDialog,
 })))
 
 type ChatRole = 'assistant' | 'user'
-
-function readCodexCanvasSelection(): {
-  selectedNodeIds: string[]
-} {
-  const selectedNodeIds: string[] = []
-  for (const node of useRFStore.getState().nodes) {
-    if (!node.selected) continue
-    selectedNodeIds.push(node.id)
-  }
-  return { selectedNodeIds }
-}
 
 type ChatMessage = {
   id: string
@@ -265,7 +247,7 @@ type ChatMessage = {
   role: ChatRole
   content: string
   ts: string
-  source?: 'agents' | 'codex'
+  source?: 'agents'
   phase?: 'thinking' | 'final'
   kind?: 'progress' | 'result' | 'error'
   assets?: AssistantAsset[]
@@ -2337,7 +2319,6 @@ function ChatBubbleView({
   onChoiceSubmit?: (response: { requestId: string; answers: PendingUserInputAnswer[] }) => void
 }): JSX.Element {
   const isUser = message.role === 'user'
-  const isCodex = !isUser && message.source === 'codex'
   const visibleWorkingRoles = React.useMemo<ChatWorkingRole[]>(() => {
     const roles = Array.isArray(message.workingRoles) ? message.workingRoles : []
     if (message.kind === 'progress') return roles
@@ -2458,13 +2439,7 @@ function ChatBubbleView({
       <PanelCard className="tc-ai-chat-bubble__card" padding="compact">
         <Group className="tc-ai-chat-bubble__meta" justify="space-between" align="center" gap={10} mb={6} wrap="nowrap">
           <Group className="tc-ai-chat-bubble__meta-left" gap={6} align="center" wrap="nowrap">
-            {!isUser && isCodex ? (
-              <IconTerminal2
-                className="tc-ai-chat-bubble__avatar tc-ai-chat-bubble__avatar--codex"
-                size={18}
-                aria-hidden="true"
-              />
-            ) : !isUser ? (
+            {!isUser ? (
               <Tooltip
                 label={`${displayRole.name} · ${displayRole.description}`}
                 multiline
@@ -2483,7 +2458,7 @@ function ChatBubbleView({
               </Tooltip>
             ) : null}
             <Badge className="tc-ai-chat-bubble__role" size="xs" radius="sm" variant="light" color="gray">
-              {isUser ? $('你') : isCodex ? 'Codex' : displayRole.name}
+              {isUser ? $('你') : displayRole.name}
             </Badge>
             {!isUser && message.turnVerdict?.status === 'partial' ? (
               <Badge className="tc-ai-chat-bubble__verdict-badge" size="xs" radius="sm" variant="light" color="yellow">
@@ -2797,12 +2772,6 @@ export default function AiChatDialog({ className }: { className?: string }): JSX
   const [replicatePickerOpened, setReplicatePickerOpened] = React.useState(false)
 
   const [draft, setDraft] = React.useState('')
-  // 语音输入（火山流式 ASR，边说边出字回填 draft）；compact/expanded 两态共用同一实例。
-  const voiceInput = useVoiceInput({
-    getBaseText: () => draft,
-    onText: setDraft,
-    onError: (message) => toast(message, 'error'),
-  })
   const {
     options: chatModelOptions,
     loading: chatModelsLoading,
@@ -2893,18 +2862,7 @@ export default function AiChatDialog({ className }: { className?: string }): JSX
   const sessionScopeChapterId = currentChapter?.chapterId ? String(currentChapter.chapterId).trim() : ''
   // 章节画布不落 flow 维度（章节会话以 chapterId 为准）。
   const sessionScopeFlowId = sessionScopeChapterId ? '' : currentFlowId
-  const codexDispatch = useCodexDispatch({
-    projectId: sessionScopeProjectId,
-    fixedTarget: 'agents',
-  })
   const deferredChatCommands = useChatCommandStore((state) => state.deferredUntilFlow)
-  const codexTimeline = React.useMemo(
-    () => buildCodexTimeline({
-      tasks: codexDispatch.sessionTasks,
-      messages: codexDispatch.taskMessages,
-    }),
-    [codexDispatch.sessionTasks, codexDispatch.taskMessages],
-  )
   const displayMessages = React.useMemo<ChatMessage[]>(() => {
     if (archivedConversation) return archivedConversation.messages
     const deferredMessages: ChatMessage[] = deferredChatCommands
@@ -2921,11 +2879,10 @@ export default function AiChatDialog({ className }: { className?: string }): JSX
       queuedMode: 'follow_up',
       }))
     return [
-      ...messages.filter((message) => message.source !== 'codex'),
+      ...messages,
       ...deferredMessages,
-      ...codexTimeline,
     ]
-  }, [archivedConversation, codexTimeline, deferredChatCommands, messages, sessionScopeChapterId, sessionScopeProjectId])
+  }, [archivedConversation, deferredChatCommands, messages, sessionScopeChapterId, sessionScopeProjectId])
   // 会话作用域标识（project / project:flow / project:chapter），也是 base 槽位的 key。
   const conversationScopeKey = buildProjectScopedChatSessionBaseKey({
     projectId: sessionScopeProjectId,
@@ -4475,20 +4432,17 @@ export default function AiChatDialog({ className }: { className?: string }): JSX
   const canSendMessage = Boolean(normalizedDraft || implicitSendRequest)
   const chatFlowReady = Boolean(sessionScopeChapterId || sessionScopeFlowId || !sessionScopeProjectId)
   const canSubmitToSelectedTarget =
-    codexDispatch.target === 'codex'
-      ? Boolean(normalizedDraft && codexDispatch.canDispatch && sessionScopeProjectId)
-      : chatFlowReady
-        ? canSubmitChatComposer({
-            hasMessage: canSendMessage,
-            turnReady: chatTurnReadyForNewRequest,
-            modelLoading: chatModelsLoading,
-            modelError: chatModelsError,
-            hasSelectedModel: Boolean(selectedChatModelOption && selectedChatModelRequest),
-            preparing: submissionPreparing,
-          })
-        : Boolean(canSendMessage && !submissionPreparing)
-  const selectedTargetSendLabel =
-    codexDispatch.target === 'codex' ? '发送给本地 Codex' : $('发送')
+    chatFlowReady
+      ? canSubmitChatComposer({
+          hasMessage: canSendMessage,
+          turnReady: chatTurnReadyForNewRequest,
+          modelLoading: chatModelsLoading,
+          modelError: chatModelsError,
+          hasSelectedModel: Boolean(selectedChatModelOption && selectedChatModelRequest),
+          preparing: submissionPreparing,
+        })
+      : Boolean(canSendMessage && !submissionPreparing)
+  const sendLabel = $('发送')
 
   const enqueueRunningMessage = React.useCallback(async (
     queueMode: 'steering' | 'follow_up',
@@ -6143,72 +6097,16 @@ export default function AiChatDialog({ className }: { className?: string }): JSX
   }, [activeSkill, agentSkills, aiChatWatchAssetsEnabled, animateAssistantReply, chatModelsError, chatModelsLoading, chatSessionBaseKey, chatSessionLane, chatTurnChecking, chatTurnSnapshot, chatTurnStatusError, completeLiveChatRun, creativePhase, currentChapterCreativeOverride, currentFlowId, currentProjectId, currentProjectName, currentTurnActive, directorChatScopeNodeId, draft, effectiveChatSessionKey, enqueueRunningMessage, failLiveChatRun, implicitSendRequest, messages, mode, recordLiveChatRunEvent, recoveredActiveTurn, refreshChatTurnStatus, replicateTargetImage, selectedCanvasNodeContext, selectedChatModelOption, selectedChatModelRequest, selectedChatModelValue, sending, startLiveChatRun])
 
   const submitToSelectedTarget = React.useCallback(async () => {
-    if (codexDispatch.target === 'agents') {
-      if (submissionPreparingRef.current) return
-      submissionPreparingRef.current = true
-      setSubmissionPreparing(true)
-      try {
-        await send({ origin: 'composer' })
-      } finally {
-        submissionPreparingRef.current = false
-        setSubmissionPreparing(false)
-      }
-      return
-    }
-    const goal = String(draft || '').trim()
-    if (!goal) return
-    if (!sessionScopeProjectId) {
-      toast('请先进入一个真实项目画布再派发给 Codex', 'error')
-      return
-    }
-    let persistedCanvasScope: PersistedCodexCanvasScope
+    if (submissionPreparingRef.current) return
+    submissionPreparingRef.current = true
+    setSubmissionPreparing(true)
     try {
-      persistedCanvasScope = await persistCodexCanvasBeforeDispatch({
-        flowId: sessionScopeFlowId || null,
-        chapterId: sessionScopeChapterId || null,
-      })
-    } catch (error: unknown) {
-      toast(
-        error instanceof Error
-          ? `无法同步当前画布：${error.message}`
-          : '无法同步当前画布，Codex 派发已停止',
-        'error',
-      )
-      return
+      await send({ origin: 'composer' })
+    } finally {
+      submissionPreparingRef.current = false
+      setSubmissionPreparing(false)
     }
-    const selection = readCodexCanvasSelection()
-    try {
-      const submission = await codexDispatch.dispatch(goal, {
-        projectId: sessionScopeProjectId,
-        flowId: persistedCanvasScope.flowId,
-        chapterId: persistedCanvasScope.chapterId,
-        canvasRevision: persistedCanvasScope.canvasRevision,
-        selectedNodeIds: selection.selectedNodeIds,
-      })
-      setDraft((current) => String(current || '').trim() === goal ? '' : current)
-      toast(
-        submission.kind === 'steering'
-          ? '补充消息已进入持久队列，等待 Bridge 送达当前 Codex 回合'
-          : submission.task.turnSequence > 1
-            ? '已发送给同一 Codex 会话的下一回合'
-            : `已发送给 Codex：${submission.task.workspaceId}`,
-        'success',
-      )
-    } catch (error: unknown) {
-      toast(
-        error instanceof Error ? error.message : 'Codex 任务派发失败',
-        'error',
-      )
-    }
-  }, [
-    codexDispatch,
-    draft,
-    send,
-    sessionScopeChapterId,
-    sessionScopeFlowId,
-    sessionScopeProjectId,
-    submissionPreparing,
-  ])
+  }, [send])
 
   // 外部（画布「打组→视频编排」等）通过 chatCommandStore 派发内部执行正文；聊天气泡、
   // 持久会话与恢复状态只使用 displayText，避免把机器合同作为用户消息展示。
@@ -6927,30 +6825,6 @@ export default function AiChatDialog({ className }: { className?: string }): JSX
     />
   )
 
-  // 语音输入麦克风按钮：录音中变红，点击开始/停止；识别文本实时回填输入框。
-  const voiceInputControl = (
-    <Tooltip
-      className="tc-ai-chat__tooltip"
-      label={voiceInput.isListening ? $('停止语音输入') : $('语音输入')}
-      withArrow
-    >
-      <ActionIcon
-        className="tc-ai-chat__attach"
-        variant="subtle"
-        color={voiceInput.isListening ? 'red' : undefined}
-        aria-label="语音输入"
-        onClick={voiceInput.toggle}
-        disabled={currentTurnActive}
-      >
-        {voiceInput.isListening ? (
-          <IconMicrophoneOff className="tc-ai-chat__attach-icon" size={16} />
-        ) : (
-          <IconMicrophone className="tc-ai-chat__attach-icon" size={16} />
-        )}
-      </ActionIcon>
-    </Tooltip>
-  )
-
   const selectedChatModelUnavailable = Boolean(
     selectedChatModelValue && !selectedChatModelOption && !chatModelsLoading && !chatModelsError,
   )
@@ -7150,20 +7024,17 @@ export default function AiChatDialog({ className }: { className?: string }): JSX
                     <PanelCard className="tc-ai-chat__compact-composer tc-ai-chat__composer" padding="compact">
                       <Group className="tc-ai-chat__composer-row" gap={10} align="center" wrap="nowrap">
                         <div className="tc-ai-chat__composer-tools">
-                          {codexDispatch.target === 'agents' ? (
-                            <div className="tc-ai-chat__agents-tools">
+                          <div className="tc-ai-chat__agents-tools">
 
-                              {skillLibraryControl}
-                              {voiceInputControl}
+                            {skillLibraryControl}
 
-                              {chatModelControl}
-                              {creativePhase === 'writing' ? (
-                                <Button className="tc-ai-chat__restart-prep" size="xs" variant="subtle" color="dimmed" px={6} onClick={restartPrep} disabled={currentTurnActive}>
-                                  重新规划
-                                </Button>
-                              ) : null}
-                            </div>
-                          ) : null}
+                            {chatModelControl}
+                            {creativePhase === 'writing' ? (
+                              <Button className="tc-ai-chat__restart-prep" size="xs" variant="subtle" color="dimmed" px={6} onClick={restartPrep} disabled={currentTurnActive}>
+                                重新规划
+                              </Button>
+                            ) : null}
+                          </div>
                         </div>
 
                         <div className="tc-ai-chat__input-slot">
@@ -7176,13 +7047,11 @@ export default function AiChatDialog({ className }: { className?: string }): JSX
                             placeholder={
                               importingText
                                 ? $('正在解析文本…')
-                                : codexDispatch.target === 'codex'
-                                  ? '描述要在本地 workspace 完成的产品目标'
-                                  : currentTurnActive
-                                    ? $('输入补充说明或修改要求')
-                                    : chatTurnChecking
-                                      ? $('正在确认当前任务状态…')
-                                      : $('描述创意或需求，可拖入 txt/docx')
+                                : currentTurnActive
+                                  ? $('输入补充说明或修改要求')
+                                  : chatTurnChecking
+                                    ? $('正在确认当前任务状态…')
+                                    : $('描述创意或需求，可拖入 txt/docx')
                             }
                             value={draft}
                             onChange={(e) => setDraft(e.currentTarget.value)}
@@ -7198,7 +7067,7 @@ export default function AiChatDialog({ className }: { className?: string }): JSX
                         </div>
 
                         <div className="tc-ai-chat__composer-actions">
-                          {currentTurnActive && codexDispatch.target === 'agents' ? (
+                          {currentTurnActive ? (
                             <Group className="tc-ai-chat__running-actions" gap={4} wrap="nowrap">
                               <Tooltip className="tc-ai-chat__tooltip" label="纠偏当前任务" withArrow>
                                 <ActionIcon className="tc-ai-chat__send tc-ai-chat__send--steering" variant="light" aria-label="纠偏当前任务" onClick={() => void enqueueRunningMessage('steering')} disabled={!normalizedDraft || queueSubmitting || interruptingChatTurn}>
@@ -7217,8 +7086,8 @@ export default function AiChatDialog({ className }: { className?: string }): JSX
                               </Tooltip>
                             </Group>
                           ) : (
-                            <Tooltip className="tc-ai-chat__tooltip" label={selectedTargetSendLabel} withArrow>
-                              <ActionIcon className="tc-ai-chat__send" variant="light" aria-label={selectedTargetSendLabel} onClick={() => void submitToSelectedTarget()} disabled={!canSubmitToSelectedTarget}>
+                            <Tooltip className="tc-ai-chat__tooltip" label={sendLabel} withArrow>
+                              <ActionIcon className="tc-ai-chat__send" variant="light" aria-label={sendLabel} onClick={() => void submitToSelectedTarget()} disabled={!canSubmitToSelectedTarget}>
                                 <IconSend2 className="tc-ai-chat__send-icon" size={18} />
                               </ActionIcon>
                             </Tooltip>
@@ -7427,7 +7296,7 @@ export default function AiChatDialog({ className }: { className?: string }): JSX
                             key={message.localKey ?? message.id}
                             message={message}
                             isCreativeMode
-                            onConfirmBrief={!archivedConversation && creativePhase === 'prep' && isLastAssistant && message.source !== 'codex' ? confirmBrief : undefined}
+                            onConfirmBrief={!archivedConversation && creativePhase === 'prep' && isLastAssistant ? confirmBrief : undefined}
                             confirmBriefPending={briefConfirmationPending}
                             onChoiceSubmit={!archivedConversation && message.pendingUserInput && isLastAssistant ? handleChoiceSubmit : undefined}
                           />
@@ -7444,7 +7313,7 @@ export default function AiChatDialog({ className }: { className?: string }): JSX
                           key={message.localKey ?? message.id}
                           message={message}
                           isCreativeMode
-                          onConfirmBrief={!archivedConversation && creativePhase === 'prep' && isLastAssistant && message.source !== 'codex' ? confirmBrief : undefined}
+                          onConfirmBrief={!archivedConversation && creativePhase === 'prep' && isLastAssistant ? confirmBrief : undefined}
                           confirmBriefPending={briefConfirmationPending}
                           onChoiceSubmit={!archivedConversation && message.pendingUserInput && isLastAssistant ? handleChoiceSubmit : undefined}
                         />
@@ -7514,15 +7383,12 @@ export default function AiChatDialog({ className }: { className?: string }): JSX
                 ) : null}
                 <Group className="tc-ai-chat__composer-row" gap={10} align="flex-end" wrap="nowrap">
                   <div className="tc-ai-chat__composer-tools">
-                    {codexDispatch.target === 'agents' ? (
-                      <div className="tc-ai-chat__agents-tools">
+                    <div className="tc-ai-chat__agents-tools">
 
-                        {skillLibraryControl}
-                        {voiceInputControl}
+                      {skillLibraryControl}
 
-                        {chatModelControl}
-                      </div>
-                    ) : null}
+                      {chatModelControl}
+                    </div>
                   </div>
 
                   <div className="tc-ai-chat__input-slot">
@@ -7535,13 +7401,11 @@ export default function AiChatDialog({ className }: { className?: string }): JSX
                       placeholder={
                         importingText
                           ? $('正在解析文本…')
-                          : codexDispatch.target === 'codex'
-                            ? '描述要在本地 workspace 完成的真实页面、游戏或应用目标'
-                            : currentTurnActive
-                              ? $('输入补充说明或修改要求')
-                              : chatTurnChecking
-                                ? $('正在确认当前任务状态…')
-                                : $('请输入你的设计需求，可拖入 txt/docx 文件')
+                          : currentTurnActive
+                            ? $('输入补充说明或修改要求')
+                            : chatTurnChecking
+                              ? $('正在确认当前任务状态…')
+                              : $('请输入你的设计需求，可拖入 txt/docx 文件')
                       }
                       value={draft}
                       onChange={(e) => setDraft(e.currentTarget.value)}
@@ -7553,7 +7417,7 @@ export default function AiChatDialog({ className }: { className?: string }): JSX
                   </div>
 
                   <div className="tc-ai-chat__composer-actions">
-                    {currentTurnActive && codexDispatch.target === 'agents' ? (
+                    {currentTurnActive ? (
                       <Group className="tc-ai-chat__running-actions" gap={4} wrap="nowrap">
                         <Tooltip className="tc-ai-chat__tooltip" label="纠偏当前任务：下一个思考边界生效" withArrow>
                           <ActionIcon className="tc-ai-chat__send tc-ai-chat__send--steering" variant="light" aria-label="纠偏当前任务" onClick={() => void enqueueRunningMessage('steering')} disabled={!normalizedDraft || queueSubmitting || interruptingChatTurn}>
@@ -7572,8 +7436,8 @@ export default function AiChatDialog({ className }: { className?: string }): JSX
                         </Tooltip>
                       </Group>
                     ) : (
-                      <Tooltip className="tc-ai-chat__tooltip" label={selectedTargetSendLabel} withArrow>
-                        <ActionIcon className="tc-ai-chat__send" variant="light" aria-label={selectedTargetSendLabel} onClick={() => void submitToSelectedTarget()} disabled={!canSubmitToSelectedTarget}>
+                      <Tooltip className="tc-ai-chat__tooltip" label={sendLabel} withArrow>
+                        <ActionIcon className="tc-ai-chat__send" variant="light" aria-label={sendLabel} onClick={() => void submitToSelectedTarget()} disabled={!canSubmitToSelectedTarget}>
                           <IconSend2 className="tc-ai-chat__send-icon" size={18} />
                         </ActionIcon>
                       </Tooltip>
@@ -7583,36 +7447,30 @@ export default function AiChatDialog({ className }: { className?: string }): JSX
 
                 <Group className="tc-ai-chat__hint" justify="flex-start" align="center" gap={10} mt={8} wrap="nowrap">
                   <Text className="tc-ai-chat__hint-text" size="xs" c="dimmed" lineClamp={1}>
-                    {codexDispatch.target === 'codex'
-                      ? codexDispatch.dispatching
-                        ? '正在提交到持久队列；尚未宣称开始执行'
-                        : codexDispatch.canDispatch
-                          ? 'Codex 只编辑授权目录；测试、构建和预览默认在远程 Sandbox'
-                          : '等待 Bridge / workspace 可用；单次只执行一个任务'
-                      : submissionPreparing && !sending
-                        ? '正在校验会话与模型目录，准备提交请求'
-                      : !chatFlowReady && sessionScopeProjectId
-                        ? '当前项目 Flow 尚未就绪；发送内容会进入队列，创建完成后自动提交'
-                      : chatTurnStatusDiagnostic
-                        ? '状态同步暂不可用；发送时由服务端判定继续执行或持久排队'
-                        : chatTurnStateUncertain
-                          ? '上次任务未正常收尾，但当前已无执行进程；可发送新消息继续'
-                          : currentTurnActive
-                            ? interruptingChatTurn
-                              ? '正在确认中断；在状态落定前不会启动新回合'
-                              : sending && !agentExecutionAccepted
-                                ? '请求已发送，等待执行器受理；尚未开始运行'
-                                : recoveredActiveTurn
-                                  ? formatRecoveredChatTurnSummary(
-                                      recoveredActiveTurn.lastConfirmedSummary,
-                                      recoveredActiveTurn.pendingQueueCount,
-                                    )
-                                  : '可继续发送调整要求'
-                            : chatTurnChecking
-                              ? '正在核对该会话的持久任务状态'
-                              : $('仅支持点击发送，Enter 可换行')}
+                    {submissionPreparing && !sending
+                      ? '正在校验会话与模型目录，准备提交请求'
+                    : !chatFlowReady && sessionScopeProjectId
+                      ? '当前项目 Flow 尚未就绪；发送内容会进入队列，创建完成后自动提交'
+                    : chatTurnStatusDiagnostic
+                      ? '状态同步暂不可用；发送时由服务端判定继续执行或持久排队'
+                      : chatTurnStateUncertain
+                        ? '上次任务未正常收尾，但当前已无执行进程；可发送新消息继续'
+                        : currentTurnActive
+                          ? interruptingChatTurn
+                            ? '正在确认中断；在状态落定前不会启动新回合'
+                            : sending && !agentExecutionAccepted
+                              ? '请求已发送，等待执行器受理；尚未开始运行'
+                              : recoveredActiveTurn
+                                ? formatRecoveredChatTurnSummary(
+                                    recoveredActiveTurn.lastConfirmedSummary,
+                                    recoveredActiveTurn.pendingQueueCount,
+                                  )
+                                : '可继续发送调整要求'
+                          : chatTurnChecking
+                            ? '正在核对该会话的持久任务状态'
+                            : $('仅支持点击发送，Enter 可换行')}
                   </Text>
-                  {codexDispatch.target === 'agents' && (chatTurnStatusDiagnostic || chatTurnStateUncertain) ? (
+                  {chatTurnStatusDiagnostic || chatTurnStateUncertain ? (
                     <Tooltip className="tc-ai-chat__tooltip" label="重新读取任务状态" withArrow>
                       <ActionIcon
                         className="tc-ai-chat__status-refresh"

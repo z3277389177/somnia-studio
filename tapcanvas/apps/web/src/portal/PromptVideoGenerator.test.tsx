@@ -5,7 +5,7 @@ import { MantineProvider } from '@mantine/core'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PromptVideoGenerator } from './PromptVideoGenerator'
-import { installMantineDomMocks } from './testMantineDomMocks'
+import { installMantineDomMocks } from '../../_test/testMantineDomMocks'
 
 installMantineDomMocks()
 

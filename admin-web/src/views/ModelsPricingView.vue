@@ -6,15 +6,11 @@ import {
   deleteModelCreditCost,
   getMusePoolReadiness,
   listBillingModels,
-  listCatalogModels,
-  listCatalogVendors,
   listModelCreditCosts,
   listMuseModels,
   updateMuseModelStatus,
   upsertModelCreditCost,
   type BillingModelOption,
-  type ModelCatalogModelDto,
-  type ModelCatalogVendorDto,
   type ModelCreditCostDto,
   type MuseModelDto,
   type MusePoolReadiness,
@@ -22,7 +18,7 @@ import {
 } from '@/api/models'
 import { formatDateTime, formatNumber } from '@/utils/format'
 
-const activeTab = ref<'pool' | 'pricing' | 'catalog'>('pool')
+const activeTab = ref<'pool' | 'pricing'>('pool')
 const loading = ref(false)
 
 const READINESS_REASON_LABELS: Record<MusePoolReadinessReason, string> = {
@@ -50,9 +46,6 @@ const costForm = reactive({
   cost: 10,
   enabled: true,
 })
-
-const vendors = ref<ModelCatalogVendorDto[]>([])
-const catalogModels = ref<ModelCatalogModelDto[]>([])
 
 async function loadPoolModels(refresh = false) {
   loading.value = true
@@ -137,23 +130,9 @@ async function handleDeleteCost(row: ModelCreditCostDto) {
   }
 }
 
-async function loadCatalog() {
-  loading.value = true
-  try {
-    const [v, m] = await Promise.all([listCatalogVendors(), listCatalogModels()])
-    vendors.value = v
-    catalogModels.value = m
-  } catch (err) {
-    ElMessage.error(err instanceof Error ? err.message : '加载模型目录失败')
-  } finally {
-    loading.value = false
-  }
-}
-
 function handleTabChange() {
   if (activeTab.value === 'pool') loadPoolModels()
-  else if (activeTab.value === 'pricing') loadPricing()
-  else loadCatalog()
+  else loadPricing()
 }
 
 onMounted(() => {
@@ -272,64 +251,6 @@ onMounted(() => {
         </div>
       </el-tab-pane>
 
-      <!-- Tab 3: 模型目录与厂商 -->
-      <el-tab-pane label="模型目录" name="catalog">
-        <div class="page-stack">
-          <div class="surface-card">
-            <div class="section-header">
-              <div class="section-title">已注册厂商 ({{ vendors.length }})</div>
-              <el-button size="small" :icon="Refresh" @click="loadCatalog">刷新</el-button>
-            </div>
-            <div class="section-body">
-              <el-table :data="vendors" stripe>
-                <el-table-column prop="key" label="Key" width="150">
-                  <template #default="{ row }"><span class="mono-text">{{ row.key }}</span></template>
-                </el-table-column>
-                <el-table-column prop="name" label="名称" min-width="160" />
-                <el-table-column prop="baseUrlHost" label="Host" min-width="180" />
-                <el-table-column label="API Key" width="110">
-                  <template #default="{ row }">
-                    <el-tag :type="row.hasApiKey ? 'success' : 'info'" size="small">
-                      {{ row.hasApiKey ? '已配置' : '未配置' }}
-                    </el-tag>
-                  </template>
-                </el-table-column>
-                <el-table-column label="状态" width="90">
-                  <template #default="{ row }">
-                    <el-tag :type="row.enabled ? 'success' : 'info'" size="small">{{ row.enabled ? '启用' : '停用' }}</el-tag>
-                  </template>
-                </el-table-column>
-              </el-table>
-            </div>
-          </div>
-
-          <div class="surface-card">
-            <div class="section-header">
-              <div class="section-title">目录模型列表 ({{ catalogModels.length }})</div>
-            </div>
-            <div class="section-body">
-              <el-table :data="catalogModels" stripe>
-                <el-table-column prop="modelKey" label="模型 Key" min-width="200">
-                  <template #default="{ row }"><span class="mono-text">{{ row.modelKey }}</span></template>
-                </el-table-column>
-                <el-table-column prop="labelZh" label="名称" min-width="160" />
-                <el-table-column prop="vendorKey" label="厂商" width="120" />
-                <el-table-column prop="kind" label="类型" width="90" />
-                <el-table-column label="默认单价" width="110" align="right">
-                  <template #default="{ row }">
-                    <span class="tabular-nums">{{ row.pricing?.cost !== undefined ? formatNumber(row.pricing.cost) : '—' }}</span>
-                  </template>
-                </el-table-column>
-                <el-table-column label="状态" width="90">
-                  <template #default="{ row }">
-                    <el-tag :type="row.enabled ? 'success' : 'info'" size="small">{{ row.enabled ? '启用' : '停用' }}</el-tag>
-                  </template>
-                </el-table-column>
-              </el-table>
-            </div>
-          </div>
-        </div>
-      </el-tab-pane>
     </el-tabs>
 
     <el-dialog v-model="costDialogVisible" title="模型积分定价" width="440px">

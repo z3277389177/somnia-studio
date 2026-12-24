@@ -17,30 +17,6 @@ export interface AdminProjectDto {
   updatedAt: string
 }
 
-export interface PromptLibrarySummary {
-  entryCount: number
-  mediaCount: number
-  sourceCount: number
-  modelCount: number
-}
-
-export interface PromptLibraryCrawlRun {
-  id: string
-  targetSite?: string
-  status: string
-  discoveredCount: number
-  processedCount: number
-  importedCount: number
-  deduplicatedCount: number
-  skippedCount: number
-  failedCount: number
-  currentUrl?: string | null
-  errorMessage?: string | null
-  startedAt?: string | null
-  finishedAt?: string | null
-  createdAt: string
-}
-
 export interface AgentSkillDto {
   id: string
   key: string
@@ -72,17 +48,6 @@ export interface NodePresetDto {
   sortOrder: number
 }
 
-export interface KnowledgeCardDto {
-  id: string
-  domain: string
-  facet: string
-  title: string
-  roleScope: string[]
-  keywords: string[]
-  sourceUrls?: string[]
-  body: string
-}
-
 export function listAdminProjects(query: { q?: string; isPublic?: string; limit?: number }) {
   return apiRequest<AdminProjectDto[]>('/admin/projects', { query })
 }
@@ -106,24 +71,6 @@ export function updateAdminProject(
 
 export function deleteAdminProject(projectId: string) {
   return apiRequest<void>(`/admin/projects/${encodeURIComponent(projectId)}`, { method: 'DELETE' })
-}
-
-export function getPromptLibrarySummary() {
-  return apiRequest<PromptLibrarySummary>('/admin/prompt-library/summary')
-}
-
-export function listPromptLibraryCrawls() {
-  return apiRequest<PromptLibraryCrawlRun[]>('/admin/prompt-library/crawls')
-}
-
-export function startPromptLibraryCrawl() {
-  return apiRequest<PromptLibraryCrawlRun>('/admin/prompt-library/crawls', { method: 'POST' })
-}
-
-export function resumePromptLibraryCrawl(id: string) {
-  return apiRequest<PromptLibraryCrawlRun>(`/admin/prompt-library/crawls/${encodeURIComponent(id)}/resume`, {
-    method: 'POST',
-  })
 }
 
 export function listAgentSkills() {
@@ -159,19 +106,4 @@ export function upsertNodePreset(body: Partial<NodePresetDto>) {
 
 export function deleteNodePreset(id: string) {
   return apiRequest<void>(`/admin/ai/node-presets/${encodeURIComponent(id)}`, { method: 'DELETE' })
-}
-
-export function listKnowledgeCards(query: { query?: string; domain?: string; page?: number; pageSize?: number }) {
-  return apiRequest<{
-    embeddingModel?: string
-    cards: KnowledgeCardDto[]
-    pagination?: { page: number; pageSize: number; total: number }
-    filters?: { domains?: string[]; facets?: string[]; roles?: string[] }
-  }>('/admin/knowledge', { query })
-}
-
-export function syncKnowledgeBase() {
-  return apiRequest<{ status: string; indexedCards?: number; totalCards?: number }>('/admin/knowledge/sync', {
-    method: 'POST',
-  })
 }

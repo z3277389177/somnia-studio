@@ -13,7 +13,6 @@ import {
   IconTable,
   IconTypography,
   IconVideo,
-  IconBrandOpenai,
 } from '@tabler/icons-react'
 import { Position } from '@xyflow/react'
 import { WORKFLOW_ICON_NODE_SIZE } from '../workflowNodeGeometry'
@@ -55,7 +54,6 @@ export type TaskNodeCategory =
 
 export type TaskNodeKind =
   | 'text'
-  | 'codex'
   | 'video'
   | 'image'
   | 'imageEdit'
@@ -233,17 +231,6 @@ const TASK_NODE_SCHEMAS: Record<TaskNodeKind, TaskNodeSchema> = {
       sources: [{ id: 'out-text', type: 'text', position: SOURCE }],
     },
   },
-  codex: {
-    kind: 'codex',
-    category: 'generic',
-    icon: IconBrandOpenai,
-    label: 'Codex',
-    features: [],
-    handles: {
-      targets: [{ id: 'in-any', type: 'any', position: TARGET }],
-      sources: [{ id: 'out-text', type: 'text', position: SOURCE }],
-    },
-  },
   image: {
     kind: 'image',
     category: 'image',
@@ -373,7 +360,7 @@ const TASK_NODE_SCHEMAS: Record<TaskNodeKind, TaskNodeSchema> = {
 
 const LEGACY_TASK_NODE_KIND_ALIASES: Record<string, TaskNodeKind> = {
   text: 'text',
-  codex: 'codex',
+  codex: 'text',
   noveldoc: 'text',
   scriptdoc: 'text',
   storyboardscript: 'text',
@@ -420,7 +407,7 @@ const TASK_NODE_DEFINITIONS: TaskNodeSchemaDefinition[] = Object.values(TASK_NOD
     ? 'image'
     : schema.kind === 'videoCompose'
       ? 'video'
-      : schema.kind === 'codex' || schema.kind === 'videoAnalysis' || schema.kind === 'shotTable' || schema.kind === 'workflowStage' || schema.kind === 'workflowTrigger'
+      : schema.kind === 'videoAnalysis' || schema.kind === 'shotTable' || schema.kind === 'workflowStage' || schema.kind === 'workflowTrigger'
         ? 'text'
         : schema.kind
   return { coreType, schema }
@@ -432,33 +419,9 @@ export const getTaskNodeSchema = (kind?: string | null): TaskNodeSchema => taskN
 
 export const getTaskNodeCoreType = (kind?: string | null): TaskNodeCoreType => taskNodeSchemaKernel.getCoreType(kind)
 
-export const buildUnifiedTaskNodeSchema = (
-  coreType: TaskNodeCoreType,
-  options?: FeatureOverrideOptions,
-): TaskNodeSchema => taskNodeSchemaKernel.buildCoreSchema(coreType, options)
-
 export const listTaskNodeSchemas = (): TaskNodeSchema[] => taskNodeSchemaKernel.listSchemas()
 
-export const listTaskNodeSchemasByCoreType = (coreType: TaskNodeCoreType): TaskNodeSchema[] =>
-  taskNodeSchemaKernel.listByCoreType(coreType)
-
 export const createTaskNodeInitialData = (kind: TaskNodeKind): TaskNodeData => {
-  if (kind === 'codex') {
-    return {
-      kind,
-      label: 'Codex',
-      nodeWidth: 460,
-      nodeHeight: 520,
-      codexDraft: '',
-      codexSessionId: '',
-      codexTaskId: '',
-      codexState: '',
-      codexSummary: '',
-      codexUpdatedAt: '',
-      status: 'idle',
-      textResults: [],
-    }
-  }
   if (kind === 'videoAnalysis') {
     return {
       kind,

@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { resolvePortalPageRoute } from './PortalRouter'
+import { resolvePortalAuthEntry, resolvePortalPageRoute } from './PortalRouter'
 
 describe('resolvePortalPageRoute', () => {
+  it('routes the asset library at /assets only', () => {
+    expect(resolvePortalPageRoute('/assets')).toBe('asset-library')
+    expect(resolvePortalPageRoute('/assets/')).toBe('asset-library')
+    expect(resolvePortalPageRoute('/assets/image-1')).toBeNull()
+    expect(resolvePortalPageRoute('/asset')).toBeNull()
+  })
+
   it('keeps /canvas as the only project-library route', () => {
     expect(resolvePortalPageRoute('/canvas')).toBe('canvas-hub')
     expect(resolvePortalPageRoute('/canvas/')).toBe('canvas-hub')
@@ -20,5 +27,18 @@ describe('resolvePortalPageRoute', () => {
     expect(resolvePortalPageRoute('/prompts/')).toBe('prompts')
     expect(resolvePortalPageRoute('/prompts/prompt-1')).toBe('prompt-detail')
     expect(resolvePortalPageRoute('/prompts/prompt-1/extra')).toBeNull()
+  })
+
+  it('opens the login overlay view for the auth entry routes without falling through to the workspace', () => {
+    expect(resolvePortalAuthEntry('/login')).toBe('login')
+    expect(resolvePortalAuthEntry('/register/')).toBe('register')
+    expect(resolvePortalAuthEntry('/forgot-password')).toBe('forgot')
+    expect(resolvePortalAuthEntry('/signin')).toBeNull()
+    expect(resolvePortalAuthEntry('/register/other')).toBeNull()
+
+    for (const pathname of ['/login', '/register', '/forgot-password']) {
+      expect(resolvePortalPageRoute(pathname)).toBe('home')
+    }
+    expect(resolvePortalPageRoute('/login/other')).toBeNull()
   })
 })

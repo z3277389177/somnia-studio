@@ -18,8 +18,6 @@ import { normalizeStoryboardNodeData } from '../canvas/nodes/taskNode/storyboard
 
 const REMOTE_RUN_KINDS = new Set(['image', 'video', 'storyboard', 'audio'])
 
-const CREATIVE_PROMPT_KINDS = new Set(['image'])
-
 function hasResolvedAssetUrl(value: unknown): boolean {
   return typeof value === 'string' && value.trim().length > 0
 }
@@ -1180,25 +1178,3 @@ export class CanvasService {
     return next
   }
 }
-
-// 工具函数映射
-export const functionHandlers = {
-  createNode: CanvasService.createNode,
-  generatePromptAndCreateNode: CanvasService.generatePromptAndCreateNode,
-  updateNode: CanvasService.updateNode,
-  deleteNode: CanvasService.deleteNode,
-  connectNodes: CanvasService.connectNodes,
-  disconnectNodes: CanvasService.disconnectNodes,
-  canvas_node_operation: CanvasService.nodeOperation,
-  canvas_connection_operation: CanvasService.connectionOperation,
-  getNodes: CanvasService.getNodes,
-  findNodes: CanvasService.findNodes,
-  autoLayout: CanvasService.autoLayout,
-  reflowLayout: CanvasService.reflowLayout,
-  canvas_reflow_layout: CanvasService.reflowLayout,
-  runNode: CanvasService.runNode,
-  runDag: CanvasService.runDag,
-  formatAll: CanvasService.formatAll,
-  canvas_smartLayout: CanvasService.smartLayout,
-  createGroup: CanvasService.createGroup,
-} as const

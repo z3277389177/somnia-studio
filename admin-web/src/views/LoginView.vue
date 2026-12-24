@@ -44,7 +44,7 @@ async function handleSubmit() {
   <div class="login-page">
     <div class="login-card">
       <div class="login-brand">
-        <div class="login-brand__mark">S</div>
+        <img class="login-brand__mark" src="/somnia-favicon.svg" width="40" height="40" alt="" />
         <div>
           <h1 class="login-brand__title">Somnia Studio Admin</h1>
           <div class="login-brand__sub">管理控制台</div>
@@ -116,15 +116,7 @@ async function handleSubmit() {
 }
 
 .login-brand__mark {
-  width: 40px;
-  height: 40px;
-  border-radius: 10px;
-  background: linear-gradient(135deg, #2563eb, #4f46e5);
-  color: #ffffff;
-  font-weight: 800;
-  font-size: 18px;
-  display: grid;
-  place-items: center;
+  flex-shrink: 0;
 }
 
 .login-brand__title {

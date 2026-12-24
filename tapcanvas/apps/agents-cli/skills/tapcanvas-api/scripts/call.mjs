@@ -63,12 +63,6 @@ const ENDPOINTS = {
   taskLogs: { method: "GET", path: "/tasks/logs", needsPayload: false, access: "protected" },
   taskReceiptInspect: { method: "POST", path: "/tasks/receipt-inspect", needsPayload: true, access: "protected" },
   models: { method: "GET", path: "/public/v1/models", needsPayload: false },
-  modelCatalogModels: {
-    method: "GET",
-    path: "/model-catalog/models",
-    needsPayload: false,
-    access: "protected",
-  },
   museModels: {
     method: "GET",
     path: "/muse-models",
@@ -477,16 +471,6 @@ function buildUrl(baseUrl, endpointKey, endpoint, args) {
     return `${baseUrl}${endpoint.path}${suffix ? `?${suffix}` : ""}`;
   }
 
-  if (endpointKey === "modelCatalogModels") {
-    const query = new URLSearchParams();
-    for (const key of ["vendorKey", "kind", "enabled"]) {
-      const value = String(args[key] || "").trim();
-      if (value) query.set(key, value);
-    }
-    const suffix = query.toString();
-    return `${baseUrl}${endpoint.path}${suffix ? `?${suffix}` : ""}`;
-  }
-
   return `${baseUrl}${endpoint.path}`;
 }
 
@@ -633,7 +617,7 @@ function printHelp() {
       "TapCanvas unified API caller",
       "",
       "Required:",
-      "  --endpoint <chat|openAiChat|chatStatus|chatResume|chatInterrupt|draw|vision|video|taskResult|taskLogs|models|modelCatalogModels|museModels|videoUnderstand|projects|projectCreate|chapterCreate|chapterGet|chapterUpdate|assets|assetCreate|capabilityBayGet|capabilityBayWorkflowRun|capabilityBayInspect|capabilityBayWorkflowEquip|capabilityBayWorkflowUnequip|capabilityBayProjectAdopt|books|bookIndex|bookChapter|bookIngest|projectSessions|memoryContext|flows|flowCreate|flowGet|flowVersions|flowRollback|chapterFlowGet|chapterCanvasMembership|chapterFlowPut|communityPublish|communityProjectGet|agentDiagnostics|agentDiagnosticEvents|flowPatch|flowScopeRepair|executions|executionRun|executionGet|executionCancel|executionNodeRuns|executionAttempts|executionFamily|executionContext|executionSnapshot|executionResume|executionMetrics|executionNodeHistory|toolExecute>",
+      "  --endpoint <chat|openAiChat|chatStatus|chatResume|chatInterrupt|draw|vision|video|taskResult|taskLogs|models|museModels|videoUnderstand|projects|projectCreate|chapterCreate|chapterGet|chapterUpdate|assets|assetCreate|capabilityBayGet|capabilityBayWorkflowRun|capabilityBayInspect|capabilityBayWorkflowEquip|capabilityBayWorkflowUnequip|capabilityBayProjectAdopt|books|bookIndex|bookChapter|bookIngest|projectSessions|memoryContext|flows|flowCreate|flowGet|flowVersions|flowRollback|chapterFlowGet|chapterCanvasMembership|chapterFlowPut|communityPublish|communityProjectGet|agentDiagnostics|agentDiagnosticEvents|flowPatch|flowScopeRepair|executions|executionRun|executionGet|executionCancel|executionNodeRuns|executionAttempts|executionFamily|executionContext|executionSnapshot|executionResume|executionMetrics|executionNodeHistory|toolExecute>",
       "",
       "Optional config overrides:",
       "  --config <path>",

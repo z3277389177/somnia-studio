@@ -48,21 +48,26 @@ import {
 	updateAssetDataRow, listPublishRecordAssets, listProjectsTvInfo } from "./asset.repo";
 import { sanitizeHomepageDecoration } from "./homepage-decoration";
 import { getProjectForOwner } from "../project/project.repo";
-import { touchProjectActivity } from "../project/project-activity.repo";
 import { upsertChaptersFromBook } from "../chapter/chapter.repo";
 import { resolveLocalDevRole } from "../auth/local-admin";
 import { runAgentsBridgeChatTask } from "../task/task.agents-bridge";
 import { STORYBOARD_GOVERNANCE_MODEL_KEY } from "../agents/agents.model-keys";
 import { resolvePublicAssetBaseUrl } from "./asset.publicBase";
-import { registerGeneratedMediaAsset } from "./asset.hosting";
-import { createObjectStorageClient, resolveObjectStorageConfig } from "./rustfs.client";
+import {
+	createObjectStorageClient,
+	resolveObjectStorageConfig,
+	type ObjectStorageConfig,
+} from "./rustfs.client";
 import { persistStoryboardChunkMemory } from "../memory/memory.service";
 import {
 	LOCAL_ASSET_ROUTE_PREFIX,
 	LocalAssetRangeError,
 	readLocalAsset,
 	resolveLocalAssetStorageConfig,
+	writeLocalAssetBytes,
+	type LocalAssetStorageConfig,
 } from "./local-asset-storage";
+import { extractVideoPosterToLocalStorage } from "./asset.video-poster";
 import { isStalledBookUploadJob } from "./book-upload-job-state";
 import {
 	resolveBookMetadataAgentExecutionMode,
@@ -1228,9 +1233,6 @@ function buildProjectBooksRoot(projectId: string, userId: string): string {
 	);
 }
 
-function buildBookProcessDir(projectId: string, userId: string, bookId: string): string {
-	return path.join(buildProjectBooksRoot(projectId, userId), bookId, "process");
-}
 
 function buildBookIndexPath(projectId: string, userId: string, bookId: string): string {
 	return path.join(buildProjectBooksRoot(projectId, userId), bookId, "index.json");
@@ -1720,171 +1722,6 @@ async function attachFreshBookEvidenceIndex(input: {
 	};
 }
 
-async function readBookStoryboardProcessSafe(processDir: string): Promise<{
-	progress: any | null;
-	items: any[];
-}> {
-	try {
-		const entries = await fs.readdir(processDir, { withFileTypes: true });
-		const shotFiles = entries
-			.filter((x) => x.isFile() && /^shot-\d{4,}\.json$/i.test(String(x.name || "")))
-			.map((x) => path.join(processDir, x.name));
-		const chunkFiles = entries
-			.filter((x) => x.isFile() && /^ch\d+-g\d+-i\d+\.json$/i.test(String(x.name || "")))
-			.map((x) => path.join(processDir, x.name));
-		const items: any[] = [];
-		for (const fp of shotFiles) {
-			// eslint-disable-next-line no-await-in-loop
-			const raw = await fs.readFile(fp, "utf8").catch(() => "");
-			if (!raw) continue;
-			try {
-				const parsed = JSON.parse(raw);
-				items.push(parsed);
-			} catch {
-				// ignore invalid file
-			}
-		}
-		for (const fp of chunkFiles) {
-			// eslint-disable-next-line no-await-in-loop
-			const raw = await fs.readFile(fp, "utf8").catch(() => "");
-			if (!raw) continue;
-			try {
-				const parsed = JSON.parse(raw);
-				const shots = Array.isArray(parsed?.shots) ? parsed.shots : [];
-				for (const shot of shots) {
-					if (!shot || typeof shot !== "object") continue;
-					items.push(shot);
-				}
-			} catch {
-				// ignore invalid file
-			}
-		}
-		const progressRaw = await fs.readFile(path.join(processDir, "index.json"), "utf8").catch(() => "");
-		const progress = progressRaw ? JSON.parse(progressRaw) : null;
-		return { progress, items };
-	} catch {
-		return { progress: null, items: [] };
-	}
-}
-
-function computeBookStoryboardProgressFromIndex(input: {
-	index: any;
-	processItems: any[];
-}): {
-	totalShots: number | null;
-	completedShots: number;
-	progress01: number | null;
-	next: {
-		taskId: string;
-		nextShotStart: number;
-		nextShotEnd: number;
-		groupSize: 25;
-	};
-} | null {
-	const plansRaw = Array.isArray(input.index?.assets?.storyboardPlans)
-		? input.index.assets.storyboardPlans
-		: [];
-	const plans = plansRaw
-		.map((item: any) => {
-			const taskId = String(item?.taskId || "").trim();
-			const shotPrompts = Array.isArray(item?.shotPrompts)
-				? item.shotPrompts.map((x: any) => String(x || "").trim()).filter(Boolean)
-				: [];
-			return {
-				taskId,
-				updatedAt: String(item?.updatedAt || "").trim(),
-				shotPrompts,
-			};
-		})
-		.filter((x: { taskId: string; shotPrompts: string[] }) => !!x.taskId && x.shotPrompts.length > 0)
-		.sort((a: { updatedAt: string }, b: { updatedAt: string }) => {
-			const at = Date.parse(a.updatedAt);
-			const bt = Date.parse(b.updatedAt);
-			return (Number.isFinite(bt) ? bt : 0) - (Number.isFinite(at) ? at : 0);
-		});
-	if (!plans.length) return null;
-	const activeTaskId = plans[0]!.taskId;
-	const shotSetByTask = new Map<string, Set<number>>();
-	for (const rec of input.processItems) {
-		const taskId = String((rec as any)?.taskId || "").trim();
-		const shotNo = Math.trunc(Number((rec as any)?.shotNo || 0));
-		if (!taskId || !shotNo) continue;
-		const existing = shotSetByTask.get(taskId) || new Set<number>();
-		existing.add(shotNo);
-		shotSetByTask.set(taskId, existing);
-	}
-	let next: {
-		taskId: string;
-		nextShotStart: number;
-		nextShotEnd: number;
-		groupSize: 25;
-	} | null = null;
-	let totalShots: number | null = null;
-	let progress01: number | null = null;
-	const completedShots = Math.max(0, (shotSetByTask.get(activeTaskId) || new Set<number>()).size);
-	let knownCompletedShots = 0;
-	let knownTotalShots = 0;
-	const activePlan = plans.find((plan: { taskId: string; shotPrompts: string[] }) => plan.taskId === activeTaskId) || null;
-	if (!activePlan) return null;
-	const taskTotal = activePlan.shotPrompts.length;
-	const taskShots = shotSetByTask.get(activeTaskId) || new Set<number>();
-	let taskCompleted = 0;
-	let taskMissing: number | null = null;
-	for (let shotNo = 1; shotNo <= taskTotal; shotNo += 1) {
-		if (taskShots.has(shotNo)) taskCompleted += 1;
-		else if (taskMissing === null) taskMissing = shotNo;
-	}
-	knownTotalShots += taskTotal;
-	knownCompletedShots += taskCompleted;
-	if (taskMissing !== null) {
-		const taskRangeEnd = Math.min(
-			taskTotal,
-			taskMissing + STORYBOARD_NEXT_BATCH_SIZE - 1,
-		);
-		next = {
-			taskId: activeTaskId,
-			nextShotStart: taskMissing,
-			nextShotEnd: taskRangeEnd,
-			groupSize: STORYBOARD_NEXT_BATCH_SIZE,
-		};
-	}
-	let totalReliable = true;
-	for (const [taskId, shots] of shotSetByTask.entries()) {
-		if (taskId !== activeTaskId) continue;
-		if (!taskTotal) {
-			totalReliable = false;
-			break;
-		}
-		const maxShotNo = shots.size ? Math.max(...shots) : 0;
-		if (maxShotNo > taskTotal) {
-			totalReliable = false;
-			break;
-		}
-	}
-	if (totalReliable && knownTotalShots > 0) {
-		totalShots = knownTotalShots;
-		progress01 = Math.max(0, Math.min(1, knownCompletedShots / knownTotalShots));
-	}
-	if (!next) {
-		let fallbackShot = 1;
-		while (taskShots.has(fallbackShot)) fallbackShot += 1;
-		const fallbackRangeEnd = taskTotal
-			? Math.min(taskTotal, fallbackShot + STORYBOARD_NEXT_BATCH_SIZE - 1)
-			: fallbackShot + STORYBOARD_NEXT_BATCH_SIZE - 1;
-		next = {
-			taskId: activeTaskId,
-			nextShotStart: fallbackShot,
-			nextShotEnd: fallbackRangeEnd,
-			groupSize: STORYBOARD_NEXT_BATCH_SIZE,
-		};
-	}
-	return {
-		totalShots,
-		completedShots,
-		progress01,
-		next: next!,
-	};
-}
 
 function readBookRawChunkMaxBytes(): number {
 	return readNodeEnvInt("BOOK_RAW_CHUNK_MAX_BYTES", 10_240, {
@@ -1897,69 +1734,6 @@ function buildBookRawChunkDir(bookDir: string): string {
 	return path.join(bookDir, "raw-chunks");
 }
 
-function normalizeBookRawTextChunks(value: unknown): BookRawTextChunkRecord[] {
-	if (!Array.isArray(value)) return [];
-	const out: BookRawTextChunkRecord[] = [];
-	for (const item of value) {
-		const chunkId = String((item as any)?.chunkId || "").trim();
-		const chunkIndexRaw = Number((item as any)?.chunkIndex);
-		const chunkIndex =
-			Number.isFinite(chunkIndexRaw) && chunkIndexRaw > 0 ? Math.trunc(chunkIndexRaw) : 0;
-		const filePath = String((item as any)?.filePath || "").trim();
-		const sizeBytesRaw = Number((item as any)?.sizeBytes);
-		const sizeBytes =
-			Number.isFinite(sizeBytesRaw) && sizeBytesRaw > 0 ? Math.trunc(sizeBytesRaw) : 0;
-		const startChapterRaw = Number((item as any)?.startChapter);
-		const endChapterRaw = Number((item as any)?.endChapter);
-		const startChapter =
-			Number.isFinite(startChapterRaw) && startChapterRaw > 0 ? Math.trunc(startChapterRaw) : 0;
-		const endChapter =
-			Number.isFinite(endChapterRaw) && endChapterRaw > 0 ? Math.trunc(endChapterRaw) : 0;
-		if (!chunkId || chunkIndex <= 0) continue;
-		if (startChapter <= 0 || endChapter <= 0) continue;
-		out.push({
-			chunkId,
-			chunkIndex,
-			filePath,
-			sizeBytes,
-			startOffset: 0,
-			endOffset: 0,
-			startChapter: Math.min(startChapter, endChapter),
-			endChapter: Math.max(startChapter, endChapter),
-			title: String((item as any)?.title || "").trim(),
-			createdAt: String((item as any)?.createdAt || "").trim(),
-			updatedAt: String((item as any)?.updatedAt || "").trim(),
-		});
-	}
-	return out.sort((a, b) => a.chunkIndex - b.chunkIndex);
-}
-
-function resolveGraphChunkChapterWindow(input: {
-	chapter: number;
-	totalChapters: number;
-	rawChunks: BookRawTextChunkRecord[];
-	fallbackStart: number;
-	fallbackEnd: number;
-}): { start: number; end: number; source: "chunk" | "window" } {
-	const chapter = Math.max(1, Math.trunc(input.chapter || 1));
-	const totalChapters = Math.max(1, Math.trunc(input.totalChapters || 1));
-	for (const chunk of input.rawChunks) {
-		const start = Math.max(1, Math.trunc(Number(chunk.startChapter || 0)));
-		const end = Math.max(start, Math.trunc(Number(chunk.endChapter || 0)));
-		if (start <= chapter && chapter <= end) {
-			return {
-				start: Math.min(totalChapters, start),
-				end: Math.min(totalChapters, end),
-				source: "chunk",
-			};
-		}
-	}
-	return {
-		start: Math.max(1, Math.min(totalChapters, Math.trunc(input.fallbackStart || 1))),
-		end: Math.max(1, Math.min(totalChapters, Math.trunc(input.fallbackEnd || totalChapters))),
-		source: "window",
-	};
-}
 
 function chapterRangeForOffsets(
 	chapters: BookChapterMeta[],
@@ -2106,10 +1880,6 @@ function readBookMetadataStageWindowChapters(mode: BookDerivationMode): number {
 	return readNodeEnvInt("BOOK_METADATA_STAGE_WINDOW_CHAPTERS", fallback, { min: 20, max: 200 });
 }
 
-function readBookMetadataInitialChapters(mode: BookDerivationMode): number {
-	const fallback = mode === "deep" ? 80 : 100;
-	return readNodeEnvInt("BOOK_METADATA_INITIAL_CHAPTERS", fallback, { min: 20, max: 200 });
-}
 
 function chunkBookChaptersByPromptBudget(
 	chapters: BookChapterMeta[],
@@ -2351,7 +2121,7 @@ function buildBookMetadataTeamSystemPrompt(phase: "parser" | "checker"): string 
 			? "你负责章节元数据解析（parser）"
 			: "你负责章节元数据完整性审校（checker）";
 	return [
-		"你是 TapCanvas 小说元数据主代理。",
+		"你是 Somnia Studio 小说元数据主代理。",
 		`必须先调用 Skill 工具加载 "${BOOK_METADATA_TEAM_SKILL}"，并在 team mode 中至少启动两个子代理：`,
 		"- parser: 逐章抽取 title/summary/keywords/coreConflict/characters/props/scenes/locations",
 		"- checker: 覆盖性检查 + 缺失补全 + 去重与格式修复",
@@ -2365,7 +2135,7 @@ function buildBookMetadataTeamSystemPrompt(phase: "parser" | "checker"): string 
 
 function buildBookGraphTeamSystemPrompt(): string {
 	return [
-		"你是 TapCanvas 小说角色关系网主代理。",
+		"你是 Somnia Studio 小说角色关系网主代理。",
 		`必须先调用 Skill 工具加载 "${BOOK_METADATA_TEAM_SKILL}"，并在 team mode 中至少启动两个子代理：`,
 		"- parser: 从章节和角色档案抽取节点与关系候选",
 		"- checker: 校验去重、修复 ID、补齐章节提示与关系类型",
@@ -3553,7 +3323,7 @@ async function inferBookStyleBibleWithAgents(
 		lastChapter: x.lastChapter || null,
 	}));
 	const prompt = [
-		"你是 TapCanvas 全书风格总监。请基于小说内容进行语义理解，输出全书统一视觉风格方案。",
+		"你是 Somnia Studio 全书风格总监。请基于小说内容进行语义理解，输出全书统一视觉风格方案。",
 		"禁止使用正则/关键词匹配思路，必须基于语义与叙事气质判断。",
 		'严格输出 JSON：{"styleName":"...","visualDirectives":["..."],"negativeDirectives":["..."],"consistencyRules":["..."]}',
 		"要求：",
@@ -3720,78 +3490,6 @@ function toGraphNodeId(value: string): string {
 	return `role-${hashGraphId(raw.toLowerCase() || "unknown")}`;
 }
 
-function buildLocalCharacterProfiles(chapters: BookChapterMeta[]): BookCharacterProfile[] {
-	const chapterList = Array.isArray(chapters) ? chapters : [];
-	if (!chapterList.length) return [];
-
-	const byName = new Map<
-		string,
-		{
-			name: string;
-			chapters: Set<number>;
-			description: string;
-			mentions: number;
-		}
-	>();
-
-	for (const chapter of chapterList) {
-		const chapterNo = Math.max(1, Math.trunc(Number(chapter?.chapter || 1)));
-		const roles = Array.isArray(chapter?.characters) ? chapter.characters : [];
-		for (const role of roles) {
-			const rawName = String(role?.name || "").trim();
-			if (!rawName) continue;
-			const key = rawName.toLowerCase();
-			const desc = String(role?.description || "").trim();
-			const prev = byName.get(key);
-			if (!prev) {
-				byName.set(key, {
-					name: rawName,
-					chapters: new Set([chapterNo]),
-					description: desc,
-					mentions: 1,
-				});
-				continue;
-			}
-			prev.chapters.add(chapterNo);
-			prev.mentions += 1;
-			if (!prev.description && desc) prev.description = desc;
-		}
-	}
-
-	const rows = Array.from(byName.values()).map((entry) => {
-		const chapterSpan = Array.from(entry.chapters).sort((a, b) => a - b);
-		const firstChapter = chapterSpan[0] || 1;
-		const lastChapter = chapterSpan[chapterSpan.length - 1] || firstChapter;
-		return {
-			...entry,
-			chapterSpan,
-			firstChapter,
-			lastChapter,
-		};
-	});
-
-	rows.sort((a, b) => {
-		if (b.chapters.size !== a.chapters.size) return b.chapters.size - a.chapters.size;
-		if (b.mentions !== a.mentions) return b.mentions - a.mentions;
-		return a.firstChapter - b.firstChapter;
-	});
-
-	const mainCut = Math.max(1, Math.min(6, Math.ceil(rows.length * 0.2)));
-	const supportingCut = Math.max(mainCut + 1, Math.min(18, Math.ceil(rows.length * 0.55)));
-
-	return rows.slice(0, 80).map((row, idx) => {
-		const importance: BookCharacterProfile["importance"] =
-			idx < mainCut ? "main" : idx < supportingCut ? "supporting" : "minor";
-		return {
-			name: row.name,
-			...(row.description ? { description: row.description } : null),
-			importance,
-			firstChapter: row.firstChapter,
-			lastChapter: row.lastChapter,
-			chapterSpan: row.chapterSpan,
-		};
-	});
-}
 
 function buildLocalCharacterGraph(input: {
 	chapters: BookChapterMeta[];
@@ -3916,104 +3614,6 @@ function mergeGraphUnlockHints(
 	return { ...next, nodes };
 }
 
-function mergeCharacterGraph(
-	base: BookCharacterGraph,
-	incoming: BookCharacterGraph,
-): BookCharacterGraph {
-	const baseNodes = Array.isArray(base?.nodes) ? base.nodes : [];
-	const incomingNodes = Array.isArray(incoming?.nodes) ? incoming.nodes : [];
-	const byCanonical = new Map<string, BookCharacterGraphNode>();
-	const idAliasToCanonical = new Map<string, string>();
-	const toCanonicalKey = (node: BookCharacterGraphNode): string => {
-		const nameKey = normalizeGraphNodeNameKey(node?.name);
-		if (nameKey) return `name:${nameKey}`;
-		const id = normalizeGraphNodeId(node?.id);
-		return id ? `id:${id}` : "";
-	};
-	for (const node of [...baseNodes, ...incomingNodes]) {
-		const rawId = normalizeGraphNodeId(node?.id || node?.name);
-		const id = rawId || toGraphNodeId(String(node?.name || ""));
-		if (!id) continue;
-		const canonicalKey = toCanonicalKey({ ...node, id });
-		if (!canonicalKey) continue;
-		const prev = byCanonical.get(canonicalKey);
-		if (!prev) {
-			byCanonical.set(canonicalKey, { ...node, id });
-			idAliasToCanonical.set(id, id);
-			continue;
-		}
-		const mergedSpan = normalizeChapterHints(
-			[...(prev.chapterSpan || []), ...(node.chapterSpan || [])],
-			96,
-		);
-		const firstChapter = Math.min(
-			Number(prev.firstChapter || node.firstChapter || 1),
-			Number(node.firstChapter || prev.firstChapter || 1),
-		);
-		const lastChapter = Math.max(
-			Number(prev.lastChapter || node.lastChapter || 1),
-			Number(node.lastChapter || prev.lastChapter || 1),
-		);
-		byCanonical.set(canonicalKey, {
-			...prev,
-			...node,
-			id: prev.id || id,
-			name: String(prev.name || "").trim() || String(node.name || "").trim(),
-			chapterSpan: mergedSpan,
-			firstChapter,
-			lastChapter,
-		});
-		idAliasToCanonical.set(id, prev.id || id);
-	}
-	const nodes = Array.from(byCanonical.values());
-	for (const node of nodes) {
-		const nodeId = normalizeGraphNodeId(node.id);
-		if (!nodeId) continue;
-		idAliasToCanonical.set(nodeId, nodeId);
-	}
-	const validIds = new Set(nodes.map((n) => n.id));
-	const knownIds = new Set<string>([...validIds, ...idAliasToCanonical.keys()]);
-	const remapEdges = (edges: BookCharacterGraphEdge[]) =>
-		edges
-			.map((edge) => {
-				const srcRaw = normalizeGraphNodeId(edge.sourceId);
-				const dstRaw = normalizeGraphNodeId(edge.targetId);
-				const sourceId = idAliasToCanonical.get(srcRaw) || srcRaw;
-				const targetId = idAliasToCanonical.get(dstRaw) || dstRaw;
-				return { ...edge, sourceId, targetId };
-			})
-			.filter(
-				(edge) =>
-					!!edge.sourceId &&
-					!!edge.targetId &&
-					edge.sourceId !== edge.targetId &&
-					validIds.has(edge.sourceId) &&
-					validIds.has(edge.targetId),
-			);
-	const baseEdges = remapEdges(normalizeGraphEdges(base?.edges, knownIds));
-	const incomingEdges = remapEdges(normalizeGraphEdges(incoming?.edges, knownIds));
-	const edgeMap = new Map<string, BookCharacterGraphEdge>();
-	for (const edge of [...baseEdges, ...incomingEdges]) {
-		const key = `${edge.sourceId}|${edge.targetId}|${edge.relation}|${edge.directed ? 1 : 0}`;
-		const prev = edgeMap.get(key);
-		if (!prev) {
-			edgeMap.set(key, edge);
-			continue;
-		}
-		edgeMap.set(key, {
-			...prev,
-			weight: Math.max(Number(prev.weight || 1), Number(edge.weight || 1)),
-			chapterHints: normalizeChapterHints(
-				[...(prev.chapterHints || []), ...(edge.chapterHints || [])],
-				128,
-			),
-		});
-	}
-	return {
-		nodes,
-		edges: Array.from(edgeMap.values()),
-	};
-}
 
 function mergeStyleBibleWithPrevious(
 	next: BookStyleBible,
@@ -4790,23 +4390,6 @@ async function resolveBookUploadJobRuntimeState(
 	return fresh;
 }
 
-function toBookReconfirmJobPublic(job: BookReconfirmJobMeta): Record<string, unknown> {
-	return {
-		id: job.id,
-		bookId: job.bookId,
-		projectId: job.projectId,
-		title: job.title,
-		mode: job.mode,
-		status: job.status,
-		createdAt: job.createdAt,
-		updatedAt: job.updatedAt,
-		startedAt: job.startedAt,
-		finishedAt: job.finishedAt,
-		progress: job.progress || null,
-		result: job.result,
-		error: job.error || null,
-	};
-}
 
 function buildAsyncTaskContext(options: {
 	env: AppContext["env"];
@@ -5820,6 +5403,28 @@ function buildUserUploadKey(userId: string, ext: string): string {
 	return `uploads/user/${safeUser}/${datePrefix}/${random}.${ext || "bin"}`;
 }
 
+// 本地磁盘降级只存在于 Node 运行时，此时上传请求体已完整读入内存。
+async function readBufferedUploadBytes(
+	value: Uint8Array | ArrayBuffer | Blob,
+): Promise<Uint8Array> {
+	if (value instanceof Uint8Array) return value;
+	if (value instanceof ArrayBuffer) return new Uint8Array(value);
+	return new Uint8Array(await value.arrayBuffer());
+}
+
+// 上传落点：优先云端对象存储；未配置时降级为 Node 运行时的本地资产目录（GET /assets/local/*）。
+function resolveUploadStorageTarget(
+	env: Pick<AppContext, "env">["env"],
+):
+	| { kind: "object"; config: ObjectStorageConfig }
+	| { kind: "local"; config: LocalAssetStorageConfig }
+	| null {
+	const objectStorage = resolveObjectStorageConfig(env);
+	if (objectStorage) return { kind: "object", config: objectStorage };
+	const localStorage = resolveLocalAssetStorageConfig();
+	return localStorage ? { kind: "local", config: localStorage } : null;
+}
+
 function isHostedUrl(url: string, publicBase: string): boolean {
 	const trimmed = (url || "").trim();
 	if (!trimmed) return false;
@@ -6585,258 +6190,6 @@ assetRouter.get("/books/upload/jobs/:jobId", authMiddleware, async (c) => {
 	return c.json({ job: toBookUploadJobPublic(job) });
 });
 
-assetRouter.get("/books/reconfirm/jobs/latest", authMiddleware, async (c) => {
-	const userId = c.get("userId");
-	if (!userId) return c.json({ error: "Unauthorized" }, 401);
-	const projectId = String(c.req.query("projectId") || "").trim();
-	if (!projectId) return c.json({ error: "projectId is required" }, 400);
-	const bookId = String(c.req.query("bookId") || "").trim();
-	const project = await getProjectForOwner(c.env.DB, projectId, userId);
-	if (!project) return c.json({ error: "project not found" }, 404);
-	const jobs = await listBookReconfirmJobsForProject(projectId, userId);
-	const latest =
-		jobs.find(
-			(job) =>
-				job.userId === userId && (!bookId || String(job.bookId || "").trim() === bookId),
-		) || null;
-	return c.json({ job: latest ? toBookReconfirmJobPublic(latest) : null });
-});
-
-assetRouter.get("/books/reconfirm/jobs/:jobId", authMiddleware, async (c) => {
-	const userId = c.get("userId");
-	if (!userId) return c.json({ error: "Unauthorized" }, 401);
-	const projectId = String(c.req.query("projectId") || "").trim();
-	if (!projectId) return c.json({ error: "projectId is required" }, 400);
-	const jobId = sanitizePathSegment(c.req.param("jobId") || "");
-	if (!jobId) return c.json({ error: "jobId is required" }, 400);
-	const project = await getProjectForOwner(c.env.DB, projectId, userId);
-	if (!project) return c.json({ error: "project not found" }, 404);
-	const job = await readBookReconfirmJob(projectId, userId, jobId);
-	if (!job || job.userId !== userId) return c.json({ error: "job not found" }, 404);
-	return c.json({ job: toBookReconfirmJobPublic(job) });
-});
-
-assetRouter.post("/books/:bookId/update", authMiddleware, async (c) => {
-	const userId = c.get("userId");
-	if (!userId) return c.json({ error: "Unauthorized" }, 401);
-	if (!isNodeRuntime()) {
-		return c.json({ error: "books update requires node runtime" }, 400);
-	}
-	const projectId = (c.req.query("projectId") || "").trim();
-	const bookId = sanitizePathSegment(c.req.param("bookId") || "");
-	if (!projectId) return c.json({ error: "projectId is required" }, 400);
-	if (!bookId) return c.json({ error: "bookId is required" }, 400);
-	const project = await getProjectForOwner(c.env.DB, projectId, userId);
-	if (!project) return c.json({ error: "project not found" }, 404);
-
-	const body = (await c.req.json().catch(() => ({}))) ?? {};
-	const content = String(body?.content || "").trim();
-	if (!content) return c.json({ error: "content is required" }, 400);
-	const title = String(body?.title || "").trim();
-
-	const bookDir = path.join(buildProjectBooksRoot(projectId, userId), bookId);
-	const rawPath = path.join(bookDir, "raw.md");
-	const indexPath = path.join(bookDir, "index.json");
-	const prevIndex = await readBookIndexSafe(indexPath);
-	if (!prevIndex) return c.json({ error: "book not found" }, 404);
-	await fs.mkdir(bookDir, { recursive: true });
-	await fs.writeFile(rawPath, content, "utf8");
-		let nextIndex: any;
-		try {
-			nextIndex = await runBookDerivationQueued(() =>
-				buildBookIndexFromContent(c as any, userId, {
-					bookId,
-					projectId,
-					title: title || String(prevIndex?.title || bookId),
-					content,
-					rawPath,
-					prevIndex,
-					strictAgents: true,
-				}),
-			);
-		} catch (err) {
-			const mapped = mapBookAgentsDeriveError(err);
-			return c.json(mapped.payload, mapped.status as 400 | 401 | 403 | 404 | 500);
-		}
-	nextIndex = await writeBookRawChunksAndAttachMetadata({
-		bookDir,
-		rawContent: content,
-		chapters: Array.isArray(nextIndex?.chapters) ? (nextIndex.chapters as BookChapterMeta[]) : [],
-		index: nextIndex,
-	});
-	nextIndex = await commitDerivedBookIndex({
-		indexPath,
-		base: prevIndex,
-		derived: nextIndex as BookIndexRecord,
-	});
-	await touchProjectActivity({
-		db: c.env.DB,
-		projectId,
-		ownerId: userId,
-		nowIso: new Date().toISOString(),
-	});
-	if (String(nextIndex?.processedBy || "") === "agents-cli-on-demand") {
-		await scheduleBookReconfirmJobIfIdle({
-			env: c.env,
-			requestUrl: c.req.url,
-			authorization: c.req.header("authorization") || undefined,
-			apiKey: c.req.header("x-api-key") || undefined,
-			projectId,
-			userId,
-			bookId,
-			title: String(nextIndex?.title || prevIndex?.title || bookId),
-			chapterCount: Number(nextIndex?.chapterCount || 0) || 0,
-		});
-	}
-	return c.json({
-		ok: true,
-		bookId,
-		title: nextIndex.title,
-		chapterCount: Number(nextIndex.chapterCount || 0) || 0,
-		updatedAt: nextIndex.updatedAt,
-		processedBy: String(nextIndex.processedBy || ""),
-		warnings: Array.isArray(nextIndex.derivationWarnings) ? nextIndex.derivationWarnings : [],
-	});
-});
-
-assetRouter.post("/books/:bookId/reconfirm", authMiddleware, async (c) => {
-	const userId = c.get("userId");
-	if (!userId) return c.json({ error: "Unauthorized" }, 401);
-	if (!isNodeRuntime()) {
-		return c.json({ error: "books reconfirm requires node runtime" }, 400);
-	}
-	const projectId = (c.req.query("projectId") || "").trim();
-	const bookId = sanitizePathSegment(c.req.param("bookId") || "");
-	if (!projectId) return c.json({ error: "projectId is required" }, 400);
-	if (!bookId) return c.json({ error: "bookId is required" }, 400);
-	const project = await getProjectForOwner(c.env.DB, projectId, userId);
-	if (!project) return c.json({ error: "project not found" }, 404);
-	const body = (await c.req.json().catch(() => ({}))) ?? {};
-	const mode: BookDerivationMode = body?.mode === "deep" ? "deep" : "standard";
-	const asyncRequestedRaw = body?.async;
-	const asyncRequested =
-		typeof asyncRequestedRaw === "boolean"
-			? asyncRequestedRaw
-			: mode === "deep";
-
-	const bookDir = path.join(buildProjectBooksRoot(projectId, userId), bookId);
-	const rawPath = path.join(bookDir, "raw.md");
-	const indexPath = path.join(bookDir, "index.json");
-	const prevIndex = await readBookIndexSafe(indexPath);
-	if (!prevIndex) return c.json({ error: "book not found" }, 404);
-	const rawContent = await fs.readFile(rawPath, "utf8").catch(() => "");
-	if (!rawContent.trim()) {
-		return c.json({ error: "book raw content not found" }, 404);
-	}
-
-	if (asyncRequested) {
-		const active = await findActiveBookReconfirmJob(projectId, userId, bookId);
-		if (active && active.userId === userId) {
-			return c.json(
-				{
-					ok: true,
-					async: true,
-					message: "当前小说已有重建任务在执行",
-					job: toBookReconfirmJobPublic(active),
-				},
-				202,
-			);
-		}
-		const now = new Date().toISOString();
-		const job: BookReconfirmJobMeta = {
-			id: crypto.randomUUID(),
-			bookId,
-			userId,
-			projectId,
-			title: String(prevIndex?.title || bookId),
-			mode,
-			strictAgents: true,
-			status: "queued",
-			progress: {
-				phase: "queued",
-				percent: 0,
-				message: "任务已入队，等待执行",
-				totalChapters: Number(prevIndex?.chapterCount || 0) || undefined,
-				processedChapters: 0,
-			},
-			createdAt: now,
-			updatedAt: now,
-			error: null,
-		};
-		await writeBookReconfirmJob(job);
-		enqueueBookReconfirmJob({
-			jobId: job.id,
-			userId,
-			bookId,
-			projectId,
-			env: c.env,
-			requestUrl: c.req.url,
-			authorization: c.req.header("authorization") || undefined,
-			apiKey: c.req.header("x-api-key") || undefined,
-		});
-		void drainBookReconfirmJobs();
-		return c.json({ ok: true, async: true, job: toBookReconfirmJobPublic(job) }, 202);
-	}
-
-	let nextIndex: any;
-	try {
-		nextIndex = await runBookDerivationQueued(() =>
-			buildBookIndexFromContentFullReconfirm(c as any, userId, {
-				bookId,
-				projectId,
-				title: String(prevIndex?.title || bookId),
-				content: rawContent,
-				rawPath,
-				prevIndex,
-				mode,
-			}),
-		);
-	} catch (err) {
-		const mapped = mapBookAgentsDeriveError(err);
-		return c.json(mapped.payload, mapped.status as 400 | 401 | 403 | 404 | 500);
-	}
-	nextIndex = await writeBookRawChunksAndAttachMetadata({
-		bookDir,
-		rawContent: rawContent,
-		chapters: Array.isArray(nextIndex?.chapters) ? (nextIndex.chapters as BookChapterMeta[]) : [],
-		index: nextIndex,
-	});
-	try {
-		nextIndex = await attachFreshBookEvidenceIndex({
-			bookDirectory: bookDir,
-			bookId,
-			projectId,
-			title: String(nextIndex?.title || prevIndex.title || bookId),
-			rawText: rawContent,
-			index: nextIndex as BookIndexRecord,
-			source: prevIndex.source,
-		});
-		nextIndex = await commitDerivedBookIndex({
-			indexPath,
-			base: prevIndex,
-			derived: nextIndex as BookIndexRecord,
-		});
-	} catch (error) {
-		const mapped = mapBookAgentsDeriveError(error);
-		return c.json(
-			mapped.payload,
-			mapped.status as 400 | 401 | 403 | 404 | 409 | 422 | 500,
-		);
-	}
-	return c.json({
-		ok: true,
-		async: false,
-		bookId,
-		title: nextIndex.title,
-		chapterCount: Number(nextIndex.chapterCount || 0) || 0,
-		updatedAt: nextIndex.updatedAt,
-		processedBy: String(nextIndex.processedBy || ""),
-		mode,
-		warnings: Array.isArray(nextIndex.derivationWarnings) ? nextIndex.derivationWarnings : [],
-		index: nextIndex,
-	});
-});
-
 assetRouter.get("/books", authMiddleware, async (c) => {
 	const userId = c.get("userId");
 	if (!userId) return c.json({ error: "Unauthorized" }, 401);
@@ -6885,280 +6238,6 @@ assetRouter.get("/books/:bookId/index", authMiddleware, async (c) => {
 	const idx = await readBookIndexSafe(indexPath);
 	if (!idx) return c.json({ error: "book not found" }, 404);
 	return c.json(idx);
-});
-
-assetRouter.get("/books/:bookId/storyboard/history", authMiddleware, async (c) => {
-	const userId = c.get("userId");
-	if (!userId) return c.json({ error: "Unauthorized" }, 401);
-	const projectId = (c.req.query("projectId") || "").trim();
-	const bookId = sanitizePathSegment(c.req.param("bookId") || "");
-	if (!projectId) return c.json({ error: "projectId is required" }, 400);
-	if (!bookId) return c.json({ error: "bookId is required" }, 400);
-	const project = await getProjectForOwner(c.env.DB, projectId, userId);
-	if (!project) return c.json({ error: "project not found" }, 404);
-	if (!isNodeRuntime()) return c.json({ error: "node runtime required" }, 400);
-
-	const taskIdFilter = String(c.req.query("taskId") || "").trim();
-	const limitRaw = Number(c.req.query("limit") || 120);
-	const limit = Number.isFinite(limitRaw)
-		? Math.max(1, Math.min(500, Math.trunc(limitRaw)))
-		: 120;
-
-	const indexPath = buildBookIndexPath(projectId, userId, bookId);
-	const idx = await readBookIndexSafe(indexPath);
-	if (!idx) return c.json({ error: "book not found" }, 404);
-	const processItemsMerged: any[] = [];
-	const processSnapshot = await readBookStoryboardProcessSafe(
-		buildBookProcessDir(projectId, userId, bookId),
-	);
-	if (Array.isArray(processSnapshot.items)) {
-		processItemsMerged.push(...processSnapshot.items);
-	}
-	const dedupByShot = new Map<string, any>();
-	for (const item of processItemsMerged) {
-		const shotNo = Math.trunc(Number(item?.shotNo || 0));
-		const taskId =
-			String(item?.taskId || "").trim() ||
-			`legacy-task-ch${Math.max(1, Math.trunc(Number(item?.chapter || 1)))}`;
-		if (shotNo <= 0 || !taskId) continue;
-		const key = `${taskId}:${shotNo}`;
-		const prev = dedupByShot.get(key);
-		if (!prev) {
-			dedupByShot.set(key, item);
-			continue;
-		}
-		const prevTs = Date.parse(String(prev?.updatedAt || prev?.createdAt || ""));
-		const nextTs = Date.parse(String(item?.updatedAt || item?.createdAt || ""));
-		if ((Number.isFinite(nextTs) ? nextTs : 0) >= (Number.isFinite(prevTs) ? prevTs : 0)) {
-			dedupByShot.set(key, item);
-		}
-	}
-	const processItems = Array.from(dedupByShot.values());
-	const normalizedItems = processItems
-		.map((item: any) => {
-			const shotNo = Math.trunc(Number(item?.shotNo || 0));
-			const taskId =
-				String(item?.taskId || "").trim() ||
-				`legacy-task-ch${Math.max(1, Math.trunc(Number(item?.chapter || 1)))}`;
-			const script = String(item?.script || "").trim();
-			const imageUrl = String(item?.imageUrl || "").trim();
-			const updatedAt = String(item?.updatedAt || "").trim();
-			const createdAt = String(item?.createdAt || "").trim();
-			if (shotNo <= 0 || !taskId) return null;
-			return {
-				version: 1,
-				projectId,
-				bookId,
-				taskId,
-				chunkId: String(item?.chunkId || "").trim(),
-				chunkIndex: Math.max(0, Math.trunc(Number(item?.chunkIndex || 0))),
-				groupSize: normalizeStoryboardGroupSize(item?.groupSize),
-				shotNo,
-				shotIndexInChunk: Math.max(0, Math.trunc(Number(item?.shotIndexInChunk || 0))),
-				script,
-				imageUrl,
-				selectedImageUrl: String(item?.selectedImageUrl || "").trim() || undefined,
-				selectedCandidateId: String(item?.selectedCandidateId || "").trim() || undefined,
-				imageCandidates: Array.isArray(item?.imageCandidates) ? item.imageCandidates : [],
-				selectionHistory: Array.isArray(item?.selectionHistory) ? item.selectionHistory : [],
-				references: Array.isArray(item?.references) ? item.references : [],
-				roleCardAnchors: Array.isArray(item?.roleCardAnchors) ? item.roleCardAnchors : [],
-				modelThinking:
-					item?.modelThinking && typeof item.modelThinking === "object"
-						? item.modelThinking
-						: {},
-				worldEvolutionThinking: String(item?.worldEvolutionThinking || "").trim(),
-				createdAt,
-				updatedAt,
-				updatedBy: String(item?.updatedBy || "").trim(),
-			};
-		})
-		.filter((x): x is NonNullable<typeof x> => !!x)
-		.filter((x) => (taskIdFilter ? x.taskId === taskIdFilter : true))
-		.sort((a, b) => {
-			if (b.shotNo !== a.shotNo) return b.shotNo - a.shotNo;
-			const bt = Date.parse(String(b.updatedAt || b.createdAt || ""));
-			const at = Date.parse(String(a.updatedAt || a.createdAt || ""));
-			return (Number.isFinite(bt) ? bt : 0) - (Number.isFinite(at) ? at : 0);
-		});
-	const progress = computeBookStoryboardProgressFromIndex({
-		index: idx,
-		processItems: normalizedItems,
-	});
-	return c.json({
-		ok: true,
-		bookId,
-		progress,
-		total: normalizedItems.length,
-		items: normalizedItems.slice(0, limit),
-	});
-});
-
-assetRouter.delete("/books/:bookId/storyboard/history/:shotNo", authMiddleware, async (c) => {
-	const userId = c.get("userId");
-	if (!userId) return c.json({ error: "Unauthorized" }, 401);
-	const projectId = (c.req.query("projectId") || "").trim();
-	const bookId = sanitizePathSegment(c.req.param("bookId") || "");
-	const taskId = String(c.req.query("taskId") || "").trim();
-	const shotNoRaw = Number(c.req.param("shotNo") || 0);
-	const shotNo = Number.isFinite(shotNoRaw) && shotNoRaw > 0 ? Math.trunc(shotNoRaw) : 0;
-	if (!projectId) return c.json({ error: "projectId is required" }, 400);
-	if (!bookId) return c.json({ error: "bookId is required" }, 400);
-	if (!taskId) return c.json({ error: "taskId is required" }, 400);
-	if (!shotNo) return c.json({ error: "shotNo is required" }, 400);
-	const project = await getProjectForOwner(c.env.DB, projectId, userId);
-	if (!project) return c.json({ error: "project not found" }, 404);
-	if (!isNodeRuntime()) return c.json({ error: "node runtime required" }, 400);
-
-	const processDirs = [buildBookProcessDir(projectId, userId, bookId)];
-
-	let deleted = false;
-	for (const processDir of processDirs) {
-		try {
-			// eslint-disable-next-line no-await-in-loop
-			const entries = await fs.readdir(processDir, { withFileTypes: true });
-			for (const entry of entries) {
-				if (!entry.isFile()) continue;
-				const name = String(entry.name || "");
-				const m = name.match(/^shot-(\d{4,})\.json$/i);
-				if (m) {
-					const n = Math.trunc(Number(m[1] || 0));
-					if (!Number.isFinite(n) || n < shotNo) continue;
-					// eslint-disable-next-line no-await-in-loop
-					const shotRaw = await fs.readFile(path.join(processDir, name), "utf8").catch(() => "");
-					if (!shotRaw) continue;
-					let shotParsed: any = null;
-					try {
-						shotParsed = JSON.parse(shotRaw);
-					} catch {
-						shotParsed = null;
-					}
-					const shotTaskId =
-						String(shotParsed?.taskId || "").trim() ||
-						`legacy-task-ch${Math.max(1, Math.trunc(Number(shotParsed?.chapter || 1)))}`;
-					if (shotTaskId !== taskId) continue;
-					// eslint-disable-next-line no-await-in-loop
-					await fs.unlink(path.join(processDir, name)).catch(() => undefined);
-					deleted = true;
-					continue;
-				}
-				if (!/^ch\d+-g\d+-i\d+\.json$/i.test(name)) continue;
-				// eslint-disable-next-line no-await-in-loop
-				const raw = await fs.readFile(path.join(processDir, name), "utf8").catch(() => "");
-				if (!raw) continue;
-				let parsed: any = null;
-				try {
-					parsed = JSON.parse(raw);
-				} catch {
-					parsed = null;
-				}
-				const chunkTaskId =
-					String(parsed?.taskId || "").trim() ||
-					`legacy-task-ch${Math.max(1, Math.trunc(Number(parsed?.chapter || 1)))}`;
-				if (chunkTaskId !== taskId) continue;
-				const shotEnd = Math.trunc(Number(parsed?.shotEnd || 0));
-				if (!Number.isFinite(shotEnd) || shotEnd < shotNo) continue;
-				// eslint-disable-next-line no-await-in-loop
-				await fs.unlink(path.join(processDir, name)).catch(() => undefined);
-				deleted = true;
-			}
-		} catch {
-			// ignore missing dir
-		}
-	}
-	if (!deleted) {
-		return c.json({ error: "storyboard shot not found", code: "storyboard_shot_not_found" }, 404);
-	}
-
-	const indexPath = buildBookIndexPath(projectId, userId, bookId);
-	const idx = await readBookIndexSafe(indexPath);
-	const processItemsMerged: any[] = [];
-	for (const processDir of processDirs) {
-		// eslint-disable-next-line no-await-in-loop
-		const processSnapshot = await readBookStoryboardProcessSafe(processDir);
-		if (Array.isArray(processSnapshot.items)) processItemsMerged.push(...processSnapshot.items);
-	}
-	const dedupByShot = new Map<string, any>();
-	for (const item of processItemsMerged) {
-		const shot = Math.trunc(Number(item?.shotNo || 0));
-		const taskId =
-			String(item?.taskId || "").trim() ||
-			`legacy-task-ch${Math.max(1, Math.trunc(Number(item?.chapter || 1)))}`;
-		if (shot <= 0 || !taskId) continue;
-		const key = `${taskId}:${shot}`;
-		const prev = dedupByShot.get(key);
-		if (!prev) {
-			dedupByShot.set(key, item);
-			continue;
-		}
-		const prevTs = Date.parse(String(prev?.updatedAt || prev?.createdAt || ""));
-		const nextTs = Date.parse(String(item?.updatedAt || item?.createdAt || ""));
-		if ((Number.isFinite(nextTs) ? nextTs : 0) >= (Number.isFinite(prevTs) ? prevTs : 0)) {
-			dedupByShot.set(key, item);
-		}
-	}
-	const processItems = Array.from(dedupByShot.values());
-	const normalizedItems = processItems
-		.map((item: any) => {
-			const shot = Math.trunc(Number(item?.shotNo || 0));
-			const taskId =
-				String(item?.taskId || "").trim() ||
-				`legacy-task-ch${Math.max(1, Math.trunc(Number(item?.chapter || 1)))}`;
-			if (shot <= 0 || !taskId) return null;
-			return item;
-		})
-		.filter((x): x is NonNullable<typeof x> => !!x);
-	const updated = await updateBookIndexForAsset(indexPath, (current) => {
-		const assets = cloneBookIndexAssets(current);
-		const chunks = normalizeBookStoryboardChunks(assets.storyboardChunks);
-		const keptChunks = chunks.filter((item) => {
-			const chunkTaskId =
-				String(item.taskId || "").trim() ||
-				`legacy-task-ch${Math.max(1, Math.trunc(Number(item.chapter || 1)))}`;
-			if (chunkTaskId !== taskId) return true;
-			const end = Math.trunc(Number(item.shotEnd || 0));
-			return Number.isFinite(end) && end > 0 ? end < shotNo : true;
-		});
-		assets.storyboardChunks = keptChunks;
-		const next = { ...current, assets, updatedAt: new Date().toISOString() };
-		return { next, result: next };
-	});
-	const progress = computeBookStoryboardProgressFromIndex({
-		index: updated.index,
-		processItems: normalizedItems,
-	});
-	if (progress) {
-		const progressPayload = {
-			version: 1,
-			mode: "book_progressive",
-			totalShots: progress.totalShots,
-			completedShots: progress.completedShots,
-			progress01: progress.progress01,
-			next: progress.next,
-			updatedAt: new Date().toISOString(),
-			updatedBy: userId,
-		};
-		for (const processDir of processDirs) {
-			// eslint-disable-next-line no-await-in-loop
-			await fs.mkdir(processDir, { recursive: true }).catch(() => undefined);
-			// eslint-disable-next-line no-await-in-loop
-			await fs
-				.writeFile(
-					path.join(processDir, "index.json"),
-					`${JSON.stringify(progressPayload, null, 2)}\n`,
-					"utf8",
-				)
-				.catch(() => undefined);
-		}
-	}
-	return c.json({
-		ok: true,
-		bookId,
-		deletedShotNo: shotNo,
-		deletedFromShotNo: shotNo,
-		progress,
-		total: normalizedItems.length,
-	});
 });
 
 assetRouter.post("/books/:bookId/metadata/ensure-window", authMiddleware, async (c) => {
@@ -8295,271 +7374,6 @@ assetRouter.post("/books/:bookId/semantic-assets/upsert", authMiddleware, async 
 	});
 });
 
-assetRouter.post("/books/:bookId/role-cards/:cardId/confirm", authMiddleware, async (c) => {
-	const userId = c.get("userId");
-	if (!userId) return c.json({ error: "Unauthorized" }, 401);
-	const projectId = (c.req.query("projectId") || "").trim();
-	const bookId = sanitizePathSegment(c.req.param("bookId") || "");
-	const cardId = sanitizePathSegment(c.req.param("cardId") || "");
-	if (!projectId) return c.json({ error: "projectId is required" }, 400);
-	if (!bookId) return c.json({ error: "bookId is required" }, 400);
-	if (!cardId) return c.json({ error: "cardId is required" }, 400);
-	const project = await getProjectForOwner(c.env.DB, projectId, userId);
-	if (!project) return c.json({ error: "project not found" }, 404);
-	if (!isNodeRuntime()) return c.json({ error: "node runtime required" }, 400);
-
-	const body = (await c.req.json().catch(() => ({}))) ?? {};
-	const hasConfirmedFlag = typeof body?.confirmed === "boolean";
-	const confirmed = hasConfirmedFlag ? body.confirmed !== false : true;
-	const nowIso = new Date().toISOString();
-	const indexPath = buildBookIndexPath(projectId, userId, bookId);
-	const updated = await updateBookIndexForAsset(indexPath, (current) => {
-		const assets = cloneBookIndexAssets(current);
-		const cards = normalizeBookRoleCards(assets.roleCards);
-		const targetIndex = cards.findIndex((item) => item.cardId === cardId);
-		if (targetIndex < 0) {
-			throw new AppError("role card not found", { status: 404, code: "book_role_card_not_found" });
-		}
-		const previous = cards[targetIndex]!;
-		cards[targetIndex] = {
-			...previous,
-			confirmationMode: confirmed ? "manual" : null,
-			confirmedAt: confirmed ? nowIso : null,
-			confirmedBy: confirmed ? userId : null,
-			updatedAt: nowIso,
-			updatedBy: userId,
-		};
-		assets.roleCards = cards.slice(-500);
-		return {
-			next: { ...current, assets, updatedAt: nowIso },
-			result: assets.roleCards,
-		};
-	});
-	return c.json({
-		ok: true,
-		cardId,
-		roleCards: updated.result,
-	});
-});
-
-assetRouter.post("/books/:bookId/visual-refs/:refId/confirm", authMiddleware, async (c) => {
-	const userId = c.get("userId");
-	if (!userId) return c.json({ error: "Unauthorized" }, 401);
-	const projectId = (c.req.query("projectId") || "").trim();
-	const bookId = sanitizePathSegment(c.req.param("bookId") || "");
-	const refId = sanitizePathSegment(c.req.param("refId") || "");
-	if (!projectId) return c.json({ error: "projectId is required" }, 400);
-	if (!bookId) return c.json({ error: "bookId is required" }, 400);
-	if (!refId) return c.json({ error: "refId is required" }, 400);
-	const project = await getProjectForOwner(c.env.DB, projectId, userId);
-	if (!project) return c.json({ error: "project not found" }, 404);
-	if (!isNodeRuntime()) return c.json({ error: "node runtime required" }, 400);
-
-	const body = (await c.req.json().catch(() => ({}))) ?? {};
-	const hasConfirmedFlag = typeof body?.confirmed === "boolean";
-	const confirmed = hasConfirmedFlag ? body.confirmed !== false : true;
-	const nowIso = new Date().toISOString();
-	const indexPath = buildBookIndexPath(projectId, userId, bookId);
-	const updated = await updateBookIndexForAsset(indexPath, (current) => {
-		const assets = cloneBookIndexAssets(current);
-		const refs = normalizeBookVisualRefs(assets.visualRefs);
-		const targetIndex = refs.findIndex((item) => item.refId === refId);
-		if (targetIndex < 0) {
-			throw new AppError("visual ref not found", { status: 404, code: "book_visual_ref_not_found" });
-		}
-		const previous = refs[targetIndex]!;
-		refs[targetIndex] = {
-			...previous,
-			confirmationMode: confirmed ? "manual" : null,
-			confirmedAt: confirmed ? nowIso : null,
-			confirmedBy: confirmed ? userId : null,
-			updatedAt: nowIso,
-			updatedBy: userId,
-		};
-		assets.visualRefs = refs.slice(-800);
-		return {
-			next: { ...current, assets, updatedAt: nowIso },
-			result: assets.visualRefs,
-		};
-	});
-	return c.json({
-		ok: true,
-		refId,
-		visualRefs: updated.result,
-	});
-});
-
-assetRouter.post("/books/:bookId/storyboard-plans/upsert", authMiddleware, async (c) => {
-	const userId = c.get("userId");
-	if (!userId) return c.json({ error: "Unauthorized" }, 401);
-	const projectId = (c.req.query("projectId") || "").trim();
-	const bookId = sanitizePathSegment(c.req.param("bookId") || "");
-	if (!projectId) return c.json({ error: "projectId is required" }, 400);
-	if (!bookId) return c.json({ error: "bookId is required" }, 400);
-	const project = await getProjectForOwner(c.env.DB, projectId, userId);
-	if (!project) return c.json({ error: "project not found" }, 404);
-	if (!isNodeRuntime()) return c.json({ error: "node runtime required" }, 400);
-
-	const body = (await c.req.json().catch(() => ({}))) ?? {};
-	const taskId = String(body?.taskId || "").trim();
-	if (!taskId) return c.json({ error: "taskId is required" }, 400);
-	const taskTitle = String(body?.taskTitle || "").trim();
-	const chapter = normalizeOptionalPositiveChapter(body?.chapter);
-	if (!chapter) return c.json({ error: "chapter is required" }, 400);
-	const modeRaw = String(body?.mode || "").trim().toLowerCase();
-	const mode: "single" | "full" = modeRaw === "full" ? "full" : "single";
-	const overwriteModeRaw = String(body?.overwriteMode || "merge").trim().toLowerCase();
-	const overwriteMode: "merge" | "replace" =
-		overwriteModeRaw === "replace" ? "replace" : "merge";
-	const resetChapterChunks = body?.resetChapterChunks === true;
-	const groupSize = normalizeStoryboardGroupSize(body?.groupSize);
-	const persistencePayload = requireStoryboardV12ArtifactPayload({
-		storyboardStructured: body?.storyboardStructured,
-		shotPrompts: body?.shotPrompts,
-		maxShotPrompts: 1_200,
-		contextLabel: "storyboard plan upsert",
-	});
-	const storyboardArtifact = persistencePayload.artifact;
-	const artifactSha256 = persistencePayload.artifactSha256;
-	const storyboardStructured = persistencePayload.structured;
-	const shotPrompts = persistencePayload.shotPrompts;
-	const outputAssetId = String(body?.outputAssetId || "").trim();
-	const runId = String(body?.runId || "").trim();
-	const storyboardContent = JSON.stringify(storyboardArtifact, null, 2);
-	const next1Raw = Number(body?.nextChunkIndexByGroup?.["1"]);
-	const next4Raw = Number(body?.nextChunkIndexByGroup?.["4"]);
-	const next9Raw = Number(body?.nextChunkIndexByGroup?.["9"]);
-	const next25Raw = Number(body?.nextChunkIndexByGroup?.["25"]);
-	const nextChunkIndexByGroup = {
-		...(Number.isFinite(next1Raw) && next1Raw >= 0 ? { "1": Math.trunc(next1Raw) } : null),
-		...(Number.isFinite(next4Raw) && next4Raw >= 0 ? { "4": Math.trunc(next4Raw) } : null),
-		...(Number.isFinite(next9Raw) && next9Raw >= 0 ? { "9": Math.trunc(next9Raw) } : null),
-		...(Number.isFinite(next25Raw) && next25Raw >= 0 ? { "25": Math.trunc(next25Raw) } : null),
-	};
-
-	const nowIso = new Date().toISOString();
-	const indexPath = buildBookIndexPath(projectId, userId, bookId);
-	const idx = await readBookIndexSafe(indexPath);
-	if (!idx) return c.json({ error: "book not found" }, 404);
-	const assets = cloneBookIndexAssets(idx);
-	const plans = normalizeBookStoryboardPlans((assets as any)?.storyboardPlans);
-	const planIdInput = String(body?.planId || "").trim();
-	const newestTaskPlan = plans
-		.filter((plan) => plan.taskId === taskId)
-		.sort((left, right) => {
-			const updatedSort = String(right.updatedAt || "").localeCompare(String(left.updatedAt || ""));
-			if (updatedSort !== 0) return updatedSort;
-			return String(right.planId || "").localeCompare(String(left.planId || ""));
-		})[0];
-	const planId =
-		planIdInput ||
-		(newestTaskPlan?.planId || `plan-${taskId}-${Date.now().toString(36)}`);
-	const existingIndex = plans.findIndex((plan) => plan.planId === planId);
-	const existing = existingIndex >= 0 ? plans[existingIndex] : null;
-	const nextPlan: BookStoryboardPlanRecord =
-		overwriteMode === "replace"
-			? {
-					planId,
-					taskId,
-					...(chapter ? { chapter } : existing?.chapter ? { chapter: existing.chapter } : null),
-					...(taskTitle ? { taskTitle } : existing?.taskTitle ? { taskTitle: existing.taskTitle } : null),
-					mode,
-					groupSize,
-					...(outputAssetId ? { outputAssetId } : null),
-					...(runId ? { runId } : null),
-					...(storyboardContent ? { storyboardContent } : null),
-					storyboardArtifact,
-					artifactSha256,
-					storyboardStructured,
-					shotPrompts,
-					...(Object.keys(nextChunkIndexByGroup).length ? { nextChunkIndexByGroup } : null),
-					createdAt: existing?.createdAt || nowIso,
-					updatedAt: nowIso,
-					createdBy: existing?.createdBy || userId,
-					updatedBy: userId,
-				}
-			: {
-					planId,
-					taskId,
-					...(chapter ? { chapter } : null),
-					...(taskTitle ? { taskTitle } : existing?.taskTitle ? { taskTitle: existing.taskTitle } : null),
-					mode,
-					groupSize,
-					outputAssetId: outputAssetId || existing?.outputAssetId,
-					runId: runId || existing?.runId,
-					storyboardContent: storyboardContent || existing?.storyboardContent,
-					storyboardArtifact,
-					artifactSha256,
-					storyboardStructured,
-					shotPrompts,
-					nextChunkIndexByGroup: Object.keys(nextChunkIndexByGroup).length
-						? nextChunkIndexByGroup
-						: existing?.nextChunkIndexByGroup,
-					createdAt: existing?.createdAt || nowIso,
-					updatedAt: nowIso,
-					createdBy: existing?.createdBy || userId,
-					updatedBy: userId,
-				};
-	const mergedPlans =
-		overwriteMode === "replace"
-			? plans.filter((plan) => plan.planId !== planId)
-			: [...plans];
-	if (overwriteMode === "merge" && existingIndex >= 0) mergedPlans[existingIndex] = nextPlan;
-	else mergedPlans.push(nextPlan);
-
-	assets.storyboardPlans = mergedPlans
-		.sort((a, b) => String(a.taskId || "").localeCompare(String(b.taskId || "")))
-		.slice(-200);
-	const updated = await updateBookIndexForAsset(indexPath, (current) => {
-		const latestAssets = cloneBookIndexAssets(current);
-		const latestPersistencePayload = requireStoryboardV12ArtifactPayload({
-			storyboardStructured: body?.storyboardStructured,
-			shotPrompts: body?.shotPrompts,
-			maxShotPrompts: 1_200,
-			contextLabel: "storyboard plan upsert",
-		});
-		const persistedPlan: BookStoryboardPlanRecord = {
-			...nextPlan,
-			storyboardContent: JSON.stringify(latestPersistencePayload.artifact, null, 2),
-			storyboardArtifact: latestPersistencePayload.artifact,
-			artifactSha256: latestPersistencePayload.artifactSha256,
-			storyboardStructured: latestPersistencePayload.structured,
-			shotPrompts: latestPersistencePayload.shotPrompts,
-		};
-		const latestPlans = normalizeBookStoryboardPlans(latestAssets.storyboardPlans).filter(
-			(item) => item.planId !== planId,
-		);
-		latestPlans.push(persistedPlan);
-		latestAssets.storyboardPlans = latestPlans
-			.sort((a, b) => String(a.taskId || "").localeCompare(String(b.taskId || "")))
-			.slice(-200);
-		let removedChunkCount = 0;
-		if (overwriteMode === "replace" && resetChapterChunks) {
-			const latestChunks = normalizeBookStoryboardChunks(latestAssets.storyboardChunks);
-			const keptChunks = latestChunks.filter((item) => item.taskId !== taskId);
-			removedChunkCount = latestChunks.length - keptChunks.length;
-			latestAssets.storyboardChunks = keptChunks;
-		}
-		return {
-			next: { ...current, assets: latestAssets, updatedAt: nowIso },
-			result: {
-				storyboardPlans: latestAssets.storyboardPlans,
-				updatedPlan: persistedPlan,
-				removedChunkCount,
-			},
-		};
-	});
-	return c.json({
-		ok: true,
-		planId,
-		overwriteMode,
-		resetChapterChunks,
-		removedChunkCount: updated.result.removedChunkCount,
-		updatedPlan: updated.result.updatedPlan,
-		storyboardPlans: updated.result.storyboardPlans,
-	});
-});
-
 assetRouter.post("/books/:bookId/storyboard-chunks/upsert", authMiddleware, async (c) => {
 	const userId = c.get("userId");
 	if (!userId) return c.json({ error: "Unauthorized" }, 401);
@@ -8844,108 +7658,6 @@ assetRouter.post("/books/:bookId/storyboard-chunks/upsert", authMiddleware, asyn
 		chunkId,
 		storyboardChunks: updated.result.storyboardChunks,
 	});
-});
-
-assetRouter.delete("/books/:bookId/role-cards/:cardId", authMiddleware, async (c) => {
-	const userId = c.get("userId");
-	if (!userId) return c.json({ error: "Unauthorized" }, 401);
-	const projectId = (c.req.query("projectId") || "").trim();
-	const bookId = sanitizePathSegment(c.req.param("bookId") || "");
-	const cardId = sanitizePathSegment(c.req.param("cardId") || "");
-	if (!projectId) return c.json({ error: "projectId is required" }, 400);
-	if (!bookId) return c.json({ error: "bookId is required" }, 400);
-	if (!cardId) return c.json({ error: "cardId is required" }, 400);
-	const project = await getProjectForOwner(c.env.DB, projectId, userId);
-	if (!project) return c.json({ error: "project not found" }, 404);
-	if (!isNodeRuntime()) return c.json({ error: "node runtime required" }, 400);
-
-	const indexPath = buildBookIndexPath(projectId, userId, bookId);
-	const nowIso = new Date().toISOString();
-	const updated = await updateBookIndexForAsset(indexPath, (current) => {
-		const assets = cloneBookIndexAssets(current);
-		const cards = normalizeBookRoleCards(assets.roleCards);
-		const nextCards = cards.filter((item) => item.cardId !== cardId);
-		if (nextCards.length === cards.length) {
-			throw new AppError("role card not found", { status: 404, code: "book_role_card_not_found" });
-		}
-		assets.roleCards = nextCards;
-		return {
-			next: { ...current, assets, updatedAt: nowIso },
-			result: nextCards,
-		};
-	});
-	return c.json({
-		ok: true,
-		cardId,
-		roleCards: updated.result,
-	});
-});
-
-assetRouter.delete("/books/:bookId/visual-refs/:refId", authMiddleware, async (c) => {
-	const userId = c.get("userId");
-	if (!userId) return c.json({ error: "Unauthorized" }, 401);
-	const projectId = (c.req.query("projectId") || "").trim();
-	const bookId = sanitizePathSegment(c.req.param("bookId") || "");
-	const refId = sanitizePathSegment(c.req.param("refId") || "");
-	if (!projectId) return c.json({ error: "projectId is required" }, 400);
-	if (!bookId) return c.json({ error: "bookId is required" }, 400);
-	if (!refId) return c.json({ error: "refId is required" }, 400);
-	const project = await getProjectForOwner(c.env.DB, projectId, userId);
-	if (!project) return c.json({ error: "project not found" }, 404);
-	if (!isNodeRuntime()) return c.json({ error: "node runtime required" }, 400);
-
-	const indexPath = buildBookIndexPath(projectId, userId, bookId);
-	const nowIso = new Date().toISOString();
-	const updated = await updateBookIndexForAsset(indexPath, (current) => {
-		const assets = cloneBookIndexAssets(current);
-		const refs = normalizeBookVisualRefs(assets.visualRefs);
-		const nextRefs = refs.filter((item) => item.refId !== refId);
-		if (nextRefs.length === refs.length) {
-			throw new AppError("visual ref not found", { status: 404, code: "book_visual_ref_not_found" });
-		}
-		assets.visualRefs = nextRefs;
-		return {
-			next: { ...current, assets, updatedAt: nowIso },
-			result: nextRefs,
-		};
-	});
-	return c.json({
-		ok: true,
-		refId,
-		visualRefs: updated.result,
-	});
-});
-
-assetRouter.post("/books/:bookId/graph/update", authMiddleware, async (c) => {
-	const userId = c.get("userId");
-	if (!userId) return c.json({ error: "Unauthorized" }, 401);
-	const projectId = (c.req.query("projectId") || "").trim();
-	const bookId = sanitizePathSegment(c.req.param("bookId") || "");
-	if (!projectId) return c.json({ error: "projectId is required" }, 400);
-	if (!bookId) return c.json({ error: "bookId is required" }, 400);
-	const project = await getProjectForOwner(c.env.DB, projectId, userId);
-	if (!project) return c.json({ error: "project not found" }, 404);
-	if (!isNodeRuntime()) return c.json({ error: "node runtime required" }, 400);
-
-	const indexPath = buildBookIndexPath(projectId, userId, bookId);
-	const idx = await readBookIndexSafe(indexPath);
-	if (!idx) return c.json({ error: "book not found" }, 404);
-	const body = (await c.req.json().catch(() => ({}))) ?? {};
-	const nodes = normalizeGraphNodes(body?.nodes);
-	if (!nodes.length) {
-		return c.json({ error: "nodes is required" }, 400);
-	}
-	const nodeIds = new Set(nodes.map((x) => x.id));
-	const edges = normalizeGraphEdges(body?.edges, nodeIds);
-
-	const nowIso = new Date().toISOString();
-	const updated = await updateBookIndexForAsset(indexPath, (current) => {
-		const assets = cloneBookIndexAssets(current);
-		assets.characterGraph = { nodes, edges };
-		const next = { ...current, assets, updatedAt: nowIso };
-		return { next, result: next };
-	});
-	return c.json(updated.index);
 });
 
 assetRouter.get("/books/:bookId/chapter", authMiddleware, async (c) => {
@@ -9419,13 +8131,13 @@ assetRouter.get("/storage-stream", async (c) => {
 	}
 });
 
-// Upload a user asset file to configured object storage and persist it as an asset row.
+// Upload a user asset file to object storage (or the Node-local disk fallback) and persist it as an asset row.
 assetRouter.post("/upload", authMiddleware, async (c) => {
 	const userId = c.get("userId");
 	if (!userId) return c.json({ error: "Unauthorized" }, 401);
 
-	const storageConfig = resolveObjectStorageConfig(c.env);
-	if (!storageConfig) {
+	const storage = resolveUploadStorageTarget(c.env);
+	if (!storage) {
 		return c.json({ error: "Object storage is not configured" }, 500);
 	}
 
@@ -9599,41 +8311,52 @@ assetRouter.post("/upload", authMiddleware, async (c) => {
 	if (!uploadValue) {
 		return c.json({ error: "request body is required" }, 400);
 	}
+	let localFilePath: string | null = null;
 	try {
-		const client = createObjectStorageClient(c.env);
-		let tosBody: any = uploadValue;
-		let tosContentLength: number | undefined =
-			typeof size === "number" && Number.isFinite(size) ? size : undefined;
-
-		if (isNode) {
-			if (uploadValue instanceof Uint8Array) {
-				tosBody = uploadValue;
-				tosContentLength = uploadValue.byteLength;
-			} else if (uploadValue instanceof ArrayBuffer) {
-				const bytes = new Uint8Array(uploadValue);
-				tosBody = bytes;
-				tosContentLength = bytes.byteLength;
-			} else if (uploadValue instanceof Blob) {
-				const bytes = new Uint8Array(await uploadValue.arrayBuffer());
-				tosBody = bytes;
-				tosContentLength = bytes.byteLength;
-			}
-		}
-
-		const putPromise = client.send(
-			new PutObjectCommand({
-				Bucket: storageConfig.bucket,
-				Key: key,
-				Body: tosBody,
-				ContentType: contentType,
-				CacheControl: "public, max-age=31536000, immutable",
-				ContentLength: tosContentLength,
-			}),
-		);
-		if (uploadPump) {
-			await Promise.all([putPromise, uploadPump]);
+		if (storage.kind === "local") {
+			localFilePath = await writeLocalAssetBytes({
+				config: storage.config,
+				key,
+				bytes: await readBufferedUploadBytes(
+					uploadValue as Uint8Array | ArrayBuffer | Blob,
+				),
+			});
 		} else {
-			await putPromise;
+			const client = createObjectStorageClient(c.env);
+			let tosBody: any = uploadValue;
+			let tosContentLength: number | undefined =
+				typeof size === "number" && Number.isFinite(size) ? size : undefined;
+
+			if (isNode) {
+				if (uploadValue instanceof Uint8Array) {
+					tosBody = uploadValue;
+					tosContentLength = uploadValue.byteLength;
+				} else if (uploadValue instanceof ArrayBuffer) {
+					const bytes = new Uint8Array(uploadValue);
+					tosBody = bytes;
+					tosContentLength = bytes.byteLength;
+				} else if (uploadValue instanceof Blob) {
+					const bytes = new Uint8Array(await uploadValue.arrayBuffer());
+					tosBody = bytes;
+					tosContentLength = bytes.byteLength;
+				}
+			}
+
+			const putPromise = client.send(
+				new PutObjectCommand({
+					Bucket: storage.config.bucket,
+					Key: key,
+					Body: tosBody,
+					ContentType: contentType,
+					CacheControl: "public, max-age=31536000, immutable",
+					ContentLength: tosContentLength,
+				}),
+			);
+			if (uploadPump) {
+				await Promise.all([putPromise, uploadPump]);
+			} else {
+				await putPromise;
+			}
 		}
 	} catch (err: any) {
 		const msg = String(err?.message || "");
@@ -9646,7 +8369,16 @@ assetRouter.post("/upload", authMiddleware, async (c) => {
 	const publicBase = getPublicBase(c);
 	const url = publicBase ? `${publicBase}/${key}` : `/${key}`;
 	const thumbnailUrl =
-		kind === "video" ? await captureUploadedVideoPoster(userId, key) : null;
+		kind !== "video"
+			? null
+			: storage.kind === "local" && localFilePath
+				? await extractVideoPosterToLocalStorage({
+						config: storage.config,
+						publicBase,
+						userId,
+						videoFilePath: localFilePath,
+					})
+				: await captureUploadedVideoPoster(userId, key);
 
 	const nowIso = new Date().toISOString();
 	const row = await createAssetRow(
@@ -10372,235 +9104,6 @@ assetRouter.get("/proxy-video", authMiddleware, async (c) => {
 	}
 });
 
-assetRouter.post("/character-library/import", authMiddleware, async (c) => {
-	const userId = c.get("userId");
-	if (!userId) return c.json({ error: "Unauthorized" }, 401);
-
-	const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
-	const projectId = normalizeOptionalText(body.projectId, 128) ?? null;
-	const sourceAuthorization = normalizeTapNowText(body.sourceAuthorization);
-	const sourceDeviceId = normalizeTapNowText(body.sourceDeviceId) || crypto.randomUUID();
-	const sourceTimezone = normalizeTapNowText(body.sourceTimezone) || "Asia/Shanghai";
-	const sourceLanguage = normalizeTapNowText(body.sourceLanguage) || "zh-CN";
-	const sourceBrowserLocale = normalizeTapNowText(body.sourceBrowserLocale) || sourceLanguage;
-	const upstreamFilters: TapNowCharacterFilterInput = {
-		filterWorldview: body.filterWorldview,
-		filterTheme: body.filterTheme,
-		gender: body.gender,
-		ageGroup: body.ageGroup,
-		species: body.species,
-		physique: body.physique,
-		heightLevel: body.heightLevel,
-		skinColor: body.skinColor,
-		hairLength: body.hairLength,
-		hairColor: body.hairColor,
-		temperament: body.temperament,
-	};
-	const limitUpload = createAsyncLimiter(5);
-
-	if (!sourceAuthorization) {
-		return c.json({ error: "sourceAuthorization is required" }, 400);
-	}
-
-	const existingRows = await listAssetsForUserByKind(c.env.DB, userId, {
-		kind: "aiCharacterLibraryCharacter",
-		projectId,
-		limit: 5000,
-	});
-	const existingMap = new Map<
-		string,
-		{ id: string; name: string; data: ImportedCharacterLibraryRecord }
-	>();
-	for (const row of existingRows) {
-		const parsed = parseImportedCharacterAsset(parseAssetJson(row.data));
-		if (!parsed) continue;
-		existingMap.set(parsed.sourceCharacterUid, {
-			id: row.id,
-			name: row.name,
-			data: parsed,
-		});
-	}
-
-	let importedCount = 0;
-	let updatedCount = 0;
-	let offset = 0;
-	let total = 0;
-	const pageSize = 30;
-	const nowIso = new Date().toISOString();
-
-	while (true) {
-		const page = await fetchTapNowCharacterPage({
-			c,
-			offset,
-			limit: pageSize,
-			sourceAuthorization,
-			sourceDeviceId,
-			sourceTimezone,
-			sourceLanguage,
-			sourceBrowserLocale,
-			filters: upstreamFilters,
-		});
-		const records = page.characters;
-		if (!total && page.total > 0) total = page.total;
-		if (!records.length) break;
-
-		await Promise.all(records.map(async (record) => {
-			const sourceCharacterUid = buildImportedCharacterUid(record);
-			const existing = existingMap.get(sourceCharacterUid) || null;
-			const sourceImageUrls = {
-				fullBody: normalizeTapNowText(record.full_body_image_url),
-				threeView: normalizeTapNowText(record.three_view_image_url),
-				expression: normalizeTapNowText(record.expression_image_url),
-				closeup: normalizeTapNowText(record.closeup_image_url),
-			};
-			const importedImageUrls = {
-				fullBody:
-					existing?.data.sourceImageUrls.fullBody === sourceImageUrls.fullBody
-						? existing.data.importedImageUrls.fullBody
-						: await limitUpload(() => uploadImportedCharacterImage({
-								c,
-								userId,
-								sourceUrl: sourceImageUrls.fullBody,
-								sourceAuthorization,
-								sourceDeviceId,
-								sourceTimezone,
-								sourceLanguage,
-								sourceBrowserLocale,
-							})),
-				threeView:
-					existing?.data.sourceImageUrls.threeView === sourceImageUrls.threeView
-						? existing.data.importedImageUrls.threeView
-						: await limitUpload(() => uploadImportedCharacterImage({
-								c,
-								userId,
-								sourceUrl: sourceImageUrls.threeView,
-								sourceAuthorization,
-								sourceDeviceId,
-								sourceTimezone,
-								sourceLanguage,
-								sourceBrowserLocale,
-							})),
-				expression:
-					existing?.data.sourceImageUrls.expression === sourceImageUrls.expression
-						? existing.data.importedImageUrls.expression
-						: await limitUpload(() => uploadImportedCharacterImage({
-								c,
-								userId,
-								sourceUrl: sourceImageUrls.expression,
-								sourceAuthorization,
-								sourceDeviceId,
-								sourceTimezone,
-								sourceLanguage,
-								sourceBrowserLocale,
-							})),
-				closeup:
-					existing?.data.sourceImageUrls.closeup === sourceImageUrls.closeup
-						? existing.data.importedImageUrls.closeup
-						: await limitUpload(() => uploadImportedCharacterImage({
-								c,
-								userId,
-								sourceUrl: sourceImageUrls.closeup,
-								sourceAuthorization,
-								sourceDeviceId,
-								sourceTimezone,
-								sourceLanguage,
-								sourceBrowserLocale,
-							})),
-			};
-
-			const payload: ImportedCharacterLibraryRecord = {
-				kind: "aiCharacterLibraryCharacter",
-				source: "tapnow",
-				sourceCharacterUid,
-				sourceCharacterId: normalizeTapNowText(record.character_id),
-				sourceGroupNumber: normalizeTapNowText(record.group_number),
-				era: normalizeTapNowText(record.era),
-				culturalRegion: normalizeTapNowText(record.cultural_region),
-				genre: normalizeTapNowText(record.genre),
-				timePeriod: normalizeTapNowText(record.time_period),
-				appearanceBackground: normalizeTapNowText(record.appearance_background),
-				scene: normalizeTapNowText(record.scene),
-				gender: normalizeTapNowText(record.gender),
-				ageGroup: normalizeTapNowText(record.age_group),
-				species: normalizeTapNowText(record.species),
-				physique: normalizeTapNowText(record.physique),
-				heightLevel: normalizeTapNowText(record.height_level),
-				skinColor: normalizeTapNowText(record.skin_color),
-				hairLength: normalizeTapNowText(record.hair_length),
-				hairColor: normalizeTapNowText(record.hair_color),
-				temperament: normalizeTapNowText(record.temperament),
-				outfit: normalizeTapNowText(record.outfit),
-				distinctiveFeatures: normalizeTapNowText(record.distinctive_features),
-				identityHint: normalizeTapNowText(record.identity_hint),
-				filterWorldview: normalizeTapNowText(record.filter_worldview),
-				filterTheme: normalizeTapNowText(record.filter_theme),
-				filterScene: normalizeTapNowText(record.filter_scene),
-				sourceImageUrls,
-				importedImageUrls,
-				importedAt: existing?.data.importedAt || nowIso,
-				updatedAt: nowIso,
-			};
-
-			const assetName =
-				normalizeTapNowText(record.identity_hint) ||
-				normalizeTapNowText(record.character_id) ||
-				normalizeTapNowText(record.id) ||
-				"AI角色";
-			if (existing?.id) {
-				await updateAssetDataRow(c.env.DB, userId, existing.id, payload, nowIso);
-				updatedCount += 1;
-				existingMap.set(sourceCharacterUid, { id: existing.id, name: assetName, data: payload });
-			} else {
-				const created = await createAssetRow(
-					c.env.DB,
-					userId,
-					{ name: assetName, data: payload, projectId },
-					nowIso,
-				);
-				importedCount += 1;
-				existingMap.set(sourceCharacterUid, { id: created.id, name: assetName, data: payload });
-			}
-		}));
-
-		offset += records.length;
-		if (records.length < pageSize) break;
-		if (total > 0 && offset >= total) break;
-	}
-
-	const syncStateRows = await listAssetsForUserByKind(c.env.DB, userId, {
-		kind: "aiCharacterLibraryImportState",
-		projectId,
-		limit: 10,
-	});
-	const syncPayload: ImportedCharacterLibrarySyncState = {
-		kind: "aiCharacterLibraryImportState",
-		source: "tapnow",
-		totalCharacters: total || existingMap.size,
-		importedCharacters: existingMap.size,
-		lastSyncedAt: nowIso,
-	};
-	const syncStateRow = syncStateRows[0] || null;
-	if (syncStateRow?.id) {
-		await updateAssetDataRow(c.env.DB, userId, syncStateRow.id, syncPayload, nowIso);
-	} else {
-		await createAssetRow(
-			c.env.DB,
-			userId,
-			{ name: "AI角色库导入状态", data: syncPayload, projectId },
-			nowIso,
-		);
-	}
-
-	return c.json({
-		ok: true,
-		totalCharacters: total || existingMap.size,
-		importedCharacters: importedCount,
-		updatedCharacters: updatedCount,
-		storedCharacters: existingMap.size,
-		lastSyncedAt: nowIso,
-	});
-});
-
 assetRouter.get("/character-library/characters", authMiddleware, async (c) => {
 	const userId = c.get("userId");
 	if (!userId) return c.json({ error: "Unauthorized" }, 401);
@@ -10968,36 +9471,6 @@ type ImportedCharacterLibraryUpsertInput = AiCharacterLibraryUpsertPayload & {
 	imported_at?: unknown;
 };
 
-type TapNowCharacterRecord = {
-	id?: string;
-	character_id?: string;
-	group_number?: string;
-	era?: string;
-	cultural_region?: string;
-	genre?: string;
-	time_period?: string;
-	appearance_background?: string;
-	scene?: string;
-	gender?: string;
-	age_group?: string;
-	species?: string;
-	physique?: string;
-	height_level?: string;
-	skin_color?: string;
-	hair_length?: string;
-	hair_color?: string;
-	temperament?: string;
-	outfit?: string;
-	distinctive_features?: string;
-	identity_hint?: string;
-	full_body_image_url?: string;
-	three_view_image_url?: string;
-	expression_image_url?: string;
-	closeup_image_url?: string;
-	filter_worldview?: string;
-	filter_theme?: string;
-	filter_scene?: string;
-};
 
 type ImportedCharacterLibraryListItem = AiCharacterLibraryCharacterDto;
 
@@ -11068,19 +9541,6 @@ function extractCharacterLibraryImportEnvelope(
 	return extracted ?? { projectId: null, charactersRaw: [] };
 }
 
-function normalizeTapNowFilterValues(value: unknown): string[] {
-	if (Array.isArray(value)) {
-		return Array.from(
-			new Set(
-				value
-					.map((item) => normalizeTapNowText(item).toLowerCase())
-					.filter(Boolean),
-			),
-		);
-	}
-	const text = normalizeTapNowText(value).toLowerCase();
-	return text ? [text] : [];
-}
 
 function readTapNowFilterValuesFromUrl(url: URL, key: string): string[] {
 	return Array.from(
@@ -11098,58 +9558,6 @@ function matchesTapNowFilter(value: string, filters: string[]): boolean {
 	return filters.includes(normalizeTapNowText(value).toLowerCase());
 }
 
-type TapNowCharacterFilterInput = {
-	filterWorldview?: string | string[];
-	filterTheme?: string | string[];
-	gender?: string | string[];
-	ageGroup?: string | string[];
-	species?: string | string[];
-	physique?: string | string[];
-	heightLevel?: string | string[];
-	skinColor?: string | string[];
-	hairLength?: string | string[];
-	hairColor?: string | string[];
-	temperament?: string | string[];
-};
-
-function appendTapNowFilterQuery(
-	searchParams: URLSearchParams,
-	key: string,
-	value?: string | string[],
-): void {
-	for (const item of normalizeTapNowFilterValues(value)) {
-		searchParams.append(key, item);
-	}
-}
-
-function createAsyncLimiter(limit: number): <T>(task: () => Promise<T>) => Promise<T> {
-	const safeLimit = Number.isFinite(limit) && limit > 0 ? Math.trunc(limit) : 1;
-	let active = 0;
-	const queue: Array<() => void> = [];
-	return async <T>(task: () => Promise<T>): Promise<T> => {
-		if (active >= safeLimit) {
-			await new Promise<void>((resolve) => {
-				queue.push(resolve);
-			});
-		}
-		active += 1;
-		try {
-			return await task();
-		} finally {
-			active = Math.max(0, active - 1);
-			const next = queue.shift();
-			if (next) next();
-		}
-	};
-}
-
-function buildImportedCharacterUid(record: TapNowCharacterRecord): string {
-	const primary = normalizeTapNowText(record.id);
-	if (primary) return primary;
-	const fallback = `${normalizeTapNowText(record.group_number)}:${normalizeTapNowText(record.character_id)}`;
-	if (fallback !== ":") return fallback;
-	throw new Error("tapnow character record missing id");
-}
 
 function parseAssetJson(data: string | null | undefined): unknown {
 	if (typeof data !== "string" || !data.trim()) return null;
@@ -11527,264 +9935,3 @@ async function refreshImportedCharacterLibrarySyncState(input: {
 	return storedCount;
 }
 
-async function uploadImportedCharacterImage(input: {
-	c: AppContext;
-	userId: string;
-	sourceUrl: string;
-	sourceAuthorization: string;
-	sourceDeviceId: string;
-	sourceTimezone: string;
-	sourceLanguage: string;
-	sourceBrowserLocale: string;
-}): Promise<string> {
-	const targetUrl = normalizeTapNowText(input.sourceUrl);
-	if (!targetUrl) return "";
-	const storageConfig = resolveObjectStorageConfig(input.c.env);
-	if (!storageConfig) {
-		throw new Error("Object storage is not configured");
-	}
-	const response = await fetchWithHttpDebugLog(
-		input.c,
-		targetUrl,
-		{
-			headers: {
-				Authorization: input.sourceAuthorization,
-				"X-Device-ID": input.sourceDeviceId,
-				"X-Timezone": input.sourceTimezone,
-				"X-Device-Type": "web",
-				"User-Lang": input.sourceLanguage,
-				"X-Browser-Locale": input.sourceBrowserLocale,
-			},
-		},
-		{ tag: "asset:import-character-image-source" },
-	);
-	if (!response.ok) {
-		throw new Error(`character image upstream failed: ${response.status}`);
-	}
-	const contentType = normalizeContentType(response.headers.get("content-type") || "");
-	const bytes = new Uint8Array(await response.arrayBuffer());
-	if (!bytes.byteLength) {
-		throw new Error("character image upstream returned empty body");
-	}
-	const ext = detectUploadExtensionFromMeta({
-		contentType,
-		fileName: targetUrl.split("/").pop() || undefined,
-	});
-	const key = buildUserUploadKey(input.userId, ext);
-	const client = createObjectStorageClient(input.c.env);
-	await client.send(
-		new PutObjectCommand({
-			Bucket: storageConfig.bucket,
-			Key: key,
-			Body: bytes,
-			ContentType: contentType || "image/jpeg",
-			CacheControl: "public, max-age=31536000, immutable",
-			ContentLength: bytes.byteLength,
-		}),
-	);
-	const publicBase = getPublicBase(input.c);
-	return publicBase ? `${publicBase}/${key}` : `/${key}`;
-}
-
-async function fetchTapNowCharacterPage(input: {
-	c: AppContext;
-	offset: number;
-	limit: number;
-	sourceAuthorization: string;
-	sourceDeviceId: string;
-	sourceTimezone: string;
-	sourceLanguage: string;
-	sourceBrowserLocale: string;
-	filters?: TapNowCharacterFilterInput;
-}): Promise<{ characters: TapNowCharacterRecord[]; total: number }> {
-	const qs = new URLSearchParams();
-	qs.set("offset", String(input.offset));
-	qs.set("limit", String(input.limit));
-	qs.set("with_total", "true");
-	appendTapNowFilterQuery(qs, "filter_worldview", input.filters?.filterWorldview);
-	appendTapNowFilterQuery(qs, "filter_theme", input.filters?.filterTheme);
-	appendTapNowFilterQuery(qs, "gender", input.filters?.gender);
-	appendTapNowFilterQuery(qs, "age_group", input.filters?.ageGroup);
-	appendTapNowFilterQuery(qs, "species", input.filters?.species);
-	appendTapNowFilterQuery(qs, "physique", input.filters?.physique);
-	appendTapNowFilterQuery(qs, "height_level", input.filters?.heightLevel);
-	appendTapNowFilterQuery(qs, "skin_color", input.filters?.skinColor);
-	appendTapNowFilterQuery(qs, "hair_length", input.filters?.hairLength);
-	appendTapNowFilterQuery(qs, "hair_color", input.filters?.hairColor);
-	appendTapNowFilterQuery(qs, "temperament", input.filters?.temperament);
-	const url = `https://app.tapnow.ai/api/canvas/v1/character-library/characters?${qs.toString()}`;
-	const response = await fetchWithHttpDebugLog(
-		input.c,
-		url,
-		{
-			headers: {
-				Authorization: input.sourceAuthorization,
-				"X-Device-ID": input.sourceDeviceId,
-				"X-Timezone": input.sourceTimezone,
-				"X-Device-Type": "web",
-				"User-Lang": input.sourceLanguage,
-				"X-Browser-Locale": input.sourceBrowserLocale,
-				Accept: "application/json",
-			},
-		},
-		{ tag: "asset:import-character-library-page" },
-	);
-	if (!response.ok) {
-		const text = await response.text().catch(() => "");
-		throw new Error(`character library upstream failed: ${response.status}${text ? ` ${text.slice(0, 200)}` : ""}`);
-	}
-	const payload = (await response.json()) as {
-		code?: number;
-		data?: {
-			characters?: TapNowCharacterRecord[];
-			total?: number;
-		};
-	};
-	if (payload?.code !== 0) {
-		throw new Error(`character library upstream code=${String(payload?.code ?? "unknown")}`);
-	}
-	return {
-		characters: Array.isArray(payload?.data?.characters) ? payload.data.characters : [],
-		total:
-			typeof payload?.data?.total === "number" && Number.isFinite(payload.data.total)
-				? payload.data.total
-				: 0,
-	};
-}
-
-assetRouter.get("/external/character-library/characters", authMiddleware, async (c) => {
-	const authorization = c.req.header("authorization") || c.req.header("Authorization") || "";
-	if (!authorization.trim()) {
-		return c.json({ message: "authorization header is required" }, 401);
-	}
-
-	const requestUrl = new URL(c.req.url);
-	const qs = new URLSearchParams();
-	for (const key of [
-		"offset",
-		"limit",
-		"with_total",
-		"filter_worldview",
-		"filter_theme",
-		"gender",
-		"age_group",
-		"species",
-		"physique",
-		"height_level",
-		"skin_color",
-		"hair_length",
-		"hair_color",
-		"temperament",
-	] as const) {
-		for (const value of requestUrl.searchParams.getAll(key)) {
-			const normalized = String(value || "").trim();
-			if (normalized) qs.append(key, normalized);
-		}
-	}
-
-	const targetUrl = `https://app.tapnow.ai/api/canvas/v1/character-library/characters${qs.toString() ? `?${qs.toString()}` : ""}`;
-	try {
-		const response = await fetchWithHttpDebugLog(
-			c,
-			targetUrl,
-			{
-				headers: {
-					Authorization: authorization,
-					"X-Device-ID": String(c.req.header("x-device-id") || c.req.header("X-Device-ID") || "").trim(),
-					"X-Timezone": String(c.req.header("x-timezone") || c.req.header("X-Timezone") || "Asia/Shanghai").trim(),
-					"X-Device-Type": String(c.req.header("x-device-type") || c.req.header("X-Device-Type") || "web").trim(),
-					"User-Lang": String(c.req.header("user-lang") || c.req.header("User-Lang") || "zh-CN").trim(),
-					"X-Browser-Locale": String(c.req.header("x-browser-locale") || c.req.header("X-Browser-Locale") || "zh-CN").trim(),
-					Accept: "application/json",
-				},
-			},
-			{ tag: "asset:external-character-library" },
-		);
-		const text = await response.text();
-		if (!response.ok) {
-			return c.json(
-				{ message: `character library upstream failed: ${response.status}`, details: text.slice(0, 2000) },
-				502,
-			);
-		}
-		return new Response(text, {
-			status: 200,
-			headers: {
-				"Content-Type": response.headers.get("content-type") || "application/json; charset=utf-8",
-				"Cache-Control": "private, max-age=30",
-			},
-		});
-	} catch (err: unknown) {
-		return c.json(
-			{ message: err instanceof Error ? err.message : "character library proxy failed" },
-			500,
-		);
-	}
-});
-
-assetRouter.get("/external/character-library/image", authMiddleware, async (c) => {
-	const authorization = c.req.header("authorization") || c.req.header("Authorization") || "";
-	if (!authorization.trim()) {
-		return c.json({ message: "authorization header is required" }, 401);
-	}
-
-	const raw = String(c.req.query("url") || "").trim();
-	if (!raw) {
-		return c.json({ message: "url is required" }, 400);
-	}
-
-	let target = raw;
-	try {
-		target = decodeURIComponent(raw);
-	} catch {
-		target = raw;
-	}
-
-	let parsed: URL;
-	try {
-		parsed = new URL(target);
-	} catch {
-		return c.json({ message: "invalid url" }, 400);
-	}
-
-	const host = parsed.hostname.toLowerCase();
-	const pathname = parsed.pathname;
-	if (host !== "app.tapnow.ai" || !pathname.startsWith("/api/conversation/storage/uploads/")) {
-		return c.json({ message: "upstream host is not allowed" }, 400);
-	}
-
-	try {
-		const response = await fetchWithHttpDebugLog(
-			c,
-			target,
-			{
-				headers: {
-					Authorization: authorization,
-					"X-Device-ID": String(c.req.header("x-device-id") || c.req.header("X-Device-ID") || "").trim(),
-					"X-Timezone": String(c.req.header("x-timezone") || c.req.header("X-Timezone") || "Asia/Shanghai").trim(),
-					"X-Device-Type": String(c.req.header("x-device-type") || c.req.header("X-Device-Type") || "web").trim(),
-					"User-Lang": String(c.req.header("user-lang") || c.req.header("User-Lang") || "zh-CN").trim(),
-					"X-Browser-Locale": String(c.req.header("x-browser-locale") || c.req.header("X-Browser-Locale") || "zh-CN").trim(),
-				},
-			},
-			{ tag: "asset:external-character-library-image" },
-		);
-		if (!response.ok) {
-			return c.json({ message: `image upstream failed: ${response.status}` }, 502);
-		}
-		const headers = new Headers();
-		headers.set("Content-Type", response.headers.get("content-type") || "image/jpeg");
-		const contentLength = response.headers.get("content-length");
-		if (contentLength) headers.set("Content-Length", contentLength);
-		headers.set("Cache-Control", "private, max-age=300");
-		return new Response(response.body, {
-			status: 200,
-			headers,
-		});
-	} catch (err: unknown) {
-		return c.json(
-			{ message: err instanceof Error ? err.message : "character library image proxy failed" },
-			500,
-		);
-	}
-});

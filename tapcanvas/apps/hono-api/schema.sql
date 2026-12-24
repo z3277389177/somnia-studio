@@ -1,13 +1,3 @@
--- Database schema for Tasks demo
-CREATE TABLE IF NOT EXISTS tasks (
-	id INTEGER PRIMARY KEY AUTOINCREMENT,
-	slug TEXT NOT NULL UNIQUE,
-	name TEXT NOT NULL,
-	description TEXT,
-	completed INTEGER NOT NULL DEFAULT 0,
-	due_date TEXT NOT NULL
-);
-
 -- Users table (replacing NestJS + Postgres User model for auth)
 CREATE TABLE IF NOT EXISTS users (
 	id TEXT PRIMARY KEY,
@@ -41,13 +31,17 @@ CREATE INDEX IF NOT EXISTS idx_users_referrer_user_id ON users(referrer_user_id)
 CREATE TABLE IF NOT EXISTS email_login_codes (
 	id TEXT PRIMARY KEY,
 	email TEXT NOT NULL,
+	purpose TEXT NOT NULL DEFAULT 'login',
 	code_salt TEXT NOT NULL,
 	code_hash TEXT NOT NULL,
+	attempts INTEGER NOT NULL DEFAULT 0,
 	expires_at TEXT NOT NULL,
 	used_at TEXT,
 	created_at TEXT NOT NULL,
 	updated_at TEXT NOT NULL
 );
+ALTER TABLE email_login_codes ADD COLUMN IF NOT EXISTS purpose TEXT NOT NULL DEFAULT 'login';
+ALTER TABLE email_login_codes ADD COLUMN IF NOT EXISTS attempts INTEGER NOT NULL DEFAULT 0;
 
 CREATE INDEX IF NOT EXISTS idx_email_login_codes_email_created_at ON email_login_codes(email, created_at);
 CREATE INDEX IF NOT EXISTS idx_email_login_codes_email_expires_at ON email_login_codes(email, expires_at);

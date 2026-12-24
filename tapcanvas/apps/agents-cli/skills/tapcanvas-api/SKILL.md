@@ -95,7 +95,7 @@ TapCanvas 对外 API 的唯一 skill：统一入口、统一凭据、明确失�
 
 禁止：再用分散的 TapCanvas API skill；在不同 skill 各自维护一套凭据；未经确认改用其他 endpoint 或本地伪造结果。
 
-终端运行面需要核实当前生成模型目录时，使用 `museModels` 只读查询真实 `GET /muse-models`。它返回当前 Muse 号池模型目录，支持 `kind`、`enabled`、`refresh`、`selectable`、`include_action_models` 查询参数；一般生成选择可显式传 `--enabled true --selectable true`，按真实任务传 `--kind image|video`。`modelCatalogModels` 对应独立的 `/model-catalog/models` 目录，空结果不能据此判定当前生成模型不可用。查询目录不等于授权切换模型、修改模型状态或提交生成；完整工作流仍消费服务端冻结的模型合同。
+终端运行面需要核实当前生成模型目录时，使用 `museModels` 只读查询真实 `GET /muse-models`。它返回当前 Muse 号池模型目录，支持 `kind`、`enabled`、`refresh`、`selectable`、`include_action_models` 查询参数；一般生成选择可显式传 `--enabled true --selectable true`，按真实任务传 `--kind image|video`。查询目录不等于授权切换模型、修改模型状态或提交生成；完整工作流仍消费服务端冻结的模型合同。
 
 ## 配置
 
@@ -130,7 +130,7 @@ agents bridge **不暴露 `exec_command`**。严禁调用 `tapcanvas_get_tool_sc
 
 新建完整成片与章节一键成片沿 `tapcanvas_equipped_workflow_run` 单轨执行。对已经存在的具体视频节点，查状态/回填使用 `tapcanvas_video_reconcile`；用户授权重试该失败节点时使用 `tapcanvas_video_retry`（仅当该工具出现在本轮工具列表中；开源部署尚未注册该工具时，如实告知用户需在画布上手动重新生成该节点，不得改用 `tapcanvas_video_generate_to_canvas` 自行重提付费任务），不重建 BeatSheet、提示词或重新启动整条工作流。重试参数是原始 nodeId、retryIndex（从 1 开始的正整数，严格对应本次已授权的重试与前序回执）、稳定 idempotencyKey；服务端复用保存好的生成输入并先确认旧任务状态，返回已成功或仍在执行的旧任务时禁止再次提交。查询失败不等于生成失败，`awaiting_receipt_confirmation` 表示等待确认，不得声称正在生成或已完成。需要整片时由 agents 根据真实成功资产选择后续合成动作。attachment 为 `sourceMode=project_context` 时，根代理不得创建文本节点或提交 `source/sourceGroupId` 复制用户原话，也不得在启动前为了重建同一来源而串行读取章节/画布。只有不带章节作用域的公开画布聊天才由宿主以可信 `publicTurnId` 将同一回合不可变的 `request.accepted.prompt` 冻结为工作流的 `public_chat_turn` 来源；带 `chapterId` 的公开聊天与其它章节调用始终按 attachment 的 ProjectContext 合同冻结 canonical 章节正文，禁止用短聊天指令覆盖章文。公开请求中已经结构化提交的 `assetInputs[].assetId` 属于用户显式选择，宿主必须与 Agent 传入的 `selectedAssetIds` 去重合并并冻结进同一 Workflow ProjectContext；不得因根 Agent 漏抄参数而降为空选择，也不得从名称或 prompt 猜额外资产。
 
-agents bridge 也不暴露本 skill 终端脚本中的 `models`、`modelCatalogModels`、`museModels` endpoint key；它们不是远程业务工具名。禁止用 `tapcanvas_get_tool_schema` 或 `tapcanvas_call_tool` 查询/调用这些 endpoint。完整成片所需的视频生成合同由 Workflow IR 的视频节点在服务端解析并冻结，根 agent 不应另起模型目录查询任务。
+agents bridge 也不暴露本 skill 终端脚本中的 `models`、`museModels` endpoint key；它们不是远程业务工具名。禁止用 `tapcanvas_get_tool_schema` 或 `tapcanvas_call_tool` 查询/调用这些 endpoint。完整成片所需的视频生成合同由 Workflow IR 的视频节点在服务端解析并冻结，根 agent 不应另起模型目录查询任务。
 
 项目级连续创作必须区分三份独立事实：上传书籍、项目根画布、项目章节目录。`tapcanvas_books_list` 为空只表示未上传书籍，不能据此声称没有手动章节；项目根画布为空也不能否定 `chapters` 表或章节独立画布。先用 `tapcanvas_project_chapters_list` 读取包含手动章与书籍关联章的权威目录，再用 `tapcanvas_project_chapter_get({chapterId})` 读取该章 metadata、手动构思 summary 与 `chapters.canvas_flow`。默认节点为 slim；需要正文或 prompt 时携带该次返回的精确 nodeId，并显式声明 `fields`。
 

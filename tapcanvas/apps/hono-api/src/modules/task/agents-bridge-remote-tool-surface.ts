@@ -244,7 +244,6 @@ const REMOTE_TOOL_CONTRACTS: Readonly<Record<string, RemoteToolContract>> = {
 	// must therefore never remove the only gateway that can invoke its replacement.
 	tapcanvas_equipped_workflow_run: equippedWorkflowExecutionContract(),
 	tapcanvas_workflow_run: directContract(PROJECT_CANVAS, "workflow_execution"),
-	tapcanvas_prompt_library_sync: directContract(PROJECT_CANVAS, "project_persistence"),
 	tapcanvas_image_refs_get: directContract(PROJECT_CANVAS, "canvas_core"),
 	tapcanvas_flow_get: directContract(PROJECT_CANVAS, "canvas_core"),
 	tapcanvas_flow_search: directContract(PROJECT_CANVAS, "canvas_core"),
@@ -299,7 +298,6 @@ const PAID_REMOTE_TOOLS = new Set([
 const IDEMPOTENT_REMOTE_TOOLS: Readonly<Record<string, string>> = {
 	tapcanvas_story_facts_commit: "commitId",
 	tapcanvas_workflow_run: "idempotencyKey",
-	tapcanvas_prompt_library_sync: "idempotencyKey",
 	tapcanvas_equipped_workflow_run: "idempotencyKey",
 };
 

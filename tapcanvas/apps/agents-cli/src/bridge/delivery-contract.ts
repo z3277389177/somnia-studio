@@ -40,7 +40,7 @@ function logicalTaskId(turnContext: JsonObject): string {
     ?? nonEmptyString(turnContext.publicTurnId);
   if (!value) {
     throw new BridgeRequestError(
-      "DeepSeek Harness 运行缺少 logicalTaskId/publicTurnId，无法提交物理退出合同",
+      "Somnia 创作引擎运行缺少 logicalTaskId/publicTurnId，无法提交物理退出合同",
       "deepseek_harness_logical_task_id_required",
       502,
     );
@@ -272,7 +272,7 @@ export function buildHarnessDeliveryClosure(input: {
     const closure = failedClosure({
       turnContext: input.turnContext,
       reasonCode: failure ? "deepseek_harness_provider_error" : "deepseek_harness_turn_incomplete",
-      rationale: message || "DeepSeek Harness did not reach a completed turn boundary.",
+      rationale: message || "The Somnia creative engine did not reach a completed turn boundary.",
       exitedAt,
     });
     if (message) closure.runOutcome.message = message;
@@ -298,7 +298,7 @@ export function buildHarnessDeliveryClosure(input: {
       completion: completion({
         source: "runtime",
         succeeded: true,
-        reason: "DeepSeek Harness completed the atomic workflow action.",
+        reason: "The Somnia creative engine completed the atomic workflow action.",
         successCriteria: [],
       }),
       runOutcome: runOutcome(true, reasonCode),
@@ -414,7 +414,7 @@ export function buildHarnessDeliveryClosure(input: {
         : criterionEvidenceIds,
       reason: workflowEvidenceId
         ? "The runtime verified a successful terminal workflow receipt and exact equality between its sole authored text output and the emitted final response."
-        : "DeepSeek Harness completed the frozen response requirement and the runtime bound the emitted final response by SHA-256.",
+        : "The Somnia creative engine completed the frozen response requirement and the runtime bound the emitted final response by SHA-256.",
     })),
     verifiedAt: exitedAt,
   };

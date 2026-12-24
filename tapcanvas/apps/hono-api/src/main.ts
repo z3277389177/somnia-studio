@@ -34,11 +34,9 @@ import { mountHonoToExpress } from "./platform/node/hono-express-adapter";
 import { maybeAutostartAgentsBridge } from "./platform/node/agents-bridge-autostart";
 import { attachYjsWebsocketServer } from "./modules/realtime/yjs-realtime";
 import { attachPresenceWebsocketServer } from "./modules/realtime/presence-ws";
-import { attachAsrRealtimeWebsocketServer } from "./modules/asr/asr-realtime-ws";
 import { markRuntimeDraining, markRuntimeReady } from "./platform/node/runtime-lifecycle";
 import { startFlowVersionRetentionScheduler } from "./modules/flow/flow-version-retention";
 import { waitForGracefulShutdown } from "./platform/node/graceful-shutdown";
-import { resumePersistedPromptLibraryCrawls } from "./modules/prompt-library/prompt-library.crawler";
 import { ensureBootstrapAdmin } from "./modules/auth/bootstrap-admin";
 import { syncBuiltInGreetingWorkflow } from "./modules/agents/system-greeting-workflow";
 import { syncBuiltInOneClickWorkflow } from "./modules/agents/system-one-click-workflow";
@@ -75,15 +73,8 @@ async function bootstrap() {
 	await attachYjsWebsocketServer(app.getHttpServer());
 	// 画布协作光标 presence 实时层（默认 ON，CANVAS_PRESENCE_WS=off 可回滚）：挂到同一底层 http.Server upgrade
 	await attachPresenceWebsocketServer(app.getHttpServer());
-	// 对话框语音输入实时 ASR（火山豆包流式识别代理，凭证缺失时仅在连接时报错不阻断启动）
-	await attachAsrRealtimeWebsocketServer(app.getHttpServer());
 	markRuntimeReady();
 	const stopFlowVersionRetentionScheduler = startFlowVersionRetentionScheduler();
-	void resumePersistedPromptLibraryCrawls(env)
-		.then((count) => {
-			if (count > 0) console.log(`[prompt-library] resumed ${count} persisted crawl run(s)`);
-		})
-		.catch((error: unknown) => console.error("[prompt-library] persisted crawl recovery failed", error));
 	const shutdownCleanups: Array<() => void> = [];
 	// 画布 SSE 跨进程中继已内建在 canvas-sse.manager：REDIS_URL 存在即自动
 	// publish/subscribe（首个 SSE 连接建立时惰性订阅），无需在此单独启动。

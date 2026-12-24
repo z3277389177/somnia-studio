@@ -3,7 +3,7 @@ import { create } from 'zustand'
 import { callPreparedMediaTool, readPreparedMediaNode, type PreparedMediaScope } from '../api/preparedWorkflowMedia'
 import { getWorkflowExecutionFamily } from '../api/server'
 import { useUIStore } from '../ui/uiStore'
-import { persistCodexCanvasBeforeDispatch } from '../ui/chat/codex/codexCanvasPersistence'
+import { persistCanvasBeforeDispatch } from '../canvas/persistence/canvasDispatchSaveBarrier'
 import { rebaseValue } from '../canvas/persistence/flowConflictRebase'
 import { isUnsubmittedWorkflowMedia } from './workflowMediaExecutionState'
 
@@ -34,7 +34,7 @@ async function submitAndObserve(id: string, get: Getter, set: Setter): Promise<v
   }
   // Use the existing acknowledged save path, including its concurrent-save wait.
   // A read before this boundary could replace a just-edited prompt/model with stale data.
-  await persistCodexCanvasBeforeDispatch({ chapterId: scope.chapterId ?? null, flowId: scope.flowId ?? null })
+  await persistCanvasBeforeDispatch({ chapterId: scope.chapterId ?? null, flowId: scope.flowId ?? null })
   let readBaseline = currentNodeData()
   const savedSnapshot = JSON.stringify(readBaseline)
   const read = async () => {

@@ -26,10 +26,6 @@ const {
 	})),
 	bindReferrerOnRegister: vi.fn(async () => ({ bound: false, reason: "missing_ref_code" })),
 	prisma: {
-		email_login_codes: {
-			findFirst: vi.fn(),
-			update: vi.fn(),
-		},
 		users: {
 			findFirst: vi.fn(),
 			findMany: vi.fn(),
@@ -74,7 +70,6 @@ vi.mock("../referral/referral.service", () => ({
 import {
 	exchangeGithubCode,
 	loginWithCredentials,
-	verifyEmailLoginCode,
 } from "./auth.service";
 import { createPasswordRecord } from "./password";
 
@@ -99,9 +94,6 @@ function createJsonResponse(body: unknown, status = 200): Response {
 	});
 }
 
-const VALID_CODE_HASH =
-	"648dc2222b8515140569af73c3b6c8e7ac28a8db46a82cf9ea4173c469f89986";
-
 describe("auth login bonus wiring", () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
@@ -118,89 +110,9 @@ describe("auth login bonus wiring", () => {
 		});
 		bindReferrerOnRegister.mockResolvedValue({ bound: false, reason: "missing_ref_code" });
 		ensurePersonalBillingTeamOnLogin.mockResolvedValue(undefined);
-		prisma.email_login_codes.findFirst.mockResolvedValue({
-			id: "otp_email_1",
-			code_salt: "salt-1",
-			code_hash: VALID_CODE_HASH,
-			expires_at: "2099-01-01T00:00:00.000Z",
-		});
-		prisma.email_login_codes.update.mockResolvedValue(undefined);
 		prisma.users.create.mockResolvedValue(undefined);
 		prisma.users.update.mockResolvedValue(undefined);
 		prisma.users.findFirst.mockResolvedValue(null);
-	});
-
-	it("grants signup bonus immediately when email login creates a user", async () => {
-		prisma.users.findUnique
-			.mockResolvedValueOnce(null)
-			.mockResolvedValueOnce({ role: null });
-
-		const result = await verifyEmailLoginCode(
-			createContext(),
-			"new-user@example.com",
-			"123456",
-		);
-
-		expect(prisma.users.create).toHaveBeenCalledTimes(1);
-		expect(ensurePersonalBillingTeamOnLogin).toHaveBeenCalledTimes(1);
-		expect(ensurePersonalBillingTeamOnLogin).toHaveBeenCalledWith(
-			expect.anything(),
-			expect.stringMatching(/^email_/),
-		);
-		expect(result).toMatchObject({
-			token: "mock-token",
-			refreshToken: "mock-token",
-			accessTokenExpiresInSeconds: 30 * 60,
-			refreshTokenExpiresInSeconds: 7 * 24 * 60 * 60,
-		});
-		expect(createAuthSession).toHaveBeenCalledWith(
-			expect.anything(),
-			expect.stringMatching(/^email_/),
-		);
-		expect(signJwtHS256).toHaveBeenCalledWith(
-			expect.objectContaining({ sid: "session-test-1", tokenUse: "access" }),
-			"test-secret",
-			30 * 60,
-		);
-		expect(signJwtHS256).toHaveBeenCalledWith(
-			expect.objectContaining({ sid: "session-test-1", tokenUse: "refresh" }),
-			"test-secret",
-			7 * 24 * 60 * 60,
-		);
-	});
-
-	it("still runs bonus reconciliation on repeat email login without recreating user", async () => {
-		prisma.users.findUnique
-			.mockResolvedValueOnce({ id: "email_existing" })
-			.mockResolvedValueOnce({ role: null });
-
-		await verifyEmailLoginCode(
-			createContext(),
-			"existing-user@example.com",
-			"123456",
-		);
-
-		expect(prisma.users.create).not.toHaveBeenCalled();
-		expect(prisma.users.update).toHaveBeenCalled();
-		expect(ensurePersonalBillingTeamOnLogin).toHaveBeenCalledTimes(1);
-	});
-
-	it("does not clear existing role on repeat email login", async () => {
-		prisma.users.findUnique
-			.mockResolvedValueOnce({ id: "email_existing", role: "admin" })
-			.mockResolvedValueOnce({ role: "admin", password_hash: null });
-
-		await verifyEmailLoginCode(
-			createContext(),
-			"existing-user@example.com",
-			"123456",
-		);
-
-		expect(prisma.users.update).toHaveBeenCalledWith(
-			expect.objectContaining({
-				data: expect.objectContaining({ role: "admin" }),
-			}),
-		);
 	});
 
 	it("grants signup bonus immediately when github login creates a user", async () => {
@@ -235,33 +147,82 @@ describe("auth login bonus wiring", () => {
 		});
 	});
 
-	it("supports username password login when password is configured", async () => {
-		const passwordRecord = await createPasswordRecord("123456");
-		prisma.users.findMany.mockResolvedValue([{
-			id: "tapcanvas_admin",
-			login: "admin",
-			name: "TapCanvas Admin",
+	async function seedAccount(overrides: { id: string; login: string; email?: string | null; password: string }) {
+		const record = await createPasswordRecord(overrides.password);
+		return {
+			id: overrides.id,
+			login: overrides.login,
+			name: overrides.login,
 			avatar_url: null,
-			email: null,
-			phone: "+8613800138000",
+			email: overrides.email ?? null,
+			phone: null,
 			guest: 0,
 			disabled: 0,
-			password_hash: passwordRecord.hash,
-			password_salt: passwordRecord.salt,
-		}]);
-		prisma.users.findUnique.mockResolvedValue({ role: "admin", password_hash: passwordRecord.hash });
+			password_hash: record.hash,
+			password_salt: record.salt,
+		};
+	}
 
-		const result = await loginWithCredentials(
-			createContext(),
-			"admin",
-			"123456",
-		);
+	it("supports username password login when password is configured", async () => {
+		prisma.users.findMany.mockResolvedValue([await seedAccount({ id: "tapcanvas_admin", login: "admin", password: "123456" })]);
+		prisma.users.findUnique.mockResolvedValue({ role: "admin", password_hash: "hash" });
+
+		const result = await loginWithCredentials(createContext(), "admin", "123456");
 
 		expect(prisma.users.update).toHaveBeenCalled();
 		expect(result).toMatchObject({
 			token: "mock-token",
 			user: expect.objectContaining({ login: "admin", hasPassword: true, role: "admin" }),
 		});
+	});
+
+	it("matches the account or the email without regard to letter case", async () => {
+		const account = await seedAccount({ id: "user-1", login: "Creator", email: "creator@example.com", password: "secret-1" });
+		prisma.users.findMany.mockResolvedValue([account]);
+		prisma.users.findUnique.mockResolvedValue({ role: null, password_hash: account.password_hash });
+
+		const result = await loginWithCredentials(createContext(), "  CREATOR@EXAMPLE.COM ", "secret-1");
+
+		expect(prisma.users.findMany).toHaveBeenCalledWith(expect.objectContaining({
+			where: {
+				deleted_at: null,
+				OR: [
+					{ login: { equals: "CREATOR@EXAMPLE.COM", mode: "insensitive" } },
+					{ email: { equals: "CREATOR@EXAMPLE.COM", mode: "insensitive" } },
+				],
+			},
+		}));
+		expect(result).toMatchObject({ token: "mock-token", user: expect.objectContaining({ login: "Creator" }) });
+	});
+
+	it("prefers the exact-case account when legacy accounts differ only by case", async () => {
+		const upper = await seedAccount({ id: "user-upper", login: "Tom", password: "upper-pass" });
+		const lower = await seedAccount({ id: "user-lower", login: "tom", password: "lower-pass" });
+		prisma.users.findMany.mockResolvedValue([upper, lower]);
+		prisma.users.findUnique.mockResolvedValue({ role: null, password_hash: lower.password_hash });
+
+		const result = await loginWithCredentials(createContext(), "tom", "lower-pass");
+
+		expect(result).toMatchObject({ user: expect.objectContaining({ sub: "user-lower" }) });
+	});
+
+	it("rejects an ambiguous login instead of guessing between accounts", async () => {
+		const upper = await seedAccount({ id: "user-upper", login: "Tom", password: "upper-pass" });
+		const lower = await seedAccount({ id: "user-lower", login: "tom", password: "lower-pass" });
+		prisma.users.findMany.mockResolvedValue([upper, lower]);
+
+		const response = (await loginWithCredentials(createContext(), "TOM", "lower-pass")) as Response;
+
+		expect(response.status).toBe(409);
+		expect(await response.json()).toMatchObject({ code: "login_not_unique" });
+	});
+
+	it("still rejects a wrong password for a case-insensitive match", async () => {
+		prisma.users.findMany.mockResolvedValue([await seedAccount({ id: "user-1", login: "Admin", password: "right-pass" })]);
+
+		const response = (await loginWithCredentials(createContext(), "admin", "wrong-pass")) as Response;
+
+		expect(response.status).toBe(401);
 	});
 
 });

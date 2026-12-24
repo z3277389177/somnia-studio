@@ -22,7 +22,7 @@ import './PromptLibrary.css'
 type MediaFilter = 'all' | PromptMediaKind
 
 const EMPTY_FACETS: PromptLibraryFacets = { media: [], models: [], allMediaCount: 0, allModelCount: 0 }
-const PROMPT_TOOLBAR_ORB_URL = '/somnia-mark.png'
+const PROMPT_TOOLBAR_ORB_URL = '/somnia-favicon.svg'
 const MASONRY_COLUMN_GAP = 20
 
 type PromptLibraryLayout = Readonly<{

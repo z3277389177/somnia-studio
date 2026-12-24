@@ -6,7 +6,7 @@ import {
 import {
 	makeCtx,
 	type FakeChapter,
-} from "./chapter.canvas-flow.test-helpers";
+} from "../../test-utils/chapter.canvas-flow.test-helpers";
 
 // Full snapshots are revision-bound regardless of caller. Browser and agent
 // writes must both surface a conflict; agent patch layers then re-read and

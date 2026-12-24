@@ -73,12 +73,11 @@ export async function refineStructuredImagePrompt(
     throw new Error('请先登录后再试')
   }
 
-  const vendorCandidates = Array.isArray(ui.publicVendorCandidates) ? ui.publicVendorCandidates : []
   const anchorLines = buildLockedAnchorLines(input.productionMetadata)
   const negativePrompt = readTrimmedString(input.negativePrompt)
 
   const systemPrompt = [
-    '你是 TapCanvas 的结构化图片提示词整理助手。',
+    '你是 Somnia Studio 的结构化图片提示词整理助手。',
     '你的任务是把当前图片 prompt 变成与其等价、但更规整可执行的 JSON 结构。',
     '输出必须是单个 JSON 对象，不要 Markdown，不要代码块，不要解释。',
     '字段必须严格限制为：version, shotIntent, spatialLayout, subjectRelations, environmentObjects, cameraPlan, lightingPlan, styleConstraints, continuityConstraints, negativeConstraints。',
@@ -112,7 +111,6 @@ export async function refineStructuredImagePrompt(
 
   const taskRes = await runPublicTaskWithAuth({
     vendor: 'auto',
-    ...(vendorCandidates.length > 0 ? { vendorCandidates } : {}),
     request: {
       kind: 'prompt_refine',
       prompt: promptText,

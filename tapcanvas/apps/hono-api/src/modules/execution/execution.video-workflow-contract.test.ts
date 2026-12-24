@@ -3,7 +3,7 @@ import { CHARACTER_IDENTITY_BOARD_SPEC } from "./execution.character-identity-co
 import { buildWorkflowSourceCoordinates } from "./execution.source-coordinates";
 import { bindWorkflowClipAssetObjectContracts, parseWorkflowClipAssetObjectContracts } from "./execution.video-workflow-continuity";
 import { inspectDeclaredAssetIdsMatch } from "./execution.agent-output-contract";
-import { sceneReferenceFixture } from "./execution.scene-reference-fixture";
+import { sceneReferenceFixture } from "../../test-utils/execution.scene-reference-fixture";
 import { describe, expect, it } from "vitest";
 import { createWorkflowCollection } from "@tapcanvas/workflow-kernel-protocol";
 import {

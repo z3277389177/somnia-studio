@@ -22,7 +22,7 @@ import { useProjectLibrary } from './useProjectLibrary'
 import { useProjectDirectory } from './useProjectDirectory'
 import { useProjectManagementActions } from './useProjectManagementActions'
 import { ProjectRenameModal } from './ProjectRenameModal'
-import { CanvasHubDirectoryBar } from './CanvasHubDirectoryBar'
+import { CANVAS_ROOT_LABEL, CanvasHubDirectoryBar } from './CanvasHubDirectoryBar'
 import {
   CanvasHubTemplateRail,
   isConfiguredCanvasTemplate,
@@ -162,7 +162,9 @@ export default function CanvasHubPage(): JSX.Element {
       const node = directoryIndex.projectNodeByProjectId.get(project.id)
       if (!node || (!normalizedQuery && node.parentId !== activeFolderId)) return []
       const location = normalizedQuery
-        ? pathToRoot(directoryState, node.parentId).map((folder) => folder.name).join(' / ')
+        ? pathToRoot(directoryState, node.parentId)
+          .map((folder) => (folder.parentId === null ? CANVAS_ROOT_LABEL : folder.name))
+          .join(' / ')
         : null
       return [{
         nodeId: node.id,
@@ -307,6 +309,7 @@ export default function CanvasHubPage(): JSX.Element {
       <PortalHeader active="projects" />
       <div className="tc-portal-scroll-area">
         <main className="canvas-hub-main">
+        <h1 className="canvas-hub-title">我的画布</h1>
         <CanvasHubTemplateRail
           templates={previewTemplates}
           loading={templatesLoading}
@@ -379,7 +382,7 @@ export default function CanvasHubPage(): JSX.Element {
           </div>
         ) : null}
         {auth.token && directory.loading ? (
-          <div className="canvas-hub-directory-loading" role="status">正在加载项目分组</div>
+          <div className="canvas-hub-directory-loading" role="status">正在加载画布分组</div>
         ) : null}
         {auth.token && !directory.loading && !directory.state && directory.error ? (
           <div className="canvas-hub-directory-failure" role="alert">

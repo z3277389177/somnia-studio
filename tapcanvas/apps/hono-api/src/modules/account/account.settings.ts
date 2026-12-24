@@ -2,6 +2,7 @@ import type { AppContext } from "../../types";
 import { AppError } from "../../middleware/error";
 import { getPrismaClient } from "../../platform/node/prisma";
 import { AccountSettingsSchema, type AccountSettings } from "./account.schemas";
+import { BOOTSTRAP_ADMIN_USER_ID } from "../auth/bootstrap-admin";
 
 export const ACCOUNT_SETTINGS_DICT_TYPE = "platform_account";
 export const ACCOUNT_SETTINGS_CODE = "member_center";
@@ -15,21 +16,13 @@ export type AccountSettingsState = {
 	effectiveMaxActiveSessions: number;
 };
 
-export function resolveConfiguredPlatformOwnerId(c: AppContext): string | null {
-	const ownerId = String(c.env.COMMERCE_PLATFORM_OWNER_ID || "").trim();
-	return ownerId || null;
+// 账户中心配置（签到、会员中心、会话策略）归属的平台账号；未显式配置时落到内置管理员名下。
+export function resolveConfiguredPlatformOwnerId(c: AppContext): string {
+	return String(c.env.COMMERCE_PLATFORM_OWNER_ID || "").trim() || BOOTSTRAP_ADMIN_USER_ID;
 }
 
 export async function readAccountSettings(c: AppContext): Promise<AccountSettingsState> {
 	const ownerId = resolveConfiguredPlatformOwnerId(c);
-	if (!ownerId) {
-		return {
-			configured: false,
-			settings: null,
-			effectiveSessionTtlDays: DEFAULT_SESSION_TTL_DAYS,
-			effectiveMaxActiveSessions: DEFAULT_MAX_ACTIVE_SESSIONS,
-		};
-	}
 	const row = await getPrismaClient().commerce_dictionaries.findUnique({
 		where: {
 			owner_id_dict_type_code: {
@@ -80,12 +73,6 @@ export async function saveAccountSettings(
 	settings: AccountSettings,
 ): Promise<AccountSettingsState> {
 	const ownerId = resolveConfiguredPlatformOwnerId(c);
-	if (!ownerId) {
-		throw new AppError("未配置 COMMERCE_PLATFORM_OWNER_ID，无法保存账户中心配置", {
-			status: 503,
-			code: "account_platform_owner_not_configured",
-		});
-	}
 	const owner = await getPrismaClient().users.findUnique({ where: { id: ownerId }, select: { id: true } });
 	if (!owner) {
 		throw new AppError("COMMERCE_PLATFORM_OWNER_ID 对应用户不存在", {

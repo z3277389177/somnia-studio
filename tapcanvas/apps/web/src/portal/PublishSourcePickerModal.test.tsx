@@ -6,7 +6,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { listProjectChapters, type ChapterDto, type ProjectDto } from '../api/server'
 import { PublishSourcePickerModal, type PublishSource } from './PublishSourcePickerModal'
-import { installMantineDomMocks } from './testMantineDomMocks'
+import { installMantineDomMocks } from '../../_test/testMantineDomMocks'
 
 installMantineDomMocks()
 

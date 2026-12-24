@@ -25,7 +25,7 @@ export function getCachedGenerationPrefs(): UserGenerationPrefsDto | null {
 }
 
 let lastSourceNodeId: string | undefined
-export function getGenerationPrefsSourceNodeId(): string | undefined { return lastSourceNodeId }
+
 export function subscribeGenerationPrefs(listener: () => void): () => void {
   window.addEventListener(GENERATION_PREFS_EVENT, listener)
   return () => window.removeEventListener(GENERATION_PREFS_EVENT, listener)

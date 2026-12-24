@@ -30,8 +30,8 @@ export function useEdgeVisuals(type?: string | null) {
     // 无 vector-effect——低不透明度 + 世界坐标描边，缩到极限时亚像素 AA 自然柔化，
     // 既无点状断线也无锯齿（高对比细线才会暴露 AA 伪影，这就是之前两轮修不好的根因）。
     const edgeStroke = degraded
-      ? (isLight ? 'rgba(17,18,21,0.10)' : 'rgba(255,255,255,0.08)')
-      : (isLight ? 'rgba(17,18,21,0.18)' : 'rgba(255,255,255,0.15)')
+      ? (isLight ? 'rgba(17,18,21,0.10)' : 'rgba(184,168,251,0.14)')
+      : (isLight ? 'rgba(17,18,21,0.18)' : 'rgba(184,168,251,0.47)')
 
     // 雅黑灰白基调：类型仅靠明度区分，不引入色相
     const palette: Record<EdgeKind, { light: string; dark: string }> = {

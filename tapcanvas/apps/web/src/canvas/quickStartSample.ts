@@ -11,15 +11,6 @@ export type QuickStartStarterKey =
   | 'storyboard-sequence'
   | 'project-text-scene'
 
-export type QuickStartStarterDefinition = {
-  key: QuickStartStarterKey
-  title: string
-  description: string
-  outcome: string
-  cta: string
-  action: 'flow' | 'open_nano_comic_workbench'
-}
-
 const baseTextNode = (id: string, x: number, y: number, label: string, prompt: string): Node => ({
   id,
   type: 'taskNode',
@@ -89,41 +80,6 @@ const edge = (id: string, source: string, target: string): Edge => ({
   animated: true,
 })
 
-const QUICK_START_STARTERS: ReadonlyArray<QuickStartStarterDefinition> = [
-  {
-    key: 'scene-image',
-    title: '一句话出图',
-    description: '从一句场景描述直接生成第一张参考图，适合第一次体验画布与图片能力。',
-    outcome: '得到一个“文案 -> 图片”的最小工作流',
-    cta: '创建图片 Starter',
-    action: 'flow',
-  },
-  {
-    key: 'image-to-video',
-    title: '首帧转视频',
-    description: '先生成一张关键帧，再把它接到视频节点，适合快速理解多节点协作。',
-    outcome: '得到一个“关键帧 -> 视频”的起步流程',
-    cta: '创建视频 Starter',
-    action: 'flow',
-  },
-  {
-    key: 'storyboard-sequence',
-    title: '分镜草案',
-    description: '从简短脚本进入分镜节点，适合新手理解脚本如何变成镜头设计。',
-    outcome: '得到一个“脚本 -> 分镜”的分镜 Starter',
-    cta: '创建分镜 Starter',
-    action: 'flow',
-  },
-  {
-    key: 'project-text-scene',
-    title: '从上传文本开场景',
-    description: '这是 TapCanvas 更有辨识度的路径。直接进入漫剧工作台，在那里上传项目文本并继续推进场景创作。',
-    outcome: '进入工作台，先上传文本，再直接从章节推进场景工作流',
-    cta: '进入工作台',
-    action: 'open_nano_comic_workbench',
-  },
-]
-
 const quickStartFlows: Record<QuickStartStarterKey, QuickStartFlow> = {
   'scene-image': {
     nodes: [
@@ -189,10 +145,6 @@ const quickStartFlows: Record<QuickStartStarterKey, QuickStartFlow> = {
 }
 
 const cloneFlow = (flow: QuickStartFlow): QuickStartFlow => JSON.parse(JSON.stringify(flow)) as QuickStartFlow
-
-export function listQuickStartStarterDefinitions(): QuickStartStarterDefinition[] {
-  return QUICK_START_STARTERS.map((item) => ({ ...item }))
-}
 
 export function getQuickStartSampleFlow(key: QuickStartStarterKey = 'scene-image'): QuickStartFlow {
   return cloneFlow(quickStartFlows[key])

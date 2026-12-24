@@ -4,11 +4,11 @@ import { normalizeAgentsRuntimeTraceSummary } from "../task/task.agents-bridge";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { globalSequenceFixture } from "./execution.chapter-sequence.fixture";
+import { globalSequenceFixture } from "../../test-utils/execution.chapter-sequence.fixture";
 import { CHARACTER_IDENTITY_BOARD_SPEC } from "./execution.character-identity-contract";
 import { chapterSequenceSchema } from "../../../../../packages/schemas/chapter-sequence/index.mjs";
 import { bindChapterScriptAuthoringContract } from "./execution.chapter-sequence";
-import { compileChapterScript } from "./execution.chapter-script.test-support";
+import { compileChapterScript } from "../../test-utils/execution.chapter-script.test-support";
 
 /** Ordered chapter events belong to provider Clips; the video model owns their internal timing. */
 function briefChapterScript(beats: readonly Record<string, unknown>[] = [
@@ -32,7 +32,7 @@ import { prepareChapterAssetCollection, bindMaterializedAssetConsumers } from ".
 import { assetBindingIdentity } from "./execution.asset-identity";
 import type { WorkflowAgentRunRequest } from "./execution.node-executors";
 import { stagedAuthoringFixture } from "./test-fixtures/video-authoring-stages";
-import { sceneReferenceFixture } from "./execution.scene-reference-fixture";
+import { sceneReferenceFixture } from "../../test-utils/execution.scene-reference-fixture";
 import { chapterAssetPlanSchema } from "../../../../../packages/schemas/video-authoring-stages/schema.mjs";
 import { ExternalDependencyError } from "../../platform/external-dependency-error";
 import { describe, expect, it, vi } from "vitest";

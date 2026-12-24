@@ -9,7 +9,6 @@ import {
 	convertMessagesToResponsesInput,
 	extractTextFromOpenAIResponseForTask,
 	extractMuseImageAssets,
-	parseOpenAIResponsesSseTextForTask,
 	resolveTaskImageOperationSpec,
 	resolveTaskMaskUrl,
 } from "./task.service";
@@ -312,29 +311,6 @@ describe("OpenAI responses text extraction for task results", () => {
 				output: [],
 			}),
 		).toBe("A usable prompt.");
-	});
-
-	it("collects streamed output_text deltas into a synchronous task response", () => {
-		const parsed = parseOpenAIResponsesSseTextForTask(
-			[
-				"event: response.created",
-				'data: {"type":"response.created","response":{"id":"resp_stream","status":"in_progress","output":[]}}',
-				"",
-				"event: response.output_text.delta",
-				'data: {"type":"response.output_text.delta","delta":"A usable "}',
-				"",
-				"event: response.output_text.delta",
-				'data: {"type":"response.output_text.delta","delta":"prompt."}',
-				"",
-				"event: response.completed",
-				'data: {"type":"response.completed","response":{"id":"resp_stream","status":"completed","output":[]}}',
-				"",
-			].join("\n"),
-		);
-
-		expect(parsed.id).toBe("resp_stream");
-		expect(parsed.status).toBe("completed");
-		expect(extractTextFromOpenAIResponseForTask(parsed)).toBe("A usable prompt.");
 	});
 });
 

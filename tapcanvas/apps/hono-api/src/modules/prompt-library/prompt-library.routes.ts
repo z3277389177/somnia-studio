@@ -1,11 +1,8 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import { authMiddleware, resolveAuth } from "../../middleware/auth";
-import { AppError } from "../../middleware/error";
 import type { AppContext, AppEnv } from "../../types";
-import { isAdminRequest } from "../team/team.service";
-import { createPromptLibraryCrawl, kickPromptLibraryCrawl, resumePromptLibraryCrawl } from "./prompt-library.crawler";
-import { createPromptLibraryComment, deletePromptLibraryComment, getCrawlRun, getPromptLibraryDetail, listPromptLibraryComments, getPromptLibrarySummary, listCrawlRuns, listPromptLibrary, togglePromptLibraryLike } from "./prompt-library.repo";
+import { createPromptLibraryComment, deletePromptLibraryComment, getPromptLibraryDetail, listPromptLibraryComments, listPromptLibrary, togglePromptLibraryLike } from "./prompt-library.repo";
 
 const ListQuerySchema = z.object({
 	query: z.string().trim().max(200).optional(),
@@ -17,7 +14,6 @@ const ListQuerySchema = z.object({
 });
 
 export const promptLibraryRouter = new Hono<AppEnv>();
-export const promptLibraryAdminRouter = new Hono<AppEnv>();
 
 promptLibraryRouter.get("/", async (c) => {
 	const parsed = ListQuerySchema.safeParse(c.req.query());
@@ -67,36 +63,4 @@ promptLibraryRouter.delete("/comments/:commentId", authMiddleware, async (c) => 
 	} catch (error) {
 		return c.json({ error: error instanceof Error ? error.message : "删除评论失败" }, 404);
 	}
-});
-
-promptLibraryAdminRouter.use("*", authMiddleware);
-promptLibraryAdminRouter.use("*", async (c, next) => {
-	if (!isAdminRequest(c as AppContext)) throw new AppError("仅管理员可管理提示词采集", { status: 403, code: "forbidden" });
-	await next();
-});
-
-promptLibraryAdminRouter.get("/summary", async (c) => c.json(await getPromptLibrarySummary(c.env.DB)));
-promptLibraryAdminRouter.get("/crawls", async (c) => c.json(await listCrawlRuns(c.env.DB)));
-promptLibraryAdminRouter.get("/crawls/:id", async (c) => {
-	const run = await getCrawlRun(c.env.DB, c.req.param("id"));
-	return run ? c.json(run) : c.json({ error: "采集任务不存在" }, 404);
-});
-
-function keepRunning(c: AppContext, work: Promise<void>): void {
-	c.executionCtx.waitUntil(work.catch((error: unknown) => {
-		console.error("[prompt-library] crawl failed", error);
-	}));
-}
-
-promptLibraryAdminRouter.post("/crawls", async (c) => {
-	const run = await createPromptLibraryCrawl(c.env.DB, c.get("userId") ?? null);
-	keepRunning(c as AppContext, kickPromptLibraryCrawl(c.env, run.id));
-	return c.json(run, 202);
-});
-
-promptLibraryAdminRouter.post("/crawls/:id/resume", async (c) => {
-	const run = await resumePromptLibraryCrawl(c.env.DB, c.req.param("id"));
-	if (!run) return c.json({ error: "采集任务不存在" }, 404);
-	keepRunning(c as AppContext, kickPromptLibraryCrawl(c.env, run.id));
-	return c.json(run, 202);
 });

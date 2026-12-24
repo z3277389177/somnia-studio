@@ -38,6 +38,11 @@ import {
 import { persistBuiltAgentObservability } from "../agents/agent-observability.service";
 import { redactHttpImageUrls } from "./agents-image-url-privacy";
 import { buildPublicChatSystemPrompt } from "./chat-system-prompt";
+import {
+	isHomeDirectChatEnabled,
+	isHomeDirectChatRequest,
+	runHomeDirectChat,
+} from "./home-direct-chat";
 import { loadPublicChatEnabledModelCatalogSummary } from "../model-catalog/model-catalog.public-chat-summary";
 import { buildPhysicalContinuationLeaseTakeover } from "./agents-bridge-continuation-lease";
 import { buildAgentsBridgeSessionAffinityHeader } from "./agents-bridge-session-affinity";
@@ -5978,57 +5983,6 @@ function buildAgentsBridgeRemoteToolCatalog(
 				required: ["triggerNodeId", "idempotencyKey"],
 				additionalProperties: false,
 			},
-		}, {
-			name: "tapcanvas_prompt_library_sync",
-			description:
-				"Administrator-only executor for an editable PromptSyncProtocolV1 produced by upstream workflow nodes. It validates HTTPS origin/robots/discovery/path boundaries, fairly selects a bounded daily batch, preserves source prompt text, deduplicates by source URL and canonical prompt hash, archives every image/video to TapCanvas R2, and refreshes separate image/video market-validated vector roots. Add sources by editing the upstream protocol node; use a trusted isolated JavaScript detail parser only when neither built-in structural adapter applies.",
-			parameters: {
-				type: "object",
-				properties: {
-					protocol: {
-						type: "object",
-						properties: {
-							protocolVersion: { type: "string", const: "tapcanvas.prompt-sync/v1" },
-							batch: {
-								type: "object",
-								properties: {
-									maxItems: { type: "number", minimum: 1, maximum: 50 },
-									strategy: { type: "string", const: "round_robin" },
-								},
-								required: ["maxItems", "strategy"],
-								additionalProperties: false,
-							},
-							sources: {
-								type: "array",
-								minItems: 1,
-								maxItems: 10,
-								items: {
-									type: "object",
-									properties: {
-										id: { type: "string", minLength: 1, maxLength: 80 },
-										displayName: { type: "string", minLength: 1, maxLength: 120 },
-										origin: { type: "string", minLength: 1 },
-										robotsUrl: { type: "string", minLength: 1 },
-										discoveryUrls: { type: "array", minItems: 1, maxItems: 4, items: { type: "string", minLength: 1 } },
-										detailPathPrefix: { type: "string", minLength: 1, maxLength: 240 },
-										detailParser: {
-											type: "object",
-											description: "Either {kind:'builtin', adapter:'youmind-next-flight-v1'|'opennana-jsonld-flight-v1'} or {kind:'javascript', code:'return ParsedPromptSource'}. JavaScript runs in the trusted administrator child-process sandbox with no environment variables.",
-										},
-									},
-									required: ["id", "displayName", "origin", "robotsUrl", "discoveryUrls", "detailPathPrefix", "detailParser"],
-									additionalProperties: false,
-								},
-							},
-						},
-						required: ["protocolVersion", "batch", "sources"],
-						additionalProperties: false,
-					},
-					idempotencyKey: { type: "string", minLength: 1, maxLength: 128 },
-				},
-				required: ["protocol", "idempotencyKey"],
-				additionalProperties: false,
-			},
 		}] : [])] : []),
 		{
 			name: "tapcanvas_image_refs_get",
@@ -8361,6 +8315,24 @@ export async function runAgentsBridgeChatTask(
 			? extras.memoryCoreAgentId.trim()
 			: ""
 	);
+
+	// 首页纯对话走号池轻量直连（不依赖 agents-bridge）；带画布或编排合同的请求照旧进入完整 Agent Harness。
+	if (isHomeDirectChatRequest(request, {
+		publicApi: isPublicAgentsRequest(c),
+		internalExecution: options?.trustedPublicContinuation === true
+			|| options?.trustedInternalExecution === true
+			|| options?.trustedDesktopWorkspaceAccess === true
+			|| options?.directForcedAgentExecution === true
+			|| options?.deniedRemoteTools !== undefined,
+		enabled: isHomeDirectChatEnabled(c),
+	})) {
+		const direct = await runHomeDirectChat(c, userId, request, {
+			...(options?.onStreamEvent ? { onStreamEvent: options.onStreamEvent } : {}),
+			...(options?.abortSignal ? { abortSignal: options.abortSignal } : {}),
+			timeoutMs: readAgentsBridgeTimeoutMs(c),
+		});
+		if (direct) return direct;
+	}
 
 	let baseUrl = readAgentsBridgeBaseUrl(c);
 	if (!baseUrl) {

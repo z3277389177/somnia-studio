@@ -1,9 +1,9 @@
-.neo-portal-account-actions { display: flex; align-items: center; gap: 8px; color: #f5f5f7; }
+.neo-portal-account-actions { display: flex; align-items: center; gap: 8px; color: var(--tc-color-text-primary); }
 .neo-portal-check-in__target { display: inline-flex; align-items: center; justify-content: center; }
-.neo-portal-check-in { width: 28px; height: 28px; min-width: 28px; padding: 0; color: #f5f5f7; }
+.neo-portal-check-in { width: 28px; height: 28px; min-width: 28px; padding: 0; color: var(--tc-color-text-primary); }
 .neo-portal-header__avatar-button { width: 34px; height: 34px; border-radius: 50%; }
 .neo-portal-header__avatar,
-.neo-account-card__avatar { position: relative; display: grid; place-items: center; overflow: hidden; background: #323234; border-radius: 50%; }
+.neo-account-card__avatar { position: relative; display: grid; place-items: center; overflow: hidden; background: var(--tc-color-surface-raised); border-radius: 50%; }
 .neo-portal-header__avatar { width: 28px; height: 28px; }
 .neo-portal-header__avatar-image,
 .neo-account-card__avatar-image { width: 100%; height: 100%; }
@@ -11,7 +11,7 @@
 .neo-account-card__avatar-image img { width: 100%; height: 100%; object-fit: cover; }
 .neo-portal-header__avatar-fallback { font-size: 11px; font-weight: 600; }
 .neo-portal-header__unread-dot { position: absolute; top: 0; right: 0; width: 7px; height: 7px; background: #e5484d; border: 1px solid #0d0d0f; border-radius: 50%; }
-.neo-portal-user-menu__dropdown { max-height: min(720px, calc(100dvh - 24px)); padding: 0; overflow-x: hidden; overflow-y: auto; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 8px; background: rgba(27, 27, 29, 0.98); color: #f5f5f7; box-shadow: 0 18px 48px rgba(0, 0, 0, 0.52); backdrop-filter: saturate(140%) blur(20px); }
+.neo-portal-user-menu__dropdown { max-height: min(720px, calc(100dvh - 24px)); padding: 0; overflow-x: hidden; overflow-y: auto; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 8px; background: var(--tc-glass); color: var(--tc-color-text-primary); box-shadow: 0 18px 48px rgba(0, 0, 0, 0.52); backdrop-filter: saturate(140%) blur(20px); }
 .neo-account-card { padding: 14px; }
 .neo-account-card__identity { display: flex; align-items: center; gap: 11px; padding: 0 2px 13px; }
 .neo-account-card__avatar { width: 44px; height: 44px; flex: 0 0 auto; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1); }
@@ -28,12 +28,12 @@
 .neo-account-card__summary-row:hover { background: rgba(255, 255, 255, 0.07); }
 .neo-account-card__summary-row:disabled { cursor: not-allowed; opacity: 0.62; }
 .neo-account-card__summary-icon { color: rgba(255, 255, 255, 0.62); }
-.neo-account-card__membership-icon.is-active { color: #f8ce58; fill: currentColor; }
+.neo-account-card__membership-icon.is-active { color: var(--tc-color-gold); fill: currentColor; }
 .neo-account-card__summary-label,
 .neo-account-card__summary-value,
 .neo-account-card__summary-action { font-size: 11px; }
 .neo-account-card__summary-value { font-weight: 500; }
-.neo-account-card__summary-action { color: #2997ff; }
+.neo-account-card__summary-action { color: var(--tc-color-lavender); }
 .neo-account-card__summary-chevron { color: rgba(255, 255, 255, 0.46); }
 .neo-account-card__guest-notice { padding: 8px 2px 0; color: rgba(255, 255, 255, 0.58); font-size: 10px; }
 .neo-account-card__commands { display: grid; grid-template-columns: 1fr; gap: 2px; margin-top: 9px; }
@@ -45,5 +45,8 @@
 .neo-account-card__command-label { font-size: 11px; }
 .neo-account-card__summary-row:focus-visible,
 .neo-account-card__command:focus-visible,
-.neo-account-card__uid:focus-visible { outline: 2px solid #2997ff; outline-offset: -2px; }
+.neo-account-card__uid:focus-visible { outline: 2px solid var(--tc-color-lavender); outline-offset: -2px; }
 .neo-account-center-loading { position: fixed; inset: 0; z-index: 400; display: grid; place-items: center; background: rgba(0, 0, 0, 0.34); backdrop-filter: blur(4px); }
+
+.neo-portal-account-actions .neo-portal-check-in { color: var(--tc-color-gold); background: #e6b86a19; box-shadow: inset 0 0 0 1px #e6b86a41; }
+.neo-account-card__summary-value, .neo-account-card__uid { font-family: var(--tc-font-mono); }

@@ -85,12 +85,6 @@ vi.mock("./video-reference-transport", () => ({
 	prepareVideoReferenceTransport: async ({ extras }: { extras: Record<string, unknown> }) => extras,
 }));
 
-vi.mock("./task.http-utils", () => ({
-	extractUpstreamErrorMessage: () => null,
-	fetchJsonWithDebug: async () => ({}),
-	resolveRequiredVendorHttpContext: async () => ({ baseUrl: "", token: "" }),
-}));
-
 vi.mock("./task.billing", () => ({
 	attachBillingSpecKeyToRaw: (r: unknown) => r,
 	extractBillingSpecKeyFromTaskRequest: () => null,

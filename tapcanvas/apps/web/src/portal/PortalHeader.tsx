@@ -1,23 +1,24 @@
 import React from 'react'
 import {
+  IconArtboard,
   IconBraces,
-  IconFolders,
-  IconHome,
+  IconLibraryPhoto,
   IconMenu2,
+  IconMessageCircle,
   IconMovie,
   IconSparkles,
 } from '@tabler/icons-react'
 import { useAuth } from '../auth/store'
+import { SomniaBrandMark } from '../ui/brand/SomniaBrandMark'
 import { spaNavigate } from '../utils/spaNavigate'
 import { preloadPortalRoute } from './portalRouteModules'
 import { usePortalShell } from './PortalShellContext'
-import { SomniaBrandMark } from './PortalSidebar'
 import { ChangelogLauncher } from './changelog/ChangelogLauncher'
 
 const PortalAccountRuntime = React.lazy(() => import('./PortalAccountRuntime'))
 const PortalLoginRuntime = React.lazy(() => import('./PortalLoginRuntime'))
 
-export type PortalRoute = 'home' | 'neo-tv' | 'prompts' | 'projects' | 'skills'
+export type PortalRoute = 'home' | 'neo-tv' | 'prompts' | 'projects' | 'skills' | 'assets'
 
 type PortalHeaderProps = {
   active: PortalRoute
@@ -26,13 +27,14 @@ type PortalHeaderProps = {
 }
 
 const NAV_ITEMS: ReadonlyArray<{
-  key: PortalRoute | 'projects'
+  key: PortalRoute
   label: string
   href: string
-  icon: typeof IconHome
+  icon: typeof IconMessageCircle
 }> = [
-  { key: 'home', label: '创作工作台', href: '/home', icon: IconHome },
-  { key: 'projects', label: '项目管理', href: '/canvas', icon: IconFolders },
+  { key: 'home', label: '创作对话', href: '/home', icon: IconMessageCircle },
+  { key: 'projects', label: '我的画布', href: '/canvas', icon: IconArtboard },
+  { key: 'assets', label: '资产库', href: '/assets', icon: IconLibraryPhoto },
   { key: 'neo-tv', label: '作品广场', href: '/neo-tv', icon: IconMovie },
   { key: 'prompts', label: '提示词', href: '/prompts', icon: IconBraces },
   { key: 'skills', label: '技能', href: '/skills', icon: IconSparkles },
@@ -92,7 +94,7 @@ export function PortalHeader({ active, onNavigate, onRequestLogin }: PortalHeade
           >
             <IconMenu2 size={18} stroke={1.8} />
           </button>
-          <SomniaBrandMark size={17} />
+          <SomniaBrandMark size={24} />
           <span className="somnia-mobile-bar__title">Somnia Studio</span>
         </div>
         {auth.token ? (
@@ -113,7 +115,7 @@ export function PortalHeader({ active, onNavigate, onRequestLogin }: PortalHeade
       <header className="neo-portal-header">
         <button className="neo-portal-brand" type="button" aria-label="Somnia Studio 首页" onClick={() => navigate('/home')}>
           <span className="neo-portal-brand__wordmark">
-            <SomniaBrandMark size={20} />
+            <SomniaBrandMark size={27} />
             <span className="neo-portal-brand__name">Somnia Studio</span>
           </span>
         </button>

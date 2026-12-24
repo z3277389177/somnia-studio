@@ -1,12 +1,16 @@
 import { createHash } from "node:crypto";
 import type { PrismaClient } from "../../types";
-import { execute, queryAll, queryOne } from "../../db/db";
-import { PUBLIC_CHAT_SESSION_KEY_MAX_LENGTH } from "./public-chat-session.constants";
+import { execute, queryAll, queryOne, type SqlClient } from "../../db/db";
+import {
+	PUBLIC_CHAT_HOME_SESSION_KEY_PATTERN,
+	PUBLIC_CHAT_SESSION_KEY_MAX_LENGTH,
+} from "./public-chat-session.constants";
 
 export type PublicChatSessionRow = {
 	id: string;
 	user_id: string;
 	session_key: string;
+	title: string | null;
 	created_at: string;
 	updated_at: string;
 };
@@ -75,7 +79,7 @@ export function buildPublicChatTurnEntityId(input: {
 	return `public-chat-${input.kind}:${digest}`;
 }
 
-export async function ensurePublicChatSessionSchema(db: PrismaClient): Promise<void> {
+export async function ensurePublicChatSessionSchema(db: SqlClient): Promise<void> {
 	if (schemaEnsured) return;
 	if (schemaEnsurePromise) {
 		await schemaEnsurePromise;
@@ -94,6 +98,7 @@ export async function ensurePublicChatSessionSchema(db: PrismaClient): Promise<v
       UNIQUE(user_id, session_key)
     )`,
 		);
+		await execute(db, `ALTER TABLE public_chat_sessions ADD COLUMN IF NOT EXISTS title TEXT`);
 		await execute(
 			db,
 			`CREATE INDEX IF NOT EXISTS idx_public_chat_sessions_user_updated
@@ -199,6 +204,12 @@ export function normalizePublicChatSessionKey(value: unknown): string {
 	return raw.replace(/[^a-z0-9:_-]/g, "").slice(0, PUBLIC_CHAT_SESSION_KEY_MAX_LENGTH);
 }
 
+const homeSessionKeyPattern = new RegExp(PUBLIC_CHAT_HOME_SESSION_KEY_PATTERN);
+
+export function isPublicChatHomeSessionKey(sessionKey: string): boolean {
+	return homeSessionKeyPattern.test(sessionKey);
+}
+
 export async function resolveOrCreatePublicChatSession(
 	db: PrismaClient,
 	input: { id: string; userId: string; sessionKey: string; nowIso: string },
@@ -278,7 +289,7 @@ export async function listPublicChatSessionsByPrefix(
 }
 
 export async function appendPublicChatMessage(
-	db: PrismaClient,
+	db: SqlClient,
 	input: {
 		id: string;
 		userId: string;

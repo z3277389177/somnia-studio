@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({ read: vi.fn(), call: vi.fn(), family: vi.fn(),
 vi.mock('../api/preparedWorkflowMedia', () => ({ readPreparedMediaNode: mocks.read, callPreparedMediaTool: mocks.call }))
 vi.mock('../api/server', () => ({ getWorkflowExecutionFamily: mocks.family }))
 vi.mock('../ui/uiStore', () => ({ useUIStore: { getState: () => ({ currentProject: { id: 'project' } }) } }))
-vi.mock('../ui/chat/codex/codexCanvasPersistence', () => ({ persistCodexCanvasBeforeDispatch: mocks.save }))
+vi.mock('../canvas/persistence/canvasDispatchSaveBarrier', () => ({ persistCanvasBeforeDispatch: mocks.save }))
 
 const node: Node = { id: 'prepared', type: 'taskNode', position: { x: 0, y: 0 }, data: {
   kind: 'video', status: 'idle', prompt: 'Frozen prompt', workflowPreparedOnly: true,

@@ -141,12 +141,6 @@ export function getMuseKeepaliveStatus(nodeId?: string) {
   return apiRequest<MuseKeepaliveStatus>(`${PREFIX}/keepalive/status`, { query: nodeQuery(nodeId) })
 }
 
-export function listMuseAccounts(nodeId?: string) {
-  return apiRequest<{ accounts: MuseAccount[]; stats: MuseAccountStats }>(`${PREFIX}/accounts`, {
-    query: nodeQuery(nodeId),
-  })
-}
-
 export function importMuseAccounts(
   payload: {
     label?: string

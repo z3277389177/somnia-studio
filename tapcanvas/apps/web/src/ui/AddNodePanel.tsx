@@ -25,7 +25,6 @@ import {
   IconSparkles,
   IconTool,
   IconUserCheck,
-  IconBrandOpenai,
 } from '@tabler/icons-react'
 import { useUIStore } from './uiStore'
 import { useRFStore } from '../canvas/store'
@@ -107,7 +106,6 @@ const ADD_NODE_CATEGORIES: readonly AddNodeCategory[] = [
     Icon: IconBinaryTree,
     adminOnly: false,
     options: [
-      { id: 'codex', kind: 'codex', label: 'Codex', Icon: IconBrandOpenai, badge: 'Beta', group: '智能体', action: 'node' },
       { id: 'agentWorkflow', kind: null, label: '空白智能体工作流', Icon: IconSparkles, badge: 'Admin', group: '模板', action: 'agentWorkflow' },
       { id: 'documentVideosWorkflow', kind: null, label: '文档 → 动态 15 秒视频', Icon: IconMovie, badge: 'Admin', group: '模板', action: 'documentVideosWorkflow' },
       { id: 'oneClickFilmWorkflow', kind: null, label: '一键成片 · 完整成片', Icon: IconBinaryTree, badge: 'Admin', group: '模板', action: 'videoWorkflow', videoWorkflowScope: 'media_delivery', videoWorkflowVariant: 'full_video' },

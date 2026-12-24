@@ -1,0 +1,65 @@
+// @vitest-environment jsdom
+
+import React from 'react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const mocks = vi.hoisted(() => ({
+  token: null as string | null,
+  requestAccountCenter: vi.fn(),
+}))
+
+vi.mock('../auth/store', () => ({
+  useAuth: (selector: (state: { token: string | null }) => unknown) => selector({ token: mocks.token }),
+}))
+vi.mock('./SidebarConversations', () => ({ SidebarConversations: () => null }))
+vi.mock('./changelog/ChangelogLauncher', () => ({ ChangelogLauncher: () => <button type="button">changelog</button> }))
+vi.mock('./accountCenterBridge', () => ({ requestAccountCenter: mocks.requestAccountCenter }))
+vi.mock('./homeSessionsStore', () => ({
+  useHomeSessionsStore: (selector: (state: { activeKey: string; busy: boolean }) => unknown) => selector({ activeKey: '', busy: false }),
+}))
+vi.mock('./portalRouteModules', () => ({ preloadPortalRoute: vi.fn() }))
+vi.mock('../utils/spaNavigate', () => ({ spaNavigate: vi.fn() }))
+
+import { PortalSidebar } from './PortalSidebar'
+
+describe('PortalSidebar footer', () => {
+  beforeEach(() => {
+    mocks.token = null
+  })
+
+  afterEach(() => {
+    cleanup()
+    vi.clearAllMocks()
+  })
+
+  it('opens the login layer from the rewards entry when signed out', () => {
+    const onRequestLogin = vi.fn()
+    const { container } = render(<PortalSidebar active="home" onRequestLogin={onRequestLogin} />)
+
+    expect(screen.getByText('更新日志')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /领积分/ }))
+
+    expect(onRequestLogin).toHaveBeenCalledTimes(1)
+    expect(mocks.requestAccountCenter).not.toHaveBeenCalled()
+    expect(screen.queryByText('登录 / 注册')).toBeNull()
+    expect(container.querySelectorAll('.somnia-sidebar__footer button')).toHaveLength(2)
+  })
+
+  it('keeps only the rewards entry and changelog when signed in, and sends the entry to the rewards page', () => {
+    mocks.token = 'cookie-session'
+    const onRequestLogin = vi.fn()
+    const onCloseMobile = vi.fn()
+    const { container } = render(<PortalSidebar active="home" onRequestLogin={onRequestLogin} onCloseMobile={onCloseMobile} />)
+
+    expect(container.querySelectorAll('.somnia-sidebar__footer button')).toHaveLength(2)
+    expect(screen.getByText('签到·邀请')).toBeTruthy()
+    expect(screen.getByText('更新日志')).toBeTruthy()
+    expect(container.querySelector('.somnia-sidebar__account-trigger')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /领积分/ }))
+
+    expect(mocks.requestAccountCenter).toHaveBeenCalledWith('rewards')
+    expect(onCloseMobile).toHaveBeenCalledTimes(1)
+    expect(onRequestLogin).not.toHaveBeenCalled()
+  })
+})

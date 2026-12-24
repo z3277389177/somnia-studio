@@ -17,7 +17,7 @@ function sanitizePathSegment(raw: string): string {
 
 const SAFE_BOOK_DIR = /^[a-zA-Z0-9._-]+$/;
 
-/** chapterId 形如 `book-<bookDir>-ch<N>` → bookDir；解析口径与 chapter.book-index-context 一致。 */
+/** chapterId 形如 `book-<bookDir>-ch<N>` → bookDir。 */
 function parseBookDirFromChapterId(chapterId: string): string | null {
 	const m = /^book-(.+)-ch(\d+)$/i.exec(String(chapterId || "").trim());
 	if (!m) return null;

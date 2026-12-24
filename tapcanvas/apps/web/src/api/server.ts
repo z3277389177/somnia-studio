@@ -13,12 +13,7 @@ import type {
   AgentSpanStatus,
   AgentTraceSpanV1,
 } from '@tapcanvas/agent-observability'
-import type {
-  AiCharacterLibraryCharacterDto,
-  CharacterBible,
-  AiCharacterLibrarySyncStateDto,
-  AiCharacterLibraryUpsertPayload,
-} from '@tapcanvas/character-bible-protocol'
+import type { AiCharacterLibraryCharacterDto, CharacterBible, AiCharacterLibrarySyncStateDto } from '@tapcanvas/character-bible-protocol';
 import type { StoryboardSelectionContext } from '@tapcanvas/storyboard-selection-protocol'
 import type { ScheduleWorkflowTriggerSpecV1 } from '@tapcanvas/workflow-kernel-protocol'
 import { normalizeShotTable, type ShotTableData } from '@tapcanvas/shot-table-protocol'
@@ -28,7 +23,7 @@ import {
   type ProjectDirectorySnapshot,
   type SaveProjectDirectoryRequest,
 } from '@tapcanvas/project-directory-protocol'
-import { hasAuthSession, type User } from '../auth/store'
+import { type User } from '../auth/store';
 import { sanitizeFlowValueForPersistence } from '../canvas/utils/persistenceSanitizer'
 import { useUploadRuntimeStore } from '../domain/upload-runtime/store/uploadRuntimeStore'
 import type { StoryboardStructuredData } from '../storyboard/storyboardStructure'
@@ -122,18 +117,6 @@ export function withAuth(init?: RequestInit, teamIdOverride?: string | null): Re
   }
 }
 
-function withPublicApiKey(apiKey: string, init?: RequestInit): RequestInit {
-  const trimmedKey = typeof apiKey === 'string' ? apiKey.trim() : String(apiKey || '').trim()
-  return {
-    credentials: init?.credentials ?? (trimmedKey ? 'omit' : 'include'),
-    ...(init || {}),
-    headers: {
-      ...(init?.headers || {}),
-      ...(trimmedKey ? { 'X-API-Key': trimmedKey } : {}),
-    },
-  }
-}
-
 function withoutAuth(init?: RequestInit): RequestInit {
   return {
     credentials: init?.credentials ?? 'omit',
@@ -208,6 +191,7 @@ type ApiRequestError = Error & {
   code?: string
   details?: unknown
   progress?: unknown
+  retryAfterSeconds?: number
 }
 
 export async function throwApiError(r: Response, fallbackMessage: string): Promise<never> {
@@ -282,10 +266,9 @@ type AuthErrorBody = {
   message?: string
   code?: string
   details?: unknown
-  sent?: boolean
   expiresInSeconds?: number
   devCode?: string
-  delivery?: 'email' | 'debug'
+  retryAfterSeconds?: number
 }
 
 async function parseAuthErrorBody(response: Response): Promise<AuthErrorBody | null> {
@@ -314,11 +297,7 @@ export type FlowDto = {
 export type FlowSaveReceipt = Omit<FlowDto, 'data'> & {
   dataAdjusted: boolean
 }
-export type PublicProjectFlowListItemDto = {
-  id: string
-  name: string
-  updatedAt: string
-}
+
 export type PublicProjectFlowDto = FlowDto
 export type ProjectDto = {
   id: string
@@ -393,12 +372,6 @@ export type AgentRoleSkillAssignment = {
   content?: string
 }
 
-export type ProjectDefaultEntryDto = {
-  entryType: 'chapter'
-  projectId: string
-  chapterId: string
-}
-
 export type ChapterWorkbenchShotDto = {
   id: string
   shotIndex: number
@@ -436,47 +409,6 @@ export type ChapterWorkbenchDto = {
   }>
 }
 
-export type DreaminaAccountDto = {
-  id: string
-  ownerId: string
-  label: string
-  cliPath: string | null
-  sessionRoot: string
-  enabled: boolean
-  lastHealthcheckAt: string | null
-  lastLoginAt: string | null
-  lastError: string | null
-  meta?: unknown
-  createdAt: string
-  updatedAt: string
-}
-
-export type DreaminaAccountProbeDto = {
-  accountId: string
-  ok: boolean
-  version?: string | null
-  loggedIn: boolean
-  creditText?: string | null
-  message: string
-  stdout?: string | null
-  stderr?: string | null
-  checkedAt: string
-}
-
-export type DreaminaProjectBindingDto = {
-  id: string
-  ownerId: string
-  projectId: string
-  accountId: string
-  enabled: boolean
-  defaultModelVersion?: string | null
-  defaultRatio?: string | null
-  defaultResolutionType?: string | null
-  defaultVideoResolution?: string | null
-  createdAt: string
-  updatedAt: string
-}
-
 export type ApiKeyDto = {
   id: string
   label: string
@@ -502,34 +434,6 @@ export type ApiKeyBillingOptionDto = {
   name: string
   isPersonal: boolean
   availableCredits: number
-}
-
-export type VendorCallLogStatus = 'running' | 'succeeded' | 'failed'
-
-export type VendorCallLogDto = {
-  vendor: string
-  taskId: string
-  userId: string
-  userLogin?: string | null
-  userName?: string | null
-  taskKind?: string | null
-  status: VendorCallLogStatus
-  startedAt?: string | null
-  finishedAt?: string | null
-  durationMs?: number | null
-  errorMessage?: string | null
-  requestPayload?: string | null
-  upstreamResponse?: string | null
-  createdAt: string
-  updatedAt: string
-}
-
-export type VendorCallLogListResponseDto = {
-  items: VendorCallLogDto[]
-  page: number
-  pageSize: number
-  total: number
-  totalPages: number
 }
 
 export type WorkflowExecutionDto = {
@@ -773,55 +677,6 @@ export type MaterialAssetVersionDto = {
   createdAt: string
 }
 
-export type MaterialShotRefDto = {
-  id: string
-  projectId: string
-  shotId: string
-  assetId: string
-  assetVersion: number
-  createdAt: string
-  updatedAt: string
-}
-
-export type MaterialImpactItemDto = {
-  shotId: string
-  assetId: string
-  boundVersion: number
-  currentVersion: number
-  isOutdated: boolean
-}
-
-export type MaterialImpactResponseDto = {
-  projectId: string
-  items: MaterialImpactItemDto[]
-}
-
-export type ProfileKind =
-  | 'chat'
-  | 'prompt_refine'
-  | 'text_to_image'
-  | 'image_to_prompt'
-  | 'image_to_video'
-  | 'text_to_video'
-  | 'image_edit'
-
-export type ModelProfileDto = {
-  id: string
-  ownerId: string
-  providerId: string
-  name: string
-  kind: ProfileKind
-  modelKey: string
-  settings?: any
-  provider?: { id: string; name: string; vendor: string }
-}
-
-export type AvailableModelDto = {
-  value: string
-  label: string
-  vendor?: string
-}
-
 export type PromptSampleDto = {
   id: string
   scene: string
@@ -861,8 +716,6 @@ const LlmNodePresetStyleReferenceSchema = z.object({
   medium: z.string().optional(),
 }).strict()
 
-export type LlmNodePresetStyleReference = z.infer<typeof LlmNodePresetStyleReferenceSchema>
-
 export const LlmNodePresetDtoSchema = z.object({
   id: z.string(),
   title: z.string(),
@@ -885,29 +738,6 @@ export const AdminLlmNodePresetDtoSchema = LlmNodePresetDtoSchema.extend({
   enabled: z.boolean(),
   sortOrder: z.number().int().nullable(),
 }).strict()
-
-export type AdminLlmNodePresetDto = z.infer<typeof AdminLlmNodePresetDtoSchema>
-
-export type AdminLlmNodePresetUpsertInput = {
-  id?: string
-  title: string
-  type: LlmNodePresetType
-  prompt: string
-  description?: string | null
-  referenceImageUrl?: string | null
-  styleReference?: LlmNodePresetStyleReference
-  enabled: boolean
-  sortOrder?: number | null
-}
-
-export type CreateLlmNodePresetInput = {
-  title: string
-  type: LlmNodePresetType
-  prompt: string
-  description?: string
-  referenceImageUrl?: string | null
-  styleReference?: LlmNodePresetStyleReference
-}
 
 export type PromptGeneratePayload = {
   workflow: 'character_creation' | 'direct_image' | 'merchandise'
@@ -942,7 +772,6 @@ export type AgentsChatRequestDto = {
   reasoningEffort?: 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'
   serviceTier?: 'default' | 'priority'
   vendor?: string
-  vendorCandidates?: string[]
   prompt: string
   clientPendingId?: string
   displayPrompt?: string
@@ -1878,7 +1707,6 @@ function createAgentsChatAbortError(signal: AbortSignal): Error {
 
 export type PublicVisionRequestDto = {
   vendor?: string
-  vendorCandidates?: string[]
   imageUrl?: string
   imageData?: string
   prompt?: string
@@ -2271,42 +2099,6 @@ export async function llmAuxiliaryChat(opts: {
   return typeof content === 'string' ? content.trim() : ''
 }
 
-export async function llmChatVision(opts: {
-  model: string
-  systemPrompt?: string
-  imageUrl: string
-  userText: string
-  temperature?: number
-}): Promise<string> {
-  const messages: any[] = []
-  if (opts.systemPrompt) {
-    messages.push({ role: 'system', content: opts.systemPrompt })
-  }
-  messages.push({
-    role: 'user',
-    content: [
-      { type: 'image_url', image_url: { url: opts.imageUrl } },
-      { type: 'text', text: opts.userText },
-    ],
-  })
-  const r = await apiFetch(`${API_BASE}/agents/llm/v1/chat/completions`, withAuth({
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      model: opts.model,
-      temperature: opts.temperature ?? 0.3,
-      messages,
-    }),
-  }))
-  if (!r.ok) {
-    let msg = `llm vision chat failed: ${r.status}`
-    try { const b: any = await r.json(); msg = b?.error?.message || b?.message || msg } catch { /* ignore */ }
-    throw new Error(msg)
-  }
-  const data: any = await r.json()
-  return (data?.choices?.[0]?.message?.content ?? '').trim()
-}
-
 // 显式中断服务端在飞聊天回合。仅 abort 本地 SSE 流杀不掉服务端 run（S2 断连解耦），
 // 「中断」按钮须打这个端点，否则回合在后台继续跑、重发即双回合互踩。
 export async function interruptAgentsChatTurn(payload: {
@@ -2605,8 +2397,6 @@ export const AdminBuiltInCapabilityDtoSchema = z.object({
   updatedByUserId: z.string().nullable(),
 }).strict()
 
-export type AdminBuiltInCapabilityDto = z.infer<typeof AdminBuiltInCapabilityDtoSchema>
-
 export type AdminAgentSkillUpsertInput = {
   id?: string
   key: string
@@ -2618,86 +2408,6 @@ export type AdminAgentSkillUpsertInput = {
   enabled: boolean
   visible: boolean
   sortOrder?: number | null
-}
-
-const AdminKnowledgeCardDtoSchema = z.object({
-  id: z.string(),
-  domain: z.string(),
-  facet: z.string().nullable(),
-  title: z.string(),
-  roleScope: z.array(z.enum(['director', 'storyboard', 'generation', 'editor', 'post', 'qa'])),
-  keywords: z.array(z.string()),
-  sourceUrls: z.array(z.string()),
-  body: z.string(),
-  path: z.string(),
-  sourceRoot: z.string(),
-  sourceKind: z.enum(['filesystem', 'admin']),
-  contentSha256: z.string(),
-  embeddingModel: z.string(),
-  updatedAt: z.string(),
-  collectionId: z.string(),
-  collectionLabel: z.string(),
-  editable: z.boolean(),
-}).strict()
-
-const AdminKnowledgeListResponseSchema = z.object({
-  embeddingModel: z.string(),
-  cards: z.array(AdminKnowledgeCardDtoSchema),
-  pagination: z.object({
-    page: z.number().int().positive(),
-    pageSize: z.number().int().min(1).max(100),
-    total: z.number().int().nonnegative(),
-    totalPages: z.number().int().nonnegative(),
-  }).strict(),
-  filters: z.object({
-    collections: z.array(z.object({
-      id: z.string(),
-      label: z.string(),
-      sourceRoot: z.string(),
-      editable: z.boolean(),
-      count: z.number().int().nonnegative(),
-    }).strict()),
-    domains: z.array(z.string()),
-    facets: z.array(z.string()),
-    roles: z.array(z.enum(['director', 'storyboard', 'generation', 'editor', 'post', 'qa'])),
-  }).strict(),
-}).strict()
-
-const AdminKnowledgeSyncSummarySchema = z.object({
-  status: z.literal('synced'),
-  scope: z.enum(['card', 'all']),
-  indexedCards: z.number().int().nonnegative(),
-  totalCards: z.number().int().nonnegative(),
-  embeddingModel: z.string(),
-}).strict()
-
-const AdminKnowledgeUpsertResponseSchema = z.object({
-  card: AdminKnowledgeCardDtoSchema,
-  sync: AdminKnowledgeSyncSummarySchema,
-}).strict()
-
-export type AdminKnowledgeCardDto = z.infer<typeof AdminKnowledgeCardDtoSchema>
-export type AdminKnowledgeListResponseDto = z.infer<typeof AdminKnowledgeListResponseSchema>
-export type AdminKnowledgeListQuery = {
-  collection?: string
-  page?: number
-  pageSize?: number
-  query?: string
-  domain?: string
-  facet?: string
-  roleScope?: 'director' | 'storyboard' | 'generation' | 'editor' | 'post' | 'qa'
-}
-export type AdminKnowledgeSyncSummaryDto = z.infer<typeof AdminKnowledgeSyncSummarySchema>
-export type AdminKnowledgeUpsertResponseDto = z.infer<typeof AdminKnowledgeUpsertResponseSchema>
-export type AdminKnowledgeCardUpsertInput = {
-  id: string
-  domain: string
-  facet: string | null
-  title: string
-  roleScope: Array<'director' | 'storyboard' | 'generation' | 'editor' | 'post' | 'qa'>
-  keywords: string[]
-  sourceUrls: string[]
-  body: string
 }
 
 const RankingItemControlDtoSchema = z.object({
@@ -2744,23 +2454,9 @@ export const SkillMarketplaceResponseDtoSchema = z.object({
 	items: z.array(SkillMarketplaceItemDtoSchema),
 }).strict()
 
-export type RankingItemControlDto = z.infer<typeof RankingItemControlDtoSchema>
 export type SkillRankingConfigDto = z.infer<typeof SkillRankingConfigDtoSchema>
 export type SkillMarketplaceItemDto = z.infer<typeof SkillMarketplaceItemDtoSchema>
 export type SkillMarketplaceResponseDto = z.infer<typeof SkillMarketplaceResponseDtoSchema>
-
-export type HomepageVideoRankingConfigDto = {
-  engagementWeight: number
-  freshnessWeight: number
-  freshnessHalfLifeDays: number
-  items: Record<string, RankingItemControlDto>
-}
-
-export type HomepageVideoModerationConfigDto = {
-  kind: 'homepageVideoModeration'
-  version: 1
-  blockedAssetIds: string[]
-}
 
 const UserContextAssetDtoSchema = z.object({
   id: z.string(),
@@ -2948,13 +2644,10 @@ const CapabilityInspectionDtoSchema = z.object({
   inspectionToken: z.string(),
 }).strict()
 
-export type WorkflowCapabilityDescriptorDto = z.infer<typeof WorkflowCapabilityDescriptorDtoSchema>
-export type CapabilityConflictDto = z.infer<typeof CapabilityConflictDtoSchema>
-export type CapabilityConflictReportDto = z.infer<typeof CapabilityConflictReportDtoSchema>
 export type AgentCapabilityAttachmentDto = z.infer<typeof AgentCapabilityAttachmentDtoSchema>
 export type CapabilityBayCandidateDto = z.infer<typeof CapabilityBayCandidateDtoSchema>
 export type CapabilityBayDto = z.infer<typeof CapabilityBayDtoSchema>
-export type CapabilityInvocationDto = CapabilityBayDto['invocations'][number]
+
 export type CapabilityInspectionDto = z.infer<typeof CapabilityInspectionDtoSchema>
 
 const CAPABILITY_BAY_LOAD_TIMEOUT_MS = 15_000
@@ -3393,38 +3086,6 @@ export async function saveAdminSkillRanking(config: SkillRankingConfigDto): Prom
   return await r.json() as SkillMarketplaceResponseDto
 }
 
-export async function getAdminHomepageVideoRanking(): Promise<{ configured: boolean; config: HomepageVideoRankingConfigDto }> {
-  const r = await apiFetch(`${API_BASE}/stats/rankings/homepage-videos`, withAuth())
-  if (!r.ok) await throwApiError(r, `加载首页推荐配置失败: ${r.status}`)
-  return await r.json() as { configured: boolean; config: HomepageVideoRankingConfigDto }
-}
-
-export async function saveAdminHomepageVideoRanking(config: HomepageVideoRankingConfigDto): Promise<{ configured: boolean; config: HomepageVideoRankingConfigDto }> {
-  const r = await apiFetch(`${API_BASE}/stats/rankings/homepage-videos`, withAuth({
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(config),
-  }))
-  if (!r.ok) await throwApiError(r, `保存首页推荐配置失败: ${r.status}`)
-  return await r.json() as { configured: boolean; config: HomepageVideoRankingConfigDto }
-}
-
-export async function getAdminHomepageVideoModeration(): Promise<{ configured: boolean; config: HomepageVideoModerationConfigDto }> {
-  const r = await apiFetch(`${API_BASE}/stats/rankings/homepage-video-moderation`, withAuth())
-  if (!r.ok) await throwApiError(r, `加载首页作品拉黑配置失败: ${r.status}`)
-  return await r.json() as { configured: boolean; config: HomepageVideoModerationConfigDto }
-}
-
-export async function saveAdminHomepageVideoModeration(config: HomepageVideoModerationConfigDto): Promise<{ configured: boolean; config: HomepageVideoModerationConfigDto }> {
-  const r = await apiFetch(`${API_BASE}/stats/rankings/homepage-video-moderation`, withAuth({
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(config),
-  }))
-  if (!r.ok) await throwApiError(r, `保存首页作品拉黑配置失败: ${r.status}`)
-  return await r.json() as { configured: boolean; config: HomepageVideoModerationConfigDto }
-}
-
 export async function listAdminAgentSkills(): Promise<AdminAgentSkillDto[]> {
   const r = await apiFetch(`${API_BASE}/admin/agents/skills`, withAuth())
   if (!r.ok) await throwApiError(r, `加载官方 Agent Skills 失败: ${r.status}`)
@@ -3446,86 +3107,6 @@ export async function upsertAdminAgentSkill(payload: AdminAgentSkillUpsertInput)
 export async function deleteAdminAgentSkill(id: string): Promise<void> {
   const r = await apiFetch(`${API_BASE}/admin/agents/skills/${encodeURIComponent(id)}`, withAuth({ method: 'DELETE' }))
   if (!r.ok) await throwApiError(r, `删除官方 Agent Skill 失败: ${r.status}`)
-}
-
-export async function listAdminBuiltInCapabilities(): Promise<AdminBuiltInCapabilityDto[]> {
-  const response = await apiFetch(`${API_BASE}/admin/agents/built-ins`, withAuth())
-  if (!response.ok) await throwApiError(response, `加载系统内置能力失败: ${response.status}`)
-  const body: unknown = await response.json()
-  return z.array(AdminBuiltInCapabilityDtoSchema).parse(body)
-}
-
-export async function updateAdminBuiltInCapabilityState(
-  capabilityKey: string,
-  enabled: boolean,
-): Promise<AdminBuiltInCapabilityDto> {
-  const response = await apiFetch(`${API_BASE}/admin/agents/built-ins/${encodeURIComponent(capabilityKey)}`, withAuth({
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ enabled }),
-  }))
-  if (!response.ok) await throwApiError(response, `更新系统内置能力失败: ${response.status}`)
-  const body: unknown = await response.json()
-  return AdminBuiltInCapabilityDtoSchema.parse(body)
-}
-
-export async function listAdminKnowledge(
-  input: AdminKnowledgeListQuery = {},
-): Promise<AdminKnowledgeListResponseDto> {
-  const query = new URLSearchParams()
-  if (input.collection) query.set('collection', input.collection)
-  if (input.page !== undefined) query.set('page', String(input.page))
-  if (input.pageSize !== undefined) query.set('pageSize', String(input.pageSize))
-  if (input.query) query.set('query', input.query)
-  if (input.domain) query.set('domain', input.domain)
-  if (input.facet) query.set('facet', input.facet)
-  if (input.roleScope) query.set('roleScope', input.roleScope)
-  const suffix = query.size > 0 ? `?${query.toString()}` : ''
-  const r = await apiFetch(`${API_BASE}/admin/knowledge${suffix}`, withAuth())
-  if (!r.ok) await throwApiError(r, `加载知识库失败: ${r.status}`)
-  const body: unknown = await r.json()
-  return AdminKnowledgeListResponseSchema.parse(body)
-}
-
-export async function listAllAdminKnowledgeCards(
-  input: Omit<AdminKnowledgeListQuery, 'page' | 'pageSize'> = {},
-): Promise<AdminKnowledgeCardDto[]> {
-  const pageSize = 100
-  const cards: AdminKnowledgeCardDto[] = []
-  let page = 1
-  while (true) {
-    const result = await listAdminKnowledge({ ...input, page, pageSize })
-    cards.push(...result.cards)
-    if (page >= result.pagination.totalPages) return cards
-    page += 1
-  }
-}
-
-export async function getAdminKnowledgeCard(cardId: string): Promise<AdminKnowledgeCardDto> {
-  const normalizedCardId = cardId.trim()
-  if (!normalizedCardId) throw new Error('知识卡 ID 不能为空')
-  const r = await apiFetch(`${API_BASE}/admin/knowledge/${encodeURIComponent(normalizedCardId)}`, withAuth())
-  if (!r.ok) await throwApiError(r, `加载知识卡失败: ${r.status}`)
-  const body: unknown = await r.json()
-  return AdminKnowledgeCardDtoSchema.parse(body)
-}
-
-export async function upsertAdminKnowledge(payload: AdminKnowledgeCardUpsertInput): Promise<AdminKnowledgeUpsertResponseDto> {
-  const r = await apiFetch(`${API_BASE}/admin/knowledge`, withAuth({
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  }))
-  if (!r.ok) await throwApiError(r, `保存知识卡失败: ${r.status}`)
-  const body: unknown = await r.json()
-  return AdminKnowledgeUpsertResponseSchema.parse(body)
-}
-
-export async function syncAdminKnowledge(): Promise<AdminKnowledgeSyncSummaryDto> {
-  const r = await apiFetch(`${API_BASE}/admin/knowledge/sync`, withAuth({ method: 'POST' }))
-  if (!r.ok) await throwApiError(r, `同步知识库失败: ${r.status}`)
-  const body: unknown = await r.json()
-  return AdminKnowledgeSyncSummarySchema.parse(body)
 }
 
 export type AgentDiagnosticsTraceDto = {
@@ -4054,11 +3635,6 @@ function cloneLlmNodePresets(items: LlmNodePresetDto[]): LlmNodePresetDto[] {
   return items.map((item) => ({ ...item }))
 }
 
-function invalidateLlmNodePresetCache(): void {
-  llmNodePresetCache.clear()
-  llmNodePresetInFlight.clear()
-}
-
 export async function listLlmNodePresets(params?: { type?: LlmNodePresetType; scope?: LlmNodePresetScope; query?: string; limit?: number }): Promise<LlmNodePresetDto[]> {
   const cacheKey = toLlmNodePresetCacheKey(params)
   const cached = llmNodePresetCache.get(cacheKey)
@@ -4089,55 +3665,6 @@ export async function listLlmNodePresets(params?: { type?: LlmNodePresetType; sc
     })
   llmNodePresetInFlight.set(cacheKey, request)
   return request
-}
-
-export async function createLlmNodePreset(payload: CreateLlmNodePresetInput): Promise<LlmNodePresetDto> {
-  const r = await apiFetch(`${API_BASE}/ai/node-presets`, withAuth({
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  }))
-  if (!r.ok) await throwApiError(r, `创建节点预设失败: ${r.status}`)
-  const body: unknown = await r.json()
-  const created = LlmNodePresetDtoSchema.parse(body)
-  invalidateLlmNodePresetCache()
-  return created
-}
-
-export async function deleteLlmNodePreset(id: string): Promise<void> {
-  const r = await apiFetch(`${API_BASE}/ai/node-presets/${encodeURIComponent(id)}`, withAuth({ method: 'DELETE' }))
-  if (!r.ok) await throwApiError(r, `删除节点预设失败: ${r.status}`)
-  invalidateLlmNodePresetCache()
-}
-
-export async function listAdminLlmNodePresets(params?: { type?: LlmNodePresetType }): Promise<AdminLlmNodePresetDto[]> {
-  const qs = new URLSearchParams()
-  if (params?.type) qs.set('type', params.type)
-  const query = qs.toString()
-  const url = query ? `${API_BASE}/admin/ai/node-presets?${query}` : `${API_BASE}/admin/ai/node-presets`
-  const r = await apiFetch(url, withAuth())
-  if (!r.ok) await throwApiError(r, `加载基础节点预设失败: ${r.status}`)
-  const body: unknown = await r.json()
-  return z.array(AdminLlmNodePresetDtoSchema).parse(body)
-}
-
-export async function upsertAdminLlmNodePreset(payload: AdminLlmNodePresetUpsertInput): Promise<AdminLlmNodePresetDto> {
-  const r = await apiFetch(`${API_BASE}/admin/ai/node-presets`, withAuth({
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  }))
-  if (!r.ok) await throwApiError(r, `保存基础节点预设失败: ${r.status}`)
-  const body: unknown = await r.json()
-  const updated = AdminLlmNodePresetDtoSchema.parse(body)
-  invalidateLlmNodePresetCache()
-  return updated
-}
-
-export async function deleteAdminLlmNodePreset(id: string): Promise<void> {
-  const r = await apiFetch(`${API_BASE}/admin/ai/node-presets/${encodeURIComponent(id)}`, withAuth({ method: 'DELETE' }))
-  if (!r.ok) await throwApiError(r, `删除基础节点预设失败: ${r.status}`)
-  invalidateLlmNodePresetCache()
 }
 
 const StatsDtoSchema = z.object({
@@ -4183,13 +3710,6 @@ export type AdminUserDto = {
   } | null
 }
 
-export type AdminUserListResponseDto = {
-  items: AdminUserDto[]
-  total: number
-  page: number
-  pageSize: number
-}
-
 export const AdminCreditGrantRecordSchema = z.object({
   id: z.string(),
   subscriptionId: z.string().nullable(),
@@ -4233,61 +3753,6 @@ export type AdminProjectDto = {
   templateTitle: string
   templateDescription: string | null
   templateCoverUrl: string | null
-}
-
-export type DauPointDto = { day: string; activeUsers: number }
-export type DauSeriesDto = { days: number; series: DauPointDto[] }
-export type VendorApiCallHistoryPointDto = { status: 'succeeded' | 'failed'; finishedAt: string }
-export type VendorApiCallStatDto = {
-  vendor: string
-  total: number
-  success: number
-  successRate: number
-  avgDurationMs: number | null
-  lastStatus: 'succeeded' | 'failed' | null
-  lastAt: string | null
-  lastDurationMs: number | null
-  history: VendorApiCallHistoryPointDto[]
-}
-export type VendorApiCallStatsDto = { days: number; points: number; vendors: VendorApiCallStatDto[] }
-export type PromptEvolutionRunResponseDto = {
-  ok: boolean
-  runId?: string
-  job: 'prompt-evolution'
-  sinceHours: number
-  sinceIso: string
-  dryRun: boolean
-  guardrail: {
-    minSamples: number
-    hasEnoughSamples: boolean
-  }
-  metrics: {
-    total: number
-    succeeded: number
-    failed: number
-    successRate: number
-    avgDurationMs: number
-  }
-  action: 'ready_for_optimizer' | 'skip'
-}
-export type PromptEvolutionRunHistoryDto = {
-  id: string
-  actorUserId: string | null
-  sinceHours: number
-  minSamples: number
-  dryRun: boolean
-  action: 'ready_for_optimizer' | 'skip'
-  metrics: PromptEvolutionRunResponseDto['metrics']
-  createdAt: string
-}
-export type PromptEvolutionRuntimeDto = {
-  activeRunId: string | null
-  canaryPercent: number
-  status: string
-  lastAction: string | null
-  note: string | null
-  updatedAt: string | null
-  updatedBy: string | null
 }
 
 export async function getStats(): Promise<StatsDto> {
@@ -4372,56 +3837,12 @@ function mapAdminProjectDto(body: any): AdminProjectDto {
   }
 }
 
-function mapAdminUserListResponseDto(body: unknown): AdminUserListResponseDto {
-  const payload = typeof body === 'object' && body !== null
-    ? body as {
-        items?: unknown
-        total?: unknown
-        page?: unknown
-        pageSize?: unknown
-      }
-    : {}
-  const items = Array.isArray(payload.items) ? payload.items : []
-  const total = typeof payload.total === 'number' && Number.isFinite(payload.total) ? payload.total : Number(payload.total ?? 0) || 0
-  const page = typeof payload.page === 'number' && Number.isFinite(payload.page) ? payload.page : Number(payload.page ?? 1) || 1
-  const pageSize = typeof payload.pageSize === 'number' && Number.isFinite(payload.pageSize) ? payload.pageSize : Number(payload.pageSize ?? 20) || 20
-
-  return {
-    items: items.map(mapAdminUserDto).filter((u) => u.id && u.login),
-    total: Math.max(0, Math.trunc(total)),
-    page: Math.max(1, Math.trunc(page)),
-    pageSize: Math.max(1, Math.trunc(pageSize)),
-  }
-}
-
 function getErrorMessageFromBody(body: unknown): string | null {
   if (typeof body !== 'object' || body === null) return null
   const payload = body as { message?: unknown; error?: unknown }
   if (typeof payload.message === 'string' && payload.message.trim()) return payload.message
   if (typeof payload.error === 'string' && payload.error.trim()) return payload.error
   return null
-}
-
-export async function listAdminUsers(opts?: { q?: string; includeDeleted?: boolean; page?: number; pageSize?: number }): Promise<AdminUserListResponseDto> {
-  const params = new URLSearchParams()
-  if (opts?.q && String(opts.q).trim()) params.set('q', String(opts.q).trim())
-  if (typeof opts?.page === 'number' && Number.isFinite(opts.page)) params.set('page', String(Math.floor(opts.page)))
-  if (typeof opts?.pageSize === 'number' && Number.isFinite(opts.pageSize)) params.set('pageSize', String(Math.floor(opts.pageSize)))
-  if (opts?.includeDeleted) params.set('includeDeleted', '1')
-  const url = `${API_BASE}/admin/users${params.toString() ? `?${params.toString()}` : ''}`
-
-  const r = await apiFetch(url, withAuth())
-  let body: unknown = null
-  try {
-    body = await r.json()
-  } catch {
-    body = null
-  }
-  if (!r.ok) {
-    const msg = getErrorMessageFromBody(body) || `list users failed: ${r.status}`
-    throw new Error(msg)
-  }
-  return mapAdminUserListResponseDto(body)
 }
 
 export type AdminCreditGrantQuery = {
@@ -4449,41 +3870,6 @@ export async function listAdminCreditGrants(
     throw new Error(getErrorMessageFromBody(body) || `list credit grants failed: ${response.status}`)
   }
   return AdminCreditGrantListResponseSchema.parse(body)
-}
-
-export async function updateAdminUser(userId: string, patch: { role?: 'admin' | null; disabled?: boolean }): Promise<AdminUserDto> {
-  const r = await apiFetch(`${API_BASE}/admin/users/${encodeURIComponent(userId)}`, withAuth({
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(patch),
-  }))
-  let body: any = null
-  try {
-    body = await r.json()
-  } catch {
-    body = null
-  }
-  if (!r.ok) {
-    const msg = (body && (body.message || body.error)) || `update user failed: ${r.status}`
-    throw new Error(msg)
-  }
-  return mapAdminUserDto(body)
-}
-
-export async function deleteAdminUser(userId: string): Promise<void> {
-  const r = await apiFetch(`${API_BASE}/admin/users/${encodeURIComponent(userId)}`, withAuth({
-    method: 'DELETE',
-  }))
-  if (!r.ok) {
-    let body: any = null
-    try {
-      body = await r.json()
-    } catch {
-      body = null
-    }
-    const msg = (body && (body.message || body.error)) || `delete user failed: ${r.status}`
-    throw new Error(msg)
-  }
 }
 
 export async function adjustAdminUserCredits(userId: string, payload: { delta: number; note?: string }): Promise<AdminUserDto> {
@@ -4553,39 +3939,6 @@ export type AdminLedgerListResponseDto = {
   nextCursor: { id: string; createdAt: string } | null
 }
 
-export type AdminTaskLogBundleDto = {
-  taskId: string
-  userId: string
-  result: {
-    vendor: string | null
-    kind: string | null
-    status: string | null
-    completedAt: string | null
-    updatedAt: string | null
-    raw: unknown
-  } | null
-  credits: { reserved: number; deducted: number; released: number; pending: number }
-  statuses: Array<{
-    id: string
-    provider: string
-    status: string
-    data: unknown
-    createdAt: string
-    completedAt: string | null
-  }>
-  vendorCalls: Array<{
-    rowId: number | null
-    vendor: string
-    status: string
-    startedAt: string | null
-    finishedAt: string | null
-    durationMs: number | null
-    errorMessage: string | null
-    requestJson: unknown
-    responseJson: unknown
-  }>
-}
-
 export async function fetchAdminUserCredits(userId: string): Promise<AdminUserCreditsOverviewDto> {
   const r = await apiFetch(`${API_BASE}/admin/users/${encodeURIComponent(userId)}/credits`, withAuth())
   let body: any = null
@@ -4628,41 +3981,6 @@ export async function fetchAdminUserCreditsLedger(
   return body as AdminLedgerListResponseDto
 }
 
-export async function fetchAdminTaskLog(userId: string, taskId: string): Promise<AdminTaskLogBundleDto> {
-  const url = `${API_BASE}/admin/users/${encodeURIComponent(userId)}/tasks/${encodeURIComponent(taskId)}/log`
-  const r = await apiFetch(url, withAuth())
-  let body: any = null
-  try { body = await r.json() } catch { body = null }
-  if (!r.ok) {
-    const msg = (body && (body.message || body.error)) || `fetch task log failed: ${r.status}`
-    throw new Error(msg)
-  }
-  return body as AdminTaskLogBundleDto
-}
-
-export async function listAdminProjects(opts?: { q?: string; ownerId?: string; isPublic?: boolean; limit?: number }): Promise<AdminProjectDto[]> {
-  const params = new URLSearchParams()
-  if (opts?.q && String(opts.q).trim()) params.set('q', String(opts.q).trim())
-  if (opts?.ownerId && String(opts.ownerId).trim()) params.set('ownerId', String(opts.ownerId).trim())
-  if (typeof opts?.isPublic === 'boolean') params.set('isPublic', opts.isPublic ? '1' : '0')
-  if (typeof opts?.limit === 'number' && Number.isFinite(opts.limit)) params.set('limit', String(Math.floor(opts.limit)))
-  const url = `${API_BASE}/admin/projects${params.toString() ? `?${params.toString()}` : ''}`
-
-  const r = await apiFetch(url, withAuth())
-  let body: any = null
-  try {
-    body = await r.json()
-  } catch {
-    body = null
-  }
-  if (!r.ok) {
-    const msg = (body && (body.message || body.error)) || `list projects failed: ${r.status}`
-    throw new Error(msg)
-  }
-  const items = Array.isArray(body) ? body : []
-  return items.map(mapAdminProjectDto).filter((p) => p.id && p.name)
-}
-
 export async function updateAdminProject(projectId: string, patch: {
   name?: string
   isPublic?: boolean
@@ -4689,307 +4007,12 @@ export async function updateAdminProject(projectId: string, patch: {
   return mapAdminProjectDto(body)
 }
 
-export async function deleteAdminProject(projectId: string): Promise<void> {
-  const r = await apiFetch(`${API_BASE}/admin/projects/${encodeURIComponent(projectId)}`, withAuth({
-    method: 'DELETE',
-  }))
-  if (!r.ok) {
-    let body: any = null
-    try {
-      body = await r.json()
-    } catch {
-      body = null
-    }
-    const msg = (body && (body.message || body.error)) || `delete project failed: ${r.status}`
-    throw new Error(msg)
-  }
-}
-
 export async function pingActivity(): Promise<void> {
   try {
     await apiFetch(`${API_BASE}/stats/ping`, withAuth({ method: 'POST' }))
   } catch {
     // best-effort，忽略失败
   }
-}
-
-export async function getDailyActiveUsers(days = 30): Promise<DauSeriesDto> {
-  const safeDays = Number.isFinite(days) ? Math.max(1, Math.min(365, Math.floor(days))) : 30
-  const r = await apiFetch(`${API_BASE}/stats/dau?days=${encodeURIComponent(String(safeDays))}`, withAuth())
-  let body: any = null
-  try {
-    body = await r.json()
-  } catch {
-    body = null
-  }
-  if (!r.ok) {
-    const msg = (body && (body.message || body.error)) || `get dau failed: ${r.status}`
-    throw new Error(msg)
-  }
-  const seriesRaw = Array.isArray(body?.series) ? body.series : []
-  const series = seriesRaw
-    .map((p: any) => ({ day: String(p?.day || ''), activeUsers: Number(p?.activeUsers ?? 0) || 0 }))
-    .filter((p: any) => typeof p.day === 'string' && p.day.length >= 10)
-  return { days: Number(body?.days ?? safeDays) || safeDays, series }
-}
-
-export async function getVendorApiCallStats(days = 7, points = 60): Promise<VendorApiCallStatsDto> {
-  const safeDays = Number.isFinite(days) ? Math.max(1, Math.min(365, Math.floor(days))) : 7
-  const safePoints = Number.isFinite(points) ? Math.max(1, Math.min(180, Math.floor(points))) : 60
-  const r = await apiFetch(`${API_BASE}/stats/vendors?days=${encodeURIComponent(String(safeDays))}&points=${encodeURIComponent(String(safePoints))}`, withAuth())
-  let body: any = null
-  try {
-    body = await r.json()
-  } catch {
-    body = null
-  }
-  if (!r.ok) {
-    const msg = (body && (body.message || body.error)) || `get vendor stats failed: ${r.status}`
-    throw new Error(msg)
-  }
-  const vendorsRaw = Array.isArray(body?.vendors) ? body.vendors : []
-  const vendors = vendorsRaw
-    .map((v: any) => {
-      const historyRaw = Array.isArray(v?.history) ? v.history : []
-      const history = historyRaw
-        .map((h: any) => ({
-          status: h?.status === 'succeeded' ? 'succeeded' : 'failed',
-          finishedAt: String(h?.finishedAt || ''),
-        }))
-        .filter((h: any) => h.finishedAt && h.finishedAt.length >= 10)
-      return {
-        vendor: String(v?.vendor || ''),
-        total: Number(v?.total ?? 0) || 0,
-        success: Number(v?.success ?? 0) || 0,
-        successRate: Number(v?.successRate ?? 0) || 0,
-        avgDurationMs: typeof v?.avgDurationMs === 'number' ? v.avgDurationMs : null,
-        lastStatus: v?.lastStatus === 'succeeded' ? 'succeeded' : v?.lastStatus === 'failed' ? 'failed' : null,
-        lastAt: typeof v?.lastAt === 'string' ? v.lastAt : null,
-        lastDurationMs: typeof v?.lastDurationMs === 'number' ? v.lastDurationMs : null,
-        history,
-      } satisfies VendorApiCallStatDto
-    })
-    .filter((v: any) => v.vendor)
-
-  return {
-    days: Number(body?.days ?? safeDays) || safeDays,
-    points: Number(body?.points ?? safePoints) || safePoints,
-    vendors,
-  }
-}
-
-export async function runPromptEvolution(input?: {
-  sinceHours?: number
-  minSamples?: number
-  dryRun?: boolean
-}): Promise<PromptEvolutionRunResponseDto> {
-  const r = await apiFetch(`${API_BASE}/stats/prompt-evolution/run`, withAuth({
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      ...(typeof input?.sinceHours === 'number' ? { sinceHours: Math.max(1, Math.min(24 * 30, Math.floor(input.sinceHours))) } : {}),
-      ...(typeof input?.minSamples === 'number' ? { minSamples: Math.max(1, Math.min(10_000, Math.floor(input.minSamples))) } : {}),
-      ...(typeof input?.dryRun === 'boolean' ? { dryRun: input.dryRun } : {}),
-    }),
-  }))
-  let body: any = null
-  try {
-    body = await r.json()
-  } catch {
-    body = null
-  }
-  if (!r.ok) {
-    const msg = (body && (body.message || body.error)) || `run prompt evolution failed: ${r.status}`
-    throw new Error(msg)
-  }
-  const metrics = body?.metrics || {}
-  const guardrail = body?.guardrail || {}
-  return {
-    ok: Boolean(body?.ok),
-    runId: typeof body?.runId === 'string' ? body.runId : undefined,
-    job: 'prompt-evolution',
-    sinceHours: Number(body?.sinceHours ?? 24) || 24,
-    sinceIso: String(body?.sinceIso || ''),
-    dryRun: Boolean(body?.dryRun),
-    guardrail: {
-      minSamples: Number(guardrail?.minSamples ?? 0) || 0,
-      hasEnoughSamples: Boolean(guardrail?.hasEnoughSamples),
-    },
-    metrics: {
-      total: Number(metrics?.total ?? 0) || 0,
-      succeeded: Number(metrics?.succeeded ?? 0) || 0,
-      failed: Number(metrics?.failed ?? 0) || 0,
-      successRate: Number(metrics?.successRate ?? 0) || 0,
-      avgDurationMs: Number(metrics?.avgDurationMs ?? 0) || 0,
-    },
-    action: body?.action === 'ready_for_optimizer' ? 'ready_for_optimizer' : 'skip',
-  }
-}
-
-export async function listPromptEvolutionRuns(limit = 30): Promise<PromptEvolutionRunHistoryDto[]> {
-  const safeLimit = Number.isFinite(limit) ? Math.max(1, Math.min(200, Math.floor(limit))) : 30
-  const r = await apiFetch(`${API_BASE}/stats/prompt-evolution/runs?limit=${encodeURIComponent(String(safeLimit))}`, withAuth())
-  let body: any = null
-  try {
-    body = await r.json()
-  } catch {
-    body = null
-  }
-  if (!r.ok) {
-    const msg = (body && (body.message || body.error)) || `list prompt evolution runs failed: ${r.status}`
-    throw new Error(msg)
-  }
-  const items = Array.isArray(body?.items) ? body.items : []
-  return items
-    .map((item: any) => ({
-      id: String(item?.id || ''),
-      actorUserId: typeof item?.actorUserId === 'string' ? item.actorUserId : null,
-      sinceHours: Number(item?.sinceHours ?? 0) || 0,
-      minSamples: Number(item?.minSamples ?? 0) || 0,
-      dryRun: Boolean(item?.dryRun),
-      action: item?.action === 'ready_for_optimizer' ? 'ready_for_optimizer' : 'skip',
-      metrics: {
-        total: Number(item?.metrics?.total ?? 0) || 0,
-        succeeded: Number(item?.metrics?.succeeded ?? 0) || 0,
-        failed: Number(item?.metrics?.failed ?? 0) || 0,
-        successRate: Number(item?.metrics?.successRate ?? 0) || 0,
-        avgDurationMs: Number(item?.metrics?.avgDurationMs ?? 0) || 0,
-      },
-      createdAt: String(item?.createdAt || ''),
-    }))
-    .filter((item: PromptEvolutionRunHistoryDto) => !!item.id)
-}
-
-export async function getPromptEvolutionRuntime(): Promise<PromptEvolutionRuntimeDto> {
-  const r = await apiFetch(`${API_BASE}/stats/prompt-evolution/runtime`, withAuth())
-  let body: any = null
-  try {
-    body = await r.json()
-  } catch {
-    body = null
-  }
-  if (!r.ok) {
-    const msg = (body && (body.message || body.error)) || `get prompt evolution runtime failed: ${r.status}`
-    throw new Error(msg)
-  }
-  return {
-    activeRunId: typeof body?.activeRunId === 'string' ? body.activeRunId : null,
-    canaryPercent: Number(body?.canaryPercent ?? 5) || 5,
-    status: typeof body?.status === 'string' ? body.status : 'idle',
-    lastAction: typeof body?.lastAction === 'string' ? body.lastAction : null,
-    note: typeof body?.note === 'string' ? body.note : null,
-    updatedAt: typeof body?.updatedAt === 'string' ? body.updatedAt : null,
-    updatedBy: typeof body?.updatedBy === 'string' ? body.updatedBy : null,
-  }
-}
-
-export async function publishPromptEvolutionRun(input: { runId: string; canaryPercent: number }): Promise<PromptEvolutionRuntimeDto> {
-  const r = await apiFetch(`${API_BASE}/stats/prompt-evolution/publish`, withAuth({
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      runId: String(input.runId || '').trim(),
-      canaryPercent: Math.max(1, Math.min(100, Math.floor(Number(input.canaryPercent) || 0))),
-    }),
-  }))
-  let body: any = null
-  try {
-    body = await r.json()
-  } catch {
-    body = null
-  }
-  if (!r.ok) {
-    const msg = (body && (body.message || body.error)) || `publish prompt evolution failed: ${r.status}`
-    throw new Error(msg)
-  }
-  return {
-    activeRunId: typeof body?.activeRunId === 'string' ? body.activeRunId : null,
-    canaryPercent: Number(body?.canaryPercent ?? input.canaryPercent) || input.canaryPercent,
-    status: typeof body?.status === 'string' ? body.status : 'active',
-    lastAction: 'publish',
-    note: null,
-    updatedAt: typeof body?.updatedAt === 'string' ? body.updatedAt : null,
-    updatedBy: null,
-  }
-}
-
-export async function rollbackPromptEvolution(input?: { toRunId?: string; reason?: string }): Promise<PromptEvolutionRuntimeDto> {
-  const r = await apiFetch(`${API_BASE}/stats/prompt-evolution/rollback`, withAuth({
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      ...(typeof input?.toRunId === 'string' && input.toRunId.trim() ? { toRunId: input.toRunId.trim() } : {}),
-      ...(typeof input?.reason === 'string' && input.reason.trim() ? { reason: input.reason.trim() } : {}),
-    }),
-  }))
-  let body: any = null
-  try {
-    body = await r.json()
-  } catch {
-    body = null
-  }
-  if (!r.ok) {
-    const msg = (body && (body.message || body.error)) || `rollback prompt evolution failed: ${r.status}`
-    throw new Error(msg)
-  }
-  return {
-    activeRunId: typeof body?.activeRunId === 'string' ? body.activeRunId : null,
-    canaryPercent: 0,
-    status: typeof body?.status === 'string' ? body.status : 'rolled_back',
-    lastAction: 'rollback',
-    note: typeof input?.reason === 'string' ? input.reason : null,
-    updatedAt: typeof body?.updatedAt === 'string' ? body.updatedAt : null,
-    updatedBy: null,
-  }
-}
-
-export type AgentContinueInput = {
-  sessionId: string
-  planId?: string
-  intent?: string
-  goals?: string[]
-  guardrails?: {
-    acceptance?: string[]
-    checkpoints?: string[]
-    extras?: string[]
-    failureHandling?: string[]
-  }
-  toolResult: {
-    sessionId: string
-    toolCallId?: string
-    toolName?: string
-    nodeId?: string
-    nodeKind?: string
-    output?: any
-    errorText?: string
-  }
-  model?: string
-  provider?: string
-}
-
-export type AgentContinueOutput = {
-  reply?: string
-  followUp?: string
-  shouldContinue?: boolean
-}
-
-export async function agentContinue(payload: AgentContinueInput): Promise<AgentContinueOutput> {
-  const r = await apiFetch(`${API_BASE}/ai/agent/continue`, withAuth({
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  }))
-  let body: any = null
-  try {
-    body = await r.json()
-  } catch {
-    body = null
-  }
-  if (!r.ok) {
-    const msg = (body && (body.message || body.error)) || `agent continue failed: ${r.status}`
-    throw new Error(msg)
-  }
-  return body as AgentContinueOutput
 }
 
 export async function deletePromptSample(id: string): Promise<void> {
@@ -5052,54 +4075,95 @@ export async function exchangeGithub(code: string): Promise<AuthResponseDto> {
   return r.json()
 }
 
-export async function createGuestSession(nickname?: string): Promise<AuthResponseDto> {
-  const body = nickname ? { nickname } : {}
-  const r = await apiFetch(`${API_BASE}/auth/guest`, {
-    method: 'POST',
-    credentials: 'include',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  })
-  if (!r.ok) throw new Error(`guest login failed: ${r.status}`)
-  return r.json()
-}
+export type EmailCodePurpose = 'register' | 'login' | 'reset_password'
 
-export async function requestEmailLoginCode(email: string): Promise<{ sent: boolean; expiresInSeconds?: number }> {
-  const r = await apiFetch(`${API_BASE}/auth/email/request`, {
+/** 按用途发送 6 位邮箱验证码；开发回显模式下随响应带 `devCode`。 */
+export async function requestEmailCode(input: { email: string; purpose: EmailCodePurpose }): Promise<{ expiresInSeconds: number; devCode?: string }> {
+  const r = await apiFetch(`${API_BASE}/auth/email/code`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email }),
+    body: JSON.stringify(input),
   })
-  let body: any = null
-  try {
-    body = await r.json()
-  } catch {
-    body = null
-  }
+  const body = await parseAuthErrorBody(r)
   if (!r.ok) {
-    const msg = (body && (body.error || body.message)) || `email request failed: ${r.status}`
-    throw new Error(msg)
+    const error = new Error((body && (body.error || body.message)) || `验证码发送失败（${r.status}）`) as ApiRequestError
+    error.status = r.status
+    error.code = body?.code
+    error.retryAfterSeconds = typeof body?.retryAfterSeconds === 'number' ? body.retryAfterSeconds : undefined
+    throw error
   }
   return {
-    sent: Boolean(body?.sent),
-    expiresInSeconds: typeof body?.expiresInSeconds === 'number' ? body.expiresInSeconds : undefined,
+    expiresInSeconds: typeof body?.expiresInSeconds === 'number' ? body.expiresInSeconds : 600,
+    devCode: typeof body?.devCode === 'string' ? body.devCode : undefined,
   }
 }
 
-export async function verifyEmailLogin(email: string, code: string): Promise<AuthResponseDto> {
+export async function loginWithEmailCode(input: { email: string; code: string }): Promise<AuthResponseDto> {
   const r = await apiFetch(`${API_BASE}/auth/email/verify`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, code }),
+    body: JSON.stringify(input),
   })
   const body = await parseAuthErrorBody(r)
-  if (!r.ok) {
-    const msg = (body && (body.error || body.message)) || `email login failed: ${r.status}`
-    throw new Error(msg)
-  }
+  if (!r.ok) throw new Error((body && (body.error || body.message)) || `邮箱验证码登录失败（${r.status}）`)
   return body as AuthResponseDto
+}
+
+export type RegistrationResultDto = AuthResponseDto & { welcomeCreditsGranted: number }
+
+/** 邮箱验证码注册：成功即自动登录（服务端下发 HttpOnly 会话 Cookie）。 */
+export async function registerWithEmailCode(input: { email: string; code: string; password: string }): Promise<RegistrationResultDto> {
+  const response = await apiFetch(`${API_BASE}/auth/register`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  })
+  if (!response.ok) await throwApiError(response, '注册失败，请稍后再试')
+  return z.object({
+    authenticated: z.literal(true),
+    welcomeCreditsGranted: z.number(),
+    user: z.object({ sub: z.union([z.string(), z.number()]), login: z.string() }).passthrough(),
+  }).parse(await response.json()) as RegistrationResultDto
+}
+
+export async function resetPasswordWithEmailCode(input: { email: string; code: string; newPassword: string }): Promise<void> {
+  const response = await apiFetch(`${API_BASE}/auth/password/reset`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  })
+  if (!response.ok) await throwApiError(response, '密码重置失败，请稍后再试')
+}
+
+export type AuthProvidersDto = {
+  passwordLogin: boolean
+  emailRegistration: boolean
+  emailCodeLogin: boolean
+  passwordReset: boolean
+  wechatOfficial: boolean
+  github: boolean
+  welcomeCredits: number
+}
+
+const AuthProvidersSchema = z.object({
+  passwordLogin: z.boolean(),
+  emailRegistration: z.boolean(),
+  emailCodeLogin: z.boolean(),
+  passwordReset: z.boolean(),
+  wechatOfficial: z.boolean(),
+  github: z.boolean(),
+  welcomeCredits: z.number(),
+})
+
+/** 登录层按这组能力位渲染入口；未配置的邮件通道与第三方登录对应位为 false。 */
+export async function getAuthProviders(signal?: AbortSignal): Promise<AuthProvidersDto> {
+  const response = await apiFetch(`${API_BASE}/auth/providers`, { signal })
+  if (!response.ok) await throwApiError(response, '无法读取登录方式')
+  return AuthProvidersSchema.parse(await response.json())
 }
 
 // ---- 公众号扫码登录 ----------------------------------------------------------
@@ -5168,26 +4232,12 @@ export async function loginWithCredentials(username: string, password: string): 
   })
   const body = await parseAuthErrorBody(r)
   if (!r.ok) {
-		const msg = (body && (body.error || body.message)) || `credential login failed: ${r.status}`
-    throw new Error(msg)
+		const error = new Error((body && (body.error || body.message)) || `credential login failed: ${r.status}`) as ApiRequestError
+    error.status = r.status
+    error.code = body?.code
+    throw error
   }
   return body as AuthResponseDto
-}
-
-export async function getPasswordRegistrationStatus(signal?: AbortSignal): Promise<{ enabled: boolean }> {
-  const response = await apiFetch(`${API_BASE}/auth/registration`, { signal })
-  if (!response.ok) await throwApiError(response, '无法读取注册状态')
-  return z.object({ enabled: z.boolean() }).parse(await response.json())
-}
-
-export async function registerWithCredentials(username: string, password: string): Promise<{ username: string }> {
-  const response = await apiFetch(`${API_BASE}/auth/register`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username, password }),
-  })
-  if (!response.ok) await throwApiError(response, '注册失败，请稍后再试')
-  return z.object({ username: z.string() }).parse(await response.json())
 }
 
 export type FlowVersionListItemDto = Readonly<{ id: string; createdAt: string; name: string }>
@@ -5280,74 +4330,9 @@ export async function updateChapter(chapterId: string, payload: {
   return r.json()
 }
 
-export async function deleteChapter(chapterId: string): Promise<{
-  ok: true
-  chapterId: string
-  projectId: string
-  deletedShotCount: number
-}> {
-  const r = await apiFetch(`${API_BASE}/chapters/${encodeURIComponent(chapterId)}`, withAuth({
-    method: 'DELETE',
-  }))
-  if (!r.ok) await throwApiError(r, `delete chapter failed: ${r.status}`)
-  return r.json()
-}
-
-export async function getProjectDefaultEntry(projectId: string): Promise<ProjectDefaultEntryDto> {
-  const r = await apiFetch(`${API_BASE}/projects/${encodeURIComponent(projectId)}/default-entry`, withAuth())
-  if (!r.ok) await throwApiError(r, `get project default entry failed: ${r.status}`)
-  return r.json()
-}
-
 export async function getChapterWorkbench(chapterId: string): Promise<ChapterWorkbenchDto> {
   const r = await apiFetch(`${API_BASE}/chapters/${encodeURIComponent(chapterId)}/workbench`, withAuth())
   if (!r.ok) await throwApiError(r, `get chapter workbench failed: ${r.status}`)
-  return r.json()
-}
-
-export async function createChapterShot(chapterId: string, payload?: {
-  title?: string
-}): Promise<ChapterWorkbenchShotDto> {
-  const r = await apiFetch(`${API_BASE}/chapters/${encodeURIComponent(chapterId)}/shots`, withAuth({
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload || {}),
-  }))
-  if (!r.ok) await throwApiError(r, `create chapter shot failed: ${r.status}`)
-  return r.json()
-}
-
-export async function updateChapterShot(chapterId: string, shotId: string, payload: {
-  title?: string
-  summary?: string
-  status?: string
-}): Promise<ChapterWorkbenchShotDto> {
-  const r = await apiFetch(`${API_BASE}/chapters/${encodeURIComponent(chapterId)}/shots/${encodeURIComponent(shotId)}`, withAuth({
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  }))
-  if (!r.ok) await throwApiError(r, `update chapter shot failed: ${r.status}`)
-  return r.json()
-}
-
-export async function moveChapterShot(chapterId: string, shotId: string, payload: {
-  direction: 'up' | 'down'
-}): Promise<ChapterWorkbenchShotDto> {
-  const r = await apiFetch(`${API_BASE}/chapters/${encodeURIComponent(chapterId)}/shots/${encodeURIComponent(shotId)}/move`, withAuth({
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  }))
-  if (!r.ok) await throwApiError(r, `move chapter shot failed: ${r.status}`)
-  return r.json()
-}
-
-export async function deleteChapterShot(chapterId: string, shotId: string): Promise<{ ok: true; shotId: string }> {
-  const r = await apiFetch(`${API_BASE}/chapters/${encodeURIComponent(chapterId)}/shots/${encodeURIComponent(shotId)}`, withAuth({
-    method: 'DELETE',
-  }))
-  if (!r.ok) await throwApiError(r, `delete chapter shot failed: ${r.status}`)
   return r.json()
 }
 
@@ -5752,25 +4737,6 @@ export async function createAgentPipelineRun(payload: {
   return r.json()
 }
 
-export async function getAgentPipelineRun(id: string): Promise<AgentPipelineRunDto> {
-  const r = await apiFetch(`${API_BASE}/agents/pipeline/runs/${encodeURIComponent(id)}`, withAuth())
-  if (!r.ok) throw new Error(`get agent pipeline run failed: ${r.status}`)
-  return r.json()
-}
-
-export async function updateAgentPipelineRunStatus(
-  id: string,
-  payload: { status: AgentPipelineRunStatus; progress?: any; result?: any; errorMessage?: string | null },
-): Promise<AgentPipelineRunDto> {
-  const r = await apiFetch(`${API_BASE}/agents/pipeline/runs/${encodeURIComponent(id)}/status`, withAuth({
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  }))
-  if (!r.ok) throw new Error(`update agent pipeline run status failed: ${r.status}`)
-  return r.json()
-}
-
 export async function executeAgentPipelineRun(
   id: string,
   payload?: {
@@ -5882,13 +4848,6 @@ export async function createTeamMaterialAsset(payload: {
   return r.json()
 }
 
-export async function deleteTeamMaterialAsset(assetId: string): Promise<void> {
-  const r = await apiFetch(`${API_BASE}/materials/team-assets/${encodeURIComponent(assetId)}`, withAuth({
-    method: 'DELETE',
-  }))
-  if (!r.ok) await throwApiError(r, `delete team material asset failed: ${r.status}`)
-}
-
 export async function listMaterialFolders(input?: { teamId?: string }): Promise<MaterialFolderDto[]> {
   const params = new URLSearchParams()
   if (input?.teamId) params.set('teamId', input.teamId)
@@ -5911,87 +4870,6 @@ export async function createMaterialFolder(payload: { teamId?: string; name: str
 export async function deleteMaterialFolder(folderId: string): Promise<void> {
   const r = await apiFetch(`${API_BASE}/materials/folders/${encodeURIComponent(folderId)}`, withAuth({ method: 'DELETE' }))
   if (!r.ok) await throwApiError(r, `delete material folder failed: ${r.status}`)
-}
-
-export async function createMaterialVersion(assetId: string, payload: {
-  data: Record<string, unknown>
-  note?: string
-}): Promise<MaterialAssetVersionDto> {
-  const r = await apiFetch(`${API_BASE}/materials/assets/${encodeURIComponent(assetId)}/versions`, withAuth({
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  }))
-  if (!r.ok) await throwApiError(r, `create material version failed: ${r.status}`)
-  return r.json()
-}
-
-const inflightMaterialVersionListRequests = new Map<string, Promise<MaterialAssetVersionDto[]>>()
-
-export async function listMaterialVersions(assetId: string, limit = 20): Promise<MaterialAssetVersionDto[]> {
-  const normalizedAssetId = String(assetId || '').trim()
-  if (!normalizedAssetId) {
-    throw new Error('assetId is required')
-  }
-  const normalizedLimit = Math.max(1, Math.min(200, Math.floor(Number(limit) || 20)))
-  const requestKey = `${normalizedAssetId}::${normalizedLimit}`
-  const inflight = inflightMaterialVersionListRequests.get(requestKey)
-  if (inflight) return inflight
-
-  const request = (async (): Promise<MaterialAssetVersionDto[]> => {
-    const r = await apiFetch(
-      `${API_BASE}/materials/assets/${encodeURIComponent(normalizedAssetId)}/versions?limit=${normalizedLimit}`,
-      withAuth(),
-    )
-    if (!r.ok) await throwApiError(r, `list material versions failed: ${r.status}`)
-    return r.json()
-  })()
-
-  inflightMaterialVersionListRequests.set(requestKey, request)
-  try {
-    return await request
-  } finally {
-    inflightMaterialVersionListRequests.delete(requestKey)
-  }
-}
-
-export async function upsertShotMaterialRefs(payload: {
-  projectId: string
-  shotId: string
-  refs: Array<{ assetId: string; assetVersion: number }>
-}): Promise<MaterialShotRefDto[]> {
-  const r = await apiFetch(`${API_BASE}/materials/shot-refs/upsert`, withAuth({
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  }))
-  if (!r.ok) await throwApiError(r, `upsert shot material refs failed: ${r.status}`)
-  return r.json()
-}
-
-export async function listShotMaterialRefs(input: {
-  projectId: string
-  shotId: string
-}): Promise<MaterialShotRefDto[]> {
-  const params = new URLSearchParams({ projectId: input.projectId, shotId: input.shotId })
-  const r = await apiFetch(`${API_BASE}/materials/shot-refs?${params.toString()}`, withAuth())
-  if (!r.ok) await throwApiError(r, `list shot material refs failed: ${r.status}`)
-  return r.json()
-}
-
-export async function listImpactedShots(input: {
-  projectId: string
-  assetId?: string
-}): Promise<MaterialImpactResponseDto> {
-  const params = new URLSearchParams()
-  if (input.assetId) params.set('assetId', input.assetId)
-  const suffix = params.toString()
-  const r = await apiFetch(
-    `${API_BASE}/materials/projects/${encodeURIComponent(input.projectId)}/impacted-shots${suffix ? `?${suffix}` : ''}`,
-    withAuth(),
-  )
-  if (!r.ok) await throwApiError(r, `list impacted shots failed: ${r.status}`)
-  return r.json()
 }
 
 // 画布参考图生成完成后，将 imageUrl 写入服务端 canvas-index.json，供下次 intent 复用已有参考图
@@ -6083,83 +4961,6 @@ export async function deleteProject(projectId: string): Promise<void> {
   if (!r.ok) throw new Error(`delete project failed: ${r.status}`)
 }
 
-export async function listDreaminaAccounts(): Promise<DreaminaAccountDto[]> {
-  const r = await apiFetch(`${API_BASE}/dreamina/accounts`, withAuth())
-  if (!r.ok) await throwApiError(r, `list dreamina accounts failed: ${r.status}`)
-  return r.json()
-}
-
-export async function upsertDreaminaAccount(payload: {
-  id?: string
-  label: string
-  cliPath?: string | null
-  enabled?: boolean
-  meta?: unknown
-}): Promise<DreaminaAccountDto> {
-  const r = await apiFetch(`${API_BASE}/dreamina/accounts`, withAuth({
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  }))
-  if (!r.ok) await throwApiError(r, `save dreamina account failed: ${r.status}`)
-  return r.json()
-}
-
-export async function deleteDreaminaAccount(accountId: string): Promise<void> {
-  const r = await apiFetch(`${API_BASE}/dreamina/accounts/${encodeURIComponent(accountId)}`, withAuth({
-    method: 'DELETE',
-  }))
-  if (!r.ok) await throwApiError(r, `delete dreamina account failed: ${r.status}`)
-}
-
-export async function probeDreaminaAccount(accountId: string): Promise<DreaminaAccountProbeDto> {
-  const r = await apiFetch(`${API_BASE}/dreamina/accounts/${encodeURIComponent(accountId)}/probe`, withAuth({
-    method: 'POST',
-  }))
-  if (!r.ok) await throwApiError(r, `probe dreamina account failed: ${r.status}`)
-  return r.json()
-}
-
-export async function importDreaminaLoginResponse(accountId: string, loginResponseJson: string): Promise<DreaminaAccountProbeDto> {
-  const r = await apiFetch(`${API_BASE}/dreamina/accounts/${encodeURIComponent(accountId)}/import-login`, withAuth({
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ loginResponseJson }),
-  }))
-  if (!r.ok) await throwApiError(r, `import dreamina login failed: ${r.status}`)
-  return r.json()
-}
-
-export async function getDreaminaProjectBinding(projectId: string): Promise<DreaminaProjectBindingDto | null> {
-  const r = await apiFetch(`${API_BASE}/dreamina/projects/${encodeURIComponent(projectId)}/binding`, withAuth())
-  if (!r.ok) await throwApiError(r, `get dreamina project binding failed: ${r.status}`)
-  return r.json()
-}
-
-export async function upsertDreaminaProjectBinding(projectId: string, payload: {
-  accountId: string
-  enabled?: boolean
-  defaultModelVersion?: string | null
-  defaultRatio?: string | null
-  defaultResolutionType?: string | null
-  defaultVideoResolution?: string | null
-}): Promise<DreaminaProjectBindingDto> {
-  const r = await apiFetch(`${API_BASE}/dreamina/projects/${encodeURIComponent(projectId)}/binding`, withAuth({
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  }))
-  if (!r.ok) await throwApiError(r, `save dreamina project binding failed: ${r.status}`)
-  return r.json()
-}
-
-export async function deleteDreaminaProjectBinding(projectId: string): Promise<void> {
-  const r = await apiFetch(`${API_BASE}/dreamina/projects/${encodeURIComponent(projectId)}/binding`, withAuth({
-    method: 'DELETE',
-  }))
-  if (!r.ok) await throwApiError(r, `delete dreamina project binding failed: ${r.status}`)
-}
-
 function parseFlowDto(raw: unknown): FlowDto | null {
   if (!raw || typeof raw !== 'object') return null
   const item = raw as Record<string, unknown>
@@ -6225,31 +5026,6 @@ export async function getPublicProjectFlows(
   return itemsRaw
     .map(parseFlowDto)
     .filter((item): item is PublicProjectFlowDto => item !== null)
-}
-
-export async function getPublicProjectFlow(projectId: string, flowId: string): Promise<FlowDto> {
-  const flows = await getPublicProjectFlows(projectId)
-  const flow = flows.find((item) => item.id === flowId)
-  if (!flow) throw new Error('public flow not found')
-  return flow
-}
-
-export async function getPublicProjectFlowList(projectId: string): Promise<PublicProjectFlowListItemDto[]> {
-  const flows = await getPublicProjectFlows(projectId)
-  return flows.map((flow) => ({
-    id: flow.id,
-    name: flow.name,
-    updatedAt: flow.updatedAt,
-  }))
-}
-
-export async function getPublicFlow(flowId: string): Promise<FlowDto> {
-  const r = await apiFetch(`${API_BASE}/projects/public/flows/${encodeURIComponent(flowId)}`, { headers: { 'Content-Type': 'application/json' } })
-  if (!r.ok) throw new Error(`get public flow failed: ${r.status}`)
-  const body = await r.json().catch(() => null)
-  const flow = parseFlowDto(body)
-  if (!flow) throw new Error('public flow payload invalid')
-  return flow
 }
 
 // External API key management (dashboard)
@@ -6437,12 +5213,6 @@ export type TeamCreditLedgerListResponseDto = {
   nextBeforeId: string | null
 }
 
-export async function listTeams(): Promise<TeamListItemDto[]> {
-  const r = await apiFetch(`${API_BASE}/teams`, withAuth())
-  if (!r.ok) throw new Error(`list teams failed: ${r.status}`)
-  return r.json()
-}
-
 export async function getMyTeam(selectedTeamId?: string | null): Promise<{ team: TeamDto; role: TeamRole } | null> {
   const url = selectedTeamId
     ? `${API_BASE}/teams/me?teamId=${encodeURIComponent(selectedTeamId)}`
@@ -6486,22 +5256,6 @@ export async function listTeamMembers(teamId: string): Promise<TeamMemberDto[]> 
   return r.json()
 }
 
-export async function addTeamMember(
-  teamId: string,
-  payload: { login?: string; userId?: string; role?: TeamRole },
-): Promise<void> {
-  const r = await apiFetch(`${API_BASE}/teams/${encodeURIComponent(teamId)}/members`, withAuth({
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  }))
-  if (!r.ok) {
-    const body = await r.json().catch(() => null as any)
-    const msg = body?.message || body?.error || `add team member failed: ${r.status}`
-    throw new Error(msg)
-  }
-}
-
 export async function topUpTeamCredits(
   teamId: string,
   payload: { amount: number; note?: string },
@@ -6516,12 +5270,6 @@ export async function topUpTeamCredits(
     const msg = body?.message || body?.error || `top up team credits failed: ${r.status}`
     throw new Error(msg)
   }
-  return r.json()
-}
-
-export async function listTeamInvites(teamId: string): Promise<TeamInviteDto[]> {
-  const r = await apiFetch(`${API_BASE}/teams/${encodeURIComponent(teamId)}/invites`, withAuth())
-  if (!r.ok) throw new Error(`list team invites failed: ${r.status}`)
   return r.json()
 }
 
@@ -6764,22 +5512,6 @@ export async function activateTeamSubscription(
 // Billing / plans (admin dashboard)
 export type BillingModelKind = 'text' | 'image' | 'video' | 'audio'
 
-export type BillingModelOptionDto = {
-  modelKey: string
-  labelZh: string
-  kind: BillingModelKind
-  vendor?: string
-}
-
-export type ModelCreditCostDto = {
-  modelKey: string
-  specKey?: string
-  cost: number
-  enabled: boolean
-  createdAt: string
-  updatedAt: string
-}
-
 export type MuseModelDto = {
   modelName: string
   requestModelKey: string
@@ -6802,74 +5534,6 @@ export type MuseModelDto = {
     }>
   }
   videoAnalysisPricing?: ModelOptionVideoAnalysisPricing
-}
-
-export const MUSE_POOL_READINESS_REASONS = [
-  'pool_unconfigured',
-  'pool_unreachable',
-  'pool_auth_failed',
-  'no_account',
-  'no_enabled_models',
-  'no_executable_models',
-] as const
-
-export const MusePoolReadinessSchema = z.object({
-  ready: z.boolean(),
-  reasons: z.array(z.enum(MUSE_POOL_READINESS_REASONS)),
-  accountCount: z.number().int().nonnegative().nullable(),
-  modelCount: z.number().int().nonnegative(),
-  enabledModelCount: z.number().int().nonnegative(),
-  executableModelCount: z.number().int().nonnegative(),
-})
-
-export type MusePoolReadinessDto = z.infer<typeof MusePoolReadinessSchema>
-
-export async function getMusePoolReadiness(): Promise<MusePoolReadinessDto> {
-  const r = await apiFetch(`${API_BASE}/muse-models/readiness`, withAuth({
-    method: 'GET',
-    cache: 'no-store',
-  }))
-  if (!r.ok) {
-    await throwApiError(r, `get muse pool readiness failed: ${r.status}`)
-  }
-  return MusePoolReadinessSchema.parse(await r.json())
-}
-
-export async function listBillingModels(): Promise<BillingModelOptionDto[]> {
-  const r = await apiFetch(`${API_BASE}/billing/models`, withAuth())
-  if (!r.ok) throw new Error(`list billing models failed: ${r.status}`)
-  return r.json()
-}
-
-export async function listModelCreditCosts(): Promise<ModelCreditCostDto[]> {
-  const r = await apiFetch(`${API_BASE}/billing/model-costs`, withAuth())
-  if (!r.ok) throw new Error(`list model credit costs failed: ${r.status}`)
-  return r.json()
-}
-
-export async function upsertModelCreditCost(payload: { modelKey: string; specKey?: string; cost: number; enabled?: boolean }): Promise<ModelCreditCostDto> {
-  const r = await apiFetch(`${API_BASE}/billing/model-costs`, withAuth({
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  }))
-  if (!r.ok) {
-    const body = await r.json().catch(() => null as any)
-    const msg = body?.message || body?.error || `upsert model credit cost failed: ${r.status}`
-    throw new Error(msg)
-  }
-  return r.json()
-}
-
-export async function deleteModelCreditCost(modelKey: string, specKey?: string): Promise<void> {
-  const qs = new URLSearchParams()
-  if (typeof specKey === 'string' && specKey.trim()) qs.set('specKey', specKey.trim())
-  const r = await apiFetch(`${API_BASE}/billing/model-costs/${encodeURIComponent(modelKey)}${qs.toString() ? `?${qs.toString()}` : ''}`, withAuth({ method: 'DELETE' }))
-  if (!r.ok) {
-    const body = await r.json().catch(() => null as any)
-    const msg = body?.message || body?.error || `delete model credit cost failed: ${r.status}`
-    throw new Error(msg)
-  }
 }
 
 // 用户全局生成偏好（AI 对话入口设置：生图模型/视频模型/规格）
@@ -6942,404 +5606,6 @@ export async function listMuseModels(params?: {
   return body as MuseModelDto[]
 }
 
-export async function updateMuseModelStatus(payload: { modelKey: string; enabled: boolean }): Promise<MuseModelDto> {
-  const r = await apiFetch(`${API_BASE}/muse-models/status`, withAuth({
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  }))
-  if (!r.ok) {
-    const body = await r.json().catch(() => null as { message?: string; error?: string } | null)
-    const msg = body?.message || body?.error || `update muse model status failed: ${r.status}`
-    throw new Error(msg)
-  }
-  return r.json()
-}
-
-// Model catalog (admin dashboard)
-export type ModelCatalogVendorAuthType = 'none' | 'bearer' | 'x-api-key' | 'query'
-
-export type ModelCatalogVendorDto = {
-  key: string
-  name: string
-  enabled: boolean
-  hasApiKey?: boolean
-  baseUrlHint?: string | null
-  authType?: ModelCatalogVendorAuthType
-  authHeader?: string | null
-  authQueryParam?: string | null
-  meta?: any
-  createdAt: string
-  updatedAt: string
-}
-
-export type ModelCatalogVendorApiKeyStatusDto = {
-  vendorKey: string
-  hasApiKey: boolean
-  enabled: boolean
-  createdAt: string
-  updatedAt: string
-}
-
-export type ModelCatalogModelDto = {
-  modelKey: string
-  vendorKey: string
-  modelAlias?: string | null
-  labelZh: string
-  kind: BillingModelKind
-  enabled: boolean
-  meta?: any
-  pricing?: {
-    cost: number
-    enabled: boolean
-    createdAt?: string
-    updatedAt?: string
-    specCosts: Array<{
-      specKey: string
-      cost: number
-      enabled: boolean
-      createdAt?: string
-      updatedAt?: string
-    }>
-  }
-  createdAt: string
-  updatedAt: string
-}
-
-export type ModelCatalogMappingDto = {
-  id: string
-  vendorKey: string
-  taskKind: ProfileKind
-  name: string
-  enabled: boolean
-  requestMapping?: any
-  responseMapping?: any
-  createdAt: string
-  updatedAt: string
-}
-
-export type ModelCatalogImportPackageDto = {
-  version: string
-  exportedAt?: string
-  vendors: Array<{
-    vendor: {
-      key: string
-      name: string
-      enabled?: boolean
-      baseUrlHint?: string | null
-      authType?: ModelCatalogVendorAuthType
-      authHeader?: string | null
-      authQueryParam?: string | null
-      meta?: any
-    }
-    apiKey?: {
-      apiKey: string
-      enabled?: boolean
-    }
-    models?: Array<{
-      modelKey: string
-      vendorKey?: string
-      modelAlias?: string | null
-      labelZh: string
-      kind: BillingModelKind
-      enabled?: boolean
-      meta?: any
-      pricing?: {
-        cost: number
-        enabled?: boolean
-        specCosts?: Array<{
-          specKey: string
-          cost: number
-          enabled?: boolean
-        }>
-      }
-    }>
-    mappings?: Array<{
-      taskKind: ProfileKind
-      name: string
-      enabled?: boolean
-      requestProfile?: unknown
-      requestMapping?: any
-      responseMapping?: any
-    }>
-  }>
-}
-
-export type ModelCatalogImportResultDto = {
-  imported: { vendors: number; models: number; mappings: number }
-  errors: string[]
-}
-
-export async function listModelCatalogVendors(): Promise<ModelCatalogVendorDto[]> {
-  const r = await apiFetch(`${API_BASE}/model-catalog/vendors`, withAuth())
-  if (!r.ok) throw new Error(`list model catalog vendors failed: ${r.status}`)
-  return r.json()
-}
-
-export async function exportModelCatalogPackage(params?: { includeApiKeys?: boolean }): Promise<ModelCatalogImportPackageDto> {
-  const u = apiURL(`/model-catalog/export`)
-  if (params?.includeApiKeys) u.searchParams.set('includeApiKeys', 'true')
-  const r = await apiFetch(u.toString(), withAuth())
-  if (!r.ok) {
-    const body = await r.json().catch(() => null as any)
-    const msg = body?.message || body?.error || `export model catalog failed: ${r.status}`
-    throw new Error(msg)
-  }
-  return r.json()
-}
-
-export async function upsertModelCatalogVendor(payload: {
-  key: string
-  name: string
-  enabled?: boolean
-  baseUrlHint?: string | null
-  authType?: ModelCatalogVendorAuthType
-  authHeader?: string | null
-  authQueryParam?: string | null
-  meta?: any
-}): Promise<ModelCatalogVendorDto> {
-  const r = await apiFetch(`${API_BASE}/model-catalog/vendors`, withAuth({
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  }))
-  if (!r.ok) {
-    const body = await r.json().catch(() => null as any)
-    const msg = body?.message || body?.error || `upsert model catalog vendor failed: ${r.status}`
-    throw new Error(msg)
-  }
-  return r.json()
-}
-
-export async function deleteModelCatalogVendor(key: string): Promise<void> {
-  const r = await apiFetch(`${API_BASE}/model-catalog/vendors/${encodeURIComponent(key)}`, withAuth({ method: 'DELETE' }))
-  if (!r.ok) {
-    const body = await r.json().catch(() => null as any)
-    const msg = body?.message || body?.error || `delete model catalog vendor failed: ${r.status}`
-    throw new Error(msg)
-  }
-}
-
-export async function upsertModelCatalogVendorApiKey(vendorKey: string, payload: { apiKey: string; enabled?: boolean }): Promise<ModelCatalogVendorApiKeyStatusDto> {
-  const r = await apiFetch(`${API_BASE}/model-catalog/vendors/${encodeURIComponent(vendorKey)}/api-key`, withAuth({
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  }))
-  if (!r.ok) {
-    const body = await r.json().catch(() => null as any)
-    const msg = body?.message || body?.error || `upsert model catalog vendor api key failed: ${r.status}`
-    throw new Error(msg)
-  }
-  return r.json()
-}
-
-export async function clearModelCatalogVendorApiKey(vendorKey: string): Promise<ModelCatalogVendorApiKeyStatusDto> {
-  const r = await apiFetch(`${API_BASE}/model-catalog/vendors/${encodeURIComponent(vendorKey)}/api-key`, withAuth({ method: 'DELETE' }))
-  if (!r.ok) {
-    const body = await r.json().catch(() => null as any)
-    const msg = body?.message || body?.error || `clear model catalog vendor api key failed: ${r.status}`
-    throw new Error(msg)
-  }
-  return r.json()
-}
-
-export async function listModelCatalogModels(params?: { vendorKey?: string; kind?: BillingModelKind; enabled?: boolean }): Promise<ModelCatalogModelDto[]> {
-  const u = apiURL(`/model-catalog/models`)
-  if (params?.vendorKey) u.searchParams.set('vendorKey', params.vendorKey)
-  if (params?.kind) u.searchParams.set('kind', params.kind)
-  if (typeof params?.enabled === 'boolean') u.searchParams.set('enabled', params.enabled ? 'true' : 'false')
-  const r = await apiFetch(u.toString(), withAuth())
-  if (!r.ok) throw new Error(`list model catalog models failed: ${r.status}`)
-  return r.json()
-}
-
-export async function upsertModelCatalogModel(payload: {
-  modelKey: string
-  vendorKey: string
-  modelAlias?: string | null
-  labelZh: string
-  kind: BillingModelKind
-  enabled?: boolean
-  meta?: any
-  pricing?: {
-    cost: number
-    enabled?: boolean
-    specCosts?: Array<{
-      specKey: string
-      cost: number
-      enabled?: boolean
-    }>
-  }
-}): Promise<ModelCatalogModelDto> {
-  const r = await apiFetch(`${API_BASE}/model-catalog/models`, withAuth({
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  }))
-  if (!r.ok) {
-    const body = await r.json().catch(() => null as any)
-    const msg = body?.message || body?.error || `upsert model catalog model failed: ${r.status}`
-    throw new Error(msg)
-  }
-  return r.json()
-}
-
-export async function deleteModelCatalogModel(vendorKey: string, modelKey: string): Promise<void> {
-  const u = apiURL(`/model-catalog/models/${encodeURIComponent(modelKey)}`)
-  u.searchParams.set('vendorKey', vendorKey)
-  const r = await apiFetch(u.toString(), withAuth({ method: 'DELETE' }))
-  if (!r.ok) {
-    const body = await r.json().catch(() => null as any)
-    const msg = body?.message || body?.error || `delete model catalog model failed: ${r.status}`
-    throw new Error(msg)
-  }
-}
-
-export async function listModelCatalogMappings(params?: { vendorKey?: string; taskKind?: ProfileKind; enabled?: boolean }): Promise<ModelCatalogMappingDto[]> {
-  const u = apiURL(`/model-catalog/mappings`)
-  if (params?.vendorKey) u.searchParams.set('vendorKey', params.vendorKey)
-  if (params?.taskKind) u.searchParams.set('taskKind', params.taskKind)
-  if (typeof params?.enabled === 'boolean') u.searchParams.set('enabled', params.enabled ? 'true' : 'false')
-  const r = await apiFetch(u.toString(), withAuth())
-  if (!r.ok) throw new Error(`list model catalog mappings failed: ${r.status}`)
-  return r.json()
-}
-
-export async function upsertModelCatalogMapping(payload: {
-  id?: string
-  vendorKey: string
-  taskKind: ProfileKind
-  name: string
-  enabled?: boolean
-  requestMapping?: any
-  responseMapping?: any
-}): Promise<ModelCatalogMappingDto> {
-  const r = await apiFetch(`${API_BASE}/model-catalog/mappings`, withAuth({
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  }))
-  if (!r.ok) {
-    const body = await r.json().catch(() => null as any)
-    const msg = body?.message || body?.error || `upsert model catalog mapping failed: ${r.status}`
-    throw new Error(msg)
-  }
-  return r.json()
-}
-
-export async function deleteModelCatalogMapping(id: string): Promise<void> {
-  const r = await apiFetch(`${API_BASE}/model-catalog/mappings/${encodeURIComponent(id)}`, withAuth({ method: 'DELETE' }))
-  if (!r.ok) {
-    const body = await r.json().catch(() => null as any)
-    const msg = body?.message || body?.error || `delete model catalog mapping failed: ${r.status}`
-    throw new Error(msg)
-  }
-}
-
-export async function importModelCatalogPackage(payload: ModelCatalogImportPackageDto): Promise<ModelCatalogImportResultDto> {
-  const r = await apiFetch(`${API_BASE}/model-catalog/import`, withAuth({
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  }))
-  if (!r.ok) {
-    const body = await r.json().catch(() => null as any)
-    const msg = body?.message || body?.error || `import model catalog package failed: ${r.status}`
-    throw new Error(msg)
-  }
-  return r.json()
-}
-
-export async function listTaskLogs(params?: {
-  page?: number
-  pageSize?: number
-  vendor?: string | null
-  userId?: string | null
-  taskId?: string | null
-  status?: VendorCallLogStatus | null
-  taskKind?: string | null
-  createdFrom?: string | null
-  createdTo?: string | null
-}): Promise<VendorCallLogListResponseDto> {
-  const u = apiURL(`/tasks/logs`)
-  if (typeof params?.page === 'number' && Number.isFinite(params.page)) u.searchParams.set('page', String(params.page))
-  if (typeof params?.pageSize === 'number' && Number.isFinite(params.pageSize)) u.searchParams.set('pageSize', String(params.pageSize))
-  if (params?.vendor) u.searchParams.set('vendor', params.vendor)
-  if (params?.userId) u.searchParams.set('userId', params.userId)
-  if (params?.taskId) u.searchParams.set('taskId', params.taskId)
-  if (params?.status) u.searchParams.set('status', params.status)
-  if (params?.taskKind) u.searchParams.set('taskKind', params.taskKind)
-  if (params?.createdFrom) u.searchParams.set('createdFrom', params.createdFrom)
-  if (params?.createdTo) u.searchParams.set('createdTo', params.createdTo)
-
-  const r = await apiFetch(u.toString(), withAuth())
-  if (!r.ok) {
-    const body: unknown = await r.json().catch(() => null)
-    const payload = body && typeof body === 'object' ? body as { message?: unknown; error?: unknown } : null
-    const serverMessage = typeof payload?.message === 'string'
-      ? payload.message
-      : typeof payload?.error === 'string'
-        ? payload.error
-        : null
-    throw new Error(serverMessage || `list task logs failed: ${r.status}`)
-  }
-  return r.json()
-}
-
-export async function listModelProfiles(params?: { providerId?: string; kinds?: ProfileKind[] }): Promise<ModelProfileDto[]> {
-  const qs = new URLSearchParams()
-  if (params?.providerId) qs.set('providerId', params.providerId)
-  if (params?.kinds?.length) {
-    params.kinds.forEach((kind) => qs.append('kind', kind))
-  }
-  const query = qs.toString()
-  const url = query ? `${API_BASE}/models/profiles?${query}` : `${API_BASE}/models/profiles`
-  const r = await apiFetch(url, withAuth())
-  if (!r.ok) throw new Error(`list profiles failed: ${r.status}`)
-  return r.json()
-}
-
-export async function upsertModelProfile(payload: {
-  id?: string
-  providerId: string
-  name: string
-  kind: ProfileKind
-  modelKey: string
-  settings?: any
-}): Promise<ModelProfileDto> {
-  const r = await apiFetch(`${API_BASE}/models/profiles`, withAuth({
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  }))
-  if (!r.ok) throw new Error(`save profile failed: ${r.status}`)
-  return r.json()
-}
-
-export async function deleteModelProfile(id: string): Promise<void> {
-  const r = await apiFetch(`${API_BASE}/models/profiles/${encodeURIComponent(id)}`, withAuth({ method: 'DELETE' }))
-  if (!r.ok) throw new Error(`delete profile failed: ${r.status}`)
-}
-
-export async function listAvailableModels(vendor?: string): Promise<AvailableModelDto[]> {
-  const qs = vendor ? `?vendor=${encodeURIComponent(vendor)}` : ''
-  const r = await apiFetch(`${API_BASE}/models/available${qs}`, withAuth())
-  let body: any = null
-  try {
-    body = await r.json()
-  } catch {
-    body = null
-  }
-  if (!r.ok) {
-    const msg = (body && (body.message || body.error)) || `list available models failed: ${r.status}`
-    throw new Error(msg)
-  }
-  if (Array.isArray(body)) return body as AvailableModelDto[]
-  if (Array.isArray(body?.models)) return body.models as AvailableModelDto[]
-  return []
-}
-
 export async function generatePrompt(payload: PromptGeneratePayload): Promise<PromptGenerateResult> {
   const r = await apiFetch(`${API_BASE}/prompt/generate`, withAuth({
     method: 'POST',
@@ -7390,94 +5656,6 @@ export type AiCharacterLibraryListParams = {
   hairLength?: string | string[]
   hairColor?: string | string[]
   temperament?: string | string[]
-}
-
-export type AiCharacterLibraryImportPayload = {
-  projectId?: string | null
-  sourceAuthorization: string
-  sourceDeviceId?: string
-  sourceTimezone?: string
-  sourceLanguage?: string
-  sourceBrowserLocale?: string
-  filterWorldview?: string | string[]
-  filterTheme?: string | string[]
-  gender?: string | string[]
-  ageGroup?: string | string[]
-  species?: string | string[]
-  physique?: string | string[]
-  heightLevel?: string | string[]
-  skinColor?: string | string[]
-  hairLength?: string | string[]
-  hairColor?: string | string[]
-  temperament?: string | string[]
-}
-
-export type AiCharacterLibraryImportResultDto = {
-  ok: true
-  totalCharacters: number
-  importedCharacters: number
-  updatedCharacters: number
-  storedCharacters: number
-  lastSyncedAt: string
-}
-
-export type AiCharacterLibraryUpsertResponseDto = {
-  character: AiCharacterLibraryCharacterDto
-}
-
-export type AiCharacterLibraryJsonImportPayload = {
-  projectId?: string | null
-  characters: AiCharacterLibraryUpsertPayload[]
-}
-
-export type AiCharacterLibraryJsonImportResultDto = {
-  ok: true
-  importedCharacters: number
-  updatedCharacters: number
-  storedCharacters: number
-  lastSyncedAt: string
-}
-
-function getClientTimezone(): string {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Shanghai'
-  } catch {
-    return 'Asia/Shanghai'
-  }
-}
-
-function getClientLocale(): string {
-  if (typeof navigator === 'undefined') return 'zh-CN'
-  return String(navigator.language || 'zh-CN').trim() || 'zh-CN'
-}
-
-const AI_CHARACTER_LIBRARY_DEVICE_ID_STORAGE_KEY = 'tapcanvas_ai_character_library_device_id'
-
-function getAiCharacterLibraryDeviceId(): string {
-  if (typeof window === 'undefined') return 'tapcanvas-web'
-  try {
-    const existing = window.localStorage.getItem(AI_CHARACTER_LIBRARY_DEVICE_ID_STORAGE_KEY)
-    if (existing && existing.trim()) return existing.trim()
-    const generated =
-      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-        ? crypto.randomUUID()
-        : `tapcanvas-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
-    window.localStorage.setItem(AI_CHARACTER_LIBRARY_DEVICE_ID_STORAGE_KEY, generated)
-    return generated
-  } catch {
-    return 'tapcanvas-web'
-  }
-}
-
-function buildAiCharacterLibraryHeaders(): Record<string, string> {
-  const locale = getClientLocale()
-  return {
-    'X-Device-ID': getAiCharacterLibraryDeviceId(),
-    'X-Timezone': getClientTimezone(),
-    'X-Device-Type': 'web',
-    'User-Lang': locale,
-    'X-Browser-Locale': locale,
-  }
 }
 
 export async function listServerAssets(input?: {
@@ -7582,94 +5760,6 @@ export async function listAiCharacterLibraryCharacters(
     pageSize: typeof body?.pageSize === 'number' && Number.isFinite(body.pageSize) ? body.pageSize : undefined,
     syncState: body?.syncState ?? null,
   }
-}
-
-export async function importAiCharacterLibraryCharacters(
-  payload: AiCharacterLibraryImportPayload,
-): Promise<AiCharacterLibraryImportResultDto> {
-  const headers = buildAiCharacterLibraryHeaders()
-  const r = await apiFetch(
-    `${API_BASE}/assets/character-library/import`,
-    withAuth({
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        ...payload,
-        sourceDeviceId: payload.sourceDeviceId || headers['X-Device-ID'],
-        sourceTimezone: payload.sourceTimezone || headers['X-Timezone'],
-        sourceLanguage: payload.sourceLanguage || headers['User-Lang'],
-        sourceBrowserLocale: payload.sourceBrowserLocale || headers['X-Browser-Locale'],
-      }),
-    }),
-  )
-  if (!r.ok) {
-    await throwApiError(r, `import ai character library failed: ${r.status}`)
-  }
-  return await r.json() as AiCharacterLibraryImportResultDto
-}
-
-export async function createAiCharacterLibraryCharacter(
-  payload: AiCharacterLibraryUpsertPayload,
-): Promise<AiCharacterLibraryCharacterDto> {
-  const r = await apiFetch(
-    `${API_BASE}/assets/character-library/characters`,
-    withAuth({
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    }),
-  )
-  if (!r.ok) {
-    await throwApiError(r, `create ai character library character failed: ${r.status}`)
-  }
-  const body = await r.json() as AiCharacterLibraryUpsertResponseDto
-  return body.character
-}
-
-export async function updateAiCharacterLibraryCharacter(
-  id: string,
-  payload: AiCharacterLibraryUpsertPayload,
-): Promise<AiCharacterLibraryCharacterDto> {
-  const r = await apiFetch(
-    `${API_BASE}/assets/character-library/characters/${encodeURIComponent(id)}`,
-    withAuth({
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    }),
-  )
-  if (!r.ok) {
-    await throwApiError(r, `update ai character library character failed: ${r.status}`)
-  }
-  const body = await r.json() as AiCharacterLibraryUpsertResponseDto
-  return body.character
-}
-
-export async function deleteAiCharacterLibraryCharacter(id: string): Promise<void> {
-  const r = await apiFetch(
-    `${API_BASE}/assets/character-library/characters/${encodeURIComponent(id)}`,
-    withAuth({ method: 'DELETE' }),
-  )
-  if (!r.ok) {
-    await throwApiError(r, `delete ai character library character failed: ${r.status}`)
-  }
-}
-
-export async function importAiCharacterLibraryJson(
-  payload: AiCharacterLibraryJsonImportPayload,
-): Promise<AiCharacterLibraryJsonImportResultDto> {
-  const r = await apiFetch(
-    `${API_BASE}/assets/character-library/import-json`,
-    withAuth({
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    }),
-  )
-  if (!r.ok) {
-    await throwApiError(r, `import ai character library json failed: ${r.status}`)
-  }
-  return await r.json() as AiCharacterLibraryJsonImportResultDto
 }
 
 export async function createServerAsset(payload: { name: string; data: unknown; projectId?: string | null }): Promise<ServerAssetDto> {
@@ -8004,96 +6094,11 @@ export async function upsertProjectRoleCardAsset(
   return { ...created, data: createdData } as ProjectRoleCardAssetDto
 }
 
-export async function ingestProjectMaterial(payload: {
-  projectId: string
-  kind: 'novelDoc' | 'scriptDoc' | 'storyboardScript'
-  name: string
-  content: string
-  chapter?: number | null
-}): Promise<{ ok: boolean; mode?: string; baseAssetId?: string; chaptersCreated?: number }> {
-  const r = await apiFetch(`${API_BASE}/assets/ingest-material`, withAuth({
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  }))
-  if (!r.ok) {
-    let msg = `ingest material failed: ${r.status}`
-    try {
-      const body: any = await r.json()
-      msg = body?.message || body?.error || msg
-    } catch {
-      // ignore
-    }
-    throw new Error(msg)
-  }
-  return r.json()
-}
-
 export type ProjectBookListItemDto = {
   bookId: string
   title: string
   chapterCount: number
   updatedAt: string
-}
-
-export type ProjectBookStoryboardHistoryDto = {
-  ok: true
-  bookId: string
-  progress: {
-    totalShots?: number
-    completedShots?: number
-    progress01?: number
-    next?: {
-      taskId: string
-      chapter?: number
-      nextShotStart: number
-      nextShotEnd: number
-      groupSize: 1 | 4 | 9 | 25
-    } | null
-    updatedAt?: string
-    updatedBy?: string
-  } | null
-  total: number
-  items: Array<{
-    version: 1
-    projectId: string
-    bookId: string
-    taskId: string
-    chapter?: number
-    chunkId: string
-    chunkIndex: number
-    groupSize: 1 | 4 | 9 | 25
-    shotNo: number
-    shotIndexInChunk: number
-    script: string
-    imageUrl: string
-    selectedImageUrl?: string
-    selectedCandidateId?: string
-    imageCandidates?: Array<{
-      candidateId: string
-      imageUrl: string
-      source: 'generated' | 'edited'
-      selected: boolean
-      createdAt: string
-      createdBy: string
-      vendor?: string
-      taskId?: string
-    }>
-    selectionHistory?: Array<{
-      candidateId: string
-      imageUrl: string
-      source: 'generated' | 'edited'
-      selectedAt: string
-      selectedBy: string
-    }>
-    references: Array<{ label: string; url: string }>
-    roleCardAnchors: Array<{ cardId: string; roleName: string; imageUrl: string; source: 'chunk_anchor' | 'shot_match' }>
-    modelThinking: Record<string, unknown>
-    worldEvolutionThinking: string
-    createdAt: string
-    updatedAt: string
-    updatedBy: string
-  }>
 }
 
 export type ProjectBookIndexDto = {
@@ -8361,40 +6366,6 @@ export type ProjectBookIndexDto = {
   }>
 }
 
-export async function upsertProjectBookStoryboardPlan(
-  projectId: string,
-  bookId: string,
-  payload: {
-    planId?: string
-    taskId: string
-    chapter?: number
-    taskTitle?: string
-    mode: 'single' | 'full'
-    groupSize: 1 | 4 | 9 | 25
-    outputAssetId?: string
-    runId?: string
-    storyboardStructured: Record<string, unknown>
-    shotPrompts?: string[]
-    nextChunkIndexByGroup?: {
-      '1'?: number
-      '4'?: number
-      '9'?: number
-      '25'?: number
-    }
-  },
-): Promise<{ ok: boolean; planId: string; storyboardPlans: NonNullable<ProjectBookIndexDto['assets']>['storyboardPlans'] }> {
-  const r = await apiFetch(
-    `${API_BASE}/assets/books/${encodeURIComponent(bookId)}/storyboard-plans/upsert?projectId=${encodeURIComponent(projectId)}`,
-    withAuth({
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    }),
-  )
-  if (!r.ok) throw new Error(`upsert project book storyboard plan failed: ${r.status}`)
-  return r.json()
-}
-
 export async function upsertProjectBookStoryboardChunk(
   projectId: string,
   bookId: string,
@@ -8429,20 +6400,6 @@ export async function upsertProjectBookStoryboardChunk(
     }),
   )
   if (!r.ok) throw new Error(`upsert project book storyboard chunk failed: ${r.status}`)
-  return r.json()
-}
-
-export async function ingestProjectBook(payload: {
-  projectId: string
-  title: string
-  content: string
-}): Promise<{ ok: boolean; bookId: string; title: string; chapterCount: number }> {
-  const r = await apiFetch(`${API_BASE}/assets/books/ingest`, withAuth({
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  }))
-  if (!r.ok) await throwApiError(r, `ingest project book failed: ${r.status}`)
   return r.json()
 }
 
@@ -8497,7 +6454,6 @@ export async function finishProjectBookUploadSession(payload: {
 }
 
 export type ProjectBookUploadJobStatus = 'queued' | 'running' | 'succeeded' | 'failed'
-export type ProjectBookReconfirmJobStatus = 'queued' | 'running' | 'succeeded' | 'failed'
 
 export type ProjectBookUploadJobDto = {
   id: string
@@ -8505,35 +6461,6 @@ export type ProjectBookUploadJobDto = {
   uploadId: string
   title: string
   status: ProjectBookUploadJobStatus
-  createdAt: string
-  updatedAt: string
-  startedAt?: string
-  finishedAt?: string
-  progress?: {
-    phase: string
-    percent: number
-    message?: string
-    totalChapters?: number
-    processedChapters?: number
-  } | null
-  result?: {
-    ok: true
-    bookId: string
-    title: string
-    chapterCount: number
-    processedBy?: string
-    warnings?: string[]
-  }
-  error?: { code?: string; message?: string; details?: unknown } | null
-}
-
-export type ProjectBookReconfirmJobDto = {
-  id: string
-  bookId: string
-  projectId: string
-  title: string
-  mode: 'standard' | 'deep'
-  status: ProjectBookReconfirmJobStatus
   createdAt: string
   updatedAt: string
   startedAt?: string
@@ -8571,82 +6498,6 @@ export async function getProjectBookUploadJob(projectId: string, jobId: string):
     withAuth(),
   )
   if (!r.ok) await throwApiError(r, `get project book upload job failed: ${r.status}`)
-  return r.json()
-}
-
-export async function updateProjectBook(payload: {
-  projectId: string
-  bookId: string
-  title?: string
-  content: string
-}): Promise<{ ok: boolean; bookId: string; title: string; chapterCount: number; updatedAt?: string }> {
-  const r = await apiFetch(
-    `${API_BASE}/assets/books/${encodeURIComponent(payload.bookId)}/update?projectId=${encodeURIComponent(payload.projectId)}`,
-    withAuth({
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        title: payload.title,
-        content: payload.content,
-      }),
-    }),
-  )
-  if (!r.ok) await throwApiError(r, `update project book failed: ${r.status}`)
-  return r.json()
-}
-
-export async function reconfirmProjectBook(
-  projectId: string,
-  bookId: string,
-  options?: { mode?: 'standard' | 'deep'; async?: boolean },
-): Promise<{
-  ok: boolean
-  async?: boolean
-  bookId?: string
-  title?: string
-  chapterCount?: number
-  updatedAt?: string
-  index?: ProjectBookIndexDto
-  mode?: 'standard' | 'deep'
-  job?: ProjectBookReconfirmJobDto
-}> {
-  const mode = options?.mode === 'deep' ? 'deep' : 'standard'
-  const asyncMode = typeof options?.async === 'boolean' ? options.async : mode === 'deep'
-  const r = await apiFetch(
-    `${API_BASE}/assets/books/${encodeURIComponent(bookId)}/reconfirm?projectId=${encodeURIComponent(projectId)}`,
-    withAuth({
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ mode, async: asyncMode }),
-    }),
-  )
-  if (!r.ok) await throwApiError(r, `reconfirm project book failed: ${r.status}`)
-  return r.json()
-}
-
-export async function getLatestProjectBookReconfirmJob(
-  projectId: string,
-  bookId?: string,
-): Promise<{ job: ProjectBookReconfirmJobDto | null }> {
-  const query = new URLSearchParams({ projectId })
-  if (bookId) query.set('bookId', bookId)
-  const r = await apiFetch(
-    `${API_BASE}/assets/books/reconfirm/jobs/latest?${query.toString()}`,
-    withAuth(),
-  )
-  if (!r.ok) await throwApiError(r, `get latest project book reconfirm job failed: ${r.status}`)
-  return r.json()
-}
-
-export async function getProjectBookReconfirmJob(
-  projectId: string,
-  jobId: string,
-): Promise<{ job: ProjectBookReconfirmJobDto | null }> {
-  const r = await apiFetch(
-    `${API_BASE}/assets/books/reconfirm/jobs/${encodeURIComponent(jobId)}?projectId=${encodeURIComponent(projectId)}`,
-    withAuth(),
-  )
-  if (!r.ok) await throwApiError(r, `get project book reconfirm job failed: ${r.status}`)
   return r.json()
 }
 
@@ -8738,50 +6589,6 @@ export async function getProjectBookIndex(
     projectBookIndexCache.delete(key)
     throw error
   }
-}
-
-export async function listProjectBookStoryboardHistory(
-  projectId: string,
-  bookId: string,
-  options?: { taskId?: string; limit?: number },
-): Promise<ProjectBookStoryboardHistoryDto> {
-  const params = new URLSearchParams()
-  params.set('projectId', projectId)
-  if (typeof options?.taskId === 'string' && options.taskId.trim()) {
-    params.set('taskId', options.taskId.trim())
-  }
-  if (typeof options?.limit === 'number' && Number.isFinite(options.limit) && options.limit > 0) {
-    params.set('limit', String(Math.trunc(options.limit)))
-  }
-  const r = await apiFetch(
-    `${API_BASE}/assets/books/${encodeURIComponent(bookId)}/storyboard/history?${params.toString()}`,
-    withAuth(),
-  )
-  if (!r.ok) await throwApiError(r, `list project book storyboard history failed: ${r.status}`)
-  return r.json()
-}
-
-export async function deleteProjectBookStoryboardHistoryShot(
-  projectId: string,
-  bookId: string,
-  taskId: string,
-  shotNo: number,
-): Promise<{
-  ok: boolean
-  bookId: string
-  deletedShotNo: number
-  progress?: ProjectBookStoryboardHistoryDto['progress'] | null
-  total?: number
-}> {
-  const normalizedShotNo = Math.max(1, Math.trunc(Number(shotNo || 0)))
-  const normalizedTaskId = String(taskId || '').trim()
-  if (!normalizedTaskId) throw new Error('taskId is required')
-  const r = await apiFetch(
-    `${API_BASE}/assets/books/${encodeURIComponent(bookId)}/storyboard/history/${encodeURIComponent(String(normalizedShotNo))}?projectId=${encodeURIComponent(projectId)}&taskId=${encodeURIComponent(normalizedTaskId)}`,
-    withAuth({ method: 'DELETE' }),
-  )
-  if (!r.ok) await throwApiError(r, `delete project book storyboard history shot failed: ${r.status}`)
-  return r.json()
 }
 
 export type StoryboardRecipeDto = {
@@ -9178,54 +6985,6 @@ export async function setProjectDirectorPersona(
   return normalizeProjectDirectorPersona(data?.persona)
 }
 
-export async function updateProjectBookCharacterGraph(
-  projectId: string,
-  bookId: string,
-  payload: {
-    nodes: Array<{
-      id: string
-      name: string
-      importance?: 'main' | 'supporting' | 'minor'
-      firstChapter?: number
-      lastChapter?: number
-      chapterSpan?: number[]
-      unlockChapter?: number
-    }>
-    edges: Array<{
-      sourceId: string
-      targetId: string
-      relation:
-        | 'coappear'
-        | 'family'
-        | 'parent_child'
-        | 'siblings'
-        | 'mentor_disciple'
-        | 'alliance'
-        | 'friend'
-        | 'lover'
-        | 'rival'
-        | 'enemy'
-        | 'colleague'
-        | 'master_servant'
-        | 'betrayal'
-        | 'conflict'
-      weight: number
-      chapterHints?: number[]
-    }>
-  },
-): Promise<ProjectBookIndexDto> {
-  const r = await apiFetch(
-    `${API_BASE}/assets/books/${encodeURIComponent(bookId)}/graph/update?projectId=${encodeURIComponent(projectId)}`,
-    withAuth({
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    }),
-  )
-  if (!r.ok) throw new Error(`update project book graph failed: ${r.status}`)
-  return r.json()
-}
-
 export async function upsertProjectBookRoleCard(
   projectId: string,
   bookId: string,
@@ -9266,24 +7025,6 @@ export async function upsertProjectBookRoleCard(
     }),
   )
   if (!r.ok) throw new Error(`upsert project book role card failed: ${r.status}`)
-  return r.json()
-}
-
-export async function confirmProjectBookRoleCard(
-  projectId: string,
-  bookId: string,
-  cardId: string,
-  payload?: { confirmed?: boolean },
-): Promise<{ ok: boolean; cardId: string; roleCards: NonNullable<ProjectBookIndexDto['assets']>['roleCards'] }> {
-  const r = await apiFetch(
-    `${API_BASE}/assets/books/${encodeURIComponent(bookId)}/role-cards/${encodeURIComponent(cardId)}/confirm?projectId=${encodeURIComponent(projectId)}`,
-    withAuth({
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload || { confirmed: true }),
-    }),
-  )
-  if (!r.ok) await throwApiError(r, `confirm project book role card failed: ${r.status}`)
   return r.json()
 }
 
@@ -9357,50 +7098,6 @@ export async function upsertProjectBookSemanticAsset(
     }),
   )
   if (!r.ok) await throwApiError(r, `upsert project book semantic asset failed: ${r.status}`)
-  return r.json()
-}
-
-export async function confirmProjectBookVisualRef(
-  projectId: string,
-  bookId: string,
-  refId: string,
-  payload?: { confirmed?: boolean },
-): Promise<{ ok: boolean; refId: string; visualRefs: NonNullable<ProjectBookIndexDto['assets']>['visualRefs'] }> {
-  const r = await apiFetch(
-    `${API_BASE}/assets/books/${encodeURIComponent(bookId)}/visual-refs/${encodeURIComponent(refId)}/confirm?projectId=${encodeURIComponent(projectId)}`,
-    withAuth({
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload || { confirmed: true }),
-    }),
-  )
-  if (!r.ok) await throwApiError(r, `confirm project book visual ref failed: ${r.status}`)
-  return r.json()
-}
-
-export async function deleteProjectBookVisualRef(
-  projectId: string,
-  bookId: string,
-  refId: string,
-): Promise<{ ok: boolean; refId: string; visualRefs: NonNullable<ProjectBookIndexDto['assets']>['visualRefs'] }> {
-  const r = await apiFetch(
-    `${API_BASE}/assets/books/${encodeURIComponent(bookId)}/visual-refs/${encodeURIComponent(refId)}?projectId=${encodeURIComponent(projectId)}`,
-    withAuth({ method: 'DELETE' }),
-  )
-  if (!r.ok) await throwApiError(r, `delete project book visual ref failed: ${r.status}`)
-  return r.json()
-}
-
-export async function deleteProjectBookRoleCard(
-  projectId: string,
-  bookId: string,
-  cardId: string,
-): Promise<{ ok: boolean; cardId: string; roleCards: NonNullable<ProjectBookIndexDto['assets']>['roleCards'] }> {
-  const r = await apiFetch(
-    `${API_BASE}/assets/books/${encodeURIComponent(bookId)}/role-cards/${encodeURIComponent(cardId)}?projectId=${encodeURIComponent(projectId)}`,
-    withAuth({ method: 'DELETE' }),
-  )
-  if (!r.ok) await throwApiError(r, `delete project book role card failed: ${r.status}`)
   return r.json()
 }
 
@@ -9843,33 +7540,6 @@ export async function listHomepageCarouselSlides(): Promise<CarouselSlide[]> {
   return Array.isArray(body.slides) ? body.slides : []
 }
 
-export async function saveHomepageCarousel(slides: CarouselSlide[]): Promise<void> {
-  const { items } = await listServerAssets({ kind: 'homepageCarousel', limit: 1 })
-  const data = { kind: 'homepageCarousel', slides }
-  if (items.length > 0) {
-    await updateServerAssetData(items[0].id, data)
-  } else {
-    await createServerAsset({ name: 'homepageCarousel', data })
-  }
-}
-
-export async function saveHomepageFeatured(featuredIds: string[]): Promise<void> {
-  const { items } = await listServerAssets({ kind: 'homepageFeatured', limit: 1 })
-  const data = { kind: 'homepageFeatured', featuredIds }
-  if (items.length > 0) {
-    await updateServerAssetData(items[0].id, data)
-  } else {
-    await createServerAsset({ name: 'homepageFeatured', data })
-  }
-}
-
-export async function listHomepageFeaturedIds(): Promise<string[]> {
-  const { items } = await listServerAssets({ kind: 'homepageFeatured', limit: 1 })
-  if (!items.length) return []
-  const d = items[0].data
-  return Array.isArray(d?.featuredIds) ? d.featuredIds.map(String) : []
-}
-
 // ── 首页装修（homepageDecoration 全局 asset）─────────────────────────────
 export type HomepageSkillCard = {
   title: string
@@ -9902,16 +7572,6 @@ export async function fetchHomepageDecoration(): Promise<HomepageDecoration> {
   const r = await apiFetch(`${API_BASE}/assets/homepage-decoration`, withAuth())
   if (!r.ok) await throwApiError(r, `加载首页装修失败: ${r.status}`)
   return await r.json() as HomepageDecoration
-}
-
-export async function saveHomepageDecoration(decoration: HomepageDecoration): Promise<void> {
-  const { items } = await listServerAssets({ kind: 'homepageDecoration', limit: 1 })
-  const data = { kind: 'homepageDecoration', ...decoration }
-  if (items.length > 0) {
-    await updateServerAssetData(items[0].id, data)
-  } else {
-    await createServerAsset({ name: 'homepageDecoration', data })
-  }
 }
 
 // Unified task API
@@ -9963,7 +7623,6 @@ export type TaskRequestDto = {
 export type PublicRunTaskRequestDto = {
   // Deprecated: server ignores external vendor and always routes as auto.
   vendor?: string
-  vendorCandidates?: string[]
   request: TaskRequestDto
 }
 
@@ -9975,7 +7634,6 @@ export type PublicRunTaskResponseDto = {
 type PublicDrawRequestDto = {
   // Deprecated: server ignores external vendor and always routes as auto.
   vendor?: string
-  vendorCandidates?: string[]
   async?: boolean
   kind?: 'text_to_image' | 'image_edit'
   prompt: string
@@ -9998,20 +7656,6 @@ export type PublicFetchTaskResultRequestDto = {
 export type PublicFetchTaskResultResponseDto = {
   vendor: string
   result: TaskResultDto
-}
-
-export type TaskProgressSnapshotDto = {
-  taskId?: string
-  nodeId?: string
-  nodeKind?: string
-  taskKind?: TaskKind
-  vendor?: string
-  status: TaskStatus
-  progress?: number
-  message?: string
-  assets?: TaskAssetDto[]
-  raw?: any
-  timestamp?: number
 }
 
 type PublicTaskError = Error & {
@@ -10057,7 +7701,6 @@ function toPublicDrawPayload(payload: PublicRunTaskRequestDto): PublicDrawReques
   const request = payload.request
   if (!request || !isPublicDrawKind(request.kind)) return null
   return {
-    vendorCandidates: payload.vendorCandidates,
     async: true,
     kind: request.kind,
     prompt: request.prompt,
@@ -10073,7 +7716,6 @@ function toPublicDrawPayload(payload: PublicRunTaskRequestDto): PublicDrawReques
 
 function sanitizePublicTaskPayload(payload: PublicRunTaskRequestDto): PublicRunTaskRequestDto {
   return {
-    vendorCandidates: payload.vendorCandidates,
     request: payload.request,
   }
 }
@@ -10191,35 +7833,6 @@ export async function runTaskByVendor(vendor: string, request: TaskRequestDto): 
   return r.json()
 }
 
-export async function runPublicTask(apiKey: string, payload: PublicRunTaskRequestDto): Promise<PublicRunTaskResponseDto> {
-  // Canvas uses its current cookie identity even if a legacy API key is stored.
-  if (hasAuthSession()) return runPublicTaskWithAuth(payload)
-  const sanitizedPayload = sanitizePublicTaskPayload(payload)
-  const drawPayload = toPublicDrawPayload(sanitizedPayload)
-  const run = (endpoint: '/public/tasks' | '/public/draw', bodyPayload: PublicRunTaskRequestDto | PublicDrawRequestDto) => apiFetch(`${API_BASE}${endpoint}`, withPublicApiKey(apiKey, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getClientPageTraceHeaders() },
-    body: JSON.stringify(bodyPayload),
-  }))
-  let r = await run('/public/tasks', sanitizedPayload)
-  // Keep original behavior by default; only switch to async draw path when gateway times out.
-  if (!r.ok && r.status === 504 && drawPayload) {
-    r = await run('/public/draw', drawPayload)
-  }
-  if (!r.ok) {
-    try {
-      await throwPublicTaskError(r, `run public task failed: ${r.status}`)
-    } catch (error) {
-      const e = error as PublicTaskError
-      if (e.code === 'team_required') {
-        e.message = '个人账号也可使用，但需要有积分；请联系管理员分配额度，或使用邀请码注册领取欢迎积分。'
-      }
-      throw e
-    }
-  }
-  return r.json()
-}
-
 // Authenticated JWT call to /public/tasks (uses server-side auto vendor routing/model catalog).
 export async function runPublicTaskWithAuth(payload: PublicRunTaskRequestDto): Promise<PublicRunTaskResponseDto> {
   const sanitizedPayload = sanitizePublicTaskPayload(payload)
@@ -10236,36 +7849,6 @@ export async function runPublicTaskWithAuth(payload: PublicRunTaskRequestDto): P
   }
   if (!r.ok) {
     await throwPublicTaskError(r, `run public task(with auth) failed: ${r.status}`)
-  }
-  return r.json()
-}
-
-export async function fetchPublicTaskResult(apiKey: string, payload: PublicFetchTaskResultRequestDto): Promise<PublicFetchTaskResultResponseDto> {
-  const r = await apiFetch(`${API_BASE}/public/tasks/result`, withPublicApiKey(apiKey, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  }))
-  if (!r.ok) {
-    let msg = `fetch public task result failed: ${r.status}`
-    let body: any = null
-    try {
-      body = await r.json()
-      msg = body?.message || body?.error || msg
-    } catch {
-      body = null
-    }
-    const err = new Error(msg) as any
-    err.status = r.status
-    if (body && typeof body === 'object') {
-      err.code = body.code
-      err.details = body.details
-      if (err.code === 'team_required') {
-        err.message =
-          '个人账号也可使用，但需要有积分；请联系管理员分配额度，或使用邀请码注册领取欢迎积分。'
-      }
-    }
-    throw err
   }
   return r.json()
 }
@@ -10306,10 +7889,6 @@ export type SynthesizeSpeechRequestDto = {
   text: string
   model: string
   voiceId?: string
-  emotion?: string
-  speed?: number
-  soundEffects?: string[]
-  // 豆包语音 doubao-seed-audio 专有参数（model 以 doubao-seed-audio 开头时生效）
   speechRate?: number
   pitchRate?: number
   loudnessRate?: number
@@ -10349,7 +7928,6 @@ export type SynthesizeSpeechResponseDto = {
   durationSec: number | null
   model: string
   voiceId: string
-  emotion: string | null
 }
 
 // 语音合成（hono → 号池中转），返回已转存对象存储的 mp3 URL。
@@ -10376,135 +7954,6 @@ export async function synthesizeSpeechAudio(payload: SynthesizeSpeechRequestDto)
   }
   return r.json()
 }
-
-export type GenerateMusicRequestDto = {
-  prompt?: string
-  lyrics?: string
-  lyricsMode?: 'auto' | 'custom' | 'instrumental'
-  model: string
-}
-
-export type GenerateMusicResponseDto = {
-  url: string
-  key: string
-  bytes: number
-  durationSec: number | null
-  model: string
-}
-
-// 音乐生成（hono → 号池中转），同步 1-3 分钟。
-export async function generateMusicAudio(payload: GenerateMusicRequestDto): Promise<GenerateMusicResponseDto> {
-  const r = await apiFetch(`${API_BASE}/public/audio/music`, withAuth({
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  }))
-  if (!r.ok) {
-    let msg = `music generation failed: ${r.status}`
-    try {
-      const body = await r.json()
-      if (body && typeof body === 'object') {
-        const b = body as { error?: unknown; detail?: unknown; message?: unknown }
-        if (typeof b.message === 'string' && b.message.trim()) msg = b.message
-        else if (typeof b.detail === 'string' && b.detail.trim()) msg = b.detail
-        else if (typeof b.error === 'string' && b.error.trim()) msg = b.error
-      }
-    } catch {
-      // keep default message
-    }
-    throw new Error(msg)
-  }
-  return r.json()
-}
-
-export type MuxVideoAudioRequestDto = {
-  videoUrl: string
-  audioUrl: string
-  mode?: 'mix' | 'replace'
-  originalVolume?: number
-  audioVolume?: number
-}
-
-export type MuxVideoAudioResponseDto = {
-  url: string
-  key: string
-  bytes: number
-  durationSec: number | null
-}
-
-// 把音频节点的音轨合到视频上（服务端 ffmpeg）；mode=mix 与原音轨叠混，replace 替换。
-export async function muxVideoAudio(payload: MuxVideoAudioRequestDto): Promise<MuxVideoAudioResponseDto> {
-  const r = await apiFetch(`${API_BASE}/public/video/mux-audio`, withAuth({
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  }))
-  if (!r.ok) {
-    let msg = `video mux-audio failed: ${r.status}`
-    try {
-      const body = await r.json()
-      if (body && typeof body === 'object') {
-        const b = body as { error?: unknown; detail?: unknown }
-        if (typeof b.detail === 'string' && b.detail.trim()) msg = b.detail
-        else if (typeof b.error === 'string' && b.error.trim()) msg = b.error
-      }
-    } catch {
-      // keep default message
-    }
-    throw new Error(msg)
-  }
-  return r.json()
-}
-
-export async function listPendingTasks(vendor?: string): Promise<TaskProgressSnapshotDto[]> {
-  const qs = new URLSearchParams()
-  if (vendor) qs.set('vendor', vendor)
-  const url = qs.toString()
-    ? `${API_BASE}/tasks/pending?${qs.toString()}`
-    : `${API_BASE}/tasks/pending`
-  const r = await apiFetch(url, withAuth())
-  if (!r.ok) {
-    throw new Error(`list pending tasks failed: ${r.status}`)
-  }
-	const parsed = z.array(z.object({
-		taskId: z.string().optional(),
-		nodeId: z.string().optional(),
-		nodeKind: z.string().optional(),
-		taskKind: z.enum([
-			'chat',
-			'prompt_refine',
-			'text_to_image',
-			'image_to_prompt',
-			'image_to_video',
-			'text_to_video',
-			'image_edit',
-			'image_to_3d',
-			'video_enhance',
-			'video_edit',
-			'image_remove_bg',
-		]).optional(),
-		vendor: z.string().optional(),
-		status: z.enum(['queued', 'running', 'succeeded', 'failed']),
-		progress: z.number().optional(),
-		message: z.string().optional(),
-		assets: z.array(z.object({
-			type: z.enum(['image', 'video', 'audio']),
-			url: z.string(),
-			thumbnailUrl: z.string().nullable().optional(),
-			posterInline: z.string().nullable().optional(),
-			assetId: z.string().nullable().optional(),
-			assetRefId: z.string().nullable().optional(),
-			assetName: z.string().nullable().optional(),
-		})).optional(),
-		raw: z.unknown().optional(),
-		timestamp: z.number().optional(),
-	})).safeParse(await r.json())
-	if (!parsed.success) {
-		throw new Error(`pending task response invalid: ${parsed.error.message}`)
-	}
-	return parsed.data
-}
-
 const TaskInboxItemSchema = z.object({
 	taskId: z.string().min(1),
 	vendor: z.string().min(1),
@@ -10825,169 +8274,6 @@ export async function consumeSubscriptionQuota(subscriptionId: string, payload: 
   return r.json()
 }
 
-export type DetailPageSampleDto = {
-  id: string
-  ownerId: string
-  title: string
-  category: string
-  tags: string[]
-  source: string | null
-  imageUrl: string | null
-  summary: string | null
-  modulesJson: string | null
-  copyJson: string | null
-  styleJson: string | null
-  scoreQuality: number
-  scoreVisual: number
-  scoreConversion: number
-  usageCount: number
-  lastUsedAt: string | null
-  createdAt: string
-  updatedAt: string
-}
-
-export type DetailPageSampleRetrieveDto = {
-  sample: DetailPageSampleDto
-  score: number
-}
-
-export type DetailPageSampleRetrieveResponseDto = {
-  items: DetailPageSampleRetrieveDto[]
-  contextSnippet: string
-}
-
-export type DetailPageEvolutionSummaryDto = {
-  sampleCount: number
-  retrievalCount7d: number
-  feedbackCount7d: number
-  avgOverallScore: number
-  avgEditRatio: number
-}
-
-export type DetailPageEvolutionRunResponseDto = {
-  runId: string
-  action: 'ready_for_optimizer' | 'skip'
-  metrics: DetailPageEvolutionSummaryDto & {
-    minFeedbacks: number
-    hasEnoughFeedbacks: boolean
-    weakCategories: Array<{
-      category: string
-      avgOverallScore: number
-      feedbackCount: number
-    }>
-  }
-  createdAt: string
-}
-
-export async function listDetailPageSamples(params?: {
-  category?: string
-  limit?: number
-}): Promise<DetailPageSampleDto[]> {
-  const qs = new URLSearchParams()
-  if (params?.category) qs.set('category', params.category)
-  if (typeof params?.limit === 'number' && Number.isFinite(params.limit)) qs.set('limit', String(Math.trunc(params.limit)))
-  const url = qs.toString() ? `${API_BASE}/commerce/detail-page-samples?${qs.toString()}` : `${API_BASE}/commerce/detail-page-samples`
-  const r = await apiFetch(url, withAuth())
-  if (!r.ok) throw new Error(`list detail page samples failed: ${r.status}`)
-  return r.json()
-}
-
-export async function upsertDetailPageSample(payload: {
-  id?: string
-  title: string
-  category: string
-  tags?: string[]
-  source?: string
-  imageUrl?: string
-  summary?: string
-  modulesJson?: string
-  copyJson?: string
-  styleJson?: string
-  scoreQuality?: number
-  scoreVisual?: number
-  scoreConversion?: number
-}): Promise<DetailPageSampleDto> {
-  const r = await apiFetch(`${API_BASE}/commerce/detail-page-samples`, withAuth({
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  }))
-  if (!r.ok) {
-    const body = await r.json().catch(() => ({}))
-    const msg = body?.message || body?.error || `upsert detail page sample failed: ${r.status}`
-    throw new Error(msg)
-  }
-  return r.json()
-}
-
-export async function deleteDetailPageSample(sampleId: string): Promise<void> {
-  const r = await apiFetch(`${API_BASE}/commerce/detail-page-samples/${encodeURIComponent(sampleId)}`, withAuth({ method: 'DELETE' }))
-  if (!r.ok) throw new Error(`delete detail page sample failed: ${r.status}`)
-}
-
-export async function retrieveDetailPageSamples(payload: {
-  query?: string
-  category?: string
-  limit?: number
-}): Promise<DetailPageSampleRetrieveResponseDto> {
-  const r = await apiFetch(`${API_BASE}/commerce/detail-page-samples/retrieve`, withAuth({
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  }))
-  if (!r.ok) {
-    const body = await r.json().catch(() => ({}))
-    const msg = body?.message || body?.error || `retrieve detail page samples failed: ${r.status}`
-    throw new Error(msg)
-  }
-  return r.json()
-}
-
-export async function createDetailPageFeedback(payload: {
-  generationId?: string
-  sampleIds: string[]
-  scoreOverall: number
-  scoreStructure?: number
-  scoreVisual?: number
-  scoreConversion?: number
-  editRatio?: number
-  note?: string
-}): Promise<{ inserted: number }> {
-  const r = await apiFetch(`${API_BASE}/commerce/detail-page-feedback`, withAuth({
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  }))
-  if (!r.ok) {
-    const body = await r.json().catch(() => ({}))
-    const msg = body?.message || body?.error || `create detail page feedback failed: ${r.status}`
-    throw new Error(msg)
-  }
-  return r.json()
-}
-
-export async function getDetailPageEvolutionSummary(): Promise<DetailPageEvolutionSummaryDto> {
-  const r = await apiFetch(`${API_BASE}/commerce/detail-page-evolution/summary`, withAuth())
-  if (!r.ok) throw new Error(`get detail page evolution summary failed: ${r.status}`)
-  return r.json()
-}
-
-export async function runDetailPageEvolution(payload?: {
-  minFeedbacks?: number
-}): Promise<DetailPageEvolutionRunResponseDto> {
-  const r = await apiFetch(`${API_BASE}/commerce/detail-page-evolution/run`, withAuth({
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload || {}),
-  }))
-  if (!r.ok) {
-    const body = await r.json().catch(() => ({}))
-    const msg = body?.message || body?.error || `run detail page evolution failed: ${r.status}`
-    throw new Error(msg)
-  }
-  return r.json()
-}
-
 export type MemoryScopeType = 'user' | 'project' | 'book' | 'chapter' | 'session' | 'task'
 export type MemoryEntryType = 'preference' | 'domain_fact' | 'artifact_ref' | 'summary'
 export type MemoryStatus = 'active' | 'archived' | 'superseded'
@@ -11120,23 +8406,6 @@ export type ProjectChatArtifactAssetDto = {
   taskId: string | null
 }
 
-export type ProjectChatArtifactTurnDto = {
-  assistantMessageId: string
-  createdAt: string
-  userText: string | null
-  assistantText: string
-  assets: ProjectChatArtifactAssetDto[]
-}
-
-export type ProjectChatArtifactSessionDto = {
-  sessionId: string
-  sessionKey: string
-  updatedAt: string
-  lane: string
-  skillId: string
-  turns: ProjectChatArtifactTurnDto[]
-}
-
 export type ChatSessionSummaryDto = {
   sessionId: string
   sessionKey: string
@@ -11165,35 +8434,15 @@ export async function listProjectChatSessions(
   return data.items
 }
 
-export type ProjectChatArtifactSessionsRequestDto = {
-  projectId: string
-  flowId?: string
-  limitSessions?: number
-  limitTurns?: number
-}
-
-export type ProjectChatArtifactSessionsResponseDto = {
-  items: ProjectChatArtifactSessionDto[]
-}
-
-export async function listProjectChatArtifactSessions(
-  payload: ProjectChatArtifactSessionsRequestDto,
-): Promise<ProjectChatArtifactSessionsResponseDto> {
-  const r = await apiFetch(`${API_BASE}/memory/project-chat-artifacts`, withAuth({
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  }))
-  if (!r.ok) await throwApiError(r, '获取项目对话产物历史失败')
-  return await r.json() as ProjectChatArtifactSessionsResponseDto
-}
-
 export type PublicConversationMessageDto = {
   id: string
   role: 'user' | 'assistant'
   content: string
   assets: ProjectChatArtifactAssetDto[]
   createdAt: string
+  // 首页生图 / 生视频回合的消息带创作模式与原 clientTurnId，历史据此还原重试、媒体操作，并让重试替换同一条记录。
+  generationKind?: 'image' | 'video'
+  clientTurnId?: string
 }
 
 export type PublicConversationSessionDto = {
@@ -11207,10 +8456,33 @@ export type PublicConversationResponseDto = {
   sessions: PublicConversationSessionDto[]
 }
 
-export async function listHomeChatSessions(signal?: AbortSignal): Promise<ChatSessionSummaryDto[]> {
+export type HomeChatSessionSummaryDto = ChatSessionSummaryDto & {
+  title: string | null
+}
+
+export type HomeChatTurnAssetDto = {
+  type: 'image' | 'video'
+  url: string
+  thumbnailUrl?: string
+  title?: string
+}
+
+export type HomeChatTurnWriteDto = {
+  clientTurnId: string
+  kind: 'image' | 'video'
+  prompt: string
+  referenceImages?: string[]
+  modelKey?: string
+  taskId?: string
+} & (
+  { status: 'succeeded'; assets: HomeChatTurnAssetDto[] }
+  | { status: 'failed'; message: string }
+)
+
+export async function listHomeChatSessions(signal?: AbortSignal): Promise<HomeChatSessionSummaryDto[]> {
   const response = await apiFetch(`${API_BASE}/memory/home-sessions`, withAuth({ signal }))
   if (!response.ok) await throwApiError(response, '无法读取最近会话')
-  const data = await response.json() as { items: ChatSessionSummaryDto[] }
+  const data = await response.json() as { items: HomeChatSessionSummaryDto[] }
   return data.items
 }
 
@@ -11218,6 +8490,31 @@ export async function getHomeChatSession(sessionKey: string, signal?: AbortSigna
   const response = await apiFetch(`${API_BASE}/memory/home-sessions/${encodeURIComponent(sessionKey)}`, withAuth({ signal }))
   if (!response.ok) await throwApiError(response, '无法打开该会话')
   return await response.json() as PublicConversationSessionDto
+}
+
+export async function renameHomeChatSession(sessionKey: string, title: string): Promise<HomeChatSessionSummaryDto> {
+  const response = await apiFetch(`${API_BASE}/memory/home-sessions/${encodeURIComponent(sessionKey)}`, withAuth({
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title }),
+  }))
+  if (!response.ok) await throwApiError(response, '无法重命名该会话')
+  return await response.json() as HomeChatSessionSummaryDto
+}
+
+export async function deleteHomeChatSession(sessionKey: string): Promise<void> {
+  const response = await apiFetch(`${API_BASE}/memory/home-sessions/${encodeURIComponent(sessionKey)}`, withAuth({ method: 'DELETE' }))
+  if (!response.ok) await throwApiError(response, '无法删除该会话')
+}
+
+// 同一 clientTurnId 重复提交会替换上一次的结果，所以重试不会在对话里留下重复的用户消息。
+export async function appendHomeChatSessionTurn(sessionKey: string, turn: HomeChatTurnWriteDto): Promise<void> {
+  const response = await apiFetch(`${API_BASE}/memory/home-sessions/${encodeURIComponent(sessionKey)}/turns`, withAuth({
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(turn),
+  }))
+  if (!response.ok) await throwApiError(response, '无法保存这次生成结果')
 }
 
 export async function getPublicProjectConversation(
@@ -11238,28 +8535,7 @@ export async function getPublicProjectConversation(
   return await r.json() as PublicConversationResponseDto
 }
 
-export async function getPublicProjectChatSessions(projectId: string): Promise<ProjectChatArtifactSessionsResponseDto> {
-  const r = await apiFetch(`${API_BASE}/projects/${encodeURIComponent(projectId)}/chat`, {
-    headers: { 'Content-Type': 'application/json' },
-  })
-  if (!r.ok) await throwApiError(r, '获取项目对话历史失败')
-  return await r.json() as ProjectChatArtifactSessionsResponseDto
-}
-
 // ── Project Cover Meta ──────────────────────────────────────────────────────
-
-export async function fetchProjectCoverImageUrl(projectId: string): Promise<string | null> {
-  const trimmed = projectId.trim()
-  if (!trimmed) return null
-  try {
-    const { items } = await listServerAssets({ projectId: trimmed, kind: 'projectCoverMeta', limit: 1 })
-    const imageUrl = String(items[0]?.data?.imageUrl || '').trim()
-    if (imageUrl) return imageUrl
-  } catch {
-    // non-critical
-  }
-  return null
-}
 
 export async function saveProjectCoverMeta(projectId: string, imageUrl: string): Promise<void> {
   const trimmedProject = projectId.trim()
@@ -11311,126 +8587,6 @@ export async function getReferralStats(): Promise<ReferralStatsDto> {
   const r = await apiFetch(`${API_BASE}/api/referral/stats`, withAuth())
   if (!r.ok) await throwApiError(r, 'stats load failed')
   return await r.json() as ReferralStatsDto
-}
-
-export type AdminReferralConfigDto = {
-  id: number
-  enabled: number
-  title: string
-  body: string
-  cta_text: string
-  image_url: string | null
-  invitee_welcome_credits: number
-  anti_self_check: number
-  anti_self_window_days: number
-  updated_at: string
-}
-
-export async function adminGetReferralConfig(): Promise<AdminReferralConfigDto> {
-  const r = await apiFetch(`${API_BASE}/admin/referral/config`, withAuth())
-  if (!r.ok) await throwApiError(r, 'config load failed')
-  return await r.json() as AdminReferralConfigDto
-}
-
-export async function adminUpdateReferralConfig(
-  patch: Partial<AdminReferralConfigDto>,
-): Promise<AdminReferralConfigDto> {
-  const r = await apiFetch(`${API_BASE}/admin/referral/config`, withAuth({
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(patch),
-  }))
-  if (!r.ok) await throwApiError(r, 'config save failed')
-  return await r.json() as AdminReferralConfigDto
-}
-
-export async function adminRegenerateReferralImage(): Promise<AdminReferralConfigDto> {
-  const r = await apiFetch(`${API_BASE}/admin/referral/image:regenerate`, withAuth({
-    method: 'POST',
-  }))
-  if (!r.ok) await throwApiError(r, 'image generate failed')
-  return await r.json() as AdminReferralConfigDto
-}
-
-export type AdminReferralOverviewRowDto = {
-  referrer_user_id: string
-  referrer_login: string | null
-  referrer_phone: string | null
-  referrer_invite_code: string | null
-  invitee_count: number
-  total_granted_credits: number
-  last_grant_at: string | null
-}
-
-export type AdminReferralBindingRowDto = {
-  invitee_user_id: string
-  invitee_login: string | null
-  invitee_phone: string | null
-  referrer_user_id: string
-  referrer_login: string | null
-  referrer_phone: string | null
-  referrer_bound_at: string | null
-  invitee_grant_total: number
-}
-
-export type AdminReferralGrantRowDto = {
-  id: string
-  source_topup_ledger_id: string
-  referrer_user_id: string
-  referrer_login: string | null
-  invitee_user_id: string
-  invitee_login: string | null
-  kind: 'welcome_bonus'
-  granted_credits: number
-  ledger_entry_id: string
-  created_at: string
-}
-
-export async function adminListReferralOverview(opts?: { limit?: number; search?: string }): Promise<{ items: AdminReferralOverviewRowDto[] }> {
-  const params = new URLSearchParams()
-  if (opts?.limit) params.set('limit', String(opts.limit))
-  if (opts?.search) params.set('search', opts.search)
-  const qs = params.toString()
-  const r = await apiFetch(`${API_BASE}/admin/referral/overview${qs ? `?${qs}` : ''}`, withAuth())
-  if (!r.ok) await throwApiError(r, 'overview load failed')
-  return await r.json() as { items: AdminReferralOverviewRowDto[] }
-}
-
-export async function adminListReferralBindings(opts?: { referrerUserId?: string; limit?: number }): Promise<{ items: AdminReferralBindingRowDto[] }> {
-  const params = new URLSearchParams()
-  if (opts?.referrerUserId) params.set('referrerUserId', opts.referrerUserId)
-  if (opts?.limit) params.set('limit', String(opts.limit))
-  const qs = params.toString()
-  const r = await apiFetch(`${API_BASE}/admin/referral/bindings${qs ? `?${qs}` : ''}`, withAuth())
-  if (!r.ok) await throwApiError(r, 'bindings load failed')
-  return await r.json() as { items: AdminReferralBindingRowDto[] }
-}
-
-export async function adminListReferralGrants(opts?: { referrerUserId?: string; limit?: number }): Promise<{ items: AdminReferralGrantRowDto[] }> {
-  const params = new URLSearchParams()
-  if (opts?.referrerUserId) params.set('referrerUserId', opts.referrerUserId)
-  if (opts?.limit) params.set('limit', String(opts.limit))
-  const qs = params.toString()
-  const r = await apiFetch(`${API_BASE}/admin/referral/grants${qs ? `?${qs}` : ''}`, withAuth())
-  if (!r.ok) await throwApiError(r, 'grants load failed')
-  return await r.json() as { items: AdminReferralGrantRowDto[] }
-}
-
-// ── 用户通知偏好 ──────────────────────────────────────────────────────────────
-
-export async function getNotificationPreferences(): Promise<{ emailMarketing: boolean }> {
-  const r = await apiFetch(`${API_BASE}/auth/notification-preferences`, withAuth())
-  if (!r.ok) await throwApiError(r, '获取通知偏好失败')
-  return await r.json() as { emailMarketing: boolean }
-}
-
-export async function updateNotificationPreferences(prefs: { emailMarketing: boolean }): Promise<void> {
-  const r = await apiFetch(`${API_BASE}/auth/notification-preferences`, withAuth({
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(prefs),
-  }))
-  if (!r.ok) await throwApiError(r, '更新通知偏好失败')
 }
 
 // ── 管理员邮件群发 ─────────────────────────────────────────────────────────────

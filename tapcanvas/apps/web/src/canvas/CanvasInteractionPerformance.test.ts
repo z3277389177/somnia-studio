@@ -36,7 +36,7 @@ describe('viewport-moving handle geometry', () => {
   })
 
   it('never gives a motion-state rule a universal subject (whole-subtree style recalc per gesture)', () => {
-    const files = ['src/canvas/CanvasInteractionPerformance.css', 'src/styles.css', 'src/light.css', 'src/dark.css']
+    const files = ['src/canvas/CanvasInteractionPerformance.css', 'src/styles.css', 'src/dark.css']
     const offenders = files.flatMap((file) => readFileSync(resolve(process.cwd(), file), 'utf8')
       .replace(/\/\*[\s\S]*?\*\//g, '')
       .split('}')
@@ -96,7 +96,6 @@ describe('node selection feedback', () => {
     const edgeCssFiles = [
       'src/styles.css',
       'src/dark.css',
-      'src/light.css',
       'src/canvas/edges/workflowEdgeVisuals.css',
     ]
     const animatedEdgeRules = edgeCssFiles.flatMap((file) => readFileSync(resolve(process.cwd(), file), 'utf8')

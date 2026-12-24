@@ -9,13 +9,10 @@ import { projectRouter } from "./modules/project/project.routes";
 import { communityRouter } from "./modules/community/community.routes";
 import { chapterRouter } from "./modules/chapter/chapter.routes";
 import { flowRouter } from "./modules/flow/flow.routes";
-import { modelRouter } from "./modules/model/model.routes";
-import { modelCatalogRouter } from "./modules/model-catalog/model-catalog.routes";
 import { museModelsRouter } from "./modules/muse-pool/muse-models.routes";
-import { MUSE_POOL_API_PATH, MUSE_POOL_PROXY_PATH, musePoolRouter } from "./modules/muse-pool/muse-pool.routes";
+import { MUSE_POOL_PROXY_PATH, musePoolRouter } from "./modules/muse-pool/muse-pool.routes";
 import { aiRouter, adminAiRouter } from "./modules/ai/ai.routes";
 import { agentsRouter, adminAgentsRouter } from "./modules/agents/agents.routes";
-import { knowledgeAdminRouter } from "./modules/knowledge-admin/knowledge-admin.routes";
 import { draftRouter } from "./modules/draft/draft.routes";
 import { assetRouter } from "./modules/asset/asset.routes";
 import { projectDirectoryRouter } from "./modules/project-directory/project-directory.routes";
@@ -36,11 +33,8 @@ import { productRouter } from "./modules/product/product.routes";
 import { commerceRouter } from "./modules/commerce/commerce.routes";
 import { materialRouter } from "./modules/material/material.routes";
 import { memoryRouter } from "./modules/memory/memory.routes";
-import { dreaminaRouter } from "./modules/dreamina/dreamina.routes";
-import { larkRouter } from "./modules/lark/lark.routes";
 import type { AppContext, AppEnv } from "./types";
 import { browserOriginGuard, resolveAllowedCorsOrigin } from "./middleware/http-security";
-import { registerDemoTasksOpenApi } from "./openapi/demoTasks.openapi";
 import {
 	API_DOCS_ZH_MD,
 	renderCopyableDocsHtml,
@@ -48,15 +42,9 @@ import {
 } from "./openapi/docs.zh";
 import { installDomParserIfNeeded } from "./polyfills/domparser";
 import { internalRouter } from "./modules/internal/internal.routes";
-import { registerConsultRoute } from "./modules/consult/consult.routes";
 import { accountAdminRouter, accountRouter } from "./modules/account/account.routes";
 import { getRuntimeLifecycleStatus } from "./platform/node/runtime-lifecycle";
 import {
-	codexPairingPublicRouter,
-	codexRouter,
-} from "./modules/codex/codex.routes";
-import {
-	promptLibraryAdminRouter,
 	promptLibraryRouter,
 } from "./modules/prompt-library/prompt-library.routes";
 
@@ -113,9 +101,7 @@ export async function createTapCanvasApp(): Promise<OpenAPIHono<AppEnv>> {
 	app.use("*", (c, next) => {
 		// 号池导入和更新可能携带 Cookie 与代理密码，跳过完整 HTTP 日志。
 		const path = c.req.path;
-		const sensitive = [MUSE_POOL_API_PATH, MUSE_POOL_PROXY_PATH].some(
-			(prefix) => path === prefix || path.startsWith(`${prefix}/`),
-		);
+		const sensitive = path === MUSE_POOL_PROXY_PATH || path.startsWith(`${MUSE_POOL_PROXY_PATH}/`);
 		return sensitive ? next() : httpDebugLoggerMiddleware(c, next);
 	});
 
@@ -177,7 +163,7 @@ export async function createTapCanvasApp(): Promise<OpenAPIHono<AppEnv>> {
 	app.get("/", (c) =>
 		c.html(
 			renderCopyableDocsHtml({
-				title: "TapCanvas 接口文档（可一键复制）",
+				title: "Somnia Studio 接口文档（可一键复制）",
 				markdown: API_DOCS_ZH_MD,
 				openapiJsonUrl: "/openapi.json",
 				rawMarkdownUrl: "/docs.md",
@@ -228,9 +214,6 @@ export async function createTapCanvasApp(): Promise<OpenAPIHono<AppEnv>> {
 		);
 	});
 
-	// Demo Tasks OpenAPI endpoints
-	registerDemoTasksOpenApi(app);
-
 	// OpenAPI schema
 	// NOTE: `doc31()` only includes routes registered on this `app` instance via `app.openapi(...)`.
 	// We also expose Public API routes under `/public/*` via a sub-router, so we merge its OpenAPI doc here.
@@ -238,7 +221,7 @@ export async function createTapCanvasApp(): Promise<OpenAPIHono<AppEnv>> {
 		const config = {
 			openapi: "3.1.0",
 			info: {
-				title: "TapCanvas Hono API",
+				title: "Somnia Studio Hono API",
 				version: "0.1.0",
 			},
 		};
@@ -310,7 +293,7 @@ export async function createTapCanvasApp(): Promise<OpenAPIHono<AppEnv>> {
 		const config = {
 			openapi: "3.1.0",
 			info: {
-				title: "TapCanvas Public API",
+				title: "Somnia Studio Public API",
 				version: "0.1.0",
 			},
 		};
@@ -331,16 +314,10 @@ export async function createTapCanvasApp(): Promise<OpenAPIHono<AppEnv>> {
 	app.route("/auth", authRouter);
 	app.route("/account", accountRouter);
 	app.route("/admin/account", accountAdminRouter);
-	app.route(MUSE_POOL_API_PATH, musePoolRouter);
 	app.route(MUSE_POOL_PROXY_PATH, musePoolRouter);
-
-	// Public consult API (no auth — for external business Q&A)
-	registerConsultRoute(app);
 
 	// External API keys & public endpoints
 	app.route("/api-keys", apiKeyRouter);
-	// One-time bootstrap route precedes the API-key-protected /public router.
-	app.route("/public/codex/pairings", codexPairingPublicRouter);
 	app.route("/public", publicApiRouter);
 
 	// Project & Flow routes
@@ -354,11 +331,7 @@ export async function createTapCanvasApp(): Promise<OpenAPIHono<AppEnv>> {
 
 	// Sora routes
 
-	// Model routes
-	app.route("/models", modelRouter);
-
-	// Model catalog (admin-configurable)
-	app.route("/model-catalog", modelCatalogRouter);
+	// Muse pool models (status toggle is admin-only; pricing lives in billing)
 	app.route("/muse-models", museModelsRouter);
 
 	// AI helper routes (prompt samples)
@@ -368,7 +341,6 @@ export async function createTapCanvasApp(): Promise<OpenAPIHono<AppEnv>> {
 	// Agents: skills & presets
 	app.route("/agents", agentsRouter);
 	app.route("/admin/agents", adminAgentsRouter);
-	app.route("/admin/knowledge", knowledgeAdminRouter);
 
 	// Draft suggestion routes
 	app.route("/drafts", draftRouter);
@@ -396,13 +368,9 @@ export async function createTapCanvasApp(): Promise<OpenAPIHono<AppEnv>> {
 
 	// Project management (admin only)
 	app.route("/admin/projects", projectAdminRouter);
-	app.route("/admin/prompt-library", promptLibraryAdminRouter);
 
 	// Unified task routes
 	app.route("/tasks", taskRouter);
-	// Host-side Codex control plane. The worker itself polls /public/codex/*.
-	app.route("/codex", codexRouter);
-
 	// Workflow execution routes (n8n-like)
 	app.route("/executions", executionRouter);
 	app.route("/workflow-triggers", workflowTriggerRouter);
@@ -412,8 +380,6 @@ export async function createTapCanvasApp(): Promise<OpenAPIHono<AppEnv>> {
 	app.route("/commerce", commerceRouter);
 	app.route("/materials", materialRouter);
 	app.route("/memory", memoryRouter);
-	app.route("/dreamina", dreaminaRouter);
-	app.route("/lark", larkRouter);
 	// Internal ops endpoints (token protected; not in OpenAPI docs)
 	app.route("/internal", internalRouter);
 

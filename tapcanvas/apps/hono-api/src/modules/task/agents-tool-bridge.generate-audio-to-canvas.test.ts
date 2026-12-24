@@ -4,7 +4,6 @@ import type { AppContext } from "../../types";
 import type { FlowRow } from "../flow/flow.repo";
 
 const {
-  mockedSynthesizeSpeechToStorage,
   mockedRequireSelectableAudioModel,
   mockedPersistFlowPatch,
   mockedRegisterGeneratedMediaAsset,
@@ -12,7 +11,6 @@ const {
   mockedSynthesizeDoubaoSpeechToStorage,
   mockedListDoubaoSeedAudioVoices,
 } = vi.hoisted(() => ({
-  mockedSynthesizeSpeechToStorage: vi.fn(),
   mockedRequireSelectableAudioModel: vi.fn(),
   mockedPersistFlowPatch: vi.fn(),
   mockedRegisterGeneratedMediaAsset: vi.fn(),
@@ -22,10 +20,8 @@ const {
 }));
 
 vi.mock("../apiKey/audio-speech", () => ({
-  synthesizeSpeechToStorage: mockedSynthesizeSpeechToStorage,
   synthesizeDoubaoSpeechToStorage: mockedSynthesizeDoubaoSpeechToStorage,
   isDoubaoSpeechModel: mockedIsDoubaoSpeechModel,
-  generateMusicToStorage: vi.fn(),
 }));
 
 vi.mock("../muse-pool/muse-audio-model", () => ({
@@ -53,23 +49,22 @@ import { generateAudioToCanvas } from "./agents-tool-bridge.generate-audio-to-ca
 
 describe("generateAudioToCanvas asset contract", () => {
   beforeEach(() => {
-    mockedSynthesizeSpeechToStorage.mockReset();
     mockedRequireSelectableAudioModel.mockReset();
     mockedPersistFlowPatch.mockReset();
     mockedRegisterGeneratedMediaAsset.mockReset();
     mockedIsDoubaoSpeechModel.mockReset();
     mockedSynthesizeDoubaoSpeechToStorage.mockReset();
     mockedListDoubaoSeedAudioVoices.mockReset();
-		mockedIsDoubaoSpeechModel.mockReturnValue(false);
-		mockedListDoubaoSeedAudioVoices.mockResolvedValue([]);
-    mockedRequireSelectableAudioModel.mockResolvedValue({
-      requestModelKey: "speech-model-1",
-      tags: [],
-    });
-    mockedSynthesizeSpeechToStorage.mockResolvedValue({
+    mockedIsDoubaoSpeechModel.mockReturnValue(true);
+    mockedListDoubaoSeedAudioVoices.mockResolvedValue([{ id: "voice-1", name: "音色一" }]);
+    mockedSynthesizeDoubaoSpeechToStorage.mockResolvedValue({
       url: "https://assets.example.com/voice.mp3",
       durationSec: 4.5,
       voiceId: "voice-1",
+    });
+    mockedRequireSelectableAudioModel.mockResolvedValue({
+      requestModelKey: "speech-model-1",
+      tags: [],
     });
     mockedRegisterGeneratedMediaAsset.mockResolvedValue("asset-audio-1");
     mockedPersistFlowPatch.mockResolvedValue(undefined);

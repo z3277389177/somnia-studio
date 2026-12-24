@@ -39,28 +39,6 @@ export interface MuseModelDto {
   videoAnalysisPricing?: unknown
 }
 
-export interface ModelCatalogVendorDto {
-  key: string
-  name: string
-  enabled: boolean
-  baseUrlHost?: string | null
-  hasApiKey?: boolean
-  apiKeyEnabled?: boolean
-}
-
-export interface ModelCatalogModelDto {
-  modelKey: string
-  vendorKey: string
-  labelZh: string
-  kind: string
-  enabled: boolean
-  pricing?: {
-    cost?: number
-    enabled?: boolean
-    specCosts?: Array<{ specKey: string; cost: number; enabled: boolean }>
-  } | null
-}
-
 export interface BillingModelOption {
   modelKey: string
   labelZh: string
@@ -95,14 +73,6 @@ export function updateMuseModelStatus(modelKey: string, enabled: boolean) {
     method: 'PUT',
     body: { modelKey, enabled },
   })
-}
-
-export function listCatalogVendors() {
-  return apiRequest<ModelCatalogVendorDto[]>('/model-catalog/vendors')
-}
-
-export function listCatalogModels(query?: { vendorKey?: string; kind?: string }) {
-  return apiRequest<ModelCatalogModelDto[]>('/model-catalog/models', { query })
 }
 
 export function listBillingModels() {

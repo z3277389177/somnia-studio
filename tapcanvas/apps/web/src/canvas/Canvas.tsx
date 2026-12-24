@@ -1,3 +1,4 @@
+import { StardustGlow } from '../ui/StardustGlow'
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { CanvasWorkspace } from './workbench/CanvasWorkspace'
 import { useWorkbenchViewStore } from './workbench/workbenchViewStore'
@@ -5,6 +6,7 @@ import { useProjectImageSettingsStore } from './projectImageSettingsStore'
 import {
   ReactFlow,
   Background,
+  BackgroundVariant,
   MiniMap,
   applyNodeChanges,
   useReactFlow,
@@ -378,7 +380,6 @@ type CanvasInnerProps = {
   onPerformanceApiReady?: (api: CanvasPerformanceApi | null) => void
 }
 
-type CanvasStyle = React.CSSProperties & Record<'--tc-spotlight-radius', string>
 type CanvasMiniMapProps = React.ComponentProps<typeof MiniMap>
 type CanvasMiniMapClick = NonNullable<CanvasMiniMapProps['onClick']>
 type CanvasMiniMapNodeClick = NonNullable<CanvasMiniMapProps['onNodeClick']>
@@ -540,15 +541,14 @@ function CanvasInner({
   const resolvedColorScheme = colorScheme === 'auto' ? 'dark' : colorScheme
   const isDarkCanvas = resolvedColorScheme === 'dark'
   const { backgroundGridColor } = buildCanvasThemeColors(theme, resolvedColorScheme)
-  const canvasStyle = useMemo<CanvasStyle>(() => ({
+  const canvasStyle = useMemo<React.CSSProperties>(() => ({
     height: '100%',
     width: '100%',
     position: 'relative',
     overflow: 'hidden',
-    '--tc-spotlight-radius': isDarkCanvas ? '180px' : '168px',
-  }), [isDarkCanvas])
+  }), [])
   const connectionLineStyle = useMemo(() => ({
-    stroke: isDarkCanvas ? 'rgba(255,255,255,0.32)' : 'rgba(17,18,21,0.82)',
+    stroke: isDarkCanvas ? 'var(--tc-color-lavender)' : 'rgba(17,18,21,0.82)',
     strokeWidth: 2,
     strokeLinecap: 'round' as const,
   }), [isDarkCanvas])
@@ -631,9 +631,6 @@ function CanvasInner({
   const imageSyncingRef = useRef<Set<string>>(new Set())
   const rootRef = useRef<HTMLDivElement | null>(null)
   const viewportMovingRef = useRef(false)
-  const spotlightCircleRef = useRef<HTMLDivElement | null>(null)
-  const spotlightFrameRef = useRef<number | null>(null)
-  const spotlightClientPointRef = useRef<{ x: number; y: number } | null>(null)
   const lastMeasuredCanvasWidthRef = useRef<number | null>(null)
   const multiSourceNodeIdsRef = useRef<string[]>([])
   const initialFitAppliedRef = useRef(false)
@@ -654,39 +651,6 @@ function CanvasInner({
 
   const isImageFile = (file: File) => Boolean(file?.type?.startsWith('image/'))
   const isVideoFile = (file: File) => Boolean(file?.type?.startsWith('video/'))
-
-  // spotlight 圆形 div 通过 ref 直接访问，CSS variables 写入该元素，
-  // 配合 @property { inherits: false } 令变量变更仅触发该单个元素的样式重算
-  const getSpotlightEl = useCallback((): HTMLElement | null => {
-    return spotlightCircleRef.current
-  }, [])
-
-  const setSpotlightVisible = useCallback((visible: boolean) => {
-    const el = getSpotlightEl()
-    if (!el) return
-    el.style.setProperty('--tc-spotlight-opacity', visible ? '1' : '0')
-  }, [getSpotlightEl])
-
-  const flushSpotlightPosition = useCallback(() => {
-    spotlightFrameRef.current = null
-    if (viewportMovingRef.current) return
-    const root = rootRef.current
-    const el = getSpotlightEl()
-    const point = spotlightClientPointRef.current
-    if (!root || !el || !point) return
-    const rect = root.getBoundingClientRect()
-    if (rect.width <= 0 || rect.height <= 0) return
-    const localX = Math.max(0, Math.min(rect.width, point.x - rect.left))
-    const localY = Math.max(0, Math.min(rect.height, point.y - rect.top))
-    el.style.setProperty('--tc-spotlight-x', `${Math.round(localX)}px`)
-    el.style.setProperty('--tc-spotlight-y', `${Math.round(localY)}px`)
-  }, [getSpotlightEl])
-
-  const queueSpotlightPosition = useCallback((clientX: number, clientY: number) => {
-    spotlightClientPointRef.current = { x: clientX, y: clientY }
-    if (spotlightFrameRef.current !== null) return
-    spotlightFrameRef.current = window.requestAnimationFrame(flushSpotlightPosition)
-  }, [flushSpotlightPosition])
 
   // Large canvases use one coherent rendering path: React Flow owns visible-node
   // virtualization, while the node layer owns low-zoom LOD. Keeping culling inside
@@ -718,8 +682,7 @@ function CanvasInner({
     rootRef.current?.setAttribute('data-viewport-moving', 'true')
     setCanvasViewportMoving(true)
     resourceManager.setViewportMoving(true)
-    setSpotlightVisible(false)
-  }, [setSpotlightVisible, beginMovement])
+  }, [beginMovement])
   const onCanvasMove = useCallback((_evt: MouseEvent | TouchEvent | null, vp: Viewport) => {
     updateZoom(vp.zoom)
     const start = moveGestureStartRef.current
@@ -759,7 +722,6 @@ function CanvasInner({
     updateZoom(vp.zoom)
     setCanvasViewport(vp)
     resourceManager.setViewportZoom(vp.zoom)
-    setSpotlightVisible(true)
     vpMovingEndTimerRef.current = setTimeout(() => {
       viewportMovingRef.current = false
       rootRef.current?.setAttribute('data-viewport-moving', 'false')
@@ -771,17 +733,10 @@ function CanvasInner({
       // this notification inside rAF strands newly virtualized images on their
       // transparent placeholder and presents as local black blocks.
       setCanvasViewportMoving(false)
-      requestAnimationFrame(() => {
-        const lastPointer = lastPointerScreenRef.current
-        if (lastPointer) queueSpotlightPosition(lastPointer.x, lastPointer.y)
-      })
     }, 200)
-  }, [updateZoom, setCanvasViewport, queueSpotlightPosition, setSpotlightVisible, settleMovement])
+  }, [updateZoom, setCanvasViewport, settleMovement])
 
   useEffect(() => () => {
-    if (spotlightFrameRef.current !== null) {
-      window.cancelAnimationFrame(spotlightFrameRef.current)
-    }
     if (vpMovingEndTimerRef.current !== null) {
       clearTimeout(vpMovingEndTimerRef.current)
     }
@@ -792,7 +747,6 @@ function CanvasInner({
     return () => {
       viewportMovingRef.current = false
       rootRef.current?.removeAttribute('data-viewport-moving')
-      spotlightCircleRef.current = null
       setCanvasViewportMoving(false)
       setCanvasNodeDragging(false)
       resourceManager.setViewportMoving(false)
@@ -3598,8 +3552,8 @@ function CanvasInner({
       const targetNode = nodesById.get(e.target)
       const active = shouldHighlightSelectedEdges && (selectedIds.has(e.source) || selectedIds.has(e.target))
       const opacity = active ? 1 : 0.5
-      // 选中相邻边规格对齐 Neowow：白 50% / 2.5px（.vue-flow__edge.selected 同款）。
-      const stroke = active ? (isDarkCanvas ? 'rgba(255,255,255,0.5)' : '#141416') : undefined
+      // 暖金描边标出连接到所选节点的边。
+      const stroke = active ? (isDarkCanvas ? 'var(--tc-color-gold)' : '#141416') : undefined
       // 生成中流光（对齐 Neowow edge comet）：目标节点 running 时边加流动 dash 类。
       const flowing = (targetNode?.data as { status?: string } | undefined)?.status === 'running'
       const cached = prev.get(e.id)
@@ -3879,21 +3833,11 @@ function CanvasInner({
         data-heavy-selection-dragging={heavySelectionDragging ? 'true' : 'false'}
         data-tour="canvas"
         ref={rootRef}
-        onMouseEnter={(e) => {
-          queueSpotlightPosition(e.clientX, e.clientY)
-          setSpotlightVisible(true)
-        }}
-        onMouseLeave={() => {
-          setSpotlightVisible(false)
-        }}
         onMouseMove={(e) => {
           cancelAnimationFrame(previewLineRafRef.current)
           const x = e.clientX, y = e.clientY
           previewLineRafRef.current = requestAnimationFrame(() => {
             lastPointerScreenRef.current = { x, y }
-            if (!viewportMovingRef.current) {
-              queueSpotlightPosition(x, y)
-            }
             if (isConnecting) setMouse({ x, y })
             const sc = usePresenceStore.getState().sendCursor
             if (sc) {
@@ -4107,8 +4051,13 @@ function CanvasInner({
           isDarkCanvas={isDarkCanvas}
         />
         {showGrid && (
-          <Background id="tc-canvas-grid-base" className="tc-canvas__background" gap={24} size={1} color={backgroundGridColor} />
+          <>
+            <Background id="tc-canvas-grid-dust" gap={31} size={1} color={isDarkCanvas ? '#b8a8fb45' : backgroundGridColor} />
+            <Background id="tc-canvas-grid-stars" variant={BackgroundVariant.Cross} gap={73} offset={12}
+              size={4} lineWidth={0.85} color={isDarkCanvas ? '#e6b86a4f' : backgroundGridColor} />
+          </>
         )}
+        <StardustGlow hostRef={rootRef} />
         <CanvasCursorOverlay />
       </ReactFlow>
       {!viewOnly ? <WorkflowNodeInspectorPanel readOnly={viewOnly} /> : null}

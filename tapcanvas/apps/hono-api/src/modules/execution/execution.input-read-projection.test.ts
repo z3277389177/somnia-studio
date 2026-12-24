@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { collectWorkflowInputReadProjections } from "./execution.input-read-projection";
-import { AgentNodeReadSchema } from "./execution.agent-history";
 
 const document = { text: "完整来源😀。".repeat(500), identity: "source-a" };
 const inputs = { source: [document] };
@@ -13,8 +12,8 @@ describe("generic frozen input references", () => {
 		expect(result.projections).toHaveLength(1);
 		const projection = result.projections[0]!;
 		const reference = JSON.parse(projection.reference);
-		const read = AgentNodeReadSchema.parse(reference.contentRead.args);
-		expect(read).toMatchObject({ executionId: "execution", nodeId: "parent", revision: "revision",
+		const read = reference.contentRead.args;
+		expect(read).toMatchObject({ executionId: "execution", nodeId: "parent", revision: "revision", view: "content",
 			path: ["source", "0"], field: "input", format: "json", offset: 0, textLimit: 12000 });
 		expect(projection.source).toBe(JSON.stringify(document));
 		expect(projection.reference.length).toBeLessThan(projection.source.length);
@@ -49,7 +48,7 @@ describe("generic frozen input references", () => {
 		const result = collectWorkflowInputReadProjections(scoped, { executionId: "execution",
 			persistedInputSource: { nodeId: "parent", revision: "revision", inputs: scoped } });
 		expect(result.projections).toHaveLength(2);
-		const paths = result.projections.map(item => AgentNodeReadSchema.parse(JSON.parse(item.reference).contentRead.args).path);
+		const paths = result.projections.map(item => JSON.parse(item.reference).contentRead.args.path);
 		expect(paths).toEqual([["contract", "0", "source"], ["contract", "0", "evidence"]]);
 		let disclosed = before;
 		for (const item of result.projections) disclosed = disclosed.replace(item.source, item.reference);

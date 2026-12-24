@@ -1,53 +1,8 @@
 export const PROMPT_LIBRARY_AUTHOR_LABEL = "搜集自网络";
 
-export const SUPPORTED_PROMPT_MODELS = [
-	{ slug: "gpt-image-2", name: "GPT Image 2" },
-	{ slug: "nano-banana-pro", name: "Nano Banana Pro" },
-	{ slug: "seedream-4-5", name: "Seedream 4.5" },
-	{ slug: "gpt-image-1-5", name: "GPT Image 1.5" },
-	{ slug: "seedance-2-5", name: "Seedance 2.5" },
-	{ slug: "seedance-2-0", name: "Seedance 2.0" },
-	{ slug: "grok-imagine", name: "Grok Imagine" },
-	{ slug: "gemini-3-pro", name: "Gemini 3 Pro" },
-] as const;
-
-export type PromptMediaKind = "image" | "video";
 export type PromptLibrarySort = "likes_desc" | "name_asc" | "time_asc" | "time_desc";
 
-export type ParsedPromptMedia = {
-	kind: PromptMediaKind;
-	url: string;
-	thumbnailUrl: string | null;
-	width: number | null;
-	height: number | null;
-};
-
-export type ParsedPromptSource = {
-	sourcePromptId: string;
-	sourceUrl: string;
-	title: string;
-	description: string | null;
-	promptText: string;
-	promptTextOriginal: string;
-	mediaType: PromptMediaKind;
-	media: ParsedPromptMedia[];
-	sourceAuthor: string | null;
-	sourceAuthorUrl: string | null;
-	originalLanguage: string | null;
-	modelSlug: string;
-	modelName: string;
-	originalSourceUrl: string | null;
-	categories: string[];
-	publishedAt: string | null;
-	metrics: {
-		likes: number;
-		views: number;
-		shares: number;
-		comments: number;
-		bookmarks: number;
-		quotes: number;
-	};
-};
+export type PromptMediaKind = "image" | "video";
 
 export type PromptLibraryModel = {
 	slug: string;
@@ -91,7 +46,14 @@ export type PromptLibraryDetail = PromptLibraryCard & {
 	sourceUrl: string;
 	originalSourceUrl: string | null;
 	originalLanguage: string | null;
-	metrics: ParsedPromptSource["metrics"];
+	metrics: {
+		likes: number;
+		views: number;
+		shares: number;
+		comments: number;
+		bookmarks: number;
+		quotes: number;
+	};
 	viewerLiked: boolean;
 	communityComments: PromptLibraryComment[];
 };
@@ -104,27 +66,3 @@ export type PromptLibraryComment = {
 	canDelete: boolean;
 };
 
-export type CrawlRunStatus =
-	| "queued"
-	| "running"
-	| "succeeded"
-	| "partial"
-	| "failed";
-
-export type PromptLibraryCrawlRun = {
-	id: string;
-	targetSite: string;
-	status: CrawlRunStatus;
-	discoveredCount: number;
-	processedCount: number;
-	importedCount: number;
-	deduplicatedCount: number;
-	skippedCount: number;
-	failedCount: number;
-	currentUrl: string | null;
-	errorMessage: string | null;
-	startedAt: string | null;
-	finishedAt: string | null;
-	createdAt: string;
-	updatedAt: string;
-};

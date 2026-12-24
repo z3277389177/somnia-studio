@@ -21,39 +21,33 @@ export type HomeQuickChip = Readonly<{
   highlightUpload?: boolean
 }>
 
-export type HomeUploadedReference = Readonly<{
-  id: string
-  url: string
-  name: string
-}>
-
 export const HOME_CREATION_MODES: readonly HomeModeDefinition[] = [
   {
     key: 'chat',
     label: '对话',
     placeholder: '描述你的创意、分镜构思或提问，也可添加参考图一起分析…',
-    preferredModelKeys: ['muse-spark', 'gpt-5', 'gemini', 'claude'],
+    preferredModelKeys: ['muse-spark'],
     fallbackModel: { value: 'muse-spark', label: 'muse-spark' },
   },
   {
     key: 'image',
     label: '生图',
     placeholder: '描述画面主体、光影、材质与构图，添加参考图可保持风格或角色一致…',
-    preferredModelKeys: ['muse-image-2.0', 'muse-image', 'gpt-image', 'flux'],
+    preferredModelKeys: ['muse-image-2.0', 'muse-image'],
     fallbackModel: { value: 'muse-image-2.0', label: 'muse-image-2.0' },
   },
   {
     key: 'video',
     label: '生视频',
     placeholder: '描述镜头运动、角色动作与氛围音效，添加参考图即可发起图生视频…',
-    preferredModelKeys: ['muse-video-2.0', 'muse-video', 'veo', 'kling'],
+    preferredModelKeys: ['muse-video-2.0', 'muse-video'],
     fallbackModel: { value: 'muse-video-2.0', label: 'muse-video-2.0' },
   },
   {
     key: 'canvas',
     label: '进画布',
     placeholder: '输入故事梗概或视觉目标，直接创建无限画布并启动 Agent 协作…',
-    preferredModelKeys: ['muse-spark', 'gpt-5', 'gemini'],
+    preferredModelKeys: ['muse-spark'],
     fallbackModel: { value: 'muse-spark', label: 'muse-spark' },
   },
 ] as const

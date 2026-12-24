@@ -14,7 +14,6 @@ import type { Node, Edge } from '@xyflow/react'
  */
 
 export const LOCAL_ORIGIN = 'local-store'
-export const REMOTE_ORIGIN = 'remote-yjs'
 
 const SEED_PREFIX = 'chapter-seed-'
 

@@ -15,11 +15,6 @@ function timestampMs(value: string | number | null | undefined): number | null {
   return Number.isFinite(parsed) ? parsed : null
 }
 
-function isoTimestamp(value: string | number | null | undefined): string {
-  const parsed = timestampMs(value)
-  return parsed === null ? '' : new Date(parsed).toISOString()
-}
-
 export function createExecutionTiming(input: TimingInput): ExecutionTiming | undefined {
   const startedMs = timestampMs(input.startedAt)
   if (startedMs === null) return undefined
@@ -103,8 +98,4 @@ export function formatExecutionTimestamp(value: string): string {
   const parsed = timestampMs(value)
   if (parsed === null) return value || '未记录'
   return new Date(parsed).toLocaleString('zh-CN', { hour12: false })
-}
-
-export function normalizeExecutionTimestamp(value: string | number | null | undefined): string {
-  return isoTimestamp(value)
 }

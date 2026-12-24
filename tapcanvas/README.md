@@ -49,8 +49,6 @@ pnpm test:web && pnpm test:api && pnpm test:agents
 | ---- | ---- |
 | [文档中心](./docs/README.md) | 所有文档索引与推荐阅读顺序 |
 | [中文详细文档](./docs/README.zh-CN.md) | 功能说明、模型配置与接入指南 |
-| [开发指南](./docs/development.md) | 本地开发、构建与测试流程 |
-| [Docker 部署](./docs/docker.md) | Docker Compose 全栈部署与常见问题 |
 | [项目索引](./docs/PROJECT_INDEX.zh-CN.md) | 目录结构与模块职责速查 |
 | [Public API](./docs/PublicAPI.zh-CN.md) | 对外接口契约，含 `/public/agents/chat` |
 | [API 与 AI 对话架构](./apps/hono-api/README.md) | Hono API、任务与 AI 对话链路 |

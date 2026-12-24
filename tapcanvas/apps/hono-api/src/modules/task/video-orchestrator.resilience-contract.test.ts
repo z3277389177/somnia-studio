@@ -2,10 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import { buildProductionEffectId } from "./production-effect-ledger";
 import { resolveVideoProviderDurationTopology } from "./video-orchestrator.provider-submission-topology";
-import { nextVideoTransportRetryDecision } from "./video-orchestrator.transport-retry";
 
 describe("video workflow resilience contract", () => {
-  it("keeps paid effect identity stable while transport recovery remains bounded", () => {
+  it("keeps paid effect identity stable", () => {
     const effectInput = {
       runId: "run-resilience",
       workflowNodeId: "media-production" as const,
@@ -15,23 +14,6 @@ describe("video workflow resilience contract", () => {
       inputHash: "frozen-input-hash",
     };
     expect(buildProductionEffectId(effectInput)).toBe(buildProductionEffectId(effectInput));
-
-    const firstRetry = nextVideoTransportRetryDecision({
-      previous: null,
-      nowIso: "2026-08-22T00:00:00.000Z",
-      error: "connection reset",
-      identity: "run-resilience",
-      maxAttempts: 2,
-    });
-    const exhausted = nextVideoTransportRetryDecision({
-      previous: firstRetry.state,
-      nowIso: "2026-08-22T00:01:00.000Z",
-      error: "connection reset",
-      identity: "run-resilience",
-      maxAttempts: 2,
-    });
-    expect(firstRetry.action).toBe("retry");
-    expect(exhausted.action).toBe("exhausted");
   });
 
   it("keeps multi-clip duration topology and effect identities deterministic", () => {

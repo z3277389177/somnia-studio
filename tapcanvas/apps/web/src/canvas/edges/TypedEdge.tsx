@@ -6,6 +6,7 @@ import {
   type Edge,
   type EdgeProps,
 } from '@xyflow/react'
+import { EdgeStardust } from './EdgeStardust'
 import { useEdgeVisuals } from './useEdgeVisuals'
 import { CanvasLODContext } from '../CanvasLODContext'
 import {
@@ -106,6 +107,7 @@ const TypedEdge = React.memo(function TypedEdge(props: EdgeProps<TypedCanvasEdge
         markerStart={props.markerStart}
         interactionWidth={props.interactionWidth}
       />
+      {!degraded && !isLight && !isWorkflowEdge ? <EdgeStardust kind={t} path={edgePath} /> : null}
       {Boolean(props.selected) && !degraded ? (
         <SelectedEdgeDeleteAction
           edgeId={props.id}

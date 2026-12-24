@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { chapterAssetPlanSchema } from '../../../../../packages/schemas/video-authoring-stages/schema.mjs';
 import { validateWorkflowToolArguments, findUnsupportedWorkflowToolSchemaKeywords } from './execution.json-schema-validator';
-import { sceneReferenceFixture } from './execution.scene-reference-fixture';
+import { sceneReferenceFixture } from '../../test-utils/execution.scene-reference-fixture';
 import { validateJsonSchemaStructure } from '../../../../agents-cli/src/bridge/json-schema-structural-validator';
 
 const registrySchema = (chapterAssetPlanSchema.properties as Record<string, unknown>).objectRegistry as Record<string, unknown>;

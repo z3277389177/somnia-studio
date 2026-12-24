@@ -41,7 +41,6 @@ import {
 } from '../workflowNodeGeometry'
 import { useWorkflowNodeInspectorStore } from '../workflowNodeInspectorStore'
 import { WorkflowNodeSkeleton } from './taskNode/components/WorkflowNodeSkeleton'
-import { CodexTaskNode } from './codex/CodexTaskNode'
 import { queueMediaEmptyAction } from './taskNode/mediaEmptyActionRuntime'
 import { TextContentPreview } from './taskNode/components/TextContent'
 import {
@@ -452,7 +451,7 @@ export const TaskNodeSkeleton = React.forwardRef<HTMLDivElement, { id: string; d
             // 分镜 owns its own visual (.tc-storyboard-editor) just like the focused card (which in dark UI
             // is transparent/borderless/zero-padding) — so the shell card must not add chrome over it.
             // 与聚焦态完整卡片（.tc-task-node__card / TaskNode.tsx shellBackground）同色：
-            // 暗色用科技灰渐变（左侧抽屉同款），变量按主题在 styles.css 切换，壳保持零订阅。
+            // 暗色使用曜石玻璃令牌，变量在 styles.css 里按主题切换。
             background: isStoryboard || isWorkflowNode || isPlainTextNode ? 'transparent' : 'var(--tc-node-shell-bg)',
             border: isStoryboard || isWorkflowNode || isPlainTextNode ? 'none' : '1px solid var(--tc-node-shell-border-color)',
             display: isPlainTextNode ? 'flex' : undefined,
@@ -815,9 +814,6 @@ function TaskNodeShell(props: NodeProps<TaskNodeType>): JSX.Element {
     return <TaskNodeSkeleton id={props.id} data={props.data} overview={lodOverview} />
   }
   const isWorkflowNode = rawKind === 'workflowStage' || rawKind === 'workflowTrigger'
-  if (rawKind === 'codex') {
-    return <CodexTaskNode {...props} overview={lodOverview} focused={isFocused} />
-  }
   if (isWorkflowNode) {
     return <TaskNodeSkeleton id={props.id} data={props.data} overview={lodOverview} focused={isFocused} />
   }

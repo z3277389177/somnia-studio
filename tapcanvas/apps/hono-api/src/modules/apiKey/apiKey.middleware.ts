@@ -32,7 +32,6 @@ function isAgentExecutionPath(pathname: string): boolean {
 	return publicPath === "/mcp"
 		|| publicPath.startsWith("/agents/")
 		|| publicPath.startsWith("/agent-api/")
-		|| publicPath.startsWith("/codex/")
 		|| publicPath === "/v1/agent-memory";
 }
 

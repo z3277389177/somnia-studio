@@ -10,6 +10,7 @@ import { buildStudioUrl } from '../utils/appRoutes'
 import { spaNavigate } from '../utils/spaNavigate'
 import { useRouteNavigationLease } from '../utils/useRouteNavigationLease'
 import { PortalHeader } from './PortalHeader'
+import { PortalShellContext } from './PortalShellContext'
 import { SkillMakerDialog } from './SkillMakerDialog'
 import { useProjectLibrary } from './useProjectLibrary'
 import { SkillCasePlayer } from './SkillCasePlayer'
@@ -20,6 +21,7 @@ const SKELETON_KEYS = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'] as const
 
 export default function SkillPortalPage(): JSX.Element {
   const auth = useAuth()
+  const requestLogin = React.useContext(PortalShellContext).requestLogin
   const acquireRouteNavigationLease = useRouteNavigationLease()
   const data = useSkillLibraryData()
   const [category, setCategory] = React.useState('全部')
@@ -87,8 +89,8 @@ export default function SkillPortalPage(): JSX.Element {
   const createSkillProject = async (): Promise<void> => {
     if (!tryItem) return
     if (!auth.token) {
-      setNotice('请先登录，再在新项目中使用该 Skill')
       setTryItem(null)
+      requestLogin()
       return
     }
     setCreatingProject(true)
@@ -118,7 +120,7 @@ export default function SkillPortalPage(): JSX.Element {
   const toggleFavorite = async (item: SkillMarketplaceItemDto): Promise<void> => {
     const skillKey = item.skill.key
     if (!auth.token) {
-      setNotice('请先登录，再收藏 Skill')
+      requestLogin()
       return
     }
     if (favoriteBusyKeys.has(skillKey)) return
@@ -159,7 +161,7 @@ export default function SkillPortalPage(): JSX.Element {
               <IconSearch className="skill-portal-search__icon" size={16} />
               <input className="skill-portal-search__input" value={query} onChange={(event) => setQuery(event.currentTarget.value)} placeholder="搜索技能、类别或创作者" />
             </label>
-            <button className="skill-portal-create" type="button" onClick={() => setMakerOpen(true)}><IconPlus className="skill-portal-create__icon" size={16} /><span className="skill-portal-create__label">创建我的 Skill</span></button>
+            <button className="skill-portal-create" type="button" onClick={() => { if (auth.token) setMakerOpen(true); else requestLogin() }}><IconPlus className="skill-portal-create__icon" size={16} /><span className="skill-portal-create__label">创建我的 Skill</span></button>
           </header>
 
           <nav className="skill-portal-categories" aria-label="技能筛选">
@@ -221,7 +223,7 @@ export default function SkillPortalPage(): JSX.Element {
               {isOiioiiCatalogSkill(detailItem) ? (
                 <button className="skill-portal-detail__primary" type="button" onClick={() => { setTryItem(detailItem); setDetailItem(null) }}><span className="skill-portal-detail__primary-label">试试看</span></button>
               ) : (
-                <button className="skill-portal-detail__primary" type="button" disabled={!auth.token || !detailItem.purchasable || detailItem.owned || data.purchasingProductId === detailItem.productId} onClick={() => void purchase()}>{data.purchasingProductId === detailItem.productId ? <Loader className="skill-portal-detail__loader" size={14} color="dark" /> : <IconShoppingBag className="skill-portal-detail__primary-icon" size={16} />}<span className="skill-portal-detail__primary-label">{!auth.token ? '登录后使用' : !detailItem.purchasable ? '系统自带' : detailItem.owned ? '已拥有' : `购买 · ${detailItem.priceCredits ?? 0} 积分`}</span></button>
+                <button className="skill-portal-detail__primary" type="button" disabled={!detailItem.purchasable || detailItem.owned || data.purchasingProductId === detailItem.productId} onClick={() => { if (!auth.token) { setDetailItem(null); requestLogin(); return } void purchase() }}>{data.purchasingProductId === detailItem.productId ? <Loader className="skill-portal-detail__loader" size={14} color="dark" /> : <IconShoppingBag className="skill-portal-detail__primary-icon" size={16} />}<span className="skill-portal-detail__primary-label">{!auth.token ? '登录后使用' : !detailItem.purchasable ? '系统自带' : detailItem.owned ? '已拥有' : `购买 · ${detailItem.priceCredits ?? 0} 积分`}</span></button>
               )}
             </footer>
           </div>

@@ -73,31 +73,6 @@ export type PromptLibraryFacets = {
   allModelCount: number
 }
 
-export type PromptLibraryCrawlRun = {
-  id: string
-  targetSite: string
-  status: 'queued' | 'running' | 'succeeded' | 'partial' | 'failed'
-  discoveredCount: number
-  processedCount: number
-  importedCount: number
-  deduplicatedCount: number
-  skippedCount: number
-  failedCount: number
-  currentUrl: string | null
-  errorMessage: string | null
-  startedAt: string | null
-  finishedAt: string | null
-  createdAt: string
-  updatedAt: string
-}
-
-export type PromptLibrarySummary = {
-  entryCount: number
-  mediaCount: number
-  sourceCount: number
-  modelCount: number
-}
-
 async function readApiError(response: Response, fallback: string): Promise<never> {
   const payload: unknown = await response.json().catch(() => null)
   if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
@@ -179,28 +154,4 @@ export async function createPromptLibraryComment(id: string, content: string): P
 export async function deletePromptLibraryComment(commentId: string): Promise<void> {
   const response = await apiFetch(apiURL(`/prompt-library/comments/${encodeURIComponent(commentId)}`), { method: 'DELETE', credentials: 'include' })
   if (!response.ok) return readApiError(response, '删除评论失败')
-}
-
-export async function getPromptLibrarySummary(): Promise<PromptLibrarySummary> {
-  const response = await apiFetch(apiURL('/admin/prompt-library/summary'), { credentials: 'include' })
-  if (!response.ok) return readApiError(response, '加载提示词采集概览失败')
-  return response.json() as Promise<PromptLibrarySummary>
-}
-
-export async function listPromptLibraryCrawls(): Promise<PromptLibraryCrawlRun[]> {
-  const response = await apiFetch(apiURL('/admin/prompt-library/crawls'), { credentials: 'include' })
-  if (!response.ok) return readApiError(response, '加载提示词采集记录失败')
-  return response.json() as Promise<PromptLibraryCrawlRun[]>
-}
-
-export async function startPromptLibraryCrawl(): Promise<PromptLibraryCrawlRun> {
-  const response = await apiFetch(apiURL('/admin/prompt-library/crawls'), { method: 'POST', credentials: 'include' })
-  if (!response.ok) return readApiError(response, '启动提示词采集失败')
-  return response.json() as Promise<PromptLibraryCrawlRun>
-}
-
-export async function resumePromptLibraryCrawl(id: string): Promise<PromptLibraryCrawlRun> {
-  const response = await apiFetch(apiURL(`/admin/prompt-library/crawls/${encodeURIComponent(id)}/resume`), { method: 'POST', credentials: 'include' })
-  if (!response.ok) return readApiError(response, '继续提示词采集失败')
-  return response.json() as Promise<PromptLibraryCrawlRun>
 }

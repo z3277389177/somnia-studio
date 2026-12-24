@@ -328,8 +328,11 @@ model detail_page_samples {
 model email_login_codes {
   id         String  @id
   email      String
+  // 验证码用途：register / login / reset_password，同邮箱各用途独立冷却与核销。
+  purpose    String  @default("login")
   code_salt  String
   code_hash  String
+  attempts   Int     @default(0)
   expires_at String
   used_at    String?
   created_at String
@@ -1007,15 +1010,6 @@ model task_token_mappings {
   @@unique([task_id, provider])
   @@index([expires_at], map: "idx_task_token_mappings_expires_at")
   @@index([user_id, provider], map: "idx_task_token_mappings_user_provider")
-}
-
-model tasks {
-  id          BigInt  @id @default(autoincrement())
-  slug        String  @unique
-  name        String
-  description String?
-  completed   Int     @default(0)
-  due_date    String
 }
 
 model team_credit_ledger {

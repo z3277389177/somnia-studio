@@ -34,7 +34,6 @@ import {
   type LockedAnchors,
 } from "./chapter-anchor-autobind";
 import { createProjectWorldInfoLoader } from "../worldinfo/world-info.loader";
-import { isGptImageModel } from "./agents-tool-bridge.gpt-image-denoise";
 import {
   listMaterialAssets,
   readCanvasIndexStyleImages,
@@ -1626,7 +1625,6 @@ async function generateSingleImageNode(
     modelAlias,
     explicitQuality: readTrimmedString(nodeData.imageQuality),
   });
-  const isGptImage = isGptImageModel({ modelKey, modelAlias });
   const lookProjectId = readTrimmedString(input.row.project_id);
   const lookOwnerId = readTrimmedString(input.row.owner_id) || input.requestUserId;
   if (lookProjectId) {

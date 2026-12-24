@@ -44,7 +44,6 @@ const wantSourcemap = process.env.BUILD_SOURCEMAP === '1'
 await build({
   entryPoints: {
     main: path.join(projectRoot, 'src', 'main.ts'),
-    'codex-remote-builder': path.join(projectRoot, 'scripts', 'codex-remote-builder.ts'),
     'async-image-worker': path.join(projectRoot, 'scripts', 'async-image-worker.ts'),
     'async-image-worker-health': path.join(projectRoot, 'scripts', 'async-image-worker-health.ts'),
     'inprocess-worker': path.join(projectRoot, 'scripts', 'inprocess-worker.ts'),

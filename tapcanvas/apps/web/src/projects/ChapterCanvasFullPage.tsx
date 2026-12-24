@@ -325,7 +325,7 @@ export default function ChapterCanvasFullPage({
                   {saveState === 'saved' ? <IconCheck size={18} /> : <IconDeviceFloppy size={18} />}
                 </ActionIcon>
               </Tooltip>
-              <Tooltip label="发布到 TapCanvas Show">
+              <Tooltip label="发布到作品广场">
                 <ActionIcon variant="subtle" aria-label="发布" onClick={() => setPublishModalOpen(true)}>
                   <IconShare2 size={18} />
                 </ActionIcon>

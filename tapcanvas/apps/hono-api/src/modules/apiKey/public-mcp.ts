@@ -30,7 +30,7 @@ export const MCP_TOOLS = [
   {
     name: "ask_tapcanvas",
     description:
-      "向 TapCanvas 的 AI 智能体「小T」提问或下达创作指令（文案 / 分镜 / 画布编排）。" +
+      "向 Somnia Studio 的 AI 智能体「小T」提问或下达创作指令（文案 / 分镜 / 画布编排）。" +
       "传 canvasProjectId 时，小T 会在该画布上出图 / 出视频（按本 API Key 计费）；不传则只做文本回复。",
     inputSchema: {
       type: "object",
@@ -122,7 +122,7 @@ export async function handleMcpMessage(
         capabilities: { tools: { listChanged: false } },
         serverInfo: SERVER_INFO,
         instructions:
-          "用 ask_tapcanvas 与 TapCanvas 智能体小T 对话。要出图/出视频，传 canvasProjectId（按本 Key 计费）。",
+          "用 ask_tapcanvas 与 Somnia Studio 智能体小T 对话。要出图/出视频，传 canvasProjectId（按本 Key 计费）。",
       });
     }
     case "ping":

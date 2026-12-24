@@ -2,7 +2,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { createTapCanvasApp } from "../../app";
 import { signJwtHS256 } from "../../jwt";
 import type { PrismaClient, WorkerEnv } from "../../types";
-import { MUSE_POOL_API_PATH, MUSE_POOL_PROXY_PATH } from "./muse-pool.routes";
+import { MUSE_POOL_PROXY_PATH } from "./muse-pool.routes";
 
 const db = vi.hoisted(() => ({
 	users: { findUnique: vi.fn() },
@@ -47,7 +47,7 @@ afterEach(() => {
 function call(path: string, init: RequestInit = {}, bindings = env) {
 	const headers = new Headers(init.headers);
 	headers.set("Authorization", `Bearer ${sessionToken}`);
-	return app.request(MUSE_POOL_API_PATH + path, { ...init, headers }, bindings);
+	return app.request(MUSE_POOL_PROXY_PATH + path, { ...init, headers }, bindings);
 }
 
 const routes: Array<[method: string, path: string, body?: unknown]> = [
@@ -89,7 +89,7 @@ describe("Muse 号池管理员接口", () => {
 		expect(new Headers(options.headers).has("Cookie")).toBe(false);
 	});
 
-	it("支持带 /api 的直连和反代剥离 /api 后的 Cookie 会话", async () => {
+	it("支持反代剥离 /api 后的 Cookie 会话", async () => {
 		const upstream = vi.fn().mockResolvedValue(Response.json({ accounts: [] }));
 		vi.stubGlobal("fetch", upstream);
 		const response = await app.request(
@@ -106,7 +106,7 @@ describe("Muse 号池管理员接口", () => {
 	it("管理员角色取自当前数据库，拒绝无会话、游客、非管理员和禁用账号", async () => {
 		const upstream = vi.fn();
 		vi.stubGlobal("fetch", upstream);
-		const path = MUSE_POOL_API_PATH + "/status";
+		const path = MUSE_POOL_PROXY_PATH + "/status";
 		expect((await app.request(path, { headers: { "X-API-Key": key } }, env)).status).toBe(401);
 		expect((await app.request(path, { headers: { Authorization: `Bearer ${guestToken}` } }, env)).status).toBe(403);
 		db.users.findUnique.mockResolvedValueOnce({ role: null, disabled: 0, deleted_at: null });

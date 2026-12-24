@@ -8,7 +8,6 @@ const {
 	buildUserMemoryContext,
 	listAssetsForUser,
 	getFlowForOwner,
-	getLarkAppCredentials,
 	listFlowsByOwner,
 	createFlow,
 	createFlowVersion,
@@ -23,7 +22,6 @@ const {
 	buildUserMemoryContext: vi.fn(),
 	listAssetsForUser: vi.fn(),
 	getFlowForOwner: vi.fn(),
-	getLarkAppCredentials: vi.fn(),
 	listFlowsByOwner: vi.fn(),
 	createFlow: vi.fn(),
 	createFlowVersion: vi.fn(),
@@ -54,10 +52,6 @@ vi.mock("../flow/flow.repo", () => ({
 
 vi.mock("../agents/user-context-assets.service", () => ({
 	listUserContextAssets,
-}));
-
-vi.mock("../lark/lark.service", () => ({
-	getLarkAppCredentials,
 }));
 
 vi.mock("../model-catalog/model-catalog.public-chat-summary", () => ({
@@ -278,7 +272,6 @@ function createFileNotFoundError(targetPath: string): NodeJS.ErrnoException {
 			id: "flow-1",
 			project_id: "project-1",
 		});
-		getLarkAppCredentials.mockResolvedValue(null);
 		findChapterScope.mockResolvedValue({ source_book_id: null });
 		loadPublicChatEnabledModelCatalogSummary.mockResolvedValue({
 			summary: null,
@@ -3406,7 +3399,6 @@ function createFileNotFoundError(targetPath: string): NodeJS.ErrnoException {
 		expect(requestBody.remoteToolConfig).not.toHaveProperty("flowId");
 		expect(requestBody.localResourcePaths).toBeUndefined();
 		expect(requestBody.privilegedLocalAccess).toBeUndefined();
-		expect(requestBody.larkCredentials).toBeUndefined();
 		expect(listFlowsByOwner).not.toHaveBeenCalled();
 		expect(createFlow).not.toHaveBeenCalled();
 		expect(createFlowVersion).not.toHaveBeenCalled();
@@ -3416,7 +3408,6 @@ function createFileNotFoundError(targetPath: string): NodeJS.ErrnoException {
 			expect.anything(),
 			"user-1",
 		);
-		expect(getLarkAppCredentials).not.toHaveBeenCalled();
 	});
 
 	it("sends an explicit empty public surface when no project scope is authorized", async () => {
@@ -3539,45 +3530,6 @@ function createFileNotFoundError(targetPath: string): NodeJS.ErrnoException {
 			allowsExternalMedia: true,
 		});
 		expect(requestBody.compactPrelude).toBeUndefined();
-	});
-
-	it("does not preload or forward Lark credentials on the public bridge", async () => {
-		getLarkAppCredentials.mockResolvedValue({
-			appId: "lark-app-id",
-			appSecret: "lark-app-secret",
-			brand: "feishu",
-		});
-		const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
-			new Response(
-				stringifyCanonicalAgentsBridgeSuccess({
-					id: "bridge-task-lark-facts-only",
-					text: "已收到集成事实。",
-					trace: {
-						toolCalls: [],
-						summary: { totalToolCalls: 0 },
-						output: {},
-						turns: [],
-					},
-				}),
-				{ status: 200, headers: { "content-type": "application/json" } },
-			),
-		);
-		vi.stubGlobal("fetch", fetchMock);
-
-		await runAgentsBridgeChatTask(createContext(), "user-1", {
-			kind: "chat",
-			prompt: "总结我提供的资料。",
-			extras: {},
-		});
-
-		const requestInit = fetchMock.mock.calls.at(-1)?.[1] as RequestInit;
-		const requestBody = JSON.parse(String(requestInit?.body || "{}")) as Record<string, unknown>;
-		expect(requestBody.larkCredentials).toBeUndefined();
-		expect(getLarkAppCredentials).not.toHaveBeenCalled();
-		const systemPrompt = String(requestBody.systemPrompt || "");
-		expect(systemPrompt).not.toContain("必须调用 lark_cli");
-		expect(systemPrompt).not.toContain("lark_cli docs +fetch");
-		expect(systemPrompt).not.toContain("用户已配置飞书/Lark 集成");
 	});
 
 	it.each([

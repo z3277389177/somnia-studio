@@ -13,7 +13,9 @@ vi.mock("../memory/memory.service", () => ({
 	persistUserConversationTurn,
 }));
 
-vi.mock("./public-chat-session.repo", () => ({
+vi.mock("./public-chat-session.repo", async (importOriginal) => ({
+	// 会话键归属判定保留真实实现，只替换落库相关的函数。
+	...(await importOriginal<typeof import("./public-chat-session.repo")>()),
 	appendPublicChatTurnRun,
 	buildPublicChatTurnEntityId,
 	resolveOrCreatePublicChatSession,
@@ -818,6 +820,66 @@ describe("public agents chat response helpers", () => {
 				canvasWrite: true,
 			}),
 		);
+	});
+
+	it("keeps the reference images of a home chat turn on the user message", async () => {
+		const result = createSucceededTaskResult();
+		const response = buildAgentsChatResponseFromTaskResult(result);
+		await persistAgentsChatConversationTurn({
+			c: createContext(),
+			userId: "user-1",
+			requestInput: {
+				prompt: "参考这张图写一句提示词",
+				sessionKey: "home:11111111-1111-4111-8111-111111111111",
+				referenceImages: [
+					" https://cdn.example.com/ref.png ",
+					"https://cdn.example.com/ref.png",
+					"data:image/png;base64,AAAA",
+				],
+			},
+			response,
+			result,
+		});
+
+		expect(persistUserConversationTurn).toHaveBeenCalledWith(
+			expect.anything(),
+			expect.objectContaining({
+				userText: "参考这张图写一句提示词",
+				userAssets: [{
+					type: "image",
+					title: null,
+					url: "https://cdn.example.com/ref.png",
+					thumbnailUrl: null,
+					vendor: null,
+					modelKey: null,
+					taskId: null,
+				}],
+			}),
+		);
+	});
+
+	it("leaves reference images out of project conversations and of assistant-only publications", async () => {
+		const result = createSucceededTaskResult();
+		const response = buildAgentsChatResponseFromTaskResult(result);
+		const referenceImages = ["https://cdn.example.com/ref.png"];
+
+		await persistAgentsChatConversationTurn({
+			c: createContext(),
+			userId: "user-1",
+			requestInput: { prompt: "参考这张图", sessionKey: "project:1:conversation:abc", referenceImages },
+			response,
+			result,
+		});
+		await persistAgentsChatConversationTurn({
+			c: createContext(),
+			userId: "user-1",
+			requestInput: { prompt: "服务器生成的 continuation prompt", sessionKey: "home:11111111-1111-4111-8111-111111111111", referenceImages },
+			response,
+			result,
+			publicationMode: "assistant_only",
+		});
+
+		expect(persistUserConversationTurn.mock.calls.map(([, input]) => input.userAssets)).toEqual([undefined, undefined]);
 	});
 
 	it("records a silent continuation window without writing synthetic chat messages", async () => {

@@ -2,13 +2,12 @@
 // 角色 id 与 agents-cli agent-definitions/defaults.json 的 name 对齐，
 // 也与服务端 agent_role SSE 下发的 role 字段对齐（见 AiChatDialog WORKING_ROLE_ICONS）。
 //
-// 头像为 gpt-image-2 2K 生成 → 降采样 512 的静态资产，托管在 file.beqlee.icu（图片不进 git），
-// 固定不可变 URL，直接用原生 <img>，不走 ManagedImage。
-const xiaotAvatar = 'https://file.beqlee.icu/tapcanvas-repo/apps/web/src/assets/team/xiaot.png'
-const editorAvatar = 'https://file.beqlee.icu/tapcanvas-repo/apps/web/src/assets/team/film-editor.png'
-const postAvatar = 'https://file.beqlee.icu/tapcanvas-repo/apps/web/src/assets/team/post-producer.png'
-const artDirectorAvatar = 'https://file.beqlee.icu/tapcanvas-repo/apps/web/src/assets/team/art-director.png'
-const directorReviewAvatar = 'https://file.beqlee.icu/tapcanvas-repo/apps/web/src/assets/team/director-review.png'
+// 头像为 512 的静态资源，随用户端 public/team/ 分发，直接用原生 <img>，不走 ManagedImage。
+const xiaotAvatar = '/team/xiaot.png'
+const editorAvatar = '/team/film-editor.png'
+const postAvatar = '/team/post-producer.png'
+const artDirectorAvatar = '/team/art-director.png'
+const directorReviewAvatar = '/team/director-review.png'
 
 export type TeamRole = {
   /** 与 agent_role SSE / agent-definitions name 对齐；小T 用保留值 'director' */

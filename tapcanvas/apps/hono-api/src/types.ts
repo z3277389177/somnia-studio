@@ -24,21 +24,20 @@ export type WorkerEnv = Record<string, unknown> & {
 	MUSE2API_API_KEY?: string;
 	RESEND_API_KEY?: string;
 	RESEND_FROM?: string;
-	EMAIL_LOGIN_DEBUG?: string;
 	AUTH_PASSWORD_REGISTRATION_ENABLED?: string;
+	// 新用户注册赠送积分；留空取默认值，设为 0 关闭赠送。
+	AUTH_REGISTER_WELCOME_CREDITS?: string;
+	// 本地开发回显：未配置邮件通道时把验证码打进日志（非生产环境随响应返回）。
+	AUTH_EMAIL_DEV_ECHO?: string;
+	// 标准 SMTP 发信通道；SMTP_PORT 留空时按 SMTP_SECURE 取 465 或 587。
+	SMTP_HOST?: string;
+	SMTP_PORT?: string;
+	SMTP_SECURE?: string;
+	SMTP_USER?: string;
+	SMTP_PASS?: string;
+	SMTP_FROM?: string;
+	NODE_ENV?: string;
 	REDIS_URL?: string;
-	CODEX_SOURCE_S3_ACCESS_KEY_ID?: string;
-	CODEX_SOURCE_S3_SECRET_ACCESS_KEY?: string;
-	CODEX_SOURCE_S3_SESSION_TOKEN?: string;
-	CODEX_SOURCE_S3_ENDPOINT_URL?: string;
-	CODEX_SOURCE_S3_REGION?: string;
-	CODEX_SOURCE_S3_BUCKET?: string;
-	CODEX_REMOTE_BUILD_ENVELOPE_KEY?: string;
-	CODEX_REMOTE_BUILD_PROVIDER?: string;
-	VERCEL_OIDC_TOKEN?: string;
-	VERCEL_TOKEN?: string;
-	VERCEL_TEAM_ID?: string;
-	VERCEL_PROJECT_ID?: string;
 	ALIYUN_EMAIL_ACCESS_KEY_ID?: string;
 	ALIYUN_EMAIL_ACCESS_KEY_SECRET?: string;
 	ALIYUN_EMAIL_FROM?: string;
@@ -67,8 +66,6 @@ export type WorkerEnv = Record<string, unknown> & {
 	R2_PUBLIC_BASE_URL?: string;
 	// Optional public media host when object storage is disabled (mutually exclusive with
 	// OBJECT_STORAGE_PROVIDER): TTS/music output and image reference transport.
-	PIXELVAULT_API_KEY?: string;
-	PIXELVAULT_API_BASE_URL?: string;
 	// Browser-reachable backend proxy prefix used by background workers when
 	// object storage is absent, for example http://localhost:18080/assets/local.
 	LOCAL_ASSET_PUBLIC_BASE_URL?: string;
@@ -130,14 +127,6 @@ export type WorkerEnv = Record<string, unknown> & {
 	WECHAT_OFFICIAL_TOKEN?: string;
 	WECHAT_OFFICIAL_QR_EXPIRE_SECONDS?: string;
 	WECHAT_OFFICIAL_LOGIN_MESSAGE?: string;
-	WECOM_TICKET_CORP_ID?: string;
-	WECOM_TICKET_AGENT_ID?: string;
-	WECOM_TICKET_AGENT_SECRET?: string;
-	WECOM_TICKET_TOKEN?: string;
-	WECOM_TICKET_AES_KEY?: string;
-	WECOM_TICKET_FEISHU_CHAT_ID?: string;
-	WECOM_TICKET_FEISHU_MENTION_MOBILES?: string;
-	WECOM_TICKET_BRAND_NAME?: string;
 	COMMERCE_PLATFORM_OWNER_ID?: string;
 };
 

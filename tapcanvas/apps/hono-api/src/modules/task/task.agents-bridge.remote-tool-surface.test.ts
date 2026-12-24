@@ -135,13 +135,7 @@ describe("deterministic agents bridge remote tool surface", () => {
 			requiredTools: [
 				"tapcanvas_project_chapter_update",
 				"tapcanvas_project_creative_brief_update",
-				"tapcanvas_prompt_library_sync",
 			],
-		});
-		expect(readRemoteToolSurfaceMetadata("tapcanvas_prompt_library_sync")).toEqual({
-			requiredScope: ["project", "canvas"],
-			capability: "project_persistence",
-			capabilityGated: true,
 		});
 	});
 
