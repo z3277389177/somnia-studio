@@ -11,7 +11,9 @@ vi.mock("../../httpDebugLog", () => ({
 
 import {
 	fetchMusePoolModels,
+	getMusePoolNode,
 	readMusePoolRelay,
+	requestMusePool,
 	resolveMusePoolMediaUrl,
 } from "./muse-pool.service";
 
@@ -48,6 +50,68 @@ describe("readMusePoolRelay", () => {
 	it("rejects a node address that is not a plain http(s) URL", () => {
 		expect(() => readMusePoolRelay({ ...env, MUSE2API_BASE_URL: "ftp://muse-pool.test" } as WorkerEnv))
 			.toThrowError(expect.objectContaining({ status: 503, code: "muse_pool_invalid_node" }));
+	});
+
+	it("relay 链路仍取生成 Key，即使配置了独立管理 Key", () => {
+		expect(readMusePoolRelay({ ...env, MUSE2API_ADMIN_KEY: "admin-key" } as WorkerEnv)).toEqual({
+			baseUrl: "http://muse-pool.test:18610",
+			token: "test-key",
+		});
+	});
+});
+
+describe("getMusePoolNode 管理/生成凭证拆分", () => {
+	it("未配置管理 Key 时回退生成 Key（与 muse2api 侧回退语义对齐）", () => {
+		const node = getMusePoolNode(env);
+		expect(node.apiKey).toBe("test-key");
+		expect(node.adminApiKey).toBe("test-key");
+	});
+
+	it("配置管理 Key 后两把凭证各自独立", () => {
+		const node = getMusePoolNode({ ...env, MUSE2API_ADMIN_KEY: "admin-key" } as WorkerEnv);
+		expect(node.apiKey).toBe("test-key");
+		expect(node.adminApiKey).toBe("admin-key");
+	});
+});
+
+describe("requestMusePool 管理 Key 转发", () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+	});
+
+	afterEach(() => {
+		vi.restoreAllMocks();
+		vi.unstubAllGlobals();
+	});
+
+	function stubFetch(): ReturnType<typeof vi.fn> {
+		const upstream = vi.fn().mockResolvedValue(Response.json({ ok: true }));
+		vi.stubGlobal("fetch", upstream);
+		return upstream;
+	}
+
+	it("管理 Key 注入时 X-API-Key 用管理 Key，且响应双凭证脱敏", async () => {
+		const upstream = vi.fn().mockResolvedValue(Response.json({
+			ok: true,
+			echo: "leak admin-key and test-key here",
+		}));
+		vi.stubGlobal("fetch", upstream);
+		const node = getMusePoolNode({ ...env, MUSE2API_ADMIN_KEY: "admin-key" } as WorkerEnv);
+		const payload = await requestMusePool(node, { method: "GET", path: "/status" }) as {
+			ok: boolean;
+			echo: string;
+		};
+		const [, init] = upstream.mock.calls[0] as unknown as [string, RequestInit];
+		expect(new Headers(init.headers).get("X-API-Key")).toBe("admin-key");
+		expect(payload.echo).toBe("leak [已隐藏] and [已隐藏] here");
+	});
+
+	it("未配置管理 Key 时回退生成 Key（旧部署兼容）", async () => {
+		const upstream = stubFetch();
+		const node = getMusePoolNode(env);
+		await requestMusePool(node, { method: "GET", path: "/status" });
+		const [, init] = upstream.mock.calls[0] as unknown as [string, RequestInit];
+		expect(new Headers(init.headers).get("X-API-Key")).toBe("test-key");
 	});
 });
 
