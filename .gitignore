@@ -23,7 +23,10 @@
 /logs/
 /pids/
 /bin/
-muse2api/data/
+muse2api/data/*
+!muse2api/data/accounts.example.json
+!muse2api/data/media/
+!muse2api/data/media/.gitkeep
 tapcanvas/assets/public/
 *.db
 *.db-shm

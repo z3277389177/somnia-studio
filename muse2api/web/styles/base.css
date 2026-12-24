@@ -4,7 +4,16 @@
     --line:#1f2a40; --line2:#2c3a57; --text:#edf1f9; --muted:#93a0b8;
     --accent:#4f8cff; --accent2:#2563eb; --acc:var(--accent);
     --ok:#34d399; --bad:#f87171; --warn:#fbbf24; --purple:#a78bfa;
-    --radius:12px; --shadow:0 8px 28px rgba(0,0,0,.26);
+    --accent-hi:#7cb0ff; --bad-text:#fca5a5; --warn-text:#fcd34d;
+    --err-bg:rgba(248,113,113,.10); --err-line:rgba(248,113,113,.42);
+    --warn-bg:rgba(251,191,36,.10); --warn-line:rgba(251,191,36,.42);
+    --ok-bg:rgba(52,211,153,.10); --ok-line:rgba(52,211,153,.38);
+    --info-bg:rgba(79,140,255,.10); --info-line:rgba(79,140,255,.40);
+    --radius:12px; --radius-sm:9px; --radius-pill:999px;
+    --shadow:0 8px 28px rgba(0,0,0,.26);
+    --shadow-card:inset 0 1px 0 rgba(255,255,255,.045),0 8px 28px rgba(0,0,0,.26);
+    --focus-ring:0 0 0 3px rgba(79,140,255,.28);
+    --topbar-h:58px; --control-h:44px;
   }
   *{box-sizing:border-box;scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
   *::-webkit-scrollbar{width:8px;height:8px}

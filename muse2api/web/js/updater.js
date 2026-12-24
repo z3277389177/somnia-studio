@@ -22,6 +22,7 @@ function dismissUpdateBanner(){
 }
 
 async function loadRepoStatus(force){
+  if (!authOK) return;
   try{
     let s = await api('/admin/update/check' + (force ? '?force=true' : ''));
     _lastRepoStatus = s;
@@ -81,6 +82,7 @@ async function loadRepoStatus(force){
     if (box) box.innerHTML = html || '<span style="color:var(--muted)">暂无提交记录</span>';
     if (force) toast(state, sameRelease ? '' : s.up_to_date === true ? 'ok' : 'warn');
   }catch(e){
+    if (unauthorizedRedirected || !authOK) return;
     if ($('repoBadge')) { $('repoBadge').className = 'badge mute'; $('repoBadge').textContent = '待鉴权'; }
   }
 }
@@ -102,7 +104,7 @@ async function upgradeNow(){
     const waitReady = async () => {
       tries++;
       try{
-        const hr = await fetch('/healthz?t=' + Date.now(), {cache: 'no-store'});
+        const hr = await fetch(outer('/healthz?t=' + Date.now()), {cache: 'no-store'});
         if (hr.ok) { location.reload(); return; }
       }catch(_){}
       if (tries < 20) setTimeout(waitReady, 1000);
@@ -163,11 +165,24 @@ async function loadStatus(){
 
 function refreshAll(){ loadStatus(); loadPool(); loadApikey(); loadRepoStatus(false); }
 
-refreshAll();
+/* 首屏：先取会话（CSRF / 登录态），成功后再加载数据；401 由 loadSession() 统一跳转 */
+async function bootAdmin(){
+  try {
+    await loadSession();
+    refreshAll();
+  } catch (e) {
+    if (!document.body.classList.contains('auth-lost')) {
+      toast(e && e.message ? e.message : tr('无法连接服务，请检查网络后重试'), 'bad');
+    }
+  }
+}
+bootAdmin();
 setInterval(() => {
+  if (!authOK) return;
   loadStatus(); loadPool();
-  if ($('tab-tasks').classList.contains('active')) loadTasks();
+  if ($('tab-tasks') && $('tab-tasks').classList.contains('active')) loadTasks();
 }, 8000);
 setInterval(() => {
+  if (!authOK) return;
   loadRepoStatus(false);
 }, 60000);
