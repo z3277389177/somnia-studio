@@ -28,6 +28,8 @@ log = logging.getLogger("muse2api")
 
 COOKIE_NAME = "muse2api_session"
 PASSWORD_PREFIX = "adm_"
+# 管理 Key 与管理密码共用 adm_ 前缀（区别于生成 Key 的 m2a_），运维可肉眼识别凭证类型。
+ADMIN_KEY_PREFIX = "adm_"
 SERVICE_UNAVAILABLE = "服务暂时不可用，请稍后重试"
 ERROR_EMPTY_PASSWORD = "请输入管理员密码"
 ERROR_BAD_PASSWORD = "管理员密码错误，请检查后重试"
@@ -249,6 +251,8 @@ class AdminAuth:
         self._db_lock = threading.RLock()
         self._initialized = False
         self._same_warn_marker = None
+        self._admin_key_ready = False
+        self._admin_key_fallback_marker = None
         self._rate_lock = threading.Lock()
         self._rate: dict[str, dict] = {}
 
@@ -258,6 +262,8 @@ class AdminAuth:
         with self._init_lock:
             self._initialized = False
             self._same_warn_marker = None
+            self._admin_key_ready = False
+            self._admin_key_fallback_marker = None
         with self._rate_lock:
             self._rate.clear()
 
@@ -266,19 +272,81 @@ class AdminAuth:
             return os.path.join(_cfg().data_dir, "admin_password")
         return None
 
+    def _data_admin_key_file(self):
+        if os.getenv("MUSE2API_DOCKER") == "1":
+            return _cfg().admin_key_file
+        return None
+
+    def _ensure_admin_key_locked(self) -> None:
+        """Resolve the management key before the first /admin auth check.
+
+        Lives here so app.py keeps zero diffs (EXP-66 阶段 1). Resolution
+        order: explicit ``MUSE2API_ADMIN_KEY`` env (compose injection) → a
+        persisted ``data/admin.key`` (Docker form, read-only) → whatever
+        ``config._load_dotenv`` loaded from ``<base_dir>/.env``. When none is
+        present the key **stays empty** and the header channel falls back to
+        the generation key — that is the design's compatibility contract for
+        legacy deployments and bare processes (§四.1 回退语义), keeps the
+        RISK-8 rollback path intact (delete the env line + restart → legacy
+        behaviour) and avoids silently minting a key hono never sees
+        (§四.1: 凭证单一来源，避免自动生成落盘后与 hono 侧失配).
+        """
+        cfg = _cfg()
+        explicit = bool(getattr(_config(), "ADMIN_KEY_FROM_ENV", False))
+        if explicit:
+            cfg.admin_key = os.environ.get("MUSE2API_ADMIN_KEY", "").strip()
+            self._admin_key_ready = True
+            return
+        path = self._data_admin_key_file()
+        if path:
+            try:
+                with open(path, encoding="utf-8") as f:
+                    saved = f.read().strip()
+            except FileNotFoundError:
+                saved = None
+            if saved is not None:
+                if not saved or "\n" in saved:
+                    raise RuntimeError("持久化管理 Key 文件无效，请恢复备份或显式配置 MUSE2API_ADMIN_KEY")
+                cfg.admin_key = saved
+        self._admin_key_ready = True
+
+    def _resolve_admin_key(self) -> tuple[str, bool]:
+        """Return (management key for the header channel, fallback_used).
+
+        Falls back to the generation key when MUSE2API_ADMIN_KEY is absent so
+        legacy deployments keep working; production compose requires the
+        explicit value via ``:?``, making the strict two-key mode the default.
+        """
+        cfg = _cfg()
+        admin_key = (getattr(cfg, "admin_key", "") or "").strip()
+        if admin_key:
+            return admin_key, False
+        return (cfg.api_key or "").strip(), True
+
+    def _log_admin_key_fallback_once(self) -> None:
+        marker = ("fallback", _token_hash((_cfg().api_key or "").strip()))
+        if self._admin_key_fallback_marker != marker:
+            self._admin_key_fallback_marker = marker
+            log.warning(
+                "MUSE2API_ADMIN_KEY 未配置：/admin/* header 通道回退校验生成 Key；"
+                "生产部署请配置独立管理 Key（与生成 Key 不同值）"
+            )
+
     def _ensure_initialized(self) -> None:
         cfg = _cfg()
-        if self._initialized and (cfg.admin_password or "").strip():
+        if self._initialized and (cfg.admin_password or "").strip() and self._admin_key_ready:
             return
         with self._init_lock:
             cfg = _cfg()
-            if self._initialized and (cfg.admin_password or "").strip():
+            if self._initialized and (cfg.admin_password or "").strip() and self._admin_key_ready:
                 return
+            self._ensure_admin_key_locked()
             self._init_password_locked()
 
     def init_admin_password(self) -> None:
         """Startup entry point: resolve/generate the admin password and clean sessions."""
         with self._init_lock:
+            self._ensure_admin_key_locked()
             self._init_password_locked()
 
     def _init_password_locked(self) -> None:
@@ -332,16 +400,23 @@ class AdminAuth:
         cfg = _cfg()
         password = (cfg.admin_password or "").strip()
         api_key = (cfg.api_key or "").strip()
+        admin_key = (getattr(cfg, "admin_key", "") or "").strip()
+        warnings = []
         if password and api_key and _const_eq(password, api_key):
-            marker = ("same", _token_hash(password))
-            if self._same_warn_marker != marker:
-                log.warning(
-                    "MUSE2API_ADMIN_PASSWORD 与 MUSE2API_KEY 相同；"
-                    "登录时输入 API Key 值将被拒绝，请配置不同的管理员密码（不打印值）"
-                )
-                self._same_warn_marker = marker
-        else:
-            self._same_warn_marker = None
+            warnings.append(("same-password", _token_hash(password),
+                             "MUSE2API_ADMIN_PASSWORD 与 MUSE2API_KEY 相同；"
+                             "登录时输入 API Key 值将被拒绝，请配置不同的管理员密码（不打印值）"))
+        if admin_key and api_key and _const_eq(admin_key, api_key):
+            warnings.append(("same-admin-key", _token_hash(admin_key),
+                             "MUSE2API_ADMIN_KEY 与 MUSE2API_KEY 相同；管理/生成凭证未分离，"
+                             "请配置独立的管理 Key（不打印值）"))
+        known = list(self._same_warn_marker) if isinstance(self._same_warn_marker, list) else []
+        for kind, digest, message in warnings:
+            marker = (kind, digest)
+            if marker not in known:
+                known.append(marker)
+                log.warning(message)
+        self._same_warn_marker = known or None
 
     def password_fingerprint(self) -> str:
         password = (_cfg().admin_password or "").strip()
@@ -509,7 +584,6 @@ class AdminAuth:
 
     def authenticate(self, request) -> AuthContext:
         self._ensure_initialized()
-        cfg = _cfg()
         x_api_key = (request.headers.get("x-api-key") or "").strip()
         token = x_api_key
         if not token:
@@ -517,7 +591,12 @@ class AdminAuth:
             if authorization.lower().startswith("bearer "):
                 parts = authorization.split(None, 1)
                 token = parts[1].strip() if len(parts) > 1 else ""
-        if token and cfg.api_key and _const_eq(token, cfg.api_key):
+        # 管理 Key 分离（EXP-66 阶段 1）：header 通道校验管理 Key；未配置时
+        # 回退生成 Key 保持旧部署兼容（compose `:?` 必填使生产默认严格双 Key）。
+        admin_key, fallback = self._resolve_admin_key()
+        if token and admin_key and _const_eq(token, admin_key):
+            if fallback:
+                self._log_admin_key_fallback_once()
             return AuthContext(via="header", csrf_token=None, expires_at=None, token_hash=None)
 
         cookie_token = _cookie_value(request)
