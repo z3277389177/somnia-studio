@@ -1,67 +1,174 @@
 /* ================= 基础 ================= */
 const $ = id => document.getElementById(id);
-const KEY_STORE = 'muse2api_key';
-let KEY = localStorage.getItem(KEY_STORE) || new URLSearchParams(location.search).get('key') || '';
-$('key').value = KEY;
-$('dBase').textContent = location.origin + '/v1';
 
-/* 登录状态：控制提示条和 Key 输入框高亮 */
-let authOK = null;
-function setAuth(ok){
-  if (authOK === ok) return;
-  authOK = ok;
-  $('authBanner').classList.toggle('show', !ok);
-  $('keyBox').classList.toggle('ok', ok);
-  $('keyBox').classList.toggle('miss', !ok);
-  $('keyLbl').textContent = ok ? '✓ 已登录' : KEY ? 'API Key 无效' : 'API Key 必填';
-}
+/* 对外路径前缀 BASE：后端注入 <meta name="muse2api-base">；未注入时回退 "" */
+const BASE = (() => {
+  const meta = document.querySelector('meta[name="muse2api-base"]');
+  let raw = meta ? (meta.getAttribute('content') || '') : '';
+  if (!raw || raw === '__MUSE2API_BASE__') return '';
+  raw = raw.trim();
+  if (!raw) return '';
+  if (raw.charAt(0) !== '/') raw = '/' + raw;
+  return raw.replace(/\/+$/, '');
+})();
+function outer(path){ return BASE + path; }
+function tr(s){ return typeof t === 'function' ? t(s) : s; }
 
-let keyAttempt = 0;
-$('key').addEventListener('input', event => {
-  ++keyAttempt; // Ignore pending validation if the user edits the field.
-  if (event.inputType === 'insertFromPaste' && event.target.value.trim()) saveKey(false);
-});
-$('key').addEventListener('keydown', event => {
-  if (event.key === 'Enter' && !event.isComposing) saveKey();
-});
-
-async function saveKey(remember = true){
-  const candidate = $('key').value.trim();
-  const attempt = ++keyAttempt;
-  if (!candidate){
-    KEY = '';
-    localStorage.removeItem(KEY_STORE);
-    authOK = null;
-    setAuth(false);
-    toast('已清除 API Key', 'warn');
-    return;
-  }
-  // Validate before replacing a working key or writing to browser storage.
+/* 旧本地存储与 URL ?key= 清理：不作为登录态、不迁移、不提示（TD-07） */
+(function cleanupLegacyKey(){
+  try { localStorage.removeItem('muse2api_key'); } catch (e) {}
   try {
-    const r = await fetch('/admin/status', {headers:{Authorization:'Bearer ' + candidate}});
-    if (attempt !== keyAttempt) return;
-    if (r.status === 401){
-      $('key').value = KEY;
-      return toast('密钥无效，请检查粘贴的内容', 'bad');
+    const u = new URL(location.href);
+    if (u.searchParams.has('key')) {
+      u.searchParams.delete('key');
+      history.replaceState(null, '', u.pathname + u.search + u.hash);
     }
-    if (!r.ok || typeof (await r.json()).browser_running !== 'boolean') throw new Error();
-  } catch (e) {
-    if (attempt === keyAttempt) toast('无法验证密钥，请稍后重试', 'warn');
-    return;
-  }
-  if (attempt !== keyAttempt) return;
-  KEY = candidate;
-  setAuth(true);
-  if (remember){
-    try {
-      localStorage.setItem(KEY_STORE, KEY);
-      toast('API Key 已保存到本机浏览器，下次打开自动带上', 'ok');
-    } catch (e) { toast('本页已登录，浏览器未能保存密钥', 'warn'); }
-  } else {
-    toast('已验证，仅本页有效。点击「保存」可记住密钥', 'ok');
-  }
-  refreshAll();
+  } catch (e) {}
+})();
+
+/* 登录态 / CSRF（Cookie 会话；前端不保存 API Key，也不发送 Authorization） */
+let csrfToken = '';
+let authOK = null;
+let sessionVia = null;
+let unauthorizedRedirected = false;
+let loggingOut = false;
+
+if ($('dBase')) $('dBase').textContent = location.origin + outer('/v1');
+
+/* 带 BASE 前缀的站内链接（data-base-href 标注原始站内路径） */
+function applyBaseLinks(){
+  document.querySelectorAll('[data-base-href]').forEach(el => {
+    const raw = el.getAttribute('data-base-href') || '';
+    if (raw.charAt(0) === '/' && raw.charAt(1) !== '/') el.setAttribute('href', outer(raw));
+  });
 }
+applyBaseLinks();
+
+/* 清理敏感 DOM（登出 / 会话失效 / bfcache 恢复前） */
+function clearSensitiveDom(){
+  document.body.classList.add('auth-lost');
+  realKey = '';
+  keyShown = false;
+  if ($('inBase')) $('inBase').value = '';
+  if ($('inKey')) $('inKey').value = '';
+  if ($('exBase')) $('exBase').value = '';
+  if ($('exKey')) $('exKey').value = '';
+  if ($('cmdText')) $('cmdText').textContent = '';
+  if ($('newCookie')) $('newCookie').value = '';
+  if ($('poolBody')) $('poolBody').innerHTML = '';
+  if ($('taskBody')) $('taskBody').innerHTML = '';
+  if ($('mediaGrid')) $('mediaGrid').innerHTML = '';
+  try { if (typeof _lastRepoStatus !== 'undefined') _lastRepoStatus = null; } catch (e) {}
+}
+
+function renderSession(data){
+  const box = $('sessionBox');
+  if (box) { box.hidden = false; box.setAttribute('data-state', 'signed-in'); }
+  const topbar = $('topbar');
+  if (topbar) topbar.setAttribute('data-auth-state', 'signed-in');
+  const btn = $('logoutBtn');
+  if (btn) {
+    btn.disabled = false;
+    btn.setAttribute('aria-busy', 'false');
+    btn.setAttribute('data-state', 'idle');
+  }
+  if ($('logoutLabel')) $('logoutLabel').textContent = tr('退出登录');
+}
+
+/* 首屏与 bfcache 恢复时获取当前会话（GET /admin/session）；401 走 handleUnauthorized() */
+async function loadSession(){
+  let r;
+  try {
+    r = await fetch(outer('/admin/session'), {
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: { 'Accept': 'application/json' }
+    });
+  } catch (e) {
+    throw new Error('无法连接服务，请检查网络后重试');
+  }
+  let data = null;
+  try { data = await r.json(); } catch (e) { data = null; }
+  if (r.status === 401) {
+    handleUnauthorized();
+    throw new Error('未登录或凭据无效');
+  }
+  if (!r.ok) {
+    const detail = data && typeof data.detail === 'string' ? data.detail : '';
+    throw new Error(detail || '服务暂时不可用，请稍后重试');
+  }
+  csrfToken = data && typeof data.csrf_token === 'string' ? data.csrf_token : '';
+  sessionVia = data && data.via ? data.via : null;
+  authOK = true;
+  unauthorizedRedirected = false;
+  document.body.classList.remove('auth-lost');
+  renderSession(data);
+  return data;
+}
+
+/* 会话失效统一处理：api() 与 loadSession() 共用（唯一入口） */
+function handleUnauthorized(){
+  if (unauthorizedRedirected) return;
+  unauthorizedRedirected = true;
+  csrfToken = '';
+  authOK = false;
+  clearSensitiveDom();
+  const u = new URL(location.href);
+  u.searchParams.delete('key');
+  const next = u.pathname + u.search;   // 已含 BASE 前缀
+  location.replace(outer('/login') + '?next=' + encodeURIComponent(next) + '&reason=expired');
+}
+
+/* 退出登录：无论响应结果，清空本地状态并跳转登录页（不带 next） */
+async function doLogout(){
+  if (loggingOut) return;
+  loggingOut = true;
+  const token = csrfToken;
+  const btn = $('logoutBtn');
+  if (btn) {
+    btn.disabled = true;
+    btn.setAttribute('aria-busy', 'true');
+    btn.setAttribute('data-state', 'loading');
+  }
+  if ($('topbar')) $('topbar').setAttribute('data-auth-state', 'signing-out');
+  if ($('sessionBox')) $('sessionBox').setAttribute('data-state', 'signing-out');
+  if ($('logoutLabel')) $('logoutLabel').textContent = tr('正在退出…');
+
+  let target = outer('/login?reason=logout');
+  try {
+    const headers = { 'Accept': 'application/json' };
+    if (token) headers['X-CSRF-Token'] = token;
+    const r = await fetch(outer('/admin/logout'), {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers
+    });
+    let data = null;
+    try { data = await r.json(); } catch (e) { data = null; }
+    if (r.ok && data && typeof data.redirect === 'string') {
+      const raw = data.redirect;
+      if (raw.charAt(0) === '/' && raw.charAt(1) !== '/' && raw.charAt(1) !== '\\' &&
+          !/[\u0000-\u001f]/.test(raw)) target = raw;
+    }
+  } catch (e) {}
+  csrfToken = '';
+  authOK = false;
+  clearSensitiveDom();
+  location.replace(target);
+}
+
+/* 浏览器后退 / bfcache 恢复：先清敏感 DOM，再重新校验会话并刷新数据 */
+window.addEventListener('pageshow', event => {
+  if (!event.persisted) return;
+  csrfToken = '';
+  authOK = null;
+  unauthorizedRedirected = false;
+  loggingOut = false;
+  clearSensitiveDom();
+  loadSession()
+    .then(() => { refreshAll(); })
+    .catch(() => {});
+});
 
 function toast(msg, kind){
   const d = document.createElement('div');
@@ -74,20 +181,23 @@ function toast(msg, kind){
 
 async function api(path, opts){
   opts = opts || {};
+  opts.credentials = 'same-origin';
   opts.headers = Object.assign({'Content-Type':'application/json'}, opts.headers || {});
-  const requestKey = KEY;
-  const checksAuth = ['/admin/status', '/admin/accounts', '/admin/apikey'].includes(path);
-  if (requestKey) opts.headers['Authorization'] = 'Bearer ' + requestKey;
-  const r = await fetch(path, opts);
+  const method = String(opts.method || 'GET').toUpperCase();
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(method) && csrfToken && !opts.headers['X-CSRF-Token']) {
+    opts.headers['X-CSRF-Token'] = csrfToken;
+  }
+  let r;
+  try {
+    r = await fetch(outer(path), opts);
+  } catch (e) {
+    throw new Error('无法连接服务，请检查网络后重试');
+  }
   const txt = await r.text();
   let data; try { data = JSON.parse(txt); } catch(e){ data = null; }
-  // Public update checks, proxy errors and responses for previous keys cannot prove login.
-  if (checksAuth && requestKey === KEY){
-    if (r.status === 401) setAuth(false);
-    else if (r.ok && data) setAuth(true);
-  }
   if (r.status === 401){
-    throw new Error('API Key 未填写或填写错误');
+    handleUnauthorized();
+    throw new Error('未登录或凭据无效');
   }
   if (!r.ok) {
     let msg = '';
@@ -192,17 +302,19 @@ let realKey = '';
 let keyShown = false;
 
 async function loadApikey(){
+  const fallbackBase = location.origin + outer('/v1');
   try{
     const d = await api('/admin/apikey');
     realKey = d.api_key || '';
-    $('inBase').value = d.base_url || (location.origin + '/v1');
+    $('inBase').value = d.base_url || fallbackBase;
     renderKey();
     fillExtFields(d.base_url);
     $('cmdText').textContent = buildCmd(d.base_url);
   }catch(e){
-    $('inBase').value = location.origin + '/v1';
-    fillExtFields(location.origin);
-    $('cmdText').textContent = '（先在右上角填入 API Key，这里会生成完整命令）';
+    if (authOK === false || document.body.classList.contains('auth-lost')) return;
+    $('inBase').value = fallbackBase;
+    fillExtFields('');
+    $('cmdText').textContent = tr('（登录后这里会生成完整命令）');
   }
 }
 
@@ -217,7 +329,7 @@ function renderKey(){
 function toggleKey(){ keyShown = !keyShown; renderKey(); }
 
 function buildCmd(baseUrl){
-  const root = (baseUrl || location.origin).replace(/\/v1\/?$/, '').replace(/\/+$/, '');
+  const root = (baseUrl || (location.origin + BASE)).replace(/\/v1\/?$/, '').replace(/\/+$/, '');
   return `python get_muse_cookie.py --base ${root} --key ${realKey || '你的API_KEY'} --label muse-01`;
 }
 
@@ -242,7 +354,7 @@ async function copyExKey(){ await copyText($('exKey').value); }
 
 /* 扩展方案：把 BASE URL / API Key 填进页面上的复制框 */
 function fillExtFields(baseUrl){
-  const root = (baseUrl || location.origin)
+  const root = (baseUrl || (location.origin + BASE))
     .replace(/\/v1\/?$/i, '').replace(/\/+$/, '');
   if ($('exBase')) $('exBase').value = root;
   if ($('exKey')) $('exKey').value = realKey || '';
@@ -267,10 +379,6 @@ async function rotateKey(){
   try{
     const d = await api('/admin/apikey/rotate', {method:'POST'});
     realKey = d.api_key;
-    ++keyAttempt;
-    KEY = d.api_key;
-    localStorage.setItem(KEY_STORE, KEY);
-    $('key').value = KEY;
     keyShown = true; renderKey();
     $('cmdText').textContent = buildCmd($('inBase').value);
     toast('已生成新 Key 并立即生效，本页已自动更新', 'ok');

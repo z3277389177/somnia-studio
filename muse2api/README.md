@@ -12,6 +12,53 @@
 
 ---
 
+## 🎬 推荐：COOL AI — 电商 AI 视频与图片一站式创作
+
+上传一张商品图，就能做出口播带货视频、剧情带货短剧和整套电商详情页。
+
+- **口播带货视频**：自动写脚本、分镜和台词，一键生成真人口播带货视频
+- **剧情带货视频**：反转短剧、对话短剧、剧情植入，自动编剧、分镜、出片
+- **电商详情图**：一张白底图，一键生成首图、场景图、卖点图、细节图、对比图整套
+- **AI 图片与工具**：商品精修、GIF 动图、数字人、字幕擦除、画质增强
+
+👉 立即体验：[www.coolai.mov](https://www.coolai.mov/?utm_source=github&utm_medium=readme&utm_campaign=muse2api)
+
+### 🎬 Recommended: COOL AI — AI video & image studio for e-commerce
+
+Upload one product photo and get talking-head sales videos, story-style ad shorts and a complete product detail-page image set.
+
+- **Talking-head sales videos**: script, shots and lines written for you, generated in one click
+- **Story ads**: twist, dialogue and product-placement shorts, scripted and storyboarded automatically
+- **Product detail images**: hero, lifestyle, selling-point, detail and comparison images from one white-background photo
+- **More tools**: product retouching, GIF animations, digital humans, subtitle removal, upscaling
+
+👉 Try it: [www.coolai.mov](https://www.coolai.mov/?utm_source=github&utm_medium=readme&utm_campaign=muse2api)
+
+
+---
+
+
+## v1.6.20 升级事项
+
+- **修复多参考图编辑误返参考原图或等待超时（#100）**：图片查看器（`_full_image_src`）取原图时先快照打开前页面已有的全部 `<img>` 地址，并严格限定只读取 `[role=dialog]` 弹窗内新挂载的原图（排除用户上传气泡 `group/msg` 等区域），彻底解决双参考图局部重绘时 `1024x1024` 标注参考图抢占成品、以及三参考图命中上传哈希后误把真缩略图拉黑导致等待超时的问题；若查看器异常命中参考图哈希，自动回退读取当前结果卡片而不拉黑成品。
+- **单图 `[图1]` / `@Image1` 角色对照与强制直出免反问**：当提示词包含 `[图1]` / `@Image1` 标记时，即便只上传 **1 张**参考图也自动输出附件角色对照，不再强行套用「必须作为第 0 秒起始第一帧」指令（避免商品在中后段镜头出场时与开场分镜冲突；无标记的普通单图仍保持首帧图生视频）；视频与生图提示词同步加固「直出执行铁律」，禁止 Muse 助手在出片前因台词字速或细微设定差异停下来反问等定版。
+- **视频公平轮询选号、周重置时间冷却与新限额码识别（#101、#102）**：视频选号排序改为「避开失败代理 → 最久未用（`last_used`） → 24h 成片数最少」，防止单个未出片异常号因 `24h视频: 0条` 反复粘滞吸单（#101）；周/7 天视频限额冷却优先解析账号额度快照中的真实 `weekly_reset` 日期（无快照时回退 7 天冷却）；补齐 `video_daily_budget_exhausted — Your video limit for the last 7 days has been reached.` 识别并自动冷却换号（#102）。
+- **Windows 无黑窗检查与管理台导号体验优化（#103、#104）**：Windows 下由 `pythonw.exe` 运行时为后台 Git 子进程附加 `CREATE_NO_WINDOW`，消除版本检查弹窗闪烁（#103）；管理台导入账号请求报错后自动重拉账号池与统计，避免部分写入或响应丢失时页面停留在旧数量（#104）。**只需更新服务，浏览器扩展（1.0.3）与油猴脚本（1.1.2）无需升级。**
+
+**English:** v1.6.20 scopes full-size lightbox image extraction strictly to newly mounted dialog images so multi-reference user previews never hijack results or blacklist the generated thumbnail into timeout (#100); enables `[图1]` / `@Image1` attachment legends for single-image prompts without forcing frame-0 I2V and forbids pre-generation editorial confirmation pauses; switches video account scheduling to least-recently-used round-robin, cools weekly-exhausted accounts until their parsed `weekly_reset` date when available (#101), and detects `video_daily_budget_exhausted` 7-day limit messages for instant failover (#102); plus hides background Git console flashes under `pythonw.exe` on Windows (#103) and refreshes the account pool after import errors (#104). Update the service only; extension (`1.0.3`) and userscript (`1.1.2`) are unchanged.
+
+
+## v1.6.19 升级事项
+
+- **参考图 8 MiB 内联预算预压缩与上传拒收秒级快败（#92）**：适配 `muse.ai` 输入框多图共享 8 MiB 内联总预算限制（超预算 WebP/大图会被前端直接拒收），上传前通过 FFmpeg 按 7 MiB 安全预算公平分配并自动预转码为 JPEG；捕获输入框附件拒收提示（`too large to attach` 等）时 1 秒内立即返回 `MuseAttachmentRejectedError`，不再空等 60 秒或无意义切换第二账号重传。
+- **视频周/7 天额度冷却换号、丢附件 30s 兜底与异代理故障转移（#92、#95、#97）**：
+  - 修复单号命中周/过去 7 天视频额度上限时未继续换号的问题：自动将该号视频通道冷却 7 天（生图与对话不受影响）并在同一任务内无缝切换池内健康账号继续出片；当池内所有可用账号均在冷却中时，`POST /v1/videos` 立即返回 `HTTP 503 无可用渠道` 供上游网关秒切渠道。
+  - 精细区分「正在生成」前置状态气泡（继续等待至任务超时，不在 420 秒重提吞配额）与「成品好了/视频已生成」完成宣称：若模型宣称已完成但逾 **30 秒**仍未挂载任何媒体卡片，或单账号返回风控/异常占位（`This message couldn’t be displayed.` / 自建 `Scheduled task`），或网关 30 秒 `Still sending` 未确认送达（`MuseDeliveryError`，额外提供 `MUSE2API_DELIVERY_RETRIES=1` 次重试），均自动换号重试且**优先挑选不同代理出口**的账号；同时忽略 `presentation-file` 非媒体文档卡片对拒答/通道按钮点击的干扰。
+- **更新链路专属 GitHub 加速前缀与代理支持（#99）**：新增可选环境变量 `GITHUB_PROXY_PREFIX`（如 `https://gh-proxy.com`）与 `GITHUB_UPDATE_PROXY`（标准 HTTP/HTTPS/SOCKS5 代理）以及 `MUSE2API_GITHUB_TIMEOUT`（默认 12 秒），**仅作用于版本检查与在线升级出口**（`api.github.com`、`raw.githubusercontent.com`、`codeload.github.com` 及更新 `git fetch`），绝不干扰 Muse 与 Chromium 业务流量；配置了 `GITHUB_TOKEN` 时默认禁止走公共加速前缀以防凭据外泄，镜像站不支持 API 域名或超时时自动回退直连。**只需更新服务，浏览器扩展（1.0.3）与油猴脚本（1.1.2）无需升级。**
+
+**English:** v1.6.19 adds FFmpeg fair-share pre-compression for Muse's 8 MiB inline image budget and fast-fail composer rejection detection (#92); fixes intra-task failover on weekly/7-day video quota exhaustion (7-day video-only cooldown + HTTP 503 fast-fail when the entire pool is cooling), 30s missing-attachment failover on completion claims, proxy-diverse retries on `Still sending` (`MuseDeliveryError`), and single-account `couldn't be displayed` / `Scheduled task` rotation (#92, #95, #97); and adds updater-only `GITHUB_PROXY_PREFIX` & `GITHUB_UPDATE_PROXY` options with token-leak protection and direct fallback (#99). Update the service only; extension (`1.0.3`) and userscript (`1.1.2`) are unchanged.
+
+
 ## v1.6.18 升级事项
 
 - **视频回传（#98、#92、#95）**：先收到「正在生成」再出现视频卡片时，继续等待至原任务时限。封面、空卡片和文档预览不算成片；不因等待满 420 秒而重新提交。明确拒答、服务故障与额度不足仍分别报告。
@@ -131,13 +178,23 @@ Extension 1.0.3 requires a manual reload in every browser profile. Update checks
 
    Docker Compose 优先采用宿主环境或 `.env` 明确指定的 `MUSE2API_KEY`，请在同一处修改后重建容器。留空则在数据卷 `/app/data/muse2api.key` 自动生成并保存（默认对应宿主机 `./data/muse2api.key`，仅文件所有者可读写），在服务器本地查看。轮换自动密钥后旧密钥立即失效；请保留数据卷，不要把数据目录公开。
 
+   管理后台新增**独立管理员登录密码** `MUSE2API_ADMIN_PASSWORD`（与 `/v1` API Key 分开，显式配置时请取不同值）。留空时首次启动自动生成 `adm_` 开头的密码并保存到 `./data/admin_password`（容器内 `/app/data/admin_password`，仅文件所有者可读写）。查看与重置都在服务器本地完成：
+
+   ```bash
+   docker compose exec muse2api cat /app/data/admin_password   # 自动生成时查看
+   # 重置：删除 ./data/admin_password 后 docker compose restart muse2api（重新生成），
+   # 或修改宿主 .env 的 MUSE2API_ADMIN_PASSWORD 后 docker compose up -d
+   ```
+
+   管理员密码重置后旧密码立即失效、所有已登录设备需重新登录；不影响 `MUSE2API_KEY` 与 `/v1/*` 调用。
+
 3. **启动容器**：
    ```bash
    docker compose up -d
    ```
 
-4. **访问管理面板**：
-   通过受信任的 HTTPS 地址或本机隧道打开 `/admin`，在面板粘贴密钥并保存。不要将密钥写入 URL。
+4. **访问管理登录页**：
+   通过受信任的 HTTPS 地址或本机隧道打开 `/admin` 或 `/login`，输入管理员密码登录。不要把密码或密钥写入 URL。
 
 ---
 
@@ -212,14 +269,16 @@ Extension 1.0.3 requires a manual reload in every browser profile. Update checks
   }
   ```
   管理页走 SSH 隧道：`ssh -L 18610:127.0.0.1:18610 <服务器>`，再开 `http://127.0.0.1:18610/admin`。
-- **管理页不要用 `?key=` 打开。** 直接开 `/admin`，在页面的 API Key 输入框里粘贴即可（保存在本机浏览器）。带 `?key=` 的地址会原样写进 uvicorn 访问日志（journald / `docker logs`）、反代日志和浏览器历史。
+- **管理页使用独立登录密码。** 打开 `/admin` 会跳到 `/login`，用服务器上的管理员密码（`MUSE2API_ADMIN_PASSWORD`）登录；页面不再有 API Key 输入框。`?key=` 不再用于登录，且会写进 uvicorn 访问日志（journald / `docker logs`）、反代日志和浏览器历史，请不要把密码或密钥放进 URL。
+- **两类凭据不要混用。** 管理员密码只用于登录管理后台；`MUSE2API_KEY` 用于 `/v1/*` 调用，同时仍可作为 `/admin/*` 的 Header Key（具备管理 API 能力，不要交给不可信下游）。`/admin/cookie-helper`、`/admin/extension`、`/admin/extension/files`、`/admin/update/check`、`/admin/repo/status` 现在都需要登录（会话 Cookie 或 Header Key）。
+- **反向代理与登录会话。** 后台登录使用 `HttpOnly` 会话 Cookie（默认 7 天、重启不失效、多端独立，登出只撤销当前会话）。反代终止 HTTPS 时请转发 `X-Forwarded-Proto: https`，或设置 `MUSE2API_COOKIE_SECURE=1` 强制 `Secure`。登录失败默认连续 5 次冷却 60 秒（`MUSE2API_LOGIN_MAX_FAILURES` / `MUSE2API_LOGIN_COOLDOWN` 可调，单进程内存计数）。仅在可信反代覆盖/清洗 `X-Forwarded-For` 且服务只接受该反代时才可设 `MUSE2API_TRUST_PROXY=1`，否则来源 IP 可被伪造绕过限流。
 - **参考图是本服务自己生成的媒体时，用 data URL 传。** 参考图 URL 只允许公网地址（防 SSRF），所以把 `http://127.0.0.1:18610/v1/media/xxx.webp` 或内网地址当 `image_url` 传给 `/v1/videos` 会被拒绝。先下载再转成 `data:image/webp;base64,...` 传；只有可信的单用户部署才考虑 `MUSE2API_REF_IMAGE_PRIVATE_FETCH=1`。
 - **`POST /v1/images/tasks` 返回 HTTP 202 是正常受理**，按下文「v1.5.2」一节轮询；`POST /v1/videos` 返回 200 和 `status: queued`，同样轮询 `GET /v1/videos/{id}`。
 - **并发要按账号数和内存定。** 没设置 `MUSE2API_CONCURRENCY` 时 `config.py` 的默认值是 8（`.env.example` 写的是 2）。每次对话或生成都要独占一个账号，所以只有一个账号时并发设多少都是串行，调大只会多占内存。2 GB 机器上服务（含 Chromium）空闲约 600 MB，对话 + 生图 + 文生视频一轮峰值约 870 MB：建议设为 `1`，加 swap，并在 systemd 里设 `OOMScoreAdjust=600`、`MemoryHigh=`（内存紧张时先回收、必要时先杀本服务，而不是 sshd 等关键进程）。
 - **锁定版本部署时设 `MUSE2API_MANAGED_DEPLOYMENT=1`**：管理页的一键升级会拒绝执行（409），升级改为人工 `git checkout <commit>`、读 diff、重启。
 - **`usage` 恒为 0**：muse.ai 网页不返回 token 数。需要计量时在网关侧按请求计数，或定期读 `POST /admin/accounts/{id}/quota` 的周额度百分比（约 8 秒，会占用生成锁，别频繁调）。
 
-> English summary: bind to 127.0.0.1 and put a reverse proxy in front that checks a separate front key and swaps it for `MUSE2API_KEY` (the admin key); open `/admin` without `?key=` (it lands in access logs) and paste the key into the page; pass self-hosted reference images as data URLs (private/loopback URLs are rejected by design); `202` from `/v1/images/tasks` means accepted, poll it; with one account, concurrency > 1 only costs memory (code default is 8 when unset); set `MUSE2API_MANAGED_DEPLOYMENT=1` for pinned deployments; `usage` is always 0, meter elsewhere.
+> English summary: bind to 127.0.0.1 and put a reverse proxy in front that checks a separate front key and swaps it for `MUSE2API_KEY` (the admin key); `/admin` now redirects to a standalone `/login` page with an independent `MUSE2API_ADMIN_PASSWORD` session (7-day persistent SQLite sessions, CSRF-protected write APIs, 5-failure login cooldown) — never put passwords or keys in URLs, and `?key=` no longer logs in; pass self-hosted reference images as data URLs (private/loopback URLs are rejected by design); `202` from `/v1/images/tasks` means accepted, poll it; with one account, concurrency > 1 only costs memory (code default is 8 when unset); set `MUSE2API_MANAGED_DEPLOYMENT=1` for pinned deployments; `usage` is always 0, meter elsewhere.
 
 ---
 
@@ -257,7 +316,7 @@ Extension 1.0.3 requires a manual reload in every browser profile. Update checks
    ```
    用 `venv\Scripts\pythonw.exe` 代替 `python.exe` 可避免控制台黑框（脚本默认就是这样启动的，日志写入仓库根目录 `server.log`）。
 
-5. **访问管理面板**：`http://127.0.0.1:18610/admin`（脚本会自动带上 `?key=`）。
+5. **访问管理面板**：`http://127.0.0.1:18610/admin` 会跳到登录页；管理员密码来自 `.env` 的 `MUSE2API_ADMIN_PASSWORD`，留空时首次启动自动生成并写回项目根 `.env`（可用 `Select-String -Path .env -Pattern '^MUSE2API_ADMIN_PASSWORD='` 查看；修改或删除该行后执行 `deploy\windows\muse2api.bat restart` 即可重置）。脚本不再把密钥拼进 URL。
 
 **进程归属规则**（脚本防止误杀他人进程）：
 
@@ -572,7 +631,13 @@ Nginx 反代需把 `client_max_body_size` 调到 200M 左右，否则大素材�
 
 | 变量名 | 默认值 | 作用与说明 |
 |---|---|---|
-| `MUSE2API_KEY` | 自动生成 | 管理控制台与 API 鉴权密钥（以 `m2a_` 开头） |
+| `MUSE2API_KEY` | 自动生成 | `/v1` API 鉴权密钥（以 `m2a_` 开头）；同时兼容为管理 API Header Key。不用于页面登录 |
+| `MUSE2API_ADMIN_PASSWORD` | 自动生成 | 管理后台独立登录密码（与 `MUSE2API_KEY` 必须不同）。显式配置优先；留空首次启动自动生成 `adm_` 开头密码，Docker 存 `data/admin_password`，源码/Windows 写回根 `.env`。重置后旧会话全部失效 |
+| `MUSE2API_SESSION_TTL_SECONDS` | `604800` | 登录会话绝对有效期（秒，最小 1；不滑动续期） |
+| `MUSE2API_LOGIN_MAX_FAILURES` | `5` | 同一来源连续登录失败上限（最小 1），达到后本次仍 401、下一次起冷却 |
+| `MUSE2API_LOGIN_COOLDOWN` | `60` | 登录失败冷却秒数（最小 0） |
+| `MUSE2API_COOKIE_SECURE` | 空（自动） | `1` 强制会话 Cookie 带 `Secure`；`0` 强制关闭；留空/其他按请求 HTTPS 或 `X-Forwarded-Proto: https` 自动判定 |
+| `MUSE2API_TRUST_PROXY` | `0` | 仅值为 `1` 时信任 `X-Forwarded-For` 首个 IP 作为限流来源；仅在可信反代覆盖/清洗该头且服务只接受该反代时开启 |
 | `MUSE2API_HOST` | `127.0.0.1` | 监听 IP（Docker 内建议 `0.0.0.0`） |
 | `MUSE2API_PORT` | `18610` | 服务运行端口 |
 | `MUSE2API_PUBLIC_BASE` | `空` | 对外完整 URL 前缀，留空时前端自动识别访问来源 |
@@ -601,12 +666,20 @@ Nginx 反代需把 `client_max_body_size` 调到 200M 左右，否则大素材�
 python tests/test_ref_image_safety.py
 ```
 
-管理后台前端源码位于 `web/` 目录（零 Node 依赖），修改后台页面后请使用标准库脚本重新构建单文件 `admin.html` 并校验一致性：
+管理后台前端源码位于 `web/` 目录（零 Node 依赖），修改后台页面或登录页后请使用标准库脚本重新构建单文件 `admin.html` / `login.html` 并校验一致性：
 
 ```bash
 python3 tools/build_admin.py
 python3 tools/build_admin.py --check
 ```
+
+### 管理后台登录与升级说明
+
+- 新增独立登录页 `/login` 与管理员密码 `MUSE2API_ADMIN_PASSWORD`；未登录访问 `/`、`/admin` 会 302 跳转登录页并带上 `next`，登录后回到原页面。
+- 后台顶栏不再有 API Key 输入框；`?key=` 不再自动登录、不预填，打开后台或登录页时会剥离旧参数并清除旧 `localStorage['muse2api_key']`。
+- 扩展 zip、Cookie 助手脚本与更新检测接口改为登录后可访问；`/v1/*`、`/v1/media/*`、`/healthz`、`/readyz` 行为不变，Header Key 脚本继续可用。
+- 不提供网页内修改管理员密码入口：按上文「查看/重置」在服务器本地修改或删除后重启即可，重置后所有既有会话因密码指纹变化立即失效。
+- 旧版本 `web/` 升级时请同步重建 `admin.html` 与 `login.html`，确保 Dockerfile 已包含 `admin_auth.py` 与 `login.html`。
 
 ---
 
@@ -621,7 +694,7 @@ python3 tools/build_admin.py --check
 
 <p align="center">
   <a href="https://github.com/czg86389-hub/muse2api/graphs/contributors">
-    <img src="web/contributors.svg" width="100%" alt="MUSE2API All 32 Contributors" />
+    <img src="web/contributors.svg" width="100%" alt="MUSE2API All 34 Contributors" />
   </a>
 </p>
 
@@ -648,17 +721,15 @@ python3 tools/build_admin.py --check
 - <img src="https://avatars.githubusercontent.com/u/78256338?s=48&v=4" width="20" height="20" align="absmiddle" alt="@miaocell" /> **[@miaocell](https://github.com/miaocell)** (PR [#59](https://github.com/czg86389-hub/muse2api/pull/59)) —— 新增 Windows 10/11 裸机部署文档与 `deploy/windows` 一键启停控制脚本（严格校验进程归属与独立 Profile）
 - <img src="https://avatars.githubusercontent.com/u/194059172?s=48&v=4" width="20" height="20" align="absmiddle" alt="@qingxingLi" /> **[@qingxingLi](https://github.com/qingxingLi)** (PR [#77](https://github.com/czg86389-hub/muse2api/pull/77)) —— 为 `/v1/chat/completions` 与 `/v1/responses` 增加 `image_url` / `input_image` 多模态图片上传与离线回归测试
 - <img src="https://avatars.githubusercontent.com/u/206566255?s=48&v=4" width="20" height="20" align="absmiddle" alt="@PIRLO0204" /> **[@PIRLO0204](https://github.com/PIRLO0204)** (PR [#79](https://github.com/czg86389-hub/muse2api/pull/79)) —— 修复中文首帧生成回复在视频附件延迟挂载前被误判为纯文字拒答的问题
-- <img src="https://avatars.githubusercontent.com/u/62228193?s=48&v=4" width="20" height="20" align="absmiddle" alt="@falser101" /> **[@falser101](https://github.com/falser101)** (PR [#86](https://github.com/czg86389-hub/muse2api/pull/86))、**[@EvanYan1024](https://github.com/EvanYan1024)** (PR [#80](https://github.com/czg86389-hub/muse2api/pull/80))、**[@hhui0001](https://github.com/hhui0001)** (PR [#83](https://github.com/czg86389-hub/muse2api/pull/83)) —— 适配 muse.ai 视频懒加载封面卡片查看器取流、弹窗可靠关闭与内置视频通道自动确认点击
+- <img src="https://avatars.githubusercontent.com/u/62228193?s=48&v=4" width="20" height="20" align="absmiddle" alt="@falser101" /> **[@falser101](https://github.com/falser101)** (PR [#86](https://github.com/czg86389-hub/muse2api/pull/86))、**[@EvanYan1024](https://github.com/EvanYan1024)** (PR [#80](https://github.com/czg86389-hub/muse2api/pull/80), [#92](https://github.com/czg86389-hub/muse2api/pull/92))、**[@hhui0001](https://github.com/hhui0001)** (PR [#83](https://github.com/czg86389-hub/muse2api/pull/83)) —— 适配 muse.ai 视频懒加载封面查看器取流与内置通道自动确认；贡献两段式状态气泡识别、7 天视频额度冷却与全池冷却 503 快败、参考图 8 MiB 内联预算预压缩、丢附件 30s 兜底及异代理送达换号
 - <img src="https://avatars.githubusercontent.com/u/18278604?s=48&v=4" width="20" height="20" align="absmiddle" alt="@joslynSmall" /> **[@joslynSmall](https://github.com/joslynSmall)** (Issue [#84](https://github.com/czg86389-hub/muse2api/issues/84)) —— 定位并提供 `ensure_page` 弱网单次导航卡住时的两阶段自动重导航方案
 - <img src="https://avatars.githubusercontent.com/u/3941038?s=48&v=4" width="20" height="20" align="absmiddle" alt="@breakplus" /> **[@breakplus](https://github.com/breakplus)** (Issue [#85](https://github.com/czg86389-hub/muse2api/issues/85)) —— 定位并提供助手后台检索/多阶段输出在 5 秒停顿后提前截断 `chat_stream` 的修复方案
 - <img src="https://avatars.githubusercontent.com/u/65352820?s=48&v=4" width="20" height="20" align="absmiddle" alt="@p369349074" /> **[@p369349074](https://github.com/p369349074)** (PR [#87](https://github.com/czg86389-hub/muse2api/pull/87), [#88](https://github.com/czg86389-hub/muse2api/pull/88)) —— 修复镜像托管部署同版本提交差异误报升级、公开更新检查误置登录态及粘贴 API Key 验真交互问题
 - <img src="https://avatars.githubusercontent.com/u/191546630?s=48&v=4" width="20" height="20" align="absmiddle" alt="@laolaoshiren" /> **[@laolaoshiren](https://github.com/laolaoshiren)** (PR [#89](https://github.com/czg86389-hub/muse2api/pull/89)) —— 贡献滚动 24h 视频额度耗尽检测、账号级动态冷却、24h 视频均衡选号与任务内无缝换号机制
-
-本次视频修复还参考了以下贡献（按功能选取，非整包合并）：
-
-- **[@EvanYan1024](https://github.com/EvanYan1024)**（[#92](https://github.com/czg86389-hub/muse2api/pull/92)）—— 视频进度消息、延迟卡片、按完成时间去重。
-- **[@puyujian](https://github.com/puyujian)**（[#95](https://github.com/czg86389-hub/muse2api/pull/95)）—— 区分生成中的消息、脚本文案及服务错误。
-- **[@blueslmj](https://github.com/blueslmj)**（[#97](https://github.com/czg86389-hub/muse2api/pull/97)）—— 每周视频生成上限的实际话术和识别思路。
+- <img src="https://avatars.githubusercontent.com/u/46592377?s=48&v=4" width="20" height="20" align="absmiddle" alt="@puyujian" /> **[@puyujian](https://github.com/puyujian)** (PR [#95](https://github.com/czg86389-hub/muse2api/pull/95)) —— 贡献两段式生成中状态语区分、Muse Video 2 服务端错误识别与单账号风控/定时任务异常自动换号
+- <img src="https://avatars.githubusercontent.com/u/7278262?s=48&v=4" width="20" height="20" align="absmiddle" alt="@blueslmj" /> **[@blueslmj](https://github.com/blueslmj)** (PR [#97](https://github.com/czg86389-hub/muse2api/pull/97)) —— 贡献每周视频生成上限话术识别、拒答分支前置额度拦截与自动换号机制
+- <img src="https://avatars.githubusercontent.com/u/142058098?s=48&v=4" width="20" height="20" align="absmiddle" alt="@aier2023" /> **[@aier2023](https://github.com/aier2023)** (Issue [#98](https://github.com/czg86389-hub/muse2api/issues/98)) —— 排查并提供视频生成过渡确认气泡被提前误判为拒答的实测定位与修复验证
+- <img src="https://avatars.githubusercontent.com/u/133436357?s=48&v=4" width="20" height="20" align="absmiddle" alt="@shixiawuheng" /> **[@shixiawuheng](https://github.com/shixiawuheng)** (Issue [#99](https://github.com/czg86389-hub/muse2api/issues/99)) —— 提出并梳理更新链路独立 GitHub 加速前缀、代理隔离与私有 Token 防外泄方案
 
 欢迎大家提交 PR 与 Issue，共同把项目打磨得更强更好用！
 

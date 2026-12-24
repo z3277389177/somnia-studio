@@ -25,7 +25,8 @@ class Handler(BaseHTTPRequestHandler):
  def do_GET(self):
   path=urlsplit(self.path).path
   network.append({'method':'GET','path':path})
-  if path in ['/','/admin']:data=html;kind='text/html; charset=utf-8'
+  if path in ['/','/admin','/login']:data=html;kind='text/html; charset=utf-8'
+  elif path=='/admin/session':data={'authenticated':True,'via':'session','csrf_token':'fixture-csrf','expires_at':now+604800};kind='application/json'
   elif path=='/admin/accounts':data={'accounts':accounts,'stats':{'total':8,'healthy':8}};kind='application/json'
   elif path=='/admin/apikey':data={'api_key':'fixture-only'};kind='application/json'
   elif path in ['/admin/update/check','/admin/repo/status']:
@@ -71,7 +72,7 @@ with tempfile.TemporaryDirectory(prefix='muse-layout-',dir=Path.home()) as home:
   assert page
   page.send('Page.enable');page.send('Runtime.enable')
   page.send('Page.addScriptToEvaluateOnNewDocument',{'source':"localStorage.setItem('muse2api_lang',localStorage.getItem('muse2api_lang')||'zh');window.__confirms=[];window.confirm=(m)=>{window.__confirms.push(m);return false};window.__errors=[];window.addEventListener('error',e=>__errors.push(e.message));"})
-  page.send('Page.navigate',{'url':f'http://127.0.0.1:{server.server_port}/?key=fixture-only'})
+  page.send('Page.navigate',{'url':f'http://127.0.0.1:{server.server_port}/admin'})
   def wait(expr):
    end=time.monotonic()+15
    while time.monotonic()<end:
