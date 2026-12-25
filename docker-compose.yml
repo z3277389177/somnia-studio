@@ -56,6 +56,8 @@ services:
       # 启动校验使用部署级 Muse 号池网关；Hono 每轮仍会传入 owner-scoped 精确地址与短期凭据。
       AGENTS_API_BASE_URL: ${AGENTS_API_BASE_URL:-http://muse2api:18610/v1}
       AGENTS_API_KEY: ${AGENTS_API_KEY:-${MUSE2API_API_KEY:?MUSE2API_API_KEY is required}}
+      # [EXP-66 阶段1] 非消费容器显式置空，防止 env_file 透传管理 Key（回落链不变）。
+      MUSE2API_ADMIN_KEY: ""
       AGENTS_API_STYLE: ${AGENTS_API_STYLE:-chat}
       AGENTS_EMBEDDING_BASE_URL: ${AGENTS_EMBEDDING_BASE_URL:-}
       AGENTS_EMBEDDING_MODEL: ${AGENTS_EMBEDDING_MODEL:-doubao-embedding-vision-251215}
@@ -245,6 +247,8 @@ services:
       MUSE2API_BASE_URL: ${MUSE2API_BASE_URL_DOCKER:-http://muse2api:18610}
       LOCAL_ASSET_PUBLIC_BASE_URL: ${LOCAL_ASSET_PUBLIC_BASE_URL:-http://127.0.0.1:${WEB_DEV_HOST_PORT:-5175}/assets/local}
       MUSE2API_API_KEY: ${MUSE2API_API_KEY:?MUSE2API_API_KEY is required}
+      # [EXP-66 阶段1] 管理面 Key（/admin/* 转发专用），可选注入；生产强制双 Key 由 deploy.sh 校验承担。
+      MUSE2API_ADMIN_KEY: ${MUSE2API_ADMIN_KEY:-}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
       INTERNAL_WORKER_TOKEN: ${INTERNAL_WORKER_TOKEN:?INTERNAL_WORKER_TOKEN is required}
       TAPCANVAS_API_INTERNAL_BASE: http://api:8788
@@ -475,6 +479,8 @@ services:
     env_file:
       - ${TAPCANVAS_ENV_FILE:-./.env}
     environment:
+      # [EXP-66 阶段1] 非消费容器显式置空，防止 env_file 透传管理 Key（代码不读，双保险）。
+      MUSE2API_ADMIN_KEY: ""
       MEDIA_WORKER_PORT: "9090"
       # M2 后 worker 承载 concat 级重编码（单任务数百 MB RSS），并发 4×~400MB 贴着 2g 上限；
       # 超限任务返回 RESOURCE_EXHAUSTED → api 回退本地。加副本优先于调大并发。
@@ -533,6 +539,8 @@ services:
         PIP_INDEX_URL: ${PIP_INDEX_URL:-https://mirrors.aliyun.com/pypi/simple/}
     environment:
       MUSE2API_KEY: ${MUSE2API_API_KEY:?MUSE2API_API_KEY is required}
+      # [EXP-66 阶段1] 独立管理 Key（admin_auth header 通道）；未配置时回退校验生成 Key（回退语义）。
+      MUSE2API_ADMIN_KEY: ${MUSE2API_ADMIN_KEY:-}
       MUSE2API_HOST: 0.0.0.0
       MUSE2API_PORT: "18610"
       MUSE2API_PUBLIC_BASE: ${MUSE2API_PUBLIC_BASE:-}
@@ -582,6 +590,8 @@ services:
     env_file:
       - ${TAPCANVAS_ENV_FILE:-./.env}
     environment:
+      # [EXP-66 阶段1] 非消费容器显式置空，防止 env_file 透传管理 Key。
+      MUSE2API_ADMIN_KEY: ""
       REDIS_URL: ${REDIS_URL_DOCKER:-redis://redis:6379}
       DATABASE_URL: ${DATABASE_URL_DOCKER:-postgresql://${POSTGRES_USER:-tapcanvas}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/${POSTGRES_DB:-tapcanvas}?schema=public}
       AGENTS_BRIDGE_BASE_URL: http://agents-bridge-lb:8799
@@ -659,6 +669,8 @@ services:
     env_file:
       - ${TAPCANVAS_ENV_FILE:-./.env}
     environment:
+      # [EXP-66 阶段1] 非消费容器显式置空，防止 env_file 透传管理 Key。
+      MUSE2API_ADMIN_KEY: ""
       NODE_ENV: development
       NODE_OPTIONS: "--max-old-space-size=3500"
       REDIS_URL: ${REDIS_URL_DOCKER:-redis://redis:6379}
@@ -730,6 +742,8 @@ services:
     env_file:
       - ${TAPCANVAS_ENV_FILE:-./.env}
     environment:
+      # [EXP-66 阶段1] 非消费容器显式置空，防止 env_file 透传管理 Key。
+      MUSE2API_ADMIN_KEY: ""
       NODE_ENV: development
       REDIS_URL: ${REDIS_URL_DOCKER:-redis://redis:6379}
       DATABASE_URL: ${DATABASE_URL_DOCKER:-postgresql://${POSTGRES_USER:-tapcanvas}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/${POSTGRES_DB:-tapcanvas}?schema=public}
