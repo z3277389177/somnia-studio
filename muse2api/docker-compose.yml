@@ -12,13 +12,24 @@ services:
     environment:
       # 管理与 API 鉴权 Key（从 .env 或宿主环境读取，留空则自动生成）
       - MUSE2API_KEY=${MUSE2API_KEY:-}
+      # 管理后台独立登录密码（留空则自动生成并保存到数据卷 /app/data/admin_password，宿主 ./data/admin_password）
+      # 显式配置时必须与 MUSE2API_KEY 不同；修改后重启容器即可生效，旧登录会话全部失效
+      - MUSE2API_ADMIN_PASSWORD=${MUSE2API_ADMIN_PASSWORD:-}
       # 服务对外基准 URL，如 https://your-domain.com（留空则管理前端自动检测当前域名）
       - MUSE2API_PUBLIC_BASE=
+      # 登录会话与失败限流（可选；默认 7 天会话、连续失败 5 次冷却 60 秒）
+      # - MUSE2API_SESSION_TTL_SECONDS=604800
+      # - MUSE2API_LOGIN_MAX_FAILURES=5
+      # - MUSE2API_LOGIN_COOLDOWN=60
+      # 反向代理终止 HTTPS 时请转发 X-Forwarded-Proto: https，或设 MUSE2API_COOKIE_SECURE=1
+      # - MUSE2API_COOKIE_SECURE=1
+      # 仅当可信反代覆盖/清洗 X-Forwarded-For 且服务只接受该反代时设为 1
+      # - MUSE2API_TRUST_PROXY=1
       # 超时配置（秒）
       - MUSE2API_IMAGE_TIMEOUT=240
       - MUSE2API_VIDEO_TIMEOUT=600
       - MUSE2API_CHAT_TIMEOUT=300
     volumes:
-      # 持久化账号配置、任务日志及媒体文件
+      # 持久化账号配置、任务日志、媒体文件、管理员密码与登录会话（sessions.db）
       - ./data:/app/data
     shm_size: '2gb' # 保证 Chromium 渲染多标签页时不因 /dev/shm 耗尽崩溃
