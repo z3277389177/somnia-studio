@@ -6,7 +6,10 @@ export type MusePoolRelay = { baseUrl: string; token: string };
 
 type MusePoolNode = {
 	baseUrl: URL;
+	/** 生成面 Key（/v1/* Bearer 中转，relay 链路专用）。 */
 	apiKey: string;
+	/** 管理面 Key（/admin/* 转发 X-API-Key）；未配置时回退 apiKey（与 muse2api 侧回退语义对齐）。 */
+	adminApiKey: string;
 };
 
 type MusePoolRequest = {
@@ -30,13 +33,16 @@ export const MUSE_VIDEO_MODEL_KEY = "muse-video";
 
 function readMusePoolEnv(
 	env: WorkerEnv,
-	key: "MUSE2API_BASE_URL" | "MUSE2API_API_KEY",
+	key: "MUSE2API_BASE_URL" | "MUSE2API_API_KEY" | "MUSE2API_ADMIN_KEY",
 ): string {
 	const fromEnv = env[key];
 	const fromProcess = globalThis.process?.env?.[key];
 	return (typeof fromEnv === "string" ? fromEnv : typeof fromProcess === "string" ? fromProcess : "")
 		.trim();
 }
+
+// 管理 Key 缺失回退只告警一次（进程级），避免每次管理请求刷日志。
+let adminKeyFallbackWarned = false;
 
 // Node 由服务端配置选定，后续可以在这里解析已登记的节点。
 export function getMusePoolNode(env: WorkerEnv): MusePoolNode {
@@ -50,7 +56,17 @@ export function getMusePoolNode(env: WorkerEnv): MusePoolNode {
 			baseUrl.username || baseUrl.password || baseUrl.search || baseUrl.hash) {
 			throw new Error();
 		}
-		return { baseUrl, apiKey };
+		// 管理 Key（EXP-66 阶段 1）：未配置时回退生成 Key，保持旧部署兼容；
+		// 生产由部署 .env / deploy.sh 校验保证两把 Key 独立。
+		const adminApiKey = readMusePoolEnv(env, "MUSE2API_ADMIN_KEY") || apiKey;
+		if (adminApiKey === apiKey && !adminKeyFallbackWarned) {
+			adminKeyFallbackWarned = true;
+			console.warn(
+				"[muse-pool] MUSE2API_ADMIN_KEY 未配置（或与生成 Key 同值）：/admin/* 转发回退使用生成 Key；"
+				+ "生产部署请配置独立管理 Key",
+			);
+		}
+		return { baseUrl, apiKey, adminApiKey };
 	} catch {
 		throw new AppError("Muse 号池节点地址配置无效", { status: 503, code: "muse_pool_invalid_node" });
 	}
@@ -243,7 +259,9 @@ export async function requestMusePool(node: MusePoolNode, request: MusePoolReque
 			method: request.method,
 			headers: {
 				"Accept": "application/json",
-				"X-API-Key": node.apiKey,
+				// 管理面凭证（EXP-66 阶段 1）：只取 adminApiKey，relay（生成面
+				// readMusePoolRelay）仍取 node.apiKey，两链路互不串凭证。
+				"X-API-Key": node.adminApiKey,
 				...(request.body !== undefined ? { "Content-Type": "application/json" } : {}),
 			},
 			body: request.body === undefined ? undefined : JSON.stringify(request.body),
@@ -270,7 +288,9 @@ export async function requestMusePool(node: MusePoolNode, request: MusePoolReque
 			status: 502, code: "muse_pool_upstream_response",
 		});
 	}
-	return redactResponse(payload, node.apiKey);
+	// 双凭证脱敏：管理响应可能同时含生成 Key（/admin/apikey 接入信息）与转发
+	// 凭证字面值，两把都掩掉。
+	return redactResponse(redactResponse(payload, node.adminApiKey), node.apiKey);
 }
 
 function transportError(timeout: AbortSignal): AppError {

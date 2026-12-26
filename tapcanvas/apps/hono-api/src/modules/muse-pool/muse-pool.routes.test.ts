@@ -89,6 +89,17 @@ describe("Muse 号池管理员接口", () => {
 		expect(new Headers(options.headers).has("Cookie")).toBe(false);
 	});
 
+	it("配置 MUSE2API_ADMIN_KEY 后管理转发改用管理 Key，生成面不受影响", async () => {
+		const adminKey = "fixture-muse-admin-key";
+		const upstream = vi.fn().mockResolvedValue(Response.json({ ok: true }));
+		vi.stubGlobal("fetch", upstream);
+		const response = await call("/status", {}, { ...env, MUSE2API_ADMIN_KEY: adminKey });
+		expect(response.status).toBe(200);
+		const [url, options] = upstream.mock.calls[0];
+		expect(String(url)).toBe("http://127.0.0.1:18610/admin/status");
+		expect(new Headers(options.headers).get("X-API-Key")).toBe(adminKey);
+	});
+
 	it("支持带 /api 的直连和反代剥离 /api 后的 Cookie 会话", async () => {
 		const upstream = vi.fn().mockResolvedValue(Response.json({ accounts: [] }));
 		vi.stubGlobal("fetch", upstream);
