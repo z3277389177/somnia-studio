@@ -27,6 +27,12 @@ const routes: RouteRecordRaw[] = [
         meta: { title: 'Muse 号池总控台', group: '号池与模型' },
       },
       {
+        path: 'service-access',
+        name: 'service-access',
+        component: () => import('@/views/ServiceAccessView.vue'),
+        meta: { title: '服务接入 / Key 管理', group: '号池与模型' },
+      },
+      {
         path: 'queue',
         name: 'queue',
         component: () => import('@/views/QueueMonitorView.vue'),
