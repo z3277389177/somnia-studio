@@ -3074,7 +3074,11 @@ def _init_api_key():
 def rotate_apikey(_=Depends(admin_auth)):
     """Publish the new key only after its durable write succeeds."""
     if API_KEY_FROM_ENV and _data_key_file():
-        raise HTTPException(409, "密钥由部署环境指定，请修改 MUSE2API_KEY 后重建容器或重启服务")
+        raise HTTPException(
+            409,
+            "密钥由部署环境 .env 统一管理，无法在线轮换：请更新部署 .env 中生成 Key 后，"
+            "按 muse2api 与 api 两容器一次重建口径重启生效",
+        )
     with _KEY_LOCK:
         new_key = "m2a_" + secrets.token_hex(24)
         old = CFG.api_key
