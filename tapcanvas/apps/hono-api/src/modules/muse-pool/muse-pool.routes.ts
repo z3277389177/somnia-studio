@@ -7,7 +7,7 @@ import {
 	clearTasks, entityId, importAccounts, keepaliveForce, patchAccount, proxyTest,
 	queueSettings, taskLimit, updateCookies,
 } from "./muse-pool.schemas";
-import { getMusePoolNode, requestMusePool } from "./muse-pool.service";
+import { fetchMusePoolApiKey, getMusePoolNode, requestMusePool, rotateMusePoolApiKey } from "./muse-pool.service";
 
 export const MUSE_POOL_API_PATH = "/api/admin/muse-pool";
 export const MUSE_POOL_PROXY_PATH = "/admin/muse-pool";
@@ -105,3 +105,18 @@ musePoolRouter.delete("/tasks/:tid", (c) =>
 	forward(c, `/tasks/${validate(entityId, c.req.param("tid"), "path")}`));
 musePoolRouter.post("/tasks/clear", async (c) =>
 	forward(c, "/tasks/clear", { body: await readBody(c, clearTasks) }));
+
+// ---------------- Key 管理面（EXP-67，上游 /admin/apikey*） ----------------
+// 响应凭证一律掩码形态（api_key_masked，前 4 + **** + 后 4）；原始 Key 不出 muse2api。
+
+musePoolRouter.get("/apikey", async (c) => {
+	const payload = await fetchMusePoolApiKey(getMusePoolNode(c.env));
+	return c.json(payload);
+});
+
+// env 管理模式（生产形态）下上游固定 409 → muse_pool_rotate_env_managed（含 .env
+// + 两容器一次重建口径）；成功路径仅存在于非 env 部署，响应同样只含掩码凭证。
+musePoolRouter.post("/apikey/rotate", async (c) => {
+	const payload = await rotateMusePoolApiKey(getMusePoolNode(c.env));
+	return c.json(payload);
+});
