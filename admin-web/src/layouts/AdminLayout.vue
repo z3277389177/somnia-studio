@@ -9,6 +9,7 @@ import {
   Expand,
   Fold,
   FolderOpened,
+  Key,
   List,
   Present,
   ShoppingBag,
@@ -31,6 +32,7 @@ const navGroups = [
     label: '号池与模型',
     items: [
       { path: '/muse-pool', title: 'Muse 号池', icon: Cpu },
+      { path: '/service-access', title: '服务接入 / Key 管理', icon: Key },
       { path: '/queue', title: '队列与任务', icon: List },
       { path: '/models', title: '模型与定价', icon: Coin },
     ],

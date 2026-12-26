@@ -22,6 +22,8 @@ export type WorkerEnv = Record<string, unknown> & {
 	CORS_ALLOWED_ORIGINS?: string;
 	MUSE2API_BASE_URL?: string;
 	MUSE2API_API_KEY?: string;
+	/** 号池管理面 Key（/admin/* 转发）；未配置时回退 MUSE2API_API_KEY。 */
+	MUSE2API_ADMIN_KEY?: string;
 	RESEND_API_KEY?: string;
 	RESEND_FROM?: string;
 	AUTH_PASSWORD_REGISTRATION_ENABLED?: string;

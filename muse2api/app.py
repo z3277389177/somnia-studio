@@ -1,4 +1,10 @@
-"""muse2api — 把 Muse(muse.ai) 网页免费账号的对话/生图/生视频额度反代成 API。
+"""muse2api — 把 Muse(muse.ai) 网页免费账号的对话/生图/生视频额度反代成 API（headless 形态，EXP-68 阶段 3）。
+
+本副本已剥离管理 UI（admin.html/login.html、页面路由、登录会话、extension/
+cookie-helper/update/repo/media 管理端点）：唯一管理凭证通道是 header 管理
+Key（MUSE2API_ADMIN_KEY，见 admin_auth.py）；管理界面收敛至 Somnia admin-web，
+经 hono 转发号池端点。media_dir 由 MUSE2API_MEDIA_RETENTION_DAYS（默认 7 天）
+自动清理治理。
 
 OpenAI 兼容:
   POST /v1/chat/completions          （文本 / 代码对话，支持 stream，可接 Codex）
@@ -7,7 +13,7 @@ OpenAI 兼容:
   GET  /v1/models
   GET  /v1/media/{name}
 
-管理（前端账号池管理页面在 GET /）:
+管理（header 管理 Key 鉴权，供 hono 转发与应急直连）:
   GET    /admin/status
   GET    /admin/accounts
   POST   /admin/accounts            （单条 / 批量文本 / 批量数组）
@@ -17,9 +23,7 @@ OpenAI 兼容:
   POST   /admin/accounts/{id}/relogin
   GET    /admin/tasks               （任务记录）
   DELETE /admin/tasks/{id}  |  POST /admin/tasks/clear
-  GET    /admin/media  |  POST /admin/media/delete  |  DELETE /admin/media/{name}
-  GET    /admin/extension           （浏览器扩展 zip，用来取 cookie）
-  GET    /admin/cookie-helper       （命令行取 cookie 脚本，进阶）
+  GET    /admin/apikey | POST /admin/apikey/rotate  （生成 Key 查看/轮换）
 """
 from __future__ import annotations
 
@@ -33,7 +37,6 @@ from contextlib import contextmanager
 import base64
 import collections
 import binascii
-import io
 import hashlib
 import inspect
 import json
@@ -46,21 +49,15 @@ import queue
 import threading
 import time
 import uuid
-import zipfile
 
 from fastapi import Body, Depends, FastAPI, Header, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import (FileResponse, HTMLResponse, JSONResponse,
-                               RedirectResponse, Response, StreamingResponse)
+from fastapi.responses import (FileResponse, JSONResponse, Response,
+                               StreamingResponse)
 from pydantic import model_validator, BaseModel, Field, SecretStr, field_validator
 
 from config import API_KEY_FROM_ENV, CFG
-from admin_auth import (ADMIN_AUTH, AdminAuthError, COOKIE_NAME, cookie_token,
-                        ERROR_BAD_PASSWORD, ERROR_CSRF, ERROR_EMPTY_PASSWORD,
-                        ERROR_RATE_LIMITED, ERROR_UNAUTHORIZED,
-                        ERROR_UNSUPPORTED_MEDIA, SERVICE_UNAVAILABLE,
-                        clear_session_cookie, client_ip, inject_base, outer,
-                        public_prefix, safe_next, set_session_cookie)
+from admin_auth import ADMIN_AUTH, AdminAuthError
 from engine import (ESSENTIAL_COOKIES, MAX_REFERENCE_IMAGE_BYTES,
                     MAX_REFERENCE_IMAGES, MAX_REFERENCE_TOTAL_BYTES,
                     REFERENCE_MIME_EXT, MuseAttachmentRejectedError, MuseAuthError,
@@ -489,8 +486,11 @@ def auth(authorization: str | None = Header(default=None),
     return True
 
 
+SERVICE_UNAVAILABLE = "服务暂时不可用，请稍后重试"
+
+
 def admin_auth(request: Request):
-    """Management dependency: valid Header Key first, then session Cookie (+ CSRF)."""
+    """Management dependency: header 管理 Key 通道（headless 唯一凭证通道，EXP-68）。"""
     try:
         return ADMIN_AUTH.authenticate(request)
     except HTTPException:
@@ -3236,7 +3236,11 @@ def _init_api_key():
 def rotate_apikey(_=Depends(admin_auth)):
     """Publish the new key only after its durable write succeeds."""
     if API_KEY_FROM_ENV and _data_key_file():
-        raise HTTPException(409, "密钥由部署环境指定，请修改 MUSE2API_KEY 后重建容器或重启服务")
+        raise HTTPException(
+            409,
+            "密钥由部署环境 .env 统一管理，无法在线轮换：请更新部署 .env 中生成 Key 后，"
+            "按 muse2api/api/3 worker/agents-bridge 六容器一次重建口径重启生效",
+        )
     with _KEY_LOCK:
         new_key = "m2a_" + secrets.token_hex(24)
         old = CFG.api_key
@@ -3264,61 +3268,7 @@ def _persist_env(key: str, value: str):
     _atomic_secret(path, "\n".join(lines).strip() + "\n")
 
 
-# ------------------------- 管理：Cookie 获取 -------------------------
-@app.get("/admin/cookie-helper")
-def cookie_helper(download: int = 0, _=Depends(admin_auth)):
-    """返回本机取 cookie 的助手脚本（进阶方式，需要装 Python）。"""
-    p = os.path.join(BASE_DIR, "tools", "get_muse_cookie.py")
-    if not os.path.isfile(p):
-        raise HTTPException(404, "助手脚本缺失")
-    headers = {}
-    if download:
-        headers["Content-Disposition"] = 'attachment; filename="get_muse_cookie.py"'
-    return FileResponse(p, media_type="text/x-python", headers=headers)
-
-
-@app.get("/admin/extension")
-def extension_zip(_=Depends(admin_auth)):
-    """把浏览器扩展打包成 zip 返回（推荐方式，零命令行）。
-
-    用户下载后解压 → chrome://extensions 开发者模式加载 → 点一下就导入 cookie。
-    """
-    src = os.path.join(BASE_DIR, "extension")
-    if not os.path.isdir(src):
-        raise HTTPException(404, "扩展目录缺失")
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-        for root, dirs, names in os.walk(src):
-            dirs.sort()
-            for name in sorted(names):
-                p = os.path.join(root, name)
-                relative_path = os.path.relpath(p, src).replace(os.sep, "/")
-                z.write(p, f"muse2api-extension/{relative_path}")
-    buf.seek(0)
-    return Response(
-        content=buf.getvalue(),
-        media_type="application/zip",
-        headers={"Content-Disposition":
-                 'attachment; filename="muse2api-extension.zip"',
-                 "Cache-Control": "no-store"})
-
-
-@app.get("/admin/extension/files")
-def extension_files(_=Depends(admin_auth)):
-    """列出扩展目录内容（前端展示用）。"""
-    src = os.path.join(BASE_DIR, "extension")
-    if not os.path.isdir(src):
-        raise HTTPException(404, "扩展目录缺失")
-    files = []
-    for root, dirs, names in os.walk(src):
-        dirs.sort()
-        for name in sorted(names):
-            p = os.path.join(root, name)
-            files.append(os.path.relpath(p, src).replace(os.sep, "/"))
-    return {"files": sorted(files)}
-
-
-# ------------------------- 管理：任务 / 媒体 -------------------------
+# ------------------------- 管理：任务 -------------------------
 @app.get("/admin/tasks")
 def admin_tasks(limit: int = 50, _=Depends(admin_auth)):
     return {"tasks": store.list_tasks(limit)}
@@ -3334,265 +3284,6 @@ def del_task(tid: str, _=Depends(admin_auth)):
 @app.post("/admin/tasks/clear")
 def clear_tasks(payload: dict = Body(default={}), _=Depends(admin_auth)):
     return {"removed": store.clear_tasks(int(payload.get("keep") or 0))}
-
-
-@app.get("/admin/media")
-def admin_media(_=Depends(admin_auth)):
-    d = CFG.media_dir
-    items = []
-    if os.path.isdir(d):
-        for name in os.listdir(d):
-            p = os.path.join(d, name)
-            if not os.path.isfile(p):
-                continue
-            ext = os.path.splitext(name)[1].lower()
-            stat = os.stat(p)
-            is_video = ext in VIDEO_FORMATS
-            item = {"name": name, "url": media_url(name), "bytes": stat.st_size,
-                    "mtime": int(stat.st_mtime), "kind": "video" if is_video else "image"}
-            if is_video:
-                from urllib.parse import quote
-                item["thumbnail_url"] = f"/v1/media/{quote(name, safe='')}/thumbnail?v={source_version(stat)}"
-            items.append(item)
-    items.sort(key=lambda x: x["mtime"], reverse=True)
-    return {"media": items, "count": len(items)}
-
-
-@app.post("/admin/media/delete")
-def delete_media(payload: dict = Body(default={}), _=Depends(admin_auth)):
-    names = payload.get("names", [])
-    if isinstance(names, str):
-        names = [names]
-    if not isinstance(names, list):
-        raise HTTPException(400, "names 必须是文件名数组")
-    d = CFG.media_dir
-    removed = 0
-    errors = []
-    for name in names:
-        if not isinstance(name, str) or "/" in name or "\\" in name or ".." in name:
-            errors.append(f"非法文件名: {name}")
-            continue
-        p = os.path.join(d, name)
-        if os.path.isfile(p):
-            try:
-                os.remove(p)
-                _clear_media_thumbnail(name)
-                removed += 1
-            except OSError as e:
-                errors.append(f"{name}: {str(e)}")
-    return {"removed": removed, "errors": errors}
-
-
-@app.delete("/admin/media/{name}")
-def delete_single_media(name: str, _=Depends(admin_auth)):
-    if "/" in name or "\\" in name or ".." in name:
-        raise HTTPException(400, "非法文件名")
-    p = os.path.join(CFG.media_dir, name)
-    if not os.path.isfile(p):
-        raise HTTPException(404, "文件不存在")
-    try:
-        os.remove(p)
-        _clear_media_thumbnail(name)
-        return {"status": "ok", "deleted": name}
-    except OSError as e:
-        raise HTTPException(500, f"删除失败: {e}")
-
-
-# ------------------------- 前端页面 / 登录与会话 -------------------------
-_PAGE_SECURITY_HEADERS = {
-    "X-Frame-Options": "DENY",
-    "Referrer-Policy": "no-referrer",
-    "X-Content-Type-Options": "nosniff",
-}
-
-
-def _page_headers() -> dict:
-    return {
-        "Cache-Control": "no-store, no-cache, must-revalidate",
-        "Pragma": "no-cache",
-        **_PAGE_SECURITY_HEADERS,
-    }
-
-
-def _redirect_headers() -> dict:
-    return {"Cache-Control": "no-store, no-cache, must-revalidate",
-            "Pragma": "no-cache"}
-
-
-def _json_headers() -> dict:
-    return {"Cache-Control": "no-store"}
-
-
-def _error_json(status: int, detail: str) -> JSONResponse:
-    return JSONResponse(status_code=status, content={"detail": detail},
-                        headers=_json_headers())
-
-
-def _login_html():
-    p = os.path.join(BASE_DIR, "login.html")
-    try:
-        with open(p, encoding="utf-8") as f:
-            return f.read()
-    except OSError:
-        return None
-
-
-def _admin_html() -> str:
-    p = os.path.join(BASE_DIR, "admin.html")
-    try:
-        with open(p, encoding="utf-8") as f:
-            return f.read()
-    except OSError:
-        return ("<!doctype html><meta charset=utf-8><body style='background:#0b0f19;"
-                "color:#e6e8ee;font-family:system-ui;padding:40px'>"
-                "<h2>muse2api</h2><p>管理页面文件 admin.html 缺失。</p>"
-                "<p>接口可用：<code>/v1/images/generations</code>、"
-                "<code>/v1/videos</code></p></body>")
-
-
-@app.get("/login")
-async def login_page(request: Request):
-    base = public_prefix(request)
-    try:
-        session = ADMIN_AUTH.optional_session(request)
-    except AdminAuthError:
-        log.error("login page session lookup failed")
-        return _error_json(500, SERVICE_UNAVAILABLE)
-    if session:
-        target = safe_next(request.query_params.get("next"), base)
-        return RedirectResponse(target, status_code=302, headers=_json_headers())
-    login_html = _login_html()
-    if login_html is None:
-        log.error("login.html is missing; refusing to serve admin.html")
-        return _error_json(500, SERVICE_UNAVAILABLE)
-    return HTMLResponse(inject_base(login_html, base), headers=_page_headers())
-
-
-@app.post("/login")
-async def login_submit(request: Request):
-    base = public_prefix(request)
-    media_type = (request.headers.get("content-type") or "").split(";", 1)[0].strip().lower()
-    if media_type != "application/json":
-        return _error_json(415, ERROR_UNSUPPORTED_MEDIA)
-    ip = client_ip(request)
-    if ADMIN_AUTH.rate_is_locked(ip):
-        log.warning("login locked ip=%s", ip)
-        return _error_json(429, ERROR_RATE_LIMITED)
-
-    try:
-        body = await request.json()
-    except Exception:  # noqa: BLE001
-        body = None
-    if not isinstance(body, dict):
-        return _error_json(400, ERROR_EMPTY_PASSWORD)
-    raw_password = body.get("password")
-    if not isinstance(raw_password, str) or not raw_password.strip():
-        return _error_json(400, ERROR_EMPTY_PASSWORD)
-    raw_next = body.get("next")
-    if not isinstance(raw_next, str):
-        raw_next = None
-
-    try:
-        valid = ADMIN_AUTH.verify_password(raw_password)
-    except AdminAuthError:
-        log.error("login credential check unavailable ip=%s", ip)
-        return _error_json(500, SERVICE_UNAVAILABLE)
-    except Exception as exc:  # noqa: BLE001
-        log.error("login credential check failed ip=%s (%s)", ip, type(exc).__name__)
-        return _error_json(500, SERVICE_UNAVAILABLE)
-
-    if not valid:
-        locked = False
-        try:
-            locked = ADMIN_AUTH.rate_fail(ip)
-        except Exception as exc:  # noqa: BLE001
-            log.error("login rate limit update failed ip=%s (%s)", ip, type(exc).__name__)
-        log.info("login failed ip=%s", ip)
-        if locked:
-            log.warning("login locked ip=%s", ip)
-        return _error_json(401, ERROR_BAD_PASSWORD)
-
-    try:
-        ADMIN_AUTH.rate_clear(ip)
-        session = ADMIN_AUTH.create_session(
-            client_ip_value=ip,
-            user_agent=request.headers.get("user-agent") or "",
-        )
-    except AdminAuthError:
-        log.error("login session write failed ip=%s", ip)
-        return _error_json(500, SERVICE_UNAVAILABLE)
-    except Exception as exc:  # noqa: BLE001
-        log.error("login unexpected failure ip=%s (%s)", ip, type(exc).__name__)
-        return _error_json(500, SERVICE_UNAVAILABLE)
-    redirect_to = safe_next(raw_next, base)
-    response = JSONResponse({"ok": True, "redirect": redirect_to},
-                            headers=_json_headers())
-    set_session_cookie(response, session, request, base)
-    log.info("login ok ip=%s", ip)
-    return response
-
-
-@app.post("/admin/logout")
-async def admin_logout(request: Request):
-    base = public_prefix(request)
-    token = cookie_token(request)
-    try:
-        session = ADMIN_AUTH.get_session(token) if token else None
-    except AdminAuthError:
-        log.error("logout session lookup failed")
-        return _error_json(500, SERVICE_UNAVAILABLE)
-    if session:
-        supplied = request.headers.get("x-csrf-token") or ""
-        expected = session.get("csrf_token") or ""
-        if not supplied or not expected or not secrets.compare_digest(supplied.encode("utf-8"),
-                                                                       expected.encode("utf-8")):
-            return _error_json(403, ERROR_CSRF)
-        try:
-            ADMIN_AUTH.revoke_session(token)
-        except AdminAuthError:
-            log.error("logout revoke failed")
-            return _error_json(500, SERVICE_UNAVAILABLE)
-        log.info("logout ip=%s", client_ip(request))
-    response = JSONResponse(
-        {"ok": True, "redirect": outer(base, "/login?reason=logout")},
-        headers=_json_headers(),
-    )
-    clear_session_cookie(response, request, base)
-    return response
-
-
-@app.get("/admin/session")
-def admin_session(ctx=Depends(admin_auth)):
-    return JSONResponse({
-        "authenticated": True,
-        "via": ctx.via,
-        "csrf_token": ctx.csrf_token,
-        "expires_at": ctx.expires_at,
-    }, headers={"Cache-Control": "no-store"})
-
-
-def _page_requires_session(request: Request, target: str):
-    base = public_prefix(request)
-    try:
-        session = ADMIN_AUTH.optional_session(request)
-    except AdminAuthError:
-        log.error("page session lookup failed")
-        return _error_json(500, SERVICE_UNAVAILABLE)
-    if not session:
-        location = outer(base, "/login") + "?next=" + quote(outer(base, target), safe="")
-        return RedirectResponse(location, status_code=302, headers=_redirect_headers())
-    return HTMLResponse(inject_base(_admin_html(), base), headers=_page_headers())
-
-
-@app.get("/", response_class=HTMLResponse)
-def index(request: Request):
-    return _page_requires_session(request, "/")
-
-
-@app.get("/admin", response_class=HTMLResponse)
-def admin_page(request: Request):
-    return _page_requires_session(request, "/admin")
-
 
 
 # ------------------------- 账号自动保活与静默续期 -------------------------
@@ -3853,10 +3544,6 @@ async def _keepalive_loop():
     except Exception:
         pass
     try:
-        await asyncio.to_thread(_check_update_sync, True)
-    except Exception:
-        pass
-    try:
         await asyncio.to_thread(_warmup_browser_sync)
     except Exception as e:  # noqa: BLE001
         log.warning("【浏览器预热】异常: %s", e)
@@ -3872,10 +3559,6 @@ async def _keepalive_loop():
                 await asyncio.to_thread(_cleanup_storage_sync)
             except Exception:
                 pass
-        try:
-            await asyncio.to_thread(_check_update_sync, True)
-        except Exception:
-            pass
         try:
             await run_keepalive_all(force=False)
         except Exception as e:  # noqa: BLE001
@@ -3911,347 +3594,6 @@ def get_keepalive_status(_=Depends(admin_auth)):
     return KEEPALIVE_STATE
 
 
-# ------------------------- 仓库实时更新检测、通知与一键在线升级 -------------------------
-REPO_SLUG = os.environ.get("MUSE2API_REPOSITORY", "czg86389-hub/muse2api")
-if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", REPO_SLUG):
-    raise ValueError("Invalid MUSE2API_REPOSITORY")
-REPO_REF = os.environ.get("MUSE2API_REPO_REF", "main")
-REPO_URL = f"https://github.com/{REPO_SLUG}"
-MANAGED_DEPLOYMENT = os.environ.get("MUSE2API_MANAGED_DEPLOYMENT", "0") == "1"
-TRACKED_REPO_PATHS = [
-    "app.py", "admin_auth.py", "engine.py", "store.py", "cdp.py", "config.py", "proxy.py",
-    "generation_timing.py", "thumbnails.py", "GENERATION_QUEUE.md", "VERSION_REPORTING.md",
-    "admin.html", "login.html", "README.md", "version.json", "requirements.txt",
-    "Dockerfile", "docker-compose.yml", ".env.example", ".gitignore",
-    "LICENSE", "extension", "deploy", "tools", "web",
-]
-_UPDATE_CACHE: dict[str, Any] = {"ts": 0.0, "data": None}
-
-
-def _read_env_key(key: str) -> str:
-    val = os.environ.get(key, "").strip()
-    if val:
-        return val
-    path = os.path.join(CFG.base_dir, ".env")
-    try:
-        with open(path, encoding="utf-8") as f:
-            for ln in f.read().splitlines():
-                s = ln.strip()
-                if s.startswith(key + "="):
-                    return s.split("=", 1)[1].strip().strip("'\"")
-    except OSError:
-        pass
-    return ""
-
-
-def _github_update_transport(token: str = "") -> tuple[str, str, int]:
-    """Return (mirror_prefix, http_proxy, timeout_sec) scoped strictly to the GitHub updater."""
-    raw_prefix = (
-        _read_env_key("MUSE2API_GITHUB_PROXY_PREFIX")
-        or _read_env_key("GITHUB_PROXY_PREFIX")
-    ).strip()
-    prefix = raw_prefix.rstrip("/") if raw_prefix.startswith(("http://", "https://")) else ""
-    allow_token = (
-        _read_env_key("MUSE2API_GITHUB_PROXY_ALLOW_TOKEN") == "1"
-        or _read_env_key("GITHUB_PROXY_ALLOW_TOKEN") == "1"
-    )
-    if prefix and token and not allow_token:
-        # Never forward GITHUB_TOKEN or private repo URLs to third-party public mirrors by default.
-        prefix = ""
-    update_proxy = (
-        _read_env_key("MUSE2API_GITHUB_UPDATE_PROXY")
-        or _read_env_key("GITHUB_UPDATE_PROXY")
-    ).strip()
-    try:
-        timeout = max(4, int(_read_env_key("MUSE2API_GITHUB_TIMEOUT") or "12"))
-    except ValueError:
-        timeout = 12
-    return prefix, update_proxy, timeout
-
-
-def _github_update_get(url: str, *, token: str = "", timeout: int | None = None,
-                       headers: dict | None = None, params: dict | None = None):
-    """Fetch a GitHub update URL with optional updater-only proxy or mirror prefix (with direct fallback)."""
-    import requests
-    prefix, update_proxy, default_timeout = _github_update_transport(token=token)
-    req_timeout = timeout if timeout is not None else default_timeout
-    base_kw: dict[str, Any] = {"timeout": req_timeout}
-    if params is not None:
-        base_kw["params"] = params
-    if update_proxy:
-        base_kw["proxies"] = {"http": update_proxy, "https": update_proxy}
-    if prefix:
-        mirror_headers = dict(headers or {})
-        if not (
-            _read_env_key("MUSE2API_GITHUB_PROXY_ALLOW_TOKEN") == "1"
-            or _read_env_key("GITHUB_PROXY_ALLOW_TOKEN") == "1"
-        ):
-            mirror_headers.pop("Authorization", None)
-        mirror_kw = dict(base_kw)
-        if mirror_headers:
-            mirror_kw["headers"] = mirror_headers
-        try:
-            resp = requests.get(f"{prefix}/{url}", **mirror_kw)
-            if getattr(resp, "status_code", 200) < 400:
-                return resp
-        except Exception:
-            pass
-    direct_kw = dict(base_kw)
-    if headers is not None:
-        direct_kw["headers"] = headers
-    return requests.get(url, **direct_kw)
-
-
-def _read_local_version() -> dict:
-    p = os.path.join(BASE_DIR, "version.json")
-    try:
-        with open(p, encoding="utf-8") as f:
-            obj = json.load(f)
-            if isinstance(obj, dict):
-                return obj
-    except Exception:
-        pass
-    return {"version": "1.5.0", "highlights": []}
-
-
-def _installed_sha_file() -> str:
-    return os.path.join(CFG.data_dir, ".installed_sha")
-
-
-def _git(args: list[str], timeout: int = 30):
-    import subprocess
-    env = dict(os.environ)
-    env["GIT_TERMINAL_PROMPT"] = "0"
-    # Windows 下服务由 pythonw.exe 运行，Git 子进程也必须显式隐藏窗口，
-    # 否则后台检查提交状态时会短暂弹出黑色终端窗口。
-    creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
-    return subprocess.run(
-        ["git", "-c", f"safe.directory={BASE_DIR}", *args],
-        cwd=BASE_DIR,
-        capture_output=True,
-        text=True,
-        timeout=timeout,
-        env=env,
-        creationflags=creationflags,
-    )
-
-
-def _ensure_git_repo(token: str = ""):
-    """确保 BASE_DIR 已初始化为绑定 czg86389-hub/muse2api 的 Git 仓库。"""
-    git_dir = os.path.join(BASE_DIR, ".git")
-    remote_url = f"https://x-access-token:{token}@github.com/{REPO_SLUG}.git" if token else f"{REPO_URL}.git"
-    if not os.path.isdir(git_dir):
-        _git(["init", "-b", "main"])
-        _git(["remote", "add", "origin", remote_url])
-    else:
-        _git(["remote", "set-url", "origin", remote_url])
-    _git(["config", "user.name", "czg86389-hub"])
-    _git(["config", "user.email", "czg86389-hub@users.noreply.github.com"])
-
-
-def _check_update_sync(force: bool = False, _auto_upgrade: bool = False) -> dict:
-    """A check is read-only. Report installed files and remote state separately."""
-    now = time.time()
-    if not force and _UPDATE_CACHE["data"] and now - _UPDATE_CACHE["ts"] < 90:
-        return _UPDATE_CACHE["data"]
-    from urllib.parse import quote
-    local = _read_local_version()
-    local_version = str(local.get("version") or "unknown")
-    local_sha = os.environ.get("MUSE2API_BUILD_SHA", "").strip()
-    has_git = os.path.exists(os.path.join(BASE_DIR, ".git"))
-    if not local_sha and has_git:
-        result = _git(["rev-parse", "HEAD"])
-        if result.returncode == 0:
-            local_sha = result.stdout.strip()
-    if not local_sha and os.path.isfile(_installed_sha_file()):
-        with open(_installed_sha_file()) as f:
-            local_sha = f.read().strip()
-    local_sha = local_sha[:7]
-    local_dirty = False
-    if has_git:
-        changed = _git(["status", "--porcelain", "--", *TRACKED_REPO_PATHS])
-        local_dirty = changed.returncode == 0 and bool(changed.stdout.strip())
-    remote_version, remote_sha, remote_commit, remote_msg, remote_time = "", "", "", "", ""
-    commits, highlights, highlights_en, errors = [], [], [], []
-    headers = {"Accept": "application/vnd.github+json", "User-Agent": "muse2api-updater"}
-    token = _read_env_key("GITHUB_TOKEN")
-    if token:
-        headers["Authorization"] = f"Bearer {token}"
-    try:
-        response = _github_update_get(
-            f"https://api.github.com/repos/{REPO_SLUG}/commits",
-            token=token, params={"sha": REPO_REF, "per_page": 5}, headers=headers)
-        response.raise_for_status()
-        raw_commits = response.json()
-        remote_commit = raw_commits[0]["sha"] if raw_commits else ""
-        for commit in raw_commits:
-            info = commit.get("commit") or {}
-            commits.append({"sha": commit["sha"][:7], "message": info.get("message", "").split("\n")[0],
-                            "date": (info.get("committer") or {}).get("date", ""),
-                            "url": commit.get("html_url") or REPO_URL})
-        if commits:
-            remote_sha, remote_msg, remote_time = (commits[0][k] for k in ("sha", "message", "date"))
-    except Exception:
-        errors.append("远端提交读取失败")
-    # Pin release notes and version to the same commit as the reported remote SHA.
-    try:
-        response = _github_update_get(
-            f"https://raw.githubusercontent.com/{REPO_SLUG}/{quote(remote_commit or REPO_REF, safe='')}/version.json",
-            token=token)
-        response.raise_for_status()
-        remote = response.json()
-        remote_version = str(remote.get("version") or "")
-        highlights = list(remote.get("highlights") or [])
-        highlights_en = list(remote.get("highlights_en") or [])
-    except Exception:
-        errors.append("远端版本文件读取失败")
-    verified = bool(local_sha and remote_sha and remote_version)
-    has_update = bool((local_sha and remote_sha and local_sha != remote_sha) or
-                      (remote_version and local_version != remote_version))
-    data = {"repo_url": REPO_URL, "repo_ref": REPO_REF, "has_git": has_git,
-            "local_version": local_version, "local_sha": local_sha,
-            "remote_version": remote_version, "remote_sha": remote_sha, "remote_commit": remote_commit,
-            "remote_msg": remote_msg, "remote_time": remote_time,
-            "has_update": has_update, "up_to_date": (not has_update and not local_dirty) if verified else None,
-            "local_dirty": local_dirty,
-            "check_error": "; ".join(errors), "managed_deployment": MANAGED_DEPLOYMENT,
-            "highlights": highlights, "highlights_en": highlights_en,
-            "recent_commits": commits, "checked_at": int(now)}
-    _UPDATE_CACHE.update(ts=now, data=data)
-    return data
-
-
-def _upgrade_from_github_sync() -> dict:
-    """Explicit upgrades pin one verified remote commit and preserve deployment data."""
-    if MANAGED_DEPLOYMENT:
-        raise HTTPException(409, "此实例通过镜像部署，请从配置的仓库分支构建并更新容器")
-    if GEN_LOCK.locked() or any(t.get("status") in ("queued", "processing") for t in store.tasks.values()):
-        raise HTTPException(409, "仍有任务排队或运行，请等待任务完成后更新")
-    import tarfile
-    target = _check_update_sync(force=True, _auto_upgrade=False).get("remote_commit", "")
-    if not re.fullmatch(r"[0-9a-f]{40}", target):
-        raise HTTPException(502, "无法确认远端目标提交，未执行更新")
-    token = _read_env_key("GITHUB_TOKEN")
-    prefix, update_proxy, _ = _github_update_transport(token=token)
-    upgraded_via = ""
-    try:
-        _ensure_git_repo(token)
-        fetch_opts: list[str] = []
-        if update_proxy:
-            fetch_opts.extend(["-c", f"http.proxy={update_proxy}", "-c", f"https.proxy={update_proxy}"])
-        if prefix:
-            fetch_opts.extend(["-c", f"url.{prefix}/https://github.com/.insteadOf=https://github.com/"])
-        fetch_res = _git([*fetch_opts, "fetch", "origin", REPO_REF], timeout=45)
-        if fetch_res.returncode != 0 and prefix:
-            # Mirror git smart-HTTP failed; retry direct origin once before falling back to tarball.
-            direct_opts = ["-c", f"http.proxy={update_proxy}", "-c", f"https.proxy={update_proxy}"] if update_proxy else []
-            fetch_res = _git([*direct_opts, "fetch", "origin", REPO_REF], timeout=45)
-        fetch_res.check_returncode()
-        for command in (["checkout", "-f", target, "--", "."],
-                        ["reset", "--mixed", target]):
-            result = _git(command, timeout=45)
-            result.check_returncode()
-        upgraded_via = "git"
-    except Exception as exc:
-        log.warning("Git 更新未完成，尝试固定提交归档 (%s)", type(exc).__name__)
-    if not upgraded_via:
-        response = _github_update_get(
-            f"https://codeload.github.com/{REPO_SLUG}/tar.gz/{target}",
-            token=token, timeout=60)
-        if response.status_code != 200:
-            raise HTTPException(502, f"下载更新包失败 (HTTP {response.status_code})")
-        with tarfile.open(fileobj=io.BytesIO(response.content), mode="r:gz") as archive:
-            for member in archive.getmembers():
-                parts = member.name.split("/", 1)
-                if len(parts) < 2 or not parts[1]:
-                    continue
-                rel = parts[1].replace("\\", "/")
-                if rel.startswith("/") or ".." in rel.split("/") or rel == ".env" or rel.startswith("data/") or rel.startswith(".git/"):
-                    continue
-                path = os.path.join(BASE_DIR, rel)
-                if member.isdir():
-                    os.makedirs(path, exist_ok=True)
-                elif member.isfile():
-                    os.makedirs(os.path.dirname(path), exist_ok=True)
-                    with archive.extractfile(member) as source, open(path, "wb") as out:
-                        out.write(source.read())
-        upgraded_via = "tarball"
-    # Record what was installed, never a newer remote HEAD observed after the download.
-    with open(_installed_sha_file(), "w") as f:
-        f.write(target)
-    _UPDATE_CACHE["ts"] = 0.0
-    status = _check_update_sync(force=True, _auto_upgrade=False)
-    status["local_sha"] = target[:7]
-    status["has_update"] = bool(status.get("remote_sha") and status["remote_sha"] != target[:7])
-    status["up_to_date"] = not status["has_update"] if status.get("remote_sha") else None
-    return {"ok": True, "via": upgraded_via, "installed_sha": target,
-            "message": f"已安装版本 {_read_local_version().get('version')} ({target[:7]})", "status": status}
-
-
-@app.get("/admin/update/check")
-@app.get("/admin/repo/status")
-async def admin_check_update(force: bool = False, _=Depends(admin_auth)):
-    """供所有已部署节点实时检测 GitHub 官方仓库是否有新版本更新。"""
-    return await asyncio.to_thread(_check_update_sync, force)
-
-
-@app.post("/admin/update/upgrade")
-@app.post("/admin/repo/pull")
-async def admin_upgrade_now(payload: dict = Body(default={}), _=Depends(admin_auth)):
-    """一键从 GitHub 官方仓库拉取最新更新并自动平滑重启服务。"""
-    res = await asyncio.to_thread(_upgrade_from_github_sync)
-    restart = payload.get("restart", True) if isinstance(payload, dict) else True
-    if restart:
-        def _delayed_restart():
-            time.sleep(0.5)
-            try:
-                engine.stop()
-            except Exception:
-                pass
-            os._exit(0)
-        threading.Thread(target=_delayed_restart, daemon=True).start()
-    return res
-
-
-@app.post("/admin/repo/push")
-async def admin_repo_push(payload: dict = Body(default={}), _=Depends(admin_auth)):
-    """维护者专用：将当前节点核心代码推送到 GitHub 仓库（自动过滤 .env 与 data 目录）。"""
-    msg = (payload.get("message") or "").strip() or f"chore: sync update ({time.strftime('%Y-%m-%d %H:%M:%S')})"
-    new_token = (payload.get("github_token") or "").strip()
-    if new_token:
-        _persist_env("GITHUB_TOKEN", new_token)
-        os.environ["GITHUB_TOKEN"] = new_token
-    token = new_token or _read_env_key("GITHUB_TOKEN")
-
-    def _do_push():
-        _ensure_git_repo(token)
-        existing_paths = [p for p in TRACKED_REPO_PATHS if os.path.exists(os.path.join(BASE_DIR, p))]
-        _git(["add", "--", *existing_paths])
-        st = _git(["status", "--porcelain", "--", *existing_paths])
-        committed = False
-        if st.stdout.strip():
-            c_res = _git(["commit", "-m", msg])
-            if c_res.returncode != 0:
-                err_c = re.sub(r"x-access-token:[^@\s]+@", "x-access-token:***@",
-                               (c_res.stderr or c_res.stdout or "").strip())
-                raise HTTPException(500, f"Git commit 失败: {err_c[:300]}")
-            committed = True
-        p_res = _git(["push", "origin", "HEAD:main"], timeout=60)
-        if p_res.returncode != 0:
-            err = re.sub(r"x-access-token:[^@\s]+@", "x-access-token:***@",
-                         (p_res.stderr or p_res.stdout or "").strip())
-            raise HTTPException(500, f"Git push 失败: {err[:300]}")
-        _UPDATE_CACHE["ts"] = 0.0
-        status = _check_update_sync(force=True)
-        return {
-            "ok": True,
-            "committed": committed,
-            "message": "已成功提交并推送到 GitHub 仓库",
-            "status": status,
-        }
-
-    return await asyncio.to_thread(_do_push)
-
 
 @app.on_event("startup")
 async def _startup():
@@ -4261,7 +3603,8 @@ async def _startup():
     if _seed_overload_from_tasks(store.list_tasks(200)):
         log.warning("【并行生成】最近的任务遇到过 muse.ai 过载，视频将先按并行模式生成")
     _init_api_key()
-    ADMIN_AUTH.init_admin_password()
+    # 管理 Key 解析改为首个 /admin 请求时懒加载（admin_auth._ensure_initialized），
+    # 无首启凭证生成链路（EXP-68：admin_password/sessions.db 生成链路随会话通道退役）
     asyncio.create_task(_keepalive_loop())
 
 

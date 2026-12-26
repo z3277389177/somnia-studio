@@ -10,9 +10,10 @@ _DEFAULT_BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 # An explicit deployment key wins; Compose also passes an empty value by default.
 API_KEY_FROM_ENV = bool(os.environ.get("MUSE2API_KEY", "").strip())
-# Same rule for the independent admin login password: an explicit OS value wins,
-# while an empty Compose-style variable still falls back to the .env file.
-ADMIN_PASSWORD_FROM_ENV = bool(os.environ.get("MUSE2API_ADMIN_PASSWORD", "").strip())
+# Management-plane key (EXP-66 阶段 1): /admin/* header auth uses
+# MUSE2API_ADMIN_KEY when configured and falls back to MUSE2API_KEY otherwise.
+# Same Compose empty-value exemption as the flag above.
+ADMIN_KEY_FROM_ENV = bool(os.environ.get("MUSE2API_ADMIN_KEY", "").strip())
 
 
 def _load_dotenv():
@@ -32,7 +33,7 @@ def _load_dotenv():
                 v = v.strip().strip("'\"")
                 if k and (k not in os.environ
                           or (k == "MUSE2API_KEY" and not API_KEY_FROM_ENV)
-                          or (k == "MUSE2API_ADMIN_PASSWORD" and not ADMIN_PASSWORD_FROM_ENV)):
+                          or (k == "MUSE2API_ADMIN_KEY" and not ADMIN_KEY_FROM_ENV)):
                     os.environ[k] = v
     except OSError:
         pass
@@ -53,16 +54,6 @@ def _env_int(key: str, default: int, minimum: int = 0) -> int:
     except (TypeError, ValueError):
         return default
     return max(minimum, value)
-
-
-def _env_optional_bool(key: str):
-    """Parse a tri-state switch: "1" -> True, "0" -> False, anything else -> None (auto)."""
-    raw = os.environ.get(key, "").strip()
-    if raw == "1":
-        return True
-    if raw == "0":
-        return False
-    return None
 
 
 def _detect_chromium() -> str:
@@ -118,21 +109,11 @@ class Config:
     # 鉴权
     api_key: str = field(default_factory=lambda: _env("MUSE2API_KEY", "").strip())
 
-    # 管理后台独立登录密码（与 MUSE2API_KEY 用途分离；首次启动可自动生成）
-    admin_password: str = field(default_factory=lambda: _env("MUSE2API_ADMIN_PASSWORD", "").strip())
-    # 管理会话与登录限流
-    session_ttl_seconds: int = field(
-        default_factory=lambda: _env_int("MUSE2API_SESSION_TTL_SECONDS", 604800, 1))
-    login_max_failures: int = field(
-        default_factory=lambda: _env_int("MUSE2API_LOGIN_MAX_FAILURES", 5, 1))
-    login_cooldown_seconds: int = field(
-        default_factory=lambda: _env_int("MUSE2API_LOGIN_COOLDOWN", 60, 0))
-    cookie_secure: bool | None = field(
-        default_factory=lambda: _env_optional_bool("MUSE2API_COOKIE_SECURE"))
-    trust_proxy: bool = field(
-        default_factory=lambda: _env("MUSE2API_TRUST_PROXY", "").strip() == "1")
+    # 管理面 Key（/admin/* header 通道专用；未配置时回退 api_key 以兼容旧部署）。
+    # 生产由部署环境以 env 可选注入（compose `:-`），严格双 Key 由 deploy.sh 校验强制（必填且 ≠ 生成 Key）。
+    admin_key: str = field(default_factory=lambda: _env("MUSE2API_ADMIN_KEY", "").strip())
 
-    # 对外地址（管理页面显示「接入地址」用；留空则页面用当前域名兜底）
+    # 对外地址（/admin/apikey 接入信息与媒体/模型 URL 下发用）
     public_base: str = field(
         default_factory=lambda: _env("MUSE2API_PUBLIC_BASE", ""))
 
@@ -188,11 +169,13 @@ class Config:
     keepalive_disabled_accounts: bool = field(
         default_factory=lambda: _env("MUSE2API_KEEPALIVE_DISABLED_ACCOUNTS", "0").strip() != "0")
 
-    # 存储清理：临时下载目录默认保留 2 小时；历史媒体默认 0（永久保留，可按天数开启自动清理）
+    # 存储清理：临时下载目录默认保留 2 小时；历史媒体默认保留 7 天（EXP-68 前提③：
+    # /admin/media* 管理端点已随 headless 剥离删除，media_dir 只作 hono 转存暂存，
+    # 治理完全依赖本自动清理；设 MUSE2API_MEDIA_RETENTION_DAYS=0 显式禁用）
     download_temp_ttl: int = field(
         default_factory=lambda: max(600, int(_env("MUSE2API_DOWNLOAD_TEMP_TTL", "7200"))))
     media_retention_days: int = field(
-        default_factory=lambda: max(0, int(_env("MUSE2API_MEDIA_RETENTION_DAYS", "0"))))
+        default_factory=lambda: _env_int("MUSE2API_MEDIA_RETENTION_DAYS", 7))
 
     @property
     def data_dir(self) -> str:
@@ -220,12 +203,9 @@ class Config:
         return os.path.join(self.data_dir, "tasks.json")
 
     @property
-    def admin_password_file(self) -> str:
-        return os.path.join(self.data_dir, "admin_password")
-
-    @property
-    def sessions_db(self) -> str:
-        return os.path.join(self.data_dir, "sessions.db")
+    def admin_key_file(self) -> str:
+        """Docker 形态只读文件注入路径（存在则读取、从不生成；ADMIN_KEY_FROM_ENV 时不使用）。"""
+        return os.path.join(self.data_dir, "admin.key")
 
     def ensure_dirs(self):
         for d in (self.base_dir, self.data_dir, self.media_dir, self.download_dir,

@@ -278,3 +278,35 @@ export function clearMuseTasks(keep = 0, nodeId?: string) {
     body: { keep },
   })
 }
+
+// ---------------- Key 管理面（EXP-67，契约 §二/§四.A/§四.B） ----------------
+
+/** GET /apikey 接入信息：仅掩码形态，原始 api_key 不出现在响应（契约 §三）。 */
+export interface MuseApiKeyInfo {
+  api_key_masked: string
+  /** 以下为上游按其 MUSE2API_PUBLIC_BASE 拼接的接入 URL，可为空串；仅核对用。 */
+  base_url?: string
+  models_url?: string
+  media_url?: string
+}
+
+/** POST /apikey/rotate 形态 2（上游 409 条件不成立时）成功响应；形态 1 走 409 错误（契约 §四.B）。 */
+export interface MuseApiKeyRotateResult {
+  ok: boolean
+  api_key_masked: string
+  previous_masked: string
+  notice: string
+}
+
+export function getMuseApiKey() {
+  return apiRequest<MuseApiKeyInfo>(`${PREFIX}/apikey`)
+}
+
+/**
+ * rotate 每次调用产生一次真实轮换（非幂等），调用方必须先二次确认。
+ * 当前部署形态（env+Docker）下上游固定 409：ApiError(status=409, code=muse_pool_rotate_env_managed)，
+ * 展示指引、不重试（契约 §5.3.6）。
+ */
+export function rotateMuseApiKey() {
+  return apiRequest<MuseApiKeyRotateResult>(`${PREFIX}/apikey/rotate`, { method: 'POST' })
+}

@@ -62,6 +62,7 @@ const routes: Array<[method: string, path: string, body?: unknown]> = [
 	["POST", "/accounts/abc123/relogin"], ["POST", "/accounts/keepalive?force=false"],
 	["POST", "/quota"], ["GET", "/tasks?limit=20"], ["DELETE", "/tasks/task_example"],
 	["POST", "/tasks/clear", { keep: 3 }],
+	["GET", "/apikey"], ["POST", "/apikey/rotate"],
 ];
 
 describe("Muse 号池管理员接口", () => {
@@ -87,6 +88,17 @@ describe("Muse 号池管理员接口", () => {
 		expect(new Headers(options.headers).get("X-API-Key")).toBe(key);
 		expect(new Headers(options.headers).has("Authorization")).toBe(false);
 		expect(new Headers(options.headers).has("Cookie")).toBe(false);
+	});
+
+	it("配置 MUSE2API_ADMIN_KEY 后管理转发改用管理 Key，生成面不受影响", async () => {
+		const adminKey = "fixture-muse-admin-key";
+		const upstream = vi.fn().mockResolvedValue(Response.json({ ok: true }));
+		vi.stubGlobal("fetch", upstream);
+		const response = await call("/status", {}, { ...env, MUSE2API_ADMIN_KEY: adminKey });
+		expect(response.status).toBe(200);
+		const [url, options] = upstream.mock.calls[0];
+		expect(String(url)).toBe("http://127.0.0.1:18610/admin/status");
+		expect(new Headers(options.headers).get("X-API-Key")).toBe(adminKey);
 	});
 
 	it("支持反代剥离 /api 后的 Cookie 会话", async () => {
@@ -184,7 +196,7 @@ describe("Muse 号池管理员接口", () => {
 
 	it("处理未配置、节点认证失败、重定向、无效响应和网络错误", async () => {
 		const upstream = vi.fn()
-			.mockResolvedValueOnce(Response.json({ detail: secret }, { status: 401 }))
+			.mockResolvedValueOnce(Response.json({ detail: `bad key ${key}` }, { status: 401 }))
 			.mockResolvedValueOnce(new Response(null, { status: 302, headers: { Location: "https://other.invalid" } }))
 			.mockResolvedValueOnce(new Response("<html>"))
 			.mockRejectedValueOnce(new Error(secret));
@@ -192,7 +204,15 @@ describe("Muse 号池管理员接口", () => {
 		const missing = await call("/status", {}, { ...env, MUSE2API_API_KEY: "" });
 		expect(missing.status).toBe(503);
 		expect(upstream).not.toHaveBeenCalled();
-		for (const code of ["muse_pool_upstream_auth", "muse_pool_upstream_error", "muse_pool_upstream_response", "muse_pool_upstream_unavailable"]) {
+		// EXP-67（AC-1/RISK-3）：上游 401 按真实状态码透传，凭证字面值脱敏后随
+		// details.upstreamDetail 返回（rotate 后未同步的场景靠它识别根因）。
+		const auth = await call("/status");
+		expect(auth.status).toBe(401);
+		const authData = await auth.json();
+		expect(authData.code).toBe("muse_pool_upstream_auth");
+		expect(authData.details).toMatchObject({ upstreamStatus: 401, upstreamDetail: "bad key [已隐藏]" });
+		expect(JSON.stringify(authData)).not.toContain(key);
+		for (const code of ["muse_pool_upstream_error", "muse_pool_upstream_response", "muse_pool_upstream_unavailable"]) {
 			const response = await call("/status");
 			expect(response.status).toBe(502);
 			const data = await response.json();
@@ -200,6 +220,41 @@ describe("Muse 号池管理员接口", () => {
 			expect(JSON.stringify(data)).not.toContain(secret);
 		}
 		expect(upstream).toHaveBeenCalledTimes(4);
+	});
+
+	it("Key 管理面：GET /apikey 输出掩码 Key，原始 Key 不出转发层", async () => {
+		const upstream = vi.fn().mockResolvedValue(Response.json({
+			api_key: key, base_url: `http://node.test/v1?key=${key}`, models_url: "", media_url: "/v1/media/{name}",
+		}));
+		vi.stubGlobal("fetch", upstream);
+		const response = await call("/apikey");
+		expect(response.status).toBe(200);
+		const data = await response.json();
+		expect(data).toMatchObject({ api_key_masked: "fixt****-key" });
+		expect(data.api_key).toBeUndefined();
+		expect(JSON.stringify(data)).not.toContain(key);
+		expect(String(upstream.mock.calls[0][0])).toBe("http://127.0.0.1:18610/admin/apikey");
+	});
+
+	it("Key 管理面：rotate 在上游 409（env 管理）时返回可操作口径", async () => {
+		const upstream = vi.fn().mockResolvedValue(Response.json(
+			{ detail: "密钥由部署环境 .env 统一管理" }, { status: 409 }));
+		vi.stubGlobal("fetch", upstream);
+		const response = await call("/apikey/rotate", { method: "POST" });
+		expect(response.status).toBe(409);
+		const data = await response.json();
+		expect(data.code).toBe("muse_pool_rotate_env_managed");
+		expect(data.message).toContain("六容器一次重建");
+		expect(data.details).toMatchObject({ upstreamStatus: 409, upstreamDetail: "密钥由部署环境 .env 统一管理" });
+		expect(String(upstream.mock.calls[0][0])).toBe("http://127.0.0.1:18610/admin/apikey/rotate");
+	});
+
+	it("Key 管理面：上游 401 时 rotate 透传真实状态码", async () => {
+		const upstream = vi.fn().mockResolvedValue(Response.json({ detail: "nope" }, { status: 401 }));
+		vi.stubGlobal("fetch", upstream);
+		const response = await call("/apikey/rotate", { method: "POST" }, { ...env, MUSE2API_ADMIN_KEY: "wrong-key" });
+		expect(response.status).toBe(401);
+		expect((await response.json()).code).toBe("muse_pool_upstream_auth");
 	});
 
 	it.skipIf(process.env.MUSE_POOL_LIVE_TEST !== "1")("只读联调本机 Muse 概览和账号列表", async () => {

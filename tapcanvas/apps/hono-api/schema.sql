@@ -1617,6 +1617,9 @@ CREATE TABLE IF NOT EXISTS referral_config (
 	invitee_welcome_credits INTEGER NOT NULL DEFAULT 1000,
 	updated_at TEXT NOT NULL
 );
+-- 补齐 20260504 迁移新增的充值积分换算列，保证全新库在 repair 迁移前已具备这两列
+ALTER TABLE referral_config ADD COLUMN IF NOT EXISTS recharge_credits_per_yuan DOUBLE PRECISION NOT NULL DEFAULT 0.5;
+ALTER TABLE referral_config ADD COLUMN IF NOT EXISTS min_recharge_yuan_for_bonus DOUBLE PRECISION NOT NULL DEFAULT 10;
 
 -- Referral bonus grant log (idempotency + audit)
 CREATE TABLE IF NOT EXISTS referral_grant_log (

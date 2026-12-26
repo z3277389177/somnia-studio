@@ -1,5 +1,50 @@
 # MUSE2API
 
+> **[Somnia fork · headless 形态（EXP-68）]** 本副本已剥离管理 UI 与配套端点：
+> `admin.html` / `login.html` / `web/`、页面路由、登录会话通道、
+> `/admin/media*`、`/admin/extension*`、`/admin/cookie-helper`、
+> `/admin/update/*`、`/admin/repo/*` 均已删除。唯一管理凭证通道是 header
+> 管理 Key（`MUSE2API_ADMIN_KEY`）；管理界面收敛至 Somnia admin-web（经
+> hono 转发号池端点）；`media_dir` 由 `MUSE2API_MEDIA_RETENTION_DAYS`
+> （默认 7 天）自动清理；版本升级统一走发布流程（本文其余章节中与
+> 管理页面、扩展分发、在线升级相关的内容为上游文档，不适用于本副本）。
+
+## Somnia fork 策略（fork 维护口径，收口 RISK-5）
+
+### 基线与定位
+
+- 本副本 = 上游 [muse2api](https://github.com/czg86389-hub/muse2api) **v1.6.20**（`version.json` 记录）+ Somnia 增量补丁集（见下表），headless 形态部署。
+- 上游活跃发版，本副本与其**双副本并行演化**：上游继续演化管理 UI 与全功能形态；本副本固定 headless 形态、以「删减为主、少新增」维护补丁集（COST-1 已认账）。
+- **运行事实源**：部署仓（`somnia-studio-docker`）的 `muse2api/` 树——本副本任何改动的生效路径只有「实现分支 → G2 判门 → 部署 merge → 镜像重建」（教训 RISK-7：改了 A、跑的是 B；EXP-66 核验曾发现运行实例与改造副本脱节）。
+
+### 增量补丁集（Somnia 增量全量清单）
+
+| # | 补丁 | 来源 | 内容 | 涉及面 |
+|---|---|---|---|---|
+| 1 | **headless 剥离** | EXP-68 | 删管理 UI 与配套端点：`admin.html`/`login.html`/`web/**`/`extension/**`、页面与静态路由、`/login`(GET/POST)/`/admin/logout`/`/admin/session`、`/admin/media*`、`/admin/extension*`、`/admin/cookie-helper`、`/admin/update/*`、`/admin/repo/*`；`admin_auth.py` 收窄为纯 header 通道（683→182 行，`1cf7ff8` 基线实查修订，删 SQLite 会话/CSRF/登录限流/open-redirect/`verify_password`）；`MUSE2API_MEDIA_RETENTION_DAYS` 默认 7 天；Dockerfile COPY 主行与 `.dockerignore` 同步 | 59 文件（+926/−15235） |
+| 2 | **双 Key 分离** | EXP-66 | 独立管理凭证 `MUSE2API_ADMIN_KEY`（header 通道唯一管理凭证，`adm_` 前缀，恒时比较，必须 ≠ 生成 Key）；回退语义（未配置时管理面回落校验生成 Key + WARN）；config.py 会话字段退役 | `admin_auth.py`、`config.py`、`tests/test_admin_key.py` |
+| 3 | **rotate 409 六容器文案** | EXP-67 | 部署（env+Docker）形态 rotate 契约化为 409 `muse_pool_rotate_env_managed`，文案含「六容器一次重建」口径（与 hono 侧同一字符串） | `app.py`（409 文案段）、`tests/test_admin_key.py` |
+| 4 | **admin_auth header 通道本体** | EXP-61（经 66/68 演化为现状） | header Key 校验通道为现状 `admin_auth.py` 的前身 | — |
+
+**保留面**（上游功能在本副本的存续，EXP-68 删除面/保留面权威清单的保留侧）：`/v1/*` 全量生成 API（含 `/v1/media/{name}` 与 thumbnail）、`/healthz` `/readyz`、号池管理 20 端点、`/admin/apikey` + `/admin/apikey/rotate`、`/admin/generation-queue`、`/admin/keepalive/*`、`/admin/tasks*`、引擎与数据层（`engine.py`/`store.py`/队列与冷却）、CORS 中间件。
+
+### 与上游同步（merge 上游）
+
+1. `git merge <上游 tag/SHA>` → 冲突面**预期**落在三处（收到冲突先按此判读，不逐个惊讶）：
+   - **已删 UI 面**：上游对 `admin.html`/`login.html`/`web/`、`/admin/media*`、`/admin/update/*`、`/admin/extension*` 等的任何变更 → 以**删除侧**为准（`git rm` / 保留删除），上游 UI 新功能默认**不跟随**；
+   - **admin_auth 会话部分**：上游演进其登录会话/CSRF 逻辑 → 与本副本「纯 header 通道」冲突，以**本副本形态**为准；
+   - **语义适配点**：rotate 409 六容器文案、Dockerfile COPY 主行、compose 双 Key 注入段——合并后必须逐字复核（发布流程校验②的固定项）。
+2. 上游**引擎/数据层**（`engine.py`/`store.py`/队列与冷却/`config.py` 新增字段）变更逐项评估合入；`config.py` 新增字段需确认与 headless 形态兼容（会话类字段不跟随）。
+3. **每次同步 = 一次发布**：走 `docs/RELEASE.md` 完整序列（回滚点 → merge+校验①② → build → 重建 → 就绪自检 → 回归），测试门禁按其「逐文件运行」口径执行。
+
+### 双副本并行演化的判读规则
+
+- 疑问「这个功能/修在不在本副本里」→ 三点互查：issue 文档声明的分支 ↔ fork 远端 release 分支 ↔ 部署仓 `agent/devops/exp-60` 的 merge 记录（`git log --merges --oneline`）；再以运行容器 `version.json` + 镜像构建时间核对。
+- 上游发版（如 v1.6.21+）**不自动跟进**：先按上面冲突面预判评估补丁面大小，再决定是否同步；同步决策属发布决策，走 `docs/RELEASE.md`。
+- 本副本**不再新增 UI 相关代码**；上游修复若强依赖已删面，判读为不适用并登记理由。
+
+相关文档：发布流程 `docs/RELEASE.md` · 运维手册 `docs/OPS.md`（应急直连通道 / 日志 / 启停回滚 / retention 调整）。
+
 <p align="center">
   <img src="https://img.shields.io/badge/Python-3.10%2B-blue?logo=python" alt="Python Version" />
   <img src="https://img.shields.io/badge/FastAPI-0.115%2B-009688?logo=fastapi" alt="FastAPI" />
