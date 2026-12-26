@@ -395,6 +395,16 @@ ensure_env() {
   if [ -z "$(read_env_value "$ENV_FILE" MUSE2API_API_KEY || true)" ]; then
     warn "${ENV_FILE} 未配置 MUSE2API_API_KEY，配置前模型生成不可用"
   fi
+  # 号池管理面 Key（EXP-66 阶段 1）：缺失自动补齐（adm_ 前缀 + 48 hex 字符，
+  # 等价 openssl rand -hex 24），与 muse2api 的 MUSE2API_ADMIN_KEY 同值下发；
+  # 严格双 Key 由这里保证，回退语义仅覆盖未经 deploy.sh 的本机开发部署。
+  set_env_if_missing MUSE2API_ADMIN_KEY "adm_$(random_hex 24)"
+  local adm_key="" m2a_key=""
+  adm_key="$(read_env_value "$ENV_FILE" MUSE2API_ADMIN_KEY || true)"
+  m2a_key="$(read_env_value "$ENV_FILE" MUSE2API_API_KEY || true)"
+  if [ -n "$m2a_key" ] && [ "$adm_key" = "$m2a_key" ]; then
+    die "MUSE2API_ADMIN_KEY 不能与 MUSE2API_API_KEY 相同，请在 ${ENV_FILE} 中配置独立的管理 Key"
+  fi
   local pw=""
   pw="$(read_env_value "$ENV_FILE" TAPCANVAS_ADMIN_PASSWORD)"
   [ "${#pw}" -ge 6 ] || die "TAPCANVAS_ADMIN_PASSWORD 至少需要 6 个字符"
