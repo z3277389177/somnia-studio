@@ -74,25 +74,3 @@ with tempfile.TemporaryDirectory(prefix='muse-proxy-status-') as home:
  assert result['proxy_reachable'] is False and record['proxy_status']['proxy_reachable'] is False
  response.status_code=200
  print('PASS: failed tests remain failed after saving; never manufacture a green result')
-
-# Exercise the actual account-row renderer, including empty and failed records.
-import subprocess
-html=(args.source/'admin.html').read_text()
-start=html.index('function proxyStatus(');end=html.index('async function loadPool',start)
-renderer=html[start:end]
-script="const vm=require('node:vm');const renderer="+json.dumps(renderer)+";"+"""
-const cases=[
- [{}, '代理未测试'],
- [{checked_at:1,proxy_reachable:true}, '代理已连通'],
- [{checked_at:1,proxy_reachable:false}, '代理未通过'],
- [{checked_at:1,proxy_reachable:null}, '代理未确认']
-];
-for(const [status,label] of cases){
- const ctx={account:{proxy:{server:'socks5://fixture:1080'},proxy_status:status},t:x=>x,esc:x=>String(x),fmtTime:x=>'checked'};
- const value=vm.runInNewContext(renderer+';proxyStatus(account)',ctx);
- if(!value.includes(label))throw Error('Wrong label: '+label);
-}
-console.log('PASS: empty, successful, failed and inconclusive proxy status rendering');
-"""
-done=subprocess.run(['node','-e',script],capture_output=True,text=True)
-print(done.stdout,end='');assert done.returncode==0,done.stderr

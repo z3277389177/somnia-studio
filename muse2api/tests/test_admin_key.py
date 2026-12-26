@@ -30,7 +30,6 @@ os.environ.update(
     MUSE2API_PROFILE_ROOT=HOME.name,
     MUSE2API_KEY="test-m2a-generation-key",
     MUSE2API_ADMIN_KEY="test-adm-management-key",
-    MUSE2API_ADMIN_PASSWORD="test-admin-pass",
     MUSE2API_PUBLIC_BASE="",
     MUSE2API_SESSION_TTL_SECONDS="",
     MUSE2API_LOGIN_MAX_FAILURES="",
@@ -121,7 +120,6 @@ class AdminKeyTestBase(unittest.IsolatedAsyncioTestCase):
         self._orig_cfg = {
             "api_key": app.CFG.api_key,
             "admin_key": getattr(app.CFG, "admin_key", ""),
-            "admin_password": app.CFG.admin_password,
             "public_base": app.CFG.public_base,
             "base_dir": app.CFG.base_dir,
         }
@@ -203,10 +201,6 @@ class BehaviourMatrixTests(AdminKeyTestBase):
     async def test_readyz_stays_unauthenticated(self):
         res = await self.client.request("GET", "/readyz")
         self.assertEqual(res.status_code, 200)
-
-    async def test_management_key_is_not_the_login_password(self):
-        self.assertFalse(admin_auth.verify_password(ADMIN_KEY))
-        self.assertTrue(admin_auth.verify_password("test-admin-pass"))
 
     async def test_same_value_admin_key_warns_once_per_config(self):
         app_config.ADMIN_KEY_FROM_ENV = False
