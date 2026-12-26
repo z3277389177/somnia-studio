@@ -1,4 +1,5 @@
-"""Combined-release checks: real provenance, queue API and mixed resource ordering."""
+"""Queue API and mixed resource ordering checks (EXP-68: provenance/upgrade
+checks retired together with the update/repo endpoints)."""
 import asyncio
 import json
 import os
@@ -17,7 +18,7 @@ os.environ.update(MUSE2API_HOME=HOME.name,MUSE2API_PROFILE_ROOT=HOME.name,MUSE2A
 import app
 import requests
 from store import Store
-from test_media_delete import Client
+from _asgi_client import Client
 
 COMMIT='b'*40
 
@@ -31,29 +32,6 @@ def remote(url,**kwargs):
                       'html_url':'https://example.invalid/commit'}])
 
 class ReleaseIntegrationTests(unittest.TestCase):
-    def test_remote_metadata_is_bound_to_the_reported_commit(self):
-        seen=[]
-        def get(url,**kw):seen.append(url);return remote(url,**kw)
-        with patch('requests.get',side_effect=get),patch.object(app,'_read_local_version',return_value={'version':'1.6.10'}),patch.dict(os.environ,{'MUSE2API_BUILD_SHA':'a'*40}):
-            data=app._check_update_sync(force=True)
-        self.assertEqual(data['local_version'],'1.6.10')
-        self.assertEqual(data['remote_commit'],COMMIT)
-        self.assertTrue(any('/'+COMMIT+'/version.json' in url for url in seen),seen)
-
-    def test_git_worktree_reports_its_real_commit(self):
-        expected=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip()[:7]
-        with patch('requests.get',side_effect=remote),patch.dict(os.environ,{'MUSE2API_BUILD_SHA':''}):
-            data=app._check_update_sync(force=True)
-        self.assertTrue(data['has_git'])
-        self.assertEqual(data['local_sha'],expected)
-
-    def test_new_modules_are_in_docker_and_maintainer_copy_lists(self):
-        docker=(ROOT/'Dockerfile').read_text()
-        for name in ['generation_timing.py','thumbnails.py']:
-            self.assertIn(name,docker);self.assertIn(name,app.TRACKED_REPO_PATHS)
-        for name in ['GENERATION_QUEUE.md','VERSION_REPORTING.md']:
-            self.assertIn(name,app.TRACKED_REPO_PATHS)
-
     def test_queue_put_preflight_is_allowed(self):
         async def check():
             async with Client(app.app,{}) as client:
@@ -109,11 +87,6 @@ class ReleaseIntegrationTests(unittest.TestCase):
              patch.object(app.engine,'chat_stream',return_value=iter(['ok'])):
             self.assertEqual(list(app.safe_chat_stream(account['cookies'],'fixture',None,2,account['id'])),['ok'])
             self.assertFalse(lock.locked());self.assertFalse(pool.busy_accounts)
-
-    def test_active_tasks_reject_manual_upgrade_before_network(self):
-        with patch.object(app,'MANAGED_DEPLOYMENT',False),patch.object(app.store,'tasks',{'fixture':{'status':'queued'}}),patch('requests.get')as get:
-            with self.assertRaises(app.HTTPException)as cm:app._upgrade_from_github_sync()
-        self.assertEqual(cm.exception.status_code,409);get.assert_not_called()
 
 if __name__=='__main__':
     unittest.main(verbosity=2)
