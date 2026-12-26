@@ -1,5 +1,14 @@
 # MUSE2API
 
+> **[Somnia fork · headless 形态（EXP-68）]** 本副本已剥离管理 UI 与配套端点：
+> `admin.html` / `login.html` / `web/`、页面路由、登录会话通道、
+> `/admin/media*`、`/admin/extension*`、`/admin/cookie-helper`、
+> `/admin/update/*`、`/admin/repo/*` 均已删除。唯一管理凭证通道是 header
+> 管理 Key（`MUSE2API_ADMIN_KEY`）；管理界面收敛至 Somnia admin-web（经
+> hono 转发号池端点）；`media_dir` 由 `MUSE2API_MEDIA_RETENTION_DAYS`
+> （默认 7 天）自动清理；版本升级统一走发布流程（本文其余章节中与
+> 管理页面、扩展分发、在线升级相关的内容为上游文档，不适用于本副本）。
+
 <p align="center">
   <img src="https://img.shields.io/badge/Python-3.10%2B-blue?logo=python" alt="Python Version" />
   <img src="https://img.shields.io/badge/FastAPI-0.115%2B-009688?logo=fastapi" alt="FastAPI" />

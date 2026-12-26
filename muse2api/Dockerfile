@@ -32,11 +32,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# 复制代码与必要目录
-COPY admin.html login.html app.py admin_auth.py cdp.py config.py engine.py store.py proxy.py generation_timing.py thumbnails.py version.json ./
+# 复制代码与必要目录（headless 形态，EXP-68：无 admin.html/login.html/UI 静态资源，
+# 不打包 extension/ 与 tools/ 分发目录；admin_auth.py 保留 = header 管理 Key 通道）
+COPY app.py admin_auth.py cdp.py config.py engine.py store.py proxy.py generation_timing.py thumbnails.py version.json ./
 COPY deploy/ ./deploy/
-COPY extension/ ./extension/
-COPY tools/ ./tools/
 
 # 创建持久化数据目录
 RUN mkdir -p /app/data/media /app/data/downloads /root/muse2api-profiles
