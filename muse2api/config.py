@@ -13,6 +13,10 @@ API_KEY_FROM_ENV = bool(os.environ.get("MUSE2API_KEY", "").strip())
 # Same rule for the independent admin login password: an explicit OS value wins,
 # while an empty Compose-style variable still falls back to the .env file.
 ADMIN_PASSWORD_FROM_ENV = bool(os.environ.get("MUSE2API_ADMIN_PASSWORD", "").strip())
+# Management-plane key (EXP-66 阶段 1): /admin/* header auth uses
+# MUSE2API_ADMIN_KEY when configured and falls back to MUSE2API_KEY otherwise.
+# Same Compose empty-value exemption as the two flags above.
+ADMIN_KEY_FROM_ENV = bool(os.environ.get("MUSE2API_ADMIN_KEY", "").strip())
 
 
 def _load_dotenv():
@@ -32,7 +36,8 @@ def _load_dotenv():
                 v = v.strip().strip("'\"")
                 if k and (k not in os.environ
                           or (k == "MUSE2API_KEY" and not API_KEY_FROM_ENV)
-                          or (k == "MUSE2API_ADMIN_PASSWORD" and not ADMIN_PASSWORD_FROM_ENV)):
+                          or (k == "MUSE2API_ADMIN_PASSWORD" and not ADMIN_PASSWORD_FROM_ENV)
+                          or (k == "MUSE2API_ADMIN_KEY" and not ADMIN_KEY_FROM_ENV)):
                     os.environ[k] = v
     except OSError:
         pass
@@ -117,6 +122,10 @@ class Config:
 
     # 鉴权
     api_key: str = field(default_factory=lambda: _env("MUSE2API_KEY", "").strip())
+
+    # 管理面 Key（/admin/* header 通道专用；未配置时回退 api_key 以兼容旧部署）。
+    # 生产由部署环境以 env 可选注入（compose `:-`），严格双 Key 由 deploy.sh 校验强制（必填且 ≠ 生成 Key）。
+    admin_key: str = field(default_factory=lambda: _env("MUSE2API_ADMIN_KEY", "").strip())
 
     # 管理后台独立登录密码（与 MUSE2API_KEY 用途分离；首次启动可自动生成）
     admin_password: str = field(default_factory=lambda: _env("MUSE2API_ADMIN_PASSWORD", "").strip())
@@ -209,6 +218,11 @@ class Config:
     @property
     def admin_password_file(self) -> str:
         return os.path.join(self.data_dir, "admin_password")
+
+    @property
+    def admin_key_file(self) -> str:
+        """Docker 形态只读文件注入路径（存在则读取、从不生成；ADMIN_KEY_FROM_ENV 时不使用）。"""
+        return os.path.join(self.data_dir, "admin.key")
 
     @property
     def sessions_db(self) -> str:
