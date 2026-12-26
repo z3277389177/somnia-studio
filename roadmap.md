@@ -59,6 +59,24 @@
   - [x] 后端：注册 / 登录 / 重置密码三类验证码邮件统一由 `email-templates.ts` 渲染主题、纯文本与 HTML，Resend、SMTP、阿里云三条通道都带上 HTML 正文，阿里云发件人别名缺省为 Somnia Studio
   - [x] 单测：`email-templates`、`email-channel`、`auth.email-code`、`smtp-email` 四个文件（任务分支 `agent/gpt/cesh-39`，不真实发信）
   - [x] 合入本地 `dev`（CESH-40：`cfa4117` → `f507b6c`，与阶段二品牌收口在 `email-channel.ts`、`email-channel.test.ts` 各冲突一处）
+- [x] 阶段 1 实施：对话 SSE、跨对话并行与同对话 FIFO、视频实时进度、9 档时长与计费修复（CESH-44，规格见 `spec.md`，分支 `agent/deepseek/cesh-44-89f6540add41`）
+  - [x] S1-1 视频计费修复：`vendor_task_refs.pid` 恒写，补 finalizer 单测与视频 `pid` 用例
+  - [x] S1-2 进度契约：`TaskResult.progress`、五阶段映射、`/public/tasks/result` 脱敏、秒级接单与满 3 秒计时、分档轮询预算
+  - [x] S1-3 全局任务管理器：`homeGenerationStore` / `homeGenerationQueue`、跨对话并行、同对话 FIFO（取消 / 编辑）、`pending` 占位落库与刷新续轮询、侧栏呼吸点与轻提示
+  - [x] S1-4 首页对话 SSE：`agentsChatStream` 与 `VITE_HOME_CHAT_STREAM=0` 回退，`home-direct-chat` 增量合并
+  - [x] S1-5 首页视频时长目录化与生图原图标签
+  - [x] S2-6 hono-api 生图异步接口：`TAP_IMAGE_ASYNC_RELAY`、`/v1/images/tasks` 提交与轮询、图片进度、worker 并发提升与 404 失败释放
+  - [x] 局部单测、类型检查与构建（不 push、不改 `muse2api/`、不重启服务）
+  - [x] 合入本地 `dev` 并重启 `tapcanvas-api`、`inprocess-worker`、`async-image-worker`、`tapcanvas-web` 验收（CESH-47：9 笔逐笔 cherry-pick，含 622f88e 失焦 detached 回合修正）
+  - [x] 与 S2-3（`muse2api` 双气泡根治）一同合入验收；补齐真实浏览器三条链路端到端与截图（CESH-47，实测记录见 `spec.md`）
+- [x] 阶段 2 实施：号池自愈、热页面复用、双气泡根治与视频取片优化（CESH-45，规格见 `spec.md`，分支 `agent/deepseek/cesh-45`）
+  - [x] S2-1 解绑秒判与连续失败熔断器：`MuseAuthError` 秒判、阶梯冷却、实际使用账号记账与页面健康探针
+  - [x] S2-2 免强制续签、热页面复用与对话独立额度
+  - [x] S2-3 对话双气泡根治：气泡身份标识 `data-m2a-id` 与防重去重
+  - [x] S2-4 真实接单文案与取片阶段进度透传（`stage` / `status_text` 脱敏）
+  - [x] S2-5 视频取片改 CDP 下载与对话收尾消抖
+  - [x] 局部单测：5 个新增测试脚本全部通过（`test_account_breaker` / `test_chat_bubble_dedup` / `test_page_reuse` / `test_progress_status` / `test_video_cdp_download`）
+  - [x] 合入本地 `dev` 并重启本机全套服务验收（CESH-47：6 笔逐笔 cherry-pick，跳过规格附件增删提交）
 - [ ] 剥离 Web 管理端并新建独立管理端 `admin-web`，对接号池与全量后台接口（CESH-6）
 - [ ] hono-api 管理端接口梳理与新增 Muse 号池对接模块（CESH-9）
 - [x] 全项目清理网关依赖，hono-api 直连 Muse 号池（CESH-13）
@@ -73,7 +91,7 @@
 
 ## Phase 2 · 首版验收与发布
 
-- [ ] 核心链路端到端验收并输出验收报告
+- [x] 核心链路端到端验收并输出验收报告（CESH-47：对话 SSE / 生图 / 生视频 / 跨对话并行与同对话 FIFO / 号池自愈字段，实测记录见 `spec.md`）
 - [ ] 许可证评估：muse2api 业务合规（AGPL-3.0 网关已于 CESH-13 移除）
 - [x] 清理上游部署脚本与 CI 残留（CESH-30：`deploy.*`、`release-images.sh`、`.github/workflows`，连同 Docker Compose、Dockerfile 与 `docker/` 一并清理）
 - [x] 推送公开仓库首个版本：干净首发单提交，不含旧网关历史（CESH-15）

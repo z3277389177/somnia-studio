@@ -266,7 +266,8 @@ describe("runHomeDirectChat", () => {
 				] },
 			],
 		});
-		expect(events).toEqual([{ event: "content", delta: "你" }, { event: "content", delta: "好" }]);
+		// 短回复被合并成一次 content 事件，避免逐增量落库。
+		expect(events).toEqual([{ event: "content", delta: "你好" }]);
 		expect(result?.status).toBe("succeeded");
 
 		const response = buildAgentsChatResponseFromTaskResult(result!, { publicTurnId: PUBLIC_TURN_ID });
@@ -284,6 +285,25 @@ describe("runHomeDirectChat", () => {
 			deliveryStatus: "satisfied",
 		}));
 		expect(response.trace?.toolStatusSummary?.runMs).toEqual(expect.any(Number));
+	});
+
+	it("merges small deltas before forwarding stream events", async () => {
+		const reply = "字".repeat(150);
+		fetchWithHttpDebugLog.mockResolvedValue(sseResponse(
+			Array.from({ length: 75 }, () => deltaFrame("字字")),
+		));
+		const deltas: string[] = [];
+
+		const result = await runHomeDirectChat(createContext(), "user-1", homeRequest(), {
+			onStreamEvent: (event) => {
+				if (event.event === "content") deltas.push(String(event.data.delta ?? ""));
+			},
+			timeoutMs: 60_000,
+		});
+
+		expect(deltas.join("")).toBe(reply);
+		expect(deltas.length).toBeLessThanOrEqual(4);
+		expect(result?.status).toBe("succeeded");
 	});
 
 	it("leaves non-pool models and an unconfigured pool on the agent harness", async () => {

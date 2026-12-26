@@ -35,6 +35,7 @@ import collections
 import binascii
 import io
 import hashlib
+import inspect
 import json
 import logging
 import os
@@ -163,6 +164,45 @@ engine = MuseEngine(CFG)
 engine.proxy_resolver = lambda aid: (store.get_account(aid) or {}).get("proxy")
 
 
+def _breaker_enabled() -> bool:
+    return bool(getattr(CFG, "account_breaker", True))
+
+
+def _record_account_failure(aid: str | None, reason: str = "", immediate: bool = False):
+    if not aid or not _breaker_enabled():
+        return
+    try:
+        store.record_failure(aid, reason, immediate=immediate)
+    except Exception as exc:  # noqa: BLE001
+        log.warning("记录账号失败计数异常: %s", type(exc).__name__)
+
+
+def _record_account_success(aid: str | None):
+    if not aid or not _breaker_enabled():
+        return
+    try:
+        store.record_success(aid)
+    except Exception as exc:  # noqa: BLE001
+        log.warning("清零账号失败计数异常: %s", type(exc).__name__)
+
+
+def _is_account_level_failure(exc: BaseException | None) -> bool:
+    """只有账号/页面级故障才计入熔断；拒答、额度、繁忙、送达未确认各有专门处理。"""
+    if isinstance(exc, (MuseAuthError, MuseProxyError, MuseSessionUnavailable)):
+        return True
+    if isinstance(exc, (MuseQuotaExhaustedError, MuseModelRefusalError,
+                        MuseAttachmentRejectedError, MuseServiceBusyError,
+                        MuseDeliveryError, MuseCancelledError)):
+        return False
+    if isinstance(exc, MuseGenerationError):
+        msg = str(exc)
+        if any(marker in msg for marker in (
+                "等待生成超时", "生成准备超时", "客户端已断开", "已取消", "任务已取消")):
+            return False
+        return True
+    return False
+
+
 class ConcurrencyLock:
     """多账号并发调度锁。
     由 CFG.max_concurrency 限制最大并发槽位；
@@ -289,6 +329,7 @@ class AccountPoolManager:
 
 
 GEN_LOCK = ConcurrencyLock(limit=CFG.max_concurrency)
+CHAT_LOCK = ConcurrencyLock(limit=getattr(CFG, "chat_concurrency", 1))
 ACCOUNT_POOL = AccountPoolManager(store)
 IMAGE_TASK_LOCK = threading.Lock()
 QUEUE_POLICY = QueuePolicy(os.path.join(CFG.data_dir, "generation-queue.json"))
@@ -332,7 +373,7 @@ def _account_operation(aid: str):
         yield account
     finally:
         try:
-            engine.close_current_page()
+            engine.release_page(destroy=False)
         finally:
             _clear_account_proxy()
             ACCOUNT_POOL.release(aid)
@@ -513,6 +554,7 @@ def _renew_and_persist(acc_id: str, wake_vm: bool = True, force: bool = False) -
             store.touch_keepalive(acc_id, True, f"会话正常{ot_tag} (VM: {res.get('vm_state') or 'RUNNING'})")
     except MuseAuthError as exc:
         store.mark(acc_id, False, str(exc))
+        _record_account_failure(acc_id, str(exc), immediate=True)
         raise
     except MuseProxyError:
         raise
@@ -529,8 +571,9 @@ def _renew_and_persist(acc_id: str, wake_vm: bool = True, force: bool = False) -
 
 def safe_chat_stream(cookies: dict, prompt: str, expires: dict | None,
                      timeout: int, account_id: str | None,
-                     reference_images: list[str] | None = None):
-    """Acquire a generation slot before the account lease; release both after cleanup."""
+                     reference_images: list[str] | None = None,
+                     result: dict | None = None):
+    """Acquire a chat slot before the account lease; release both after cleanup."""
     import queue
     q = queue.Queue(maxsize=100)
     stop_event = threading.Event()
@@ -542,14 +585,16 @@ def safe_chat_stream(cookies: dict, prompt: str, expires: dict | None,
         last_exc = None
         leased_id = None
         slot_acquired = False
+        destroy_page = False
         try:
-            slot_acquired = GEN_LOCK.acquire(timeout=timeout)
+            slot_acquired = CHAT_LOCK.acquire(timeout=timeout)
             if not slot_acquired:
                 q.put(("error", MuseGenerationError("等待对话并发槽位超时")))
                 return
             for attempt in range(2):
                 if stop_event.is_set():
                     return
+                renew_force = False
                 if attempt > 0:
                     if leased_id:
                         ACCOUNT_POOL.release(leased_id)
@@ -566,16 +611,19 @@ def safe_chat_stream(cookies: dict, prompt: str, expires: dict | None,
                     leased_id = cur_id
                     cur_cookies = alt["cookies"]
                     cur_exp = alt.get("cookies_exp")
+                    renew_force = alt.get("ok") is not True
                     log.info("【对话自动切号】切换到备用账号 %s (%s) 重试...", alt.get("label"), cur_id)
                 elif cur_id:
                     ACCOUNT_POOL.acquire(account_id=cur_id, timeout=timeout)
                     leased_id = cur_id
+                if result is not None and cur_id:
+                    result["account_id"] = cur_id
 
                 yielded = False
                 try:
                     if cur_id:
                         _bind_account_proxy(store.get_account(cur_id) or {})
-                        refreshed = _renew_and_persist(cur_id, wake_vm=True, force=(attempt > 0))
+                        refreshed = _renew_and_persist(cur_id, wake_vm=True, force=renew_force)
                         if refreshed:
                             cur_cookies = refreshed["cookies"]
                             cur_exp = refreshed.get("cookies_exp")
@@ -593,21 +641,30 @@ def safe_chat_stream(cookies: dict, prompt: str, expires: dict | None,
                             return
                     if cur_id:
                         store.mark(cur_id, True, "")
+                        _record_account_success(cur_id)
                         _sync_cookies(cur_id)
                     return
                 except MuseAuthError as exc:
                     last_exc = exc
                     if cur_id:
                         store.mark(cur_id, False, str(exc))
-                    engine.close_current_page()
+                        _record_account_failure(cur_id, str(exc), immediate=True)
+                    destroy_page = True
+                    engine.release_page(destroy=True)
                     if yielded:
                         break
                 except Exception as exc:
                     last_exc = exc
-                    try:
-                        engine.reset_thread()
-                    except Exception:
-                        pass
+                    if cur_id and _is_account_level_failure(exc):
+                        _record_account_failure(cur_id, str(exc))
+                    if isinstance(exc, MuseProxyError) or "websocket" in type(exc).__module__:
+                        destroy_page = True
+                        engine.release_page(destroy=True)
+                    else:
+                        try:
+                            engine.reset_thread()
+                        except Exception:
+                            pass
                     if yielded:
                         break
             if last_exc is not None:
@@ -618,7 +675,7 @@ def safe_chat_stream(cookies: dict, prompt: str, expires: dict | None,
             try:
                 if leased_id:
                     ACCOUNT_POOL.release(leased_id)
-                engine.close_current_page()
+                engine.release_page(destroy=destroy_page)
             except Exception as exc:
                 log.warning("对话清理失败: %s", type(exc).__name__)
             finally:
@@ -626,7 +683,7 @@ def safe_chat_stream(cookies: dict, prompt: str, expires: dict | None,
                     _clear_account_proxy()
                 finally:
                     if slot_acquired:
-                        GEN_LOCK.release()
+                        CHAT_LOCK.release()
                     q.put(("done", None))
 
     threading.Thread(target=worker, daemon=True).start()
@@ -642,6 +699,22 @@ def safe_chat_stream(cookies: dict, prompt: str, expires: dict | None,
                 break
     finally:
         stop_event.set()
+
+
+def _stream_chat(cookies, prompt, expires, timeout, account_id,
+                 reference_images=None, result: dict | None = None):
+    """调用 safe_chat_stream；测试桩不支持 result 参数时自动退回旧签名。"""
+    kwargs = {"account_id": account_id}
+    if reference_images is not None:
+        kwargs["reference_images"] = reference_images
+    if result is not None:
+        try:
+            import inspect
+            if "result" in inspect.signature(safe_chat_stream).parameters:
+                kwargs["result"] = result
+        except (TypeError, ValueError):
+            pass
+    return safe_chat_stream(cookies, prompt, expires, timeout, **kwargs)
 
 
 class ImageRequest(BaseModel):
@@ -1428,6 +1501,25 @@ def _generation_callback(callback, *args):
             log.warning("Task metadata callback failed: %s", type(exc).__name__)
 
 
+def _report_progress(callback, value, stage=None, status_text=None):
+    """把阶段/文案透传给进度回调；旧的一参回调自动退回只传数值。"""
+    if not callback:
+        return
+    try:
+        params = inspect.signature(callback).parameters
+        accepts = (any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values())
+                   or "stage" in params or "status_text" in params)
+    except (TypeError, ValueError):
+        accepts = False
+    try:
+        if accepts:
+            callback(value, stage=stage, status_text=status_text)
+        else:
+            callback(value)
+    except Exception as exc:
+        log.warning("Task progress callback failed: %s", type(exc).__name__)
+
+
 def _run_generation(prompt: str, kind: str, timeout: int,
                     account_id: str | None = None, on_progress=None,
                     reference_image: str | None = None,
@@ -1498,12 +1590,12 @@ def _run_generation_hedged(prompt, kind, timeout, on_progress, reference_image, 
             acquired_sent[0] = True
         _generation_callback(on_acquired)
 
-    def progress_max(value):
+    def progress_max(value, stage=None, status_text=None):
         with once:
             if value <= best_progress[0]:
                 return
             best_progress[0] = value
-        _generation_callback(on_progress, value)
+        _report_progress(on_progress, value, stage, status_text)
 
     def branch(index: int):
         try:
@@ -1565,6 +1657,7 @@ def _run_generation_locked(prompt: str, kind: str, timeout: int,
 
     tried_ids: set[str] = set()
     tried_proxies: set[str] = set()
+    destroy_page = False
     cur_acc = lease(account_id=account_id, preferred_id=None, rotate=True, kind=kind)
     if deadline is None:
         deadline = time.monotonic() + max(1, timeout)
@@ -1643,7 +1736,9 @@ def _run_generation_locked(prompt: str, kind: str, timeout: int,
             _generation_callback(on_account, cur_acc["id"], attempt + 1)
             try:
                 _bind_account_proxy(cur_acc)
-                refreshed = _renew_and_persist(cur_acc["id"], wake_vm=True, force=(attempt > 0))
+                refreshed = _renew_and_persist(
+                    cur_acc["id"], wake_vm=True,
+                    force=(attempt > 0 and cur_acc.get("ok") is not True))
                 if refreshed:
                     cur_acc = refreshed
                 engine.start()
@@ -1663,15 +1758,21 @@ def _run_generation_locked(prompt: str, kind: str, timeout: int,
                                       account_id=cur_acc["id"], on_progress=on_progress,
                                       reference_image=reference_image, **engine_kwargs)
                 store.mark(cur_acc["id"], True, "")
+                _record_account_success(cur_acc["id"])
                 if kind == "video":
                     res["video_completed_at"] = store.record_video_success(cur_acc["id"])
                 _sync_cookies(cur_acc["id"])
                 return res, cur_acc["id"]
             except Exception as exc:  # noqa: BLE001 - dispatched below
                 if cancelled():
+                    destroy_page = True
+                    engine.release_page(destroy=True)
                     raise MuseCancelledError("另一路并行生成已先出片，本路已取消") from exc
                 if isinstance(exc, MuseServiceBusyError):
                     _note_overload()
+                if (_is_account_level_failure(exc) or isinstance(exc, MuseDeliveryError)
+                        or "websocket" in type(exc).__module__):
+                    destroy_page = True
                 last_exc = _record_generation_failure(cur_acc, exc, kind=kind)
             if on_error:
                 on_error(str(last_exc))
@@ -1683,7 +1784,7 @@ def _run_generation_locked(prompt: str, kind: str, timeout: int,
     finally:
         if cur_acc:
             ACCOUNT_POOL.release(cur_acc.get("id"))
-        engine.close_current_page()
+        engine.release_page(destroy=destroy_page)
         _clear_account_proxy()
 
 
@@ -1699,11 +1800,13 @@ def _record_generation_failure(cur_acc: dict, exc: Exception, kind: str = "video
     """Book one failed attempt against its account and return the error to keep."""
     if isinstance(exc, MuseAuthError):
         store.mark(cur_acc["id"], False, str(exc))
-        engine.close_current_page()
+        _record_account_failure(cur_acc["id"], str(exc), immediate=True)
+        engine.release_page(destroy=True)
         return exc
     if isinstance(exc, MuseProxyError):
         store.touch_keepalive(cur_acc["id"], None, f"代理异常: {str(exc)[:160]}")
-        engine.close_current_page()
+        _record_account_failure(cur_acc["id"], f"代理异常: {str(exc)[:160]}")
+        engine.release_page(destroy=True)
         return exc
     if isinstance(exc, MuseQuotaExhaustedError):
         if kind == "video":
@@ -1732,7 +1835,7 @@ def _record_generation_failure(cur_acc: dict, exc: Exception, kind: str = "video
         return exc
     if isinstance(exc, MuseDeliveryError):
         store.mark(cur_acc["id"], True, f"任务异常: {str(exc)[:200]}")
-        engine.close_current_page()
+        engine.release_page(destroy=True)
         return exc
     if isinstance(exc, MuseGenerationError):
         if kind == "video" and "等待生成超时" in str(exc):
@@ -1745,12 +1848,15 @@ def _record_generation_failure(cur_acc: dict, exc: Exception, kind: str = "video
                 store.mark(cur_acc["id"], True, f"过载期间任务超时: {str(exc)[:180]}")
         else:
             store.mark(cur_acc["id"], True, f"任务异常: {str(exc)[:200]}")
+            if _is_account_level_failure(exc):
+                _record_account_failure(cur_acc["id"], str(exc))
         try:
             engine.reset_thread()
         except Exception:
             pass
         return exc
-    engine.close_current_page()
+    engine.release_page(destroy=True)
+    _record_account_failure(cur_acc["id"], f"生成失败: {exc}")
     return MuseGenerationError(f"生成失败: {exc}")
 
 
@@ -1839,34 +1945,43 @@ def _queue_image(req: ImageRequest, prompt: str, reference_images: list[str],
         tid = task["id"]
         store.update_task(tid, api_prompt=prompt, size=req.size,
                           response_format=req.response_format, progress=0, queue_elapsed=0.0,
+                          stage="queued", status_text="",
                           image_request_key=key_hash, image_request_hash=request_hash)
 
     def worker():
         timing = TaskTiming(store, tid)
         def _on_acquired():
             timing.acquired()
-            store.update_task(tid, progress=5)
+            store.update_task(tid, progress=5, stage="preparing")
+        def _on_progress(p, stage=None, status_text=None):
+            fields = {"progress": p}
+            if stage:
+                fields["stage"] = stage
+            if status_text:
+                fields["status_text"] = status_text
+            store.update_task(tid, **fields)
         try:
             res, acc_id = _run_generation(
                 prompt, "image", req.timeout or CFG.image_timeout,
                 reference_images=reference_images,
-                on_progress=lambda p: store.update_task(tid, progress=p),
+                on_progress=_on_progress,
                 on_acquired=_on_acquired, on_account=timing.account,
                 on_queue=timing.queued, on_error=timing.error)
             # Store only media metadata, not large base64 payloads or reference credentials.
             store.update_task(tid, status="completed", progress=100, account=acc_id,
+                              stage="completed", status_text="",
                               **timing.finish(),
                               url=media_url(res["filename"]),
                               result={**{k: res[k] for k in ("filename", "size", "kind")},
                                       "url": media_url(res["filename"])})
         except Exception as exc:  # noqa: BLE001
-            store.update_task(tid, status="failed", error=str(exc),
+            store.update_task(tid, status="failed", stage="failed", error=str(exc),
                               **timing.finish())
 
     threading.Thread(target=worker, daemon=True).start()
     return JSONResponse(status_code=202, content={
         "id": tid, "task_id": tid, "object": "image.task", "status": "queued",
-        "progress": 0, "created_at": task["created_at"]})
+        "progress": 0, "stage": "queued", "status_text": "", "created_at": task["created_at"]})
 
 
 @app.post("/v1/images/tasks")
@@ -1882,6 +1997,12 @@ def get_image_task(task_id: str, _=Depends(auth)):
     if not task or task.get("kind") != "image":
         raise HTTPException(404, "image task 不存在")
     out = dict(task)
+    if "stage" not in out or not out.get("stage"):
+        out["stage"] = (
+            "completed" if out.get("status") == "completed"
+            else "failed" if out.get("status") == "failed"
+            else "queued" if out.get("status") == "queued" else "processing")
+    out["status_text"] = out.get("status_text") or ""
     if out.get("status") == "completed":
         req = ImageRequest(prompt=out["prompt"], size=out.get("size"),
                            response_format=out.get("response_format") or "url")
@@ -2036,23 +2157,30 @@ async def create_video(req: VideoRequest, _=Depends(auth)):
     req_dur = req.duration if req.duration is not None else req.seconds
     timeout = req.timeout or default_video_timeout(req_dur, CFG.video_timeout)
     task = store.create_task("video", req.prompt)
-    store.update_task(task["id"], api_prompt=prompt, queue_elapsed=0.0)
+    store.update_task(task["id"], api_prompt=prompt, queue_elapsed=0.0,
+                      stage="queued", status_text="")
 
-    store.update_task(task["id"], progress=10)
+    store.update_task(task["id"], progress=10, stage="preparing")
 
     def worker():
         timing = TaskTiming(store, task["id"])
         def _on_acquired():
             timing.acquired()
-            store.update_task(task["id"], progress=15)
+            store.update_task(task["id"], progress=15, stage="preparing")
         try:
-            def prog_cb(p):
-                store.update_task(task["id"], progress=p)
+            def prog_cb(p, stage=None, status_text=None):
+                fields = {"progress": p}
+                if stage:
+                    fields["stage"] = stage
+                if status_text:
+                    fields["status_text"] = status_text
+                store.update_task(task["id"], **fields)
             res, acc_id = _run_generation(prompt, "video", timeout, on_progress=prog_cb,
                                           reference_images=ref_images, on_acquired=_on_acquired, on_account=timing.account,
                 on_queue=timing.queued, on_error=timing.error)
             vurl = media_url(res["filename"])
             store.update_task(task["id"], status="completed", progress=100, account=acc_id,
+                              stage="completed", status_text="",
                               **timing.finish(),
                               video_completed_at=res.get("video_completed_at"), url=vurl,
                               video={"url": vurl},
@@ -2060,12 +2188,13 @@ async def create_video(req: VideoRequest, _=Depends(auth)):
                                       "filename": res["filename"],
                                       "bytes": res["size"], "kind": res["kind"]})
         except Exception as exc:  # noqa: BLE001
-            store.update_task(task["id"], status="failed",
+            store.update_task(task["id"], status="failed", stage="failed",
                               **timing.finish(), error=str(exc))
 
     threading.Thread(target=worker, daemon=True).start()
     return {"id": task["id"], "task_id": task["id"], "object": "video.task", "status": "queued",
-            "progress": 10, "created_at": task["created_at"]}
+            "progress": 10, "stage": "preparing", "status_text": "",
+            "created_at": task["created_at"]}
 
 
 @app.get("/v1/videos/{task_id}")
@@ -2083,6 +2212,12 @@ def get_video(task_id: str, _=Depends(auth)):
     elif out.get("status") == "processing":
         # Progress reports observed milestones only; Muse exposes no percentage.
         out["progress"] = max(out.get("progress", 0) or 0, 15)
+    if not out.get("stage"):
+        out["stage"] = (
+            "completed" if out.get("status") == "completed"
+            else "failed" if out.get("status") == "failed"
+            else "queued" if out.get("status") == "queued" else "processing")
+    out["status_text"] = out.get("status_text") or ""
     vurl = out.get("url")
     if not vurl and isinstance(out.get("result"), dict):
         vurl = out["result"].get("url")
@@ -2168,19 +2303,27 @@ def _usage_headers(headers: dict | None = None) -> dict:
     return out
 
 
+_PACE_MAX_EXTRA_DELAY = 0.12  # 单次大块文本最多额外拖字 120ms，避免长回复被匀速拖慢数秒
+
+
 def _pace_text(text: str, chunk_size: int = 2, delay: float = 0.012):
     """把大块文本平滑切分为仿原生 LLM 打字机的微流式 Token。
     若传入文本本身微小（<= 3 字），直接秒级放行，零延迟；
-    若传入文本是大块（如 DOM 批量刷新），按每 chunk_size 字间隔 delay 平滑输出。
+    若传入文本是大块（如 DOM 批量刷新），按每 chunk_size 字间隔 delay 平滑输出，
+    但单次调用的额外等待总额封顶，不再按字数线性拖慢收尾。
     """
     if not text:
         return
     if len(text) <= 3 or delay <= 0:
         yield text
         return
-    for i in range(0, len(text), chunk_size):
-        yield text[i:i + chunk_size]
-        if i + chunk_size < len(text):
+    chunks = [text[i:i + chunk_size] for i in range(0, len(text), chunk_size)]
+    total_delay = delay * (len(chunks) - 1)
+    if total_delay > _PACE_MAX_EXTRA_DELAY:
+        delay = _PACE_MAX_EXTRA_DELAY / (len(chunks) - 1)
+    for i, piece in enumerate(chunks):
+        yield piece
+        if i + 1 < len(chunks):
             time.sleep(delay)
 
 
@@ -2241,6 +2384,11 @@ async def chat_completions(req: ChatRequest, response: Response = None, _=Depend
                 for i, c in enumerate(calls)]
         return [head, body]
 
+    chat_result: dict = {}
+
+    def _actual_acc_id() -> str:
+        return chat_result.get("account_id") or acc_id
+
     if req.stream:
         def sync_stream():
             try:
@@ -2254,9 +2402,9 @@ async def chat_completions(req: ChatRequest, response: Response = None, _=Depend
                         raw_out.append(piece)
                         yield piece
 
-                stream_gen = _tee(safe_chat_stream(
-                    cookies, prompt, expires, timeout, account_id=acc_id,
-                    reference_images=images))
+                stream_gen = _tee(_stream_chat(
+                    cookies, prompt, expires, timeout, acc_id,
+                    reference_images=images, result=chat_result))
                 if not tool_note:
                     for chunk in stream_gen:
                         for piece in _pace_text(chunk):
@@ -2302,12 +2450,19 @@ async def chat_completions(req: ChatRequest, response: Response = None, _=Depend
                                 "choices": [],
                                 "usage": _chat_usage(prompt, "".join(raw_out))})
                 yield "data: [DONE]\n\n"
-                store.mark(acc_id, True, "")
+                actual_id = _actual_acc_id()
+                store.mark(actual_id, True, "")
+                _record_account_success(actual_id)
             except MuseAuthError as exc:
-                store.mark(acc_id, False, str(exc))
+                actual_id = _actual_acc_id()
+                store.mark(actual_id, False, str(exc))
+                _record_account_failure(actual_id, str(exc), immediate=True)
                 yield _sse({"error": {"message": str(exc), "type": "auth_error", "code": 401}})
             except MuseGenerationError as exc:
-                store.mark(acc_id, True, f"助手超时: {str(exc)[:60]}")
+                actual_id = _actual_acc_id()
+                store.mark(actual_id, True, f"助手超时: {str(exc)[:60]}")
+                if _is_account_level_failure(exc):
+                    _record_account_failure(actual_id, str(exc))
                 try:
                     engine.reset_thread()
                 except Exception:
@@ -2319,9 +2474,9 @@ async def chat_completions(req: ChatRequest, response: Response = None, _=Depend
                                  headers=_usage_headers(_SSE_HEADERS))
 
     def run() -> str:
-        return "".join(safe_chat_stream(
-            cookies, prompt, expires, timeout, account_id=acc_id,
-            reference_images=images))
+        return "".join(_stream_chat(
+            cookies, prompt, expires, timeout, acc_id,
+            reference_images=images, result=chat_result))
 
     try:
         text = await asyncio.to_thread(run)
@@ -2775,6 +2930,7 @@ def patch_account(aid: str, req: AccountPatch, _=Depends(admin_auth)):
         if not existing:
             raise HTTPException(404, "账号不存在")
         changes = {"label": req.label, "enabled": req.enabled}
+        drop_hot = req.enabled is False
         if "proxy" in req.model_fields_set:
             if aid in ACCOUNT_POOL.busy_accounts:
                 raise HTTPException(409, "账号正在执行任务或检测，请稍后再修改代理")
@@ -2782,7 +2938,8 @@ def patch_account(aid: str, req: AccountPatch, _=Depends(admin_auth)):
             if proxy != (existing.get("proxy") or {}):
                 changes.update(proxy=proxy, synced_at=0, last_keepalive=0,
                                checked_at=0, proxy_status={}, ok=None,
-                               note="代理已修改，请重新测试")
+                               note="代理已修改，请重新测试",
+                               consecutive_failures=0, cooldown_until=0, cooldown_reason="")
                 if store.is_region_video_reason(str(existing.get("video_cooldown_reason") or "")):
                     changes.update(video_cooldown_until=0, video_cooldown_reason="",
                                    video_cooldown_cleared_at=int(time.time()))
@@ -2792,8 +2949,11 @@ def patch_account(aid: str, req: AccountPatch, _=Depends(admin_auth)):
                     changes["proxy_status"] = dict(receipt["result"])
                     changes["note"] = "代理配置已保存，账号浏览器状态待测试"
                 engine._last_http_renew.pop(aid, None)
+                drop_hot = True
             _PROXY_TEST_RECEIPTS.pop(aid, None)
         acc = store.update_account(aid, **changes)
+        if drop_hot:
+            engine.drop_hot_page(aid)
         return store.public_account(acc)
 
 
@@ -2856,6 +3016,7 @@ def del_account(aid: str, _=Depends(admin_auth)):
         raise HTTPException(404, "账号不存在")
     with ACCOUNT_POOL.cond:
         _PROXY_TEST_RECEIPTS.pop(aid, None)
+    engine.drop_hot_page(aid)
     return {"deleted": True, "id": aid}
 
 
@@ -2990,6 +3151,7 @@ async def clear_account_cooldown(aid: str, _=Depends(admin_auth)):
     if not store.get_account(aid):
         raise HTTPException(404, "账号不存在")
     store.clear_video_cooldown(aid)
+    store.record_success(aid)
     return {"ok": True}
 
 
@@ -3504,6 +3666,66 @@ def _probe_account_sync(aid: str, check_quota: bool = False) -> dict:
         return {"ok": False, "id": aid, "error": str(exc)}
 
 
+PAGE_PROBE_INTERVAL = 30 * 60
+
+
+def _due_page_probe_account() -> dict | None:
+    now = int(time.time())
+    with ACCOUNT_POOL.cond:
+        busy = set(ACCOUNT_POOL.busy_accounts)
+    due = []
+    for a in store.list_accounts():
+        if not a.get("enabled", True) or not a.get("cookie_count"):
+            continue
+        if a["id"] in busy:
+            continue
+        if now - int(a.get("last_probe_at") or 0) >= PAGE_PROBE_INTERVAL:
+            due.append(a)
+    if not due:
+        return None
+    due.sort(key=lambda a: int(a.get("last_probe_at") or 0))
+    return due[0]
+
+
+def _probe_account_page_sync(aid: str) -> dict:
+    """只读页面健康探针：复用热页面检查输入框与解绑/登录文案，仅确定结论改写 ok。"""
+    now = int(time.time())
+    try:
+        with _account_operation(aid) as acc:
+            if not acc.get("cookies"):
+                return {"id": aid, "probe_result": "no_cookies", "ok": None}
+            _bind_account_proxy(acc)
+            state = "unknown"
+            try:
+                engine.start()
+                engine.ensure_page(acc["cookies"], acc.get("cookies_exp"), account_id=aid)
+                state = engine.probe_page_health()
+            except MuseAuthError as exc:
+                msg = str(exc)
+                state = "unlinked" if ("解除" in msg or "unlinked" in msg.lower()) else "login_required"
+            except Exception as exc:  # noqa: BLE001
+                log.warning("【页面探针】账号 %s 探测异常: %s", aid, type(exc).__name__)
+            if state in ("unlinked", "login_required"):
+                store.mark(aid, False, f"页面探针: {state}")
+            store.update_account(aid, last_probe_at=now, probe_result=state)
+            return {"id": aid, "probe_result": state,
+                    "ok": state not in ("unlinked", "login_required")}
+    except HTTPException as exc:
+        return {"id": aid, "probe_result": "busy" if exc.status_code == 409 else "error", "ok": None}
+    except Exception as exc:  # noqa: BLE001
+        log.warning("【页面探针】账号 %s 失败: %s", aid, type(exc).__name__)
+        return {"id": aid, "probe_result": "unknown", "ok": None}
+
+
+def _run_due_page_probe_sync() -> dict | None:
+    acc = _due_page_probe_account()
+    if not acc:
+        return None
+    res = _probe_account_page_sync(acc["id"])
+    log.info("【页面探针】账号 %s (%s): %s", acc.get("label"), acc["id"], res.get("probe_result"))
+    return res
+
+
 async def run_keepalive_all(force: bool = False) -> dict:
     """执行账号保活：force=True 时强制刷新所有启用账号，否则刷新临期/未检账号并保持 VM 热备。"""
     async with KEEPALIVE_LOCK:
@@ -3558,6 +3780,9 @@ def _warmup_browser_sync():
     """后台静默预热浏览器与首个可用账号的 WebSocket 隧道，使重启后首条请求也秒回。"""
     if getattr(engine, "current_acc_id", None) and engine.page is not None:
         return
+    with engine._hot_lock:
+        if engine._hot_pages:
+            return
     if not GEN_LOCK.acquire(blocking=False):
         return
     acc = None
@@ -3572,8 +3797,8 @@ def _warmup_browser_sync():
     except Exception as exc:  # noqa: BLE001
         log.warning("【浏览器预热】预热异常: %s", exc)
     finally:
-        # Warmup runs in a worker thread; do not retain its account reservation or page.
-        engine.close_current_page()
+        # Warmup runs in a worker thread; release its account reservation, keep the page warm.
+        engine.release_page(destroy=False)
         _clear_account_proxy()
         if acc:
             ACCOUNT_POOL.release(acc["id"])
@@ -3586,9 +3811,13 @@ def _cleanup_storage_sync() -> dict:
     removed_temp = 0
     removed_media = 0
     dl_ttl = getattr(CFG, "download_temp_ttl", 7200) or 7200
+    with engine._contexts_lock:
+        active_dirs = set(engine._download_dirs)
     if os.path.isdir(CFG.download_dir):
         for name in os.listdir(CFG.download_dir):
             p = os.path.join(CFG.download_dir, name)
+            if p in active_dirs:
+                continue
             try:
                 if now - os.stat(p).st_mtime > dl_ttl:
                     if os.path.isdir(p):
@@ -3631,6 +3860,10 @@ async def _keepalive_loop():
         await asyncio.to_thread(_warmup_browser_sync)
     except Exception as e:  # noqa: BLE001
         log.warning("【浏览器预热】异常: %s", e)
+    try:
+        await asyncio.to_thread(_run_due_page_probe_sync)
+    except Exception as e:  # noqa: BLE001
+        log.warning("【页面探针】异常: %s", e)
     tick = 0
     while True:
         tick += 1
@@ -3647,6 +3880,14 @@ async def _keepalive_loop():
             await run_keepalive_all(force=False)
         except Exception as e:  # noqa: BLE001
             log.error("【自动保活守护进程】轮询异常: %s", e)
+        try:
+            await asyncio.to_thread(engine.cleanup_hot_pages)
+        except Exception as e:  # noqa: BLE001
+            log.warning("【热页面】回收异常: %s", e)
+        try:
+            await asyncio.to_thread(_run_due_page_probe_sync)
+        except Exception as e:  # noqa: BLE001
+            log.warning("【页面探针】异常: %s", e)
         await asyncio.sleep(900)
 
 

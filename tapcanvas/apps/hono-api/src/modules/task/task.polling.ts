@@ -4,6 +4,7 @@ import { TaskResultSchema, type TaskKind, type TaskResultDto } from "./task.sche
 import { getTaskResultByTaskId, upsertTaskResult } from "./task-result.repo";
 import { getVendorTaskRefByTaskId } from "./vendor-task-refs.repo";
 import {
+	fetchMuseImageTaskResult,
 	fetchMuseTaskResult,
 	hostTaskAssetsSynchronously,
 } from "./task.service";
@@ -15,6 +16,21 @@ import {
 } from "./task-poll-lease";
 import { recordVendorCallLogFromTaskResult } from "./task.vendor-call-utils";
 import { readGenerationAssetContextFromRaw } from "./generation-asset-context";
+import { buildTaskProgressSnapshot } from "./task.progress";
+
+function attachTaskProgress(
+	result: TaskResultDto,
+	storedCreatedAt?: string | null,
+): TaskResultDto {
+	if (result.progress) return result;
+	const progress = buildTaskProgressSnapshot({
+		kind: result.kind,
+		status: result.status,
+		raw: result.raw,
+		storedCreatedAt,
+	});
+	return progress ? { ...result, progress } : result;
+}
 
 export type TaskPollingMode = "public" | "internal";
 
@@ -158,7 +174,7 @@ export async function fetchTaskResultForPolling(
 							typeof storedRow.vendor === "string" && storedRow.vendor.trim()
 								? String(storedRow.vendor).trim()
 								: "",
-						result: parsed.data,
+						result: attachTaskProgress(parsed.data, storedRow.created_at),
 					};
 				}
 			}
@@ -189,16 +205,6 @@ export async function fetchTaskResultForPolling(
 
 	let result: any;
 
-	if (resolved.kind === "image") {
-		return {
-			ok: false,
-			status: 400,
-			body: {
-				error: "Muse 号池图像任务为同步返回；请直接使用创建接口返回结果",
-				code: "invalid_task_kind",
-			},
-		};
-	}
 	const pollLeaseToken = await acquireTaskPollLease({ userId, taskId });
 	if (!pollLeaseToken) {
 		console.log("[task-poll-lease] contention", JSON.stringify({ taskId }));
@@ -213,7 +219,7 @@ export async function fetchTaskResultForPolling(
 	}
 	let pollLeaseReleased = false;
 	try {
-		result = await fetchMuseTaskResult(c, userId, taskId, {
+		const fetchOptions = {
 			taskKind: taskKind ?? null,
 			vendor: "muse",
 			promptFromClient: prompt,
@@ -221,7 +227,10 @@ export async function fetchTaskResultForPolling(
 			// Every polling path has a finite upstream bound; slow provider/network work
 			// must be retried by the next tick rather than holding a request indefinitely.
 			timeoutMs: input.timeoutMs ?? 20_000,
-		});
+		};
+		result = resolved.kind === "image"
+			? await fetchMuseImageTaskResult(c, userId, taskId, fetchOptions)
+			: await fetchMuseTaskResult(c, userId, taskId, fetchOptions);
 
 		let parsedResult = TaskResultSchema.parse(result);
 		let persistResult = true;
@@ -238,7 +247,7 @@ export async function fetchTaskResultForPolling(
 					!Array.isArray(parsedResult.raw)
 						? (parsedResult.raw as Record<string, unknown>)
 						: {};
-				parsedResult = TaskResultSchema.parse({
+				parsedResult = attachTaskProgress(TaskResultSchema.parse({
 					...parsedResult,
 					status: "running",
 					assets: [],
@@ -250,7 +259,7 @@ export async function fetchTaskResultForPolling(
 							assetCount: result.assets.length,
 						},
 					},
-				});
+				}), storedRow?.created_at);
 				persistResult = false;
 			} else {
 				try {
@@ -342,7 +351,7 @@ export async function fetchTaskResultForPolling(
 			});
 		}
 
-		return { ok: true, vendor: resolved.vendor, result: parsedResult };
+		return { ok: true, vendor: resolved.vendor, result: attachTaskProgress(parsedResult, storedRow?.created_at) };
 	} finally {
 		if (!pollLeaseReleased) {
 			await releaseTaskPollLease({ userId, taskId, token: pollLeaseToken });

@@ -819,6 +819,49 @@
   margin-left: auto;
 }
 
+.somnia-user.is-queued .somnia-user__bubble,
+.somnia-user.is-queued .somnia-user__refs {
+  opacity: 0.72;
+}
+
+.somnia-user__queue {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--somnia-ink-muted);
+  font-size: 12px;
+}
+
+.somnia-user__queue-tools {
+  display: inline-flex;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.somnia-user__queue:hover .somnia-user__queue-tools,
+.somnia-user__queue:focus-within .somnia-user__queue-tools {
+  opacity: 1;
+}
+
+.somnia-user__queue-tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.somnia-user__queue-tool:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+}
+
 .somnia-user__bubble {
   padding: 10px 16px;
   border: 1px solid rgba(255, 255, 255, 0.07);
@@ -912,6 +955,12 @@
   min-height: 26px;
   color: var(--somnia-ink-muted);
   font-size: 13.5px;
+}
+
+.somnia-assistant__timer {
+  color: rgba(244, 245, 247, 0.5);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
 }
 
 .somnia-dots {

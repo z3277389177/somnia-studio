@@ -74,7 +74,6 @@ export function PortalSidebar({
 }: PortalSidebarProps): JSX.Element {
   const token = useAuth((state) => state.token)
   const activeKey = useHomeSessionsStore((state) => state.activeKey)
-  const busy = useHomeSessionsStore((state) => state.busy)
   const [collapsed, setCollapsed] = React.useState(readInitialCollapsed)
 
   const toggleCollapsed = React.useCallback((): void => {
@@ -180,7 +179,6 @@ export function PortalSidebar({
           <button
             type="button"
             className="somnia-sidebar__cta"
-            disabled={busy}
             aria-label="新建对话"
             title={collapsed ? '新建对话' : undefined}
             onClick={() => {
@@ -207,7 +205,6 @@ export function PortalSidebar({
         {showSessions ? (
           <SidebarConversations
             activeKey={active === 'home' ? activeKey : null}
-            busy={busy}
             onOpen={(sessionKey) => {
               onCloseMobile?.()
               openHomeConversation(sessionKey)

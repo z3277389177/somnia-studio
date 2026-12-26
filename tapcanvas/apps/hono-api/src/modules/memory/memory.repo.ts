@@ -159,6 +159,8 @@ type PublicChatMessageRow = {
 	content: string;
 	assets_json: string | null;
 	created_at: string;
+	turn_status?: string | null;
+	turn_task_id?: string | null;
 };
 
 type ConversationReferenceTraceRow = {
@@ -978,10 +980,13 @@ export type PublicProjectConversationSession = {
 };
 
 export type HomeChatGenerationKind = "image" | "video";
+export type HomeChatTurnStatus = "pending" | "succeeded" | "failed";
 
 export type HomeConversationMessage = PublicProjectConversationMessage & {
 	generationKind?: HomeChatGenerationKind;
 	clientTurnId?: string;
+	status?: HomeChatTurnStatus;
+	taskId?: string;
 };
 
 export type HomeConversationSession = Omit<PublicProjectConversationSession, "messages"> & {
@@ -1025,9 +1030,17 @@ export function buildHomeTurnMessageIds(input: {
 
 function toHomeConversationMessage(row: PublicChatMessageRow): HomeConversationMessage {
 	const turn = readHomeTurnIdentity(row.id);
+	const status: HomeChatTurnStatus = row.turn_status === "pending"
+		? "pending"
+		: row.turn_status === "failed"
+			? "failed"
+			: "succeeded";
+	const taskId = typeof row.turn_task_id === "string" && row.turn_task_id.trim() ? row.turn_task_id.trim() : "";
 	return {
 		...toConversationMessage(row),
 		...(turn ? { generationKind: turn.kind, clientTurnId: turn.clientTurnId } : {}),
+		status,
+		...(taskId ? { taskId } : {}),
 	};
 }
 
@@ -1107,6 +1120,13 @@ function toHomeTurnMessages(turn: HomeChatSessionTurnWriteRequest): {
 		modelKey: null,
 		taskId: null,
 	}));
+	if (turn.status === "pending") {
+		return {
+			userAssets,
+			assistantText: `正在生成${turn.kind === "image" ? "图片" : "视频"}…`,
+			assistantAssets: [],
+		};
+	}
 	if (turn.status === "failed") return { userAssets, assistantText: turn.message, assistantAssets: [] };
 	return {
 		userAssets,
@@ -1175,6 +1195,8 @@ export async function appendHomeChatSessionTurn(
 			content: messages.assistantText,
 			assetsJson: messages.assistantAssets.length ? serializeJson(messages.assistantAssets) : null,
 			nowIso: createdAt,
+			turnStatus: turn.status,
+			turnTaskId: turn.taskId ?? null,
 		});
 		// 消息沿用旧时间，但会话的最近活动时间必须是现在。
 		await execute(

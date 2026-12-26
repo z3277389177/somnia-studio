@@ -364,9 +364,55 @@ git revert <模块提交 SHA>
 ```
 单独回退时注意三组成对提交：`b513759`（飞书）与 `41d5996`（其测试收尾）；`446dec0`（品牌）必须与 `4c30a4c`（内置问候工作流的新版本）同进同退，只保留前者 API 起不来；回退 `00fcd06` 或 `4445a6f` 之前先回退 `0c58ecb`（它删掉了这两个模块不再使用的两个文件）。
 
+## 阶段 1 实施：对话 SSE、并行队列、视频进度与计费修复（CESH-44）
+
+依据 `CESH-43-spec.md` 第 2–6、8.2、8.3 节，在任务分支 `agent/deepseek/cesh-44-89f6540add41` 落地阶段 1（`S1-1 ~ S1-5`）与 `hono-api` 侧 `S2-6`。仅改动 `tapcanvas/` 与根目录文档；未改动 `muse2api/`，未 push，未重启本机服务。
+
+- **S1-1 视频计费修复**：`runTaskViaMusePool` 视频引用写入恒写 `pid`，不再因对外任务号与号池任务号相同而跳过；finalizer 结算时从预留账本备注 `model:` 补回模型键（轮询结果本身不带模型名）；新增 `task.credit-finalizer.test.ts`，`task.muse-pool-relay.test.ts` 补视频 `pid` 用例。
+- **S1-2 进度契约与秒级接单**：`TaskResultSchema` 增量增加 `progress`（`stage / progress / elapsedSeconds / queueElapsedSeconds / statusText`），`task.progress.ts` 增加 `buildTaskProgressSnapshot()`，`task.polling.ts` 三处返回点接入；`/public/tasks/result` 剔除 `raw.response.account` 与 `raw.response.api_prompt`；前端接单文案、满 3 秒计时、阶段文案与 1.5s / 3.5s 分档轮询，轮询预算按 6/10s、15s、20/30s 分档按墙钟计算。
+- **S1-3 全局任务管理器**：新增 `homeGenerationStore.ts`（zustand 单例）与 `homeGenerationQueue.ts`（纯逻辑）；解除左侧栏 `busy` 锁定，跨对话并行，同对话 FIFO 排队（支持取消、编辑排队项）；拿到任务号先落 `pending` 占位再轮询，`public_chat_messages` 增量增加 `turn_status` / `turn_task_id` 两列；刷新后按 `pending` 占位续轮询；删除进行中会话后不再写终态重建；侧栏运行呼吸点与非当前会话完成轻提示。
+- **S1-4 首页对话 SSE**：`useHomeComposer` 改走 `agentsChatStream`（`VITE_HOME_CHAT_STREAM=0` 回退阻塞式），`home-direct-chat.ts` 增量合并（累计 48 字或 50ms 冲刷），流途断线不重发、按 3.5s 拉会话对齐。
+- **S1-5 首页视频时长目录化**：删除 `HOME_VIDEO_DURATIONS`，新增 `resolveHomeVideoDurations()` 从所选模型目录 + 定价过滤读取时长（目录不可用回落 `[6,10,15]`），首页下拉展示目录全部档位；服务端对号池视频按目录分辨率 + 时长推导规格键（`video:720p:{N}s`，未配置规格价时回落基础价）；生图分辨率标签改为「原图直出 · 约 250 万像素」（value 保持 `1K`，定价键不变）。
+- **S2-6 生图异步接口（hono 侧）**：`TAP_IMAGE_ASYNC_RELAY` 开关（默认开，仅对带 `forceTaskId` 的异步生图 worker 生效）下提交 `/v1/images/tasks` 并记录 `vendor_task_refs.pid`，`fetchMuseImageTaskResult()` 轮询 `/v1/images/tasks/{id}` 透出图片进度；worker 并发默认 2 → 4（`ASYNC_IMAGE_WORKER_CONCURRENCY` 可调）；`task.polling` 支持图片任务轮询，`credit-finalizer` 不再跳过有 `pid` 的图片任务，号池重启 404 时按失败释放预留。
+
+验证记录（任务分支 worktree）：
+- 局部单测：hono-api `task.credit-finalizer` / `task.muse-pool-relay` / `task.progress` / `task.polling` / `home-direct-chat` / `memory.home-sessions`（含 routes）/ `async-image.processor` / `async-image.queue` / `muse-models.service` / `task.muse-3d` / `task.muse-enhance` 共 12 个文件 121 条全部通过；web `useHomeComposer` / `SidebarConversations` / `homeConversation` / `homeComposerModel` / `HomeThread` / `homeGenerationQueue` / `homeGenerationStore` / `PortalSidebar` 共 8 个文件 70 条全部通过。
+- 类型检查与构建：web `tsc --noEmit` 0 错误；hono-api `tsc --noEmit` 存量 130 条、改动文件 0 新增错误；`pnpm --filter @tapcanvas/api build` 门禁放行（存量 130 条、未声明标识符 0 条）；web `vite build --mode production` 通过。
+
+本期不做与遗留：
+- 阶段 2 的 `muse2api` 补丁（S2-1 ~ S2-5）与双气泡根治（S2-3）不在本任务范围；S1-4 流式上线需与 S2-3 一同验收。
+- 未重启本机服务、未在真实浏览器/号池上跑端到端；`S2-6` 与 `S1-1` 需重启 `tapcanvas-api`、`inprocess-worker`、`async-image-worker` 后生效。
+- 未合入本地 `dev`，等待统合与验收。
+
 ### 工程约束
 - worktree 并发开发；目录名、workspace 包名、环境变量前缀、协议字段与持久化键保持不变（CESH-13 例外：随网关移除，网关专属路由与环境变量一并更名）。
 - 严禁提交 `.env`、密钥、Cookie、数据库；公开仓库只接收经安全复检的干净提交，不推送本地 `dev` 的开发历史。
+
+## 阶段 2 实施：号池自愈、热页面复用、双气泡根治与取片优化（CESH-45）
+
+依据 `CESH-43-spec.md` 第 2.4、3.3、7、8.3 节，在任务分支 `agent/deepseek/cesh-45` 落地 `muse2api` 侧 `S2-1 ~ S2-5`。仅改动 `muse2api/`（`app.py`、`config.py`、`engine.py`、`store.py` 与测试）；未改动 `tapcanvas/` 与文档，未 push，未重启本机服务。
+
+- **S2-1 解绑秒判与连续失败熔断器**：`engine.py` 识别解绑 / 登录引导等致命页面文案，命中即抛 `MuseAuthError`，不再等 12s 首轮重导航；`store.py` 新增 `consecutive_failures` / `cooldown_until` / `cooldown_reason` 与阶梯冷却（连续 2 次冷却 5 分钟、3 次 30 分钟、4 次及以上 6 小时），失败刷新 `last_used`；对话与生成按实际使用账号记账，成功清零；新增只读页面健康探针与告警字段；`MUSE2API_ACCOUNT_BREAKER` 默认开启，清除冷却接口一并清除熔断状态。
+- **S2-2 免强制续签、热页面复用与对话独立额度**：切号仅对状态未确认的账号强制续签，10 分钟内已续签账号直接复用；按账号缓存热页面（跨线程、带锁、代理 / 账号校验、空闲 TTL 600s、上限 4、异常即销毁）；对话改用独立 `CHAT_LOCK`，不再被媒体任务占满 `GEN_LOCK`；新增 `MUSE2API_PAGE_REUSE` / `MUSE2API_PAGE_IDLE_TTL` / `MUSE2API_MAX_HOT_PAGES` / `MUSE2API_CHAT_CONCURRENCY`。
+- **S2-3 对话双气泡根治**：`_POLL_CHAT_JS` 只取最内层助手气泡并写入 `data-m2a-id`；`_chat_stream_turn` 按气泡 id 追踪增量，同气泡回退只对齐不重发，切换时按归一化相似度判重；新增气泡切换 / 回退诊断日志，单测覆盖同内容切换、新内容切换、文本回退与分组容器。
+- **S2-4 真实接单文案与取片阶段进度透传**：助手状态文本经白名单、黑名单、内部指令标记过滤与首句截断后随 `on_progress` 上报 `stage` / `status_text`；成片出现 / 领取前补报 `fetching(80)` 与 `downloading(85)`；`/v1/videos/{task_id}` 与 `/v1/images/tasks/{task_id}` 透出 `stage` 与 `status_text`，纳入进度节流且保持原 `status` / `progress` 语义兼容。
+- **S2-5 视频取片改 CDP 下载与对话收尾消抖**：视频成片优先经 CDP 下载目录落盘（页内 `fetch` blob + `<a download>`，判定 `.crdownload` 完成），超时 / 失败回落 `extract_bytes`；对话在已见过 Stop 且同一气泡连续 3 次不变时收尾，未见过 Stop 仍保留 10 次消抖；`_pace_text` 单次大块文本额外拖字封顶 120ms。
+
+验证记录（任务分支 worktree）：
+- 新增 5 个独立测试脚本全部通过：`test_account_breaker.py`、`test_chat_bubble_dedup.py`、`test_page_reuse.py`、`test_progress_status.py`、`test_video_cdp_download.py`；`test_release_integration.py` 同步更新。
+- 未重启本机服务、未在真实浏览器 / 号池上跑端到端，未合入本地 `dev`。
+
+## 合入验收：CESH-44 + CESH-45 合入、真实端到端与公开发布（CESH-47）
+
+- **合入**：`agent/deepseek/cesh-44-89f6540add41` 9 笔（`aac9b8d` → `622f88e`）与 `agent/deepseek/cesh-45` 6 笔（`59c1a7d` → `29cabc4`）逐笔 cherry-pick 到本地 `dev`，跳过两端 `chore(agent): baseline` 脚手架提交与 `CESH-45` 临时 `attachments/CESH-43-spec.md` 增删提交；`git diff --name-only de73e70..HEAD` 共 53 个文件，仅含 `tapcanvas/`、`muse2api/`、`spec.md`、`roadmap.md`，无 `attachments/`；备份标签 `backup/pre-cesh47-merge-de73e70`。
+- **构建与迁移**：`hono-api` 构建门禁放行（存量类型错误 130 个、ReferenceError 族 0 个），web `vite build --mode production` 通过；`public_chat_messages` 增量列 `turn_status` / `turn_task_id` 已生效并观察到 `pending` 占位落库（`taskId` 随会话消息返回）；本机全套 10 个服务冷启动就绪（PostgreSQL、Redis、`muse2api`、`agents-bridge`、`tapcanvas-api`、`workflow-runtime-worker`、`async-image-worker`、`inprocess-worker`、`tapcanvas-web`、`admin-web`），进程 `TMPDIR` 均为用户级临时目录。
+- **端到端实测（真实浏览器 + 本机号池，管理员单会话）**：
+  - 对话 SSE：两轮接单 209ms / 115ms，首字（DOM）3.08s / 3.80s，总耗时 6.86s / 6.75s；SSE `content` 帧 12 / 16 条，增量拼接与 DOM 文本逐字一致（补测 6 帧 38 字）；0 双气泡重复，`【对话气泡切换】duplicate=False`；两轮均命中保温页面。
+  - 跨对话并行与同对话 FIFO：生图进行中新建会话并发送对话，侧栏保持 1 个运行呼吸点且可正常新建 / 切换；同会话第二条显示「排队中 · 第 1 位」，其请求严格在生图任务结束后发出；以生图 `pending` 占位（`task_85105fe8…`）刷新页面，1.6s 内恢复并续轮询至终态。
+  - 生图：接单「任务排队中…」→「准备生成」→「正在绘制」→ 30.96s 成图；原图 2048×1152 webp 840,892 字节可访问；目录分辨率标签「原图直出 · 约 250 万像素」；账本 reserve 1 / deduct 1，`vendor_task_refs.pid` 非空。
+  - 视频（6s）：时长下拉 9 档 `4/5/6/8/10/12/15/20/30s`，默认 6s，`muse-video` / `muse-video-2.0` 各档同价 1 积分；接单 128ms「收到，正在生成 6 秒视频…」，满 3 秒显示「已等待 N 秒」；`status_text` 已脱敏（无内部指令标记），池侧 `fetching(80)` → `downloading(85)` → `completed(100)`（76.45s → 86.76s → 88.41s），CDP 下载取片 1.65s，总耗时 90.71s；成片 1280×720 / 6s / 5,218,095 字节 mp4 可访问；`vendor_task_refs.pid = task_ee0f8c6c4c29486ba6bd` 非空，账本 reserve 1 / deduct 1（13:26:00 实扣，credits 99988→99987，frozen 0），无 `finalizer:orphan_release`；`/public/tasks/result` 不含 `raw.response.account` / `raw.response.api_prompt`。
+  - 号池自愈字段：`/admin/accounts` 输出 `consecutive_failures` / `cooldown_until` / `cooldown_reason` / `last_probe_at` / `probe_result`；失效账号 `e4cc5224e572` 连续失败 2 次进入 5 分钟冷却后被熔断避开，视频任务直接命中 `5f9c030c8b35` 并命中保温页面。
+- **发布**：全树安全扫描通过（0 密钥 / `.env` / `accounts.json` / `attachments`），以 `origin/main` 为基生成增量提交并快进推送 `origin/main`；本地 `main` 与 `dev` 同树。
 
 ## 本期不做
 

@@ -3,6 +3,8 @@ import { IconPencil, IconTrash } from '@tabler/icons-react'
 import type { HomeChatSessionSummaryDto } from '../api/server'
 import { toast } from '../ui/toast'
 import { homeSessionTitle } from './homeConversation'
+import { hasInFlightQueueTurns } from './homeGenerationQueue'
+import { useHomeGenerationStore } from './homeGenerationStore'
 import { useHomeSessionsStore } from './homeSessionsStore'
 import { useHomeSessions } from './useHomeSessions'
 
@@ -60,23 +62,22 @@ function SidebarConversationRename({ session, title, rename, onDone }: {
 }
 
 // 左侧栏常驻的「最近对话」：当前会话高亮，悬停或聚焦时出现重命名与删除。
-export function SidebarConversations({ activeKey, busy, onOpen }: {
+export function SidebarConversations({ activeKey, onOpen }: {
   activeKey: string | null
-  busy: boolean
   onOpen: (sessionKey: string) => void
 }): JSX.Element {
   const items = useHomeSessionsStore((state) => state.items)
   const loading = useHomeSessionsStore((state) => state.loading)
   const ready = useHomeSessionsStore((state) => state.ready)
   const error = useHomeSessionsStore((state) => state.error)
+  const turnsBySession = useHomeGenerationStore((state) => state.turnsBySession)
   // rename 与 remove 直接传给行内编辑组件：那个组件不能自己再调一次本 hook，
   // 否则输入框一挂载就会重新拉取列表，可能用旧数据盖掉刚保存的标题。
   const { rename, remove } = useHomeSessions()
   const [editing, setEditing] = React.useState<HomeChatSessionSummaryDto | null>(null)
   const [deleting, setDeleting] = React.useState<HomeChatSessionSummaryDto | null>(null)
   const [saving, setSaving] = React.useState(false)
-  // 有回合在进行或正在保存时列表整体不可操作，避免轮询中的生成结果丢失。
-  const locked = busy || saving
+  const locked = saving
 
   async function confirmDelete(): Promise<void> {
     if (!deleting) return
@@ -108,9 +109,12 @@ export function SidebarConversations({ activeKey, busy, onOpen }: {
           )
         }
         if (deleting?.sessionKey === item.sessionKey) {
+          const hasInflight = hasInFlightQueueTurns(turnsBySession[item.sessionKey] ?? [])
           return (
             <div key={item.sessionKey} className="somnia-sidebar__session is-confirming" role="group" aria-label={`删除对话「${title}」`}>
-              <span className="somnia-sidebar__session-confirm">删除这段对话？</span>
+              <span className="somnia-sidebar__session-confirm">
+                {hasInflight ? '删除这段对话？正在生成的任务会继续，成片仍会进入资产库。' : '删除这段对话？'}
+              </span>
               <button type="button" className="somnia-sidebar__session-choice is-danger" disabled={saving} onClick={() => void confirmDelete()}>
                 删除
               </button>
@@ -121,6 +125,10 @@ export function SidebarConversations({ activeKey, busy, onOpen }: {
           )
         }
         const active = item.sessionKey === activeKey
+        const sessionTurns = turnsBySession[item.sessionKey] ?? []
+        const running = sessionTurns.some((turn) => (
+          turn.status === 'queued' || turn.status === 'dispatching' || turn.status === 'running' || turn.status === 'detached'
+        ))
         return (
           <div key={item.sessionKey} className={`somnia-sidebar__session${active ? ' is-active' : ''}`}>
             <button
@@ -128,9 +136,10 @@ export function SidebarConversations({ activeKey, busy, onOpen }: {
               className="somnia-sidebar__session-open"
               title={title}
               aria-current={active ? 'true' : undefined}
-              disabled={locked || active}
+              disabled={active}
               onClick={() => onOpen(item.sessionKey)}
             >
+              {running ? <span className="somnia-sidebar__session-dot" aria-hidden="true" /> : null}
               <span className="somnia-sidebar__session-title">{title}</span>
             </button>
             <span className="somnia-sidebar__session-tools">

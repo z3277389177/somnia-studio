@@ -2,11 +2,12 @@ import type {
   AgentsChatResponseDto,
   ProjectChatArtifactAssetDto,
   PublicConversationMessageDto,
+  TaskProgressDto,
 } from '../api/server'
 import { isHttpAssetUrl } from './homeComposerModel'
 
 export type HomeTurnMode = 'chat' | 'image' | 'video'
-export type HomeTurnStatus = 'pending' | 'ready' | 'failed'
+export type HomeTurnStatus = 'queued' | 'pending' | 'ready' | 'failed'
 
 export type HomeMessageDetail = Readonly<{ label: string; value: string }>
 
@@ -30,6 +31,11 @@ export type HomeTurn = Readonly<{
     assets: readonly ProjectChatArtifactAssetDto[]
     detail: readonly HomeMessageDetail[]
     retryable: boolean
+    startedAt?: number
+    progress?: TaskProgressDto
+    taskId?: string
+    queuePosition?: number
+    detached?: boolean
   }>
   request: HomeTurnRequest
 }>
@@ -82,10 +88,23 @@ export function createPendingTurn(request: HomeTurnRequest, statusMessage: strin
       assets: [],
       detail: [],
       retryable: true,
+      startedAt: Date.now(),
     },
     request,
   }
 }
+
+export function initialGenerationStatusMessage(mode: 'image' | 'video', durationSeconds?: number): string {
+  if (mode === 'image') return '收到，正在绘制画面…'
+  const duration = typeof durationSeconds === 'number' && Number.isFinite(durationSeconds) && durationSeconds > 0
+    ? Math.trunc(durationSeconds)
+    : 0
+  return duration > 0 ? `收到，正在生成 ${duration} 秒视频…` : '收到，正在生成视频…'
+}
+
+export const HOME_CHAT_ACCEPTED_MESSAGE = '小 T 正在思考…'
+export const HOME_CHAT_DISCONNECTED_MESSAGE = '连接中断，回复仍在后台生成'
+export const HOME_GENERATION_DETACHED_MESSAGE = '后台生成中…'
 
 export function chatTurnDetail(input: {
   response: AgentsChatResponseDto
@@ -113,7 +132,12 @@ export function failureDetail(reason: unknown): HomeMessageDetail[] {
   ]
 }
 
-export function generationStatusMessage(mode: 'image' | 'video', status: string): string {
+export function generationStatusMessage(
+  mode: 'image' | 'video',
+  status: string,
+  progress?: TaskProgressDto | null,
+): string {
+  if (progress?.statusText) return progress.statusText
   if (status === 'queued') return '任务排队中…'
   return mode === 'image' ? '正在绘制图像…' : '正在渲染视频…'
 }
@@ -131,8 +155,25 @@ function referenceUrlsOf(message: PublicConversationMessageDto): string[] {
 function generationReply(message: PublicConversationMessageDto, kind: 'image' | 'video'): Pick<HomeTurn, 'assistant' | 'request'> {
   const assets = message.assets
   const modelKey = assets.find((asset) => asset.modelKey)?.modelKey ?? ''
-  const taskId = assets.find((asset) => asset.taskId)?.taskId ?? ''
+  const taskId = assets.find((asset) => asset.taskId)?.taskId ?? message.taskId ?? ''
   const request: HomeTurnRequest = { mode: kind, prompt: '', referenceUrls: [], modelKey }
+  const createdAtMs = Date.parse(message.createdAt)
+  if (message.status === 'pending') {
+    return {
+      request,
+      assistant: {
+        id: message.id,
+        status: 'pending',
+        statusMessage: `正在生成${kind === 'image' ? '图片' : '视频'}…`,
+        content: '',
+        assets: [],
+        detail: [],
+        retryable: false,
+        ...(Number.isFinite(createdAtMs) ? { startedAt: createdAtMs } : {}),
+        ...(taskId ? { taskId } : {}),
+      },
+    }
+  }
   if (!assets.length) {
     return {
       request,
@@ -166,7 +207,8 @@ export function turnsFromSessionMessages(messages: readonly PublicConversationMe
   let openTurn: HomeTurn | null = null
   const closeOpenTurn = (): void => {
     if (!openTurn) return
-    turns.push(openTurn.assistant.status === 'pending'
+    const keepPending = openTurn.assistant.status === 'pending' && openTurn.request.mode !== 'chat'
+    turns.push(openTurn.assistant.status === 'pending' && !keepPending
       ? { ...openTurn, assistant: { ...openTurn.assistant, status: 'failed', content: NO_REPLY_MESSAGE } }
       : openTurn)
     openTurn = null

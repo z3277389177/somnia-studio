@@ -97,6 +97,7 @@ vi.mock("../../trace", () => ({
 
 vi.mock("./task.progress", () => ({
   emitTaskProgress: () => undefined,
+  buildTaskProgressSnapshot: () => null,
 }));
 
 vi.mock("../asset/asset.publicBase", () => ({

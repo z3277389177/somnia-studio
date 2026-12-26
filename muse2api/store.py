@@ -187,7 +187,9 @@ class Store:
                    "expiry_anchor": None,
                    "enabled": True, "created_at": now,
                    "last_used": None, "last_keepalive": None, "use_count": 0,
-                   "ok": None, "note": "", "synced_at": None}
+                   "ok": None, "note": "", "synced_at": None,
+                   "consecutive_failures": 0, "cooldown_until": 0,
+                   "cooldown_reason": "", "last_probe_at": None, "probe_result": ""}
             self.accounts.append(acc)
             _write(self.cfg.accounts_file, self.accounts)
             return acc
@@ -229,6 +231,13 @@ class Store:
                 item["video_cooldown_until"] = v_until if v_until > now else None
                 item["video_cooldown_left"] = max(0, v_until - now)
                 item["video_cooldown_reason"] = (a.get("video_cooldown_reason") or "") if v_until > now else ""
+                item["consecutive_failures"] = int(a.get("consecutive_failures") or 0)
+                c_until = int(a.get("cooldown_until") or 0)
+                item["cooldown_until"] = c_until if c_until > now else None
+                item["cooldown_left"] = max(0, c_until - now)
+                item["cooldown_reason"] = (a.get("cooldown_reason") or "") if c_until > now else ""
+                item["last_probe_at"] = a.get("last_probe_at")
+                item["probe_result"] = a.get("probe_result") or ""
                 out.append(item)
             return out
 
@@ -322,7 +331,8 @@ class Store:
             excl = set(exclude_ids or [])
             live = [a for a in self.accounts
                     if a.get("enabled", True) and a.get("cookies")
-                    and a.get("ok") is not False and a["id"] not in excl]
+                    and a.get("ok") is not False and a["id"] not in excl
+                    and (not self.breaker_enabled() or (a.get("cooldown_until") or 0) <= now)]
             if not live:
                 return None
             if any((a.get("video_cooldown_until") or 0) <= now for a in live):
@@ -338,6 +348,7 @@ class Store:
                 and a.get("ok") is not False
                 and a["id"] not in excl
                 and (a.get("video_cooldown_until") or 0) <= now
+                and (not self.breaker_enabled() or (a.get("cooldown_until") or 0) <= now)
                 for a in self.accounts
             )
 
@@ -580,15 +591,22 @@ class Store:
                 elif len(live) > 1:
                     live = [a for a in live if a["id"] != exclude_id] or live
 
+            breaker = self.breaker_enabled()
+            eligible = [a for a in live
+                        if not breaker or (a.get("cooldown_until") or 0) <= now]
+            if not eligible:
+                return None
+
             is_video = (kind == "video")
             if is_video:
-                ready = [a for a in live if a.get("ok") is not False and (a.get("video_cooldown_until") or 0) <= now]
+                ready = [a for a in eligible
+                         if a.get("ok") is not False and (a.get("video_cooldown_until") or 0) <= now]
                 if not ready:
                     return None
                 candidates = ready
             else:
                 if preferred_id and not rotate and not force_rotate:
-                    for a in live:
+                    for a in eligible:
                         if a["id"] == preferred_id and a.get("ok") is not False:
                             self._sticky_id = preferred_id
                             self._sticky_count = 1
@@ -597,8 +615,8 @@ class Store:
                                 a["use_count"] = a.get("use_count", 0) + 1
                                 _write(self.cfg.accounts_file, self.accounts)
                             return a
-                healthy = [a for a in live if a.get("ok") is not False]
-                candidates = healthy if healthy else live
+                healthy = [a for a in eligible if a.get("ok") is not False]
+                candidates = healthy if healthy else eligible
 
             avoid_p = set(avoid_proxies or ())
             if is_video:
@@ -623,6 +641,59 @@ class Store:
                 acc["use_count"] = acc.get("use_count", 0) + 1
                 _write(self.cfg.accounts_file, self.accounts)
             return acc
+
+    # ---------- 账号级连续失败熔断 ----------
+    BREAKER_LADDER = ((2, 300), (3, 1800), (4, 6 * 3600))
+
+    def breaker_enabled(self) -> bool:
+        return bool(getattr(self.cfg, "account_breaker", True))
+
+    def is_breaker_cooling(self, acc: dict, now: float | None = None) -> bool:
+        if not self.breaker_enabled():
+            return False
+        cur = now if now is not None else time.time()
+        return (acc.get("cooldown_until") or 0) > cur
+
+    def record_failure(self, aid: str, reason: str = "", immediate: bool = False) -> dict | None:
+        """记录一次账号级失败并应用阶梯冷却；失败也刷新 last_used，避免坏号被 LRU 优先命中。"""
+        with _LOCK:
+            now = int(time.time())
+            for a in self.accounts:
+                if a["id"] != aid:
+                    continue
+                n = int(a.get("consecutive_failures") or 0) + 1
+                a["consecutive_failures"] = n
+                a["last_used"] = time.time()
+                cooldown = 0
+                if immediate:
+                    cooldown = self.BREAKER_LADDER[0][1]
+                else:
+                    for threshold, seconds in self.BREAKER_LADDER:
+                        if n >= threshold:
+                            cooldown = seconds
+                if cooldown:
+                    a["cooldown_until"] = now + cooldown
+                    a["cooldown_reason"] = (reason or "")[:200]
+                a["checked_at"] = now
+                _write(self.cfg.accounts_file, self.accounts)
+                return a
+            return None
+
+    def record_success(self, aid: str) -> dict | None:
+        """一次成功即清零连续失败并解除熔断冷却。"""
+        with _LOCK:
+            for a in self.accounts:
+                if a["id"] != aid:
+                    continue
+                changed = bool(a.get("consecutive_failures") or a.get("cooldown_until")
+                               or a.get("cooldown_reason"))
+                a["consecutive_failures"] = 0
+                a["cooldown_until"] = 0
+                a["cooldown_reason"] = ""
+                if changed:
+                    _write(self.cfg.accounts_file, self.accounts)
+                return a
+            return None
 
     def touch_keepalive(self, aid: str, ok: bool | None = True, note: str = ""):
         """ok=None 仅记录未确认的检测；保留上次账号状态、成功保活时间和有效期。"""
@@ -729,7 +800,7 @@ class Store:
             old_progress = t.get("progress") or 0
             t.update(kw)
             t["updated_at"] = int(time.time())
-            progress_only = bool(kw) and set(kw.keys()) <= {"progress", "queue_elapsed"}
+            progress_only = bool(kw) and set(kw.keys()) <= {"progress", "queue_elapsed", "stage", "status_text"}
             now_mono = time.monotonic()
             new_progress = t.get("progress") or 0
             should_flush = (

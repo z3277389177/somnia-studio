@@ -101,7 +101,7 @@ const MUSE_IMAGE_SPEC: MuseModelSpec = {
 			type: "enum",
 			label: "分辨率",
 			default: "1K",
-			options: [{ value: "1K", label: "默认原图" }],
+			options: [{ value: "1K", label: "原图直出 · 约 250 万像素" }],
 		},
 	],
 };

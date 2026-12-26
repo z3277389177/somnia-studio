@@ -238,22 +238,42 @@ export async function runHomeDirectChat(
 	if (!response.body) throw upstreamFailure(response.status, "missing response body");
 
 	let text = "";
-	for await (const data of sseData(response.body)) {
-		if (data === "[DONE]") break;
-		const event = JSON.parse(data) as {
-			error?: { code?: unknown; message?: unknown };
-			choices?: Array<{ delta?: { content?: unknown } }>;
-		};
-		if (event.error) {
-			throw upstreamFailure(
-				typeof event.error.code === "number" ? event.error.code : 502,
-				typeof event.error.message === "string" ? event.error.message : "",
-			);
-		}
-		const delta = event.choices?.[0]?.delta?.content;
-		if (typeof delta !== "string" || !delta) continue;
-		text += delta;
+	// 号池把大块文本重新切成 2 字一片的增量；合并后再转发，避免每个事件都触发一次 trace 落库。
+	const STREAM_FLUSH_CHARS = 48;
+	const STREAM_FLUSH_INTERVAL_MS = 50;
+	let pendingDelta = "";
+	let lastFlushAt = Date.now();
+	const flushDelta = async (): Promise<void> => {
+		if (!pendingDelta) return;
+		const delta = pendingDelta;
+		pendingDelta = "";
+		lastFlushAt = Date.now();
 		await options.onStreamEvent?.({ event: "content", data: { delta } });
+	};
+	try {
+		for await (const data of sseData(response.body)) {
+			if (data === "[DONE]") break;
+			const event = JSON.parse(data) as {
+				error?: { code?: unknown; message?: unknown };
+				choices?: Array<{ delta?: { content?: unknown } }>;
+			};
+			if (event.error) {
+				await flushDelta();
+				throw upstreamFailure(
+					typeof event.error.code === "number" ? event.error.code : 502,
+					typeof event.error.message === "string" ? event.error.message : "",
+				);
+			}
+			const delta = event.choices?.[0]?.delta?.content;
+			if (typeof delta !== "string" || !delta) continue;
+			text += delta;
+			pendingDelta += delta;
+			if (pendingDelta.length >= STREAM_FLUSH_CHARS || Date.now() - lastFlushAt >= STREAM_FLUSH_INTERVAL_MS) {
+				await flushDelta();
+			}
+		}
+	} finally {
+		await flushDelta();
 	}
 	if (!text.trim()) {
 		throw new AppError("小 T 这次没有返回内容，请重试", {

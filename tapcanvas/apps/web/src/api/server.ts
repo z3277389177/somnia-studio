@@ -7590,6 +7590,14 @@ export type TaskKind =
 
 export type TaskStatus = 'queued' | 'running' | 'succeeded' | 'failed'
 
+export type TaskProgressDto = {
+  stage: 'queued' | 'preparing' | 'generating' | 'fetching' | 'finalizing'
+  progress: number
+  elapsedSeconds: number
+  queueElapsedSeconds: number
+  statusText: string
+}
+
 export type TaskAssetDto = {
   type: 'image' | 'video' | 'audio'
   url: string
@@ -7605,6 +7613,7 @@ export type TaskResultDto = {
   status: TaskStatus
   assets: TaskAssetDto[]
   raw: any
+  progress?: TaskProgressDto
 }
 
 export type TaskRequestDto = {
@@ -8443,6 +8452,8 @@ export type PublicConversationMessageDto = {
   // 首页生图 / 生视频回合的消息带创作模式与原 clientTurnId，历史据此还原重试、媒体操作，并让重试替换同一条记录。
   generationKind?: 'image' | 'video'
   clientTurnId?: string
+  status?: 'pending' | 'succeeded' | 'failed'
+  taskId?: string
 }
 
 export type PublicConversationSessionDto = {
@@ -8475,7 +8486,8 @@ export type HomeChatTurnWriteDto = {
   modelKey?: string
   taskId?: string
 } & (
-  { status: 'succeeded'; assets: HomeChatTurnAssetDto[] }
+  { status: 'pending' }
+  | { status: 'succeeded'; assets: HomeChatTurnAssetDto[] }
   | { status: 'failed'; message: string }
 )
 

@@ -1366,6 +1366,19 @@ function sanitizePublicTaskPayload(value: unknown, fieldName = "", depth = 0): u
 	return out;
 }
 
+// 号池内部字段（账号标识与包装后的完整提示词）不进入公开任务结果。
+function stripMusePoolInternalResultFields(result: unknown): unknown {
+	if (!result || typeof result !== "object") return result;
+	const src = result as Record<string, unknown>;
+	const raw = src.raw;
+	if (!raw || typeof raw !== "object" || Array.isArray(raw)) return result;
+	const rawRecord = raw as Record<string, unknown>;
+	const response = rawRecord.response;
+	if (!response || typeof response !== "object" || Array.isArray(response)) return result;
+	const { account: _account, api_prompt: _apiPrompt, ...safeResponse } = response as Record<string, unknown>;
+	return { ...src, raw: { ...rawRecord, response: safeResponse } };
+}
+
 function sanitizePublicTaskResult(result: unknown): unknown {
 	if (!result || typeof result !== "object") return result;
 	const src = result as Record<string, unknown>;
@@ -2781,7 +2794,7 @@ publicApiRouter.openapi(PublicFetchTaskResultOpenApiRoute, async (c) => {
 	return c.json(
 		PublicFetchTaskResultResponseSchema.parse({
 			vendor: outcome.vendor,
-			result: outcome.result,
+			result: stripMusePoolInternalResultFields(outcome.result),
 		}),
 		200,
 	);

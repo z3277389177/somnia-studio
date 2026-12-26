@@ -25,6 +25,8 @@ export type PublicChatMessageRow = {
 	content: string;
 	assets_json: string | null;
 	created_at: string;
+	turn_status?: string | null;
+	turn_task_id?: string | null;
 };
 
 export type PublicChatTurnVerdict = "satisfied" | "partial" | "failed";
@@ -118,6 +120,8 @@ export async function ensurePublicChatSessionSchema(db: SqlClient): Promise<void
       FOREIGN KEY (session_id) REFERENCES public_chat_sessions(id)
     )`,
 		);
+		await execute(db, `ALTER TABLE public_chat_messages ADD COLUMN IF NOT EXISTS turn_status TEXT`);
+		await execute(db, `ALTER TABLE public_chat_messages ADD COLUMN IF NOT EXISTS turn_task_id TEXT`);
 		await execute(
 			db,
 			`CREATE INDEX IF NOT EXISTS idx_public_chat_messages_user_session_created
@@ -298,6 +302,8 @@ export async function appendPublicChatMessage(
 		content: string;
 		assetsJson?: string | null;
 		nowIso: string;
+		turnStatus?: string | null;
+		turnTaskId?: string | null;
 	},
 ): Promise<void> {
 	await ensurePublicChatSessionSchema(db);
@@ -307,8 +313,8 @@ export async function appendPublicChatMessage(
 	if (!userId || !sessionId || !content) return;
 	await execute(
 		db,
-		`INSERT INTO public_chat_messages (id, user_id, session_id, role, content, assets_json, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)
+		`INSERT INTO public_chat_messages (id, user_id, session_id, role, content, assets_json, created_at, turn_status, turn_task_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 	   ON CONFLICT (id) DO NOTHING`,
 		[
 			input.id,
@@ -318,6 +324,8 @@ export async function appendPublicChatMessage(
 			content,
 			input.assetsJson ?? null,
 			input.nowIso,
+			input.turnStatus ?? null,
+			input.turnTaskId ?? null,
 		],
 	);
 	await execute(

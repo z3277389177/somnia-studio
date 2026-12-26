@@ -1,15 +1,7 @@
 import React from 'react'
 import {
-  agentsChat,
-  appendHomeChatSessionTurn,
-  fetchPublicTaskResultWithAuth,
   getHomeChatSession,
-  runPublicTaskWithAuth,
-  type HomeChatTurnAssetDto,
-  type ProjectChatArtifactAssetDto,
   type PublicConversationSessionDto,
-  type TaskAssetDto,
-  type TaskResultDto,
 } from '../api/server'
 import { useAuth } from '../auth/store'
 import type { ModelOption } from '../config/models'
@@ -18,31 +10,36 @@ import {
   getModelOptionRequestAlias,
   useModelOptionsState,
 } from '../config/useModelOptions'
-import { notifyAssetRefresh } from '../ui/assetEvents'
 import { toast } from '../ui/toast'
-import { spaNavigate } from '../utils/spaNavigate'
 import {
-  buildHomeGenerationTaskPayload,
   getHomeModeDefinition,
-  sanitizeReferenceImageUrls,
+  resolveHomeVideoDurations,
   selectPreferredModelOption,
   type HomeCreationMode,
   type HomeQuickChip,
 } from './homeComposerModel'
 import {
-  chatTurnDetail,
-  createPendingTurn,
-  failureDetail,
-  formatElapsed,
-  generationStatusMessage,
   readHomeConversationKey,
   resolveErrorMessage,
   turnsFromSessionMessages,
   writeHomeConversationKey,
-  type HomeMessageDetail,
   type HomeTurn,
   type HomeTurnRequest,
 } from './homeConversation'
+import {
+  adoptPendingHomeTurns,
+  cancelHomeTurn,
+  deleteHomeSessionTurns,
+  enqueueHomeTurn,
+  getTrackedTurn,
+  pruneSettledHomeTurns,
+  removeQueuedHomeTurn,
+  retryHomeTurn,
+  trackedTurnToHomeTurn,
+  trackedTurnsForSession,
+  useHomeGenerationStore,
+} from './homeGenerationStore'
+import { queuePositionOf } from './homeGenerationQueue'
 import {
   clearHomeComposerSeed,
   peekHomeComposerSeed,
@@ -51,11 +48,8 @@ import {
   useHomeSessionsStore,
   type HomeComposerSeed,
 } from './homeSessionsStore'
-import { findPromptGenerationAssets, readPromptGenerationTaskFailure } from './promptGenerationTaskResult'
 import { useHomeReferences } from './useHomeReferences'
 import { useOpenCanvas } from './useOpenCanvas'
-const MAX_POLL_ATTEMPTS = 45
-const POLL_INTERVAL_MS = 3_500
 
 export type HomeModelChoice = Readonly<{
   value: string
@@ -92,25 +86,29 @@ function resolveRequestModelKey(
   return preferred ? getModelOptionRequestAlias(options, preferred.value) : getHomeModeDefinition(mode).fallbackModel.value
 }
 
-function toArtifactAsset(item: TaskAssetDto, taskId: string): ProjectChatArtifactAssetDto {
-  return {
-    type: item.type,
-    url: item.url,
-    title: item.assetName ?? null,
-    thumbnailUrl: item.thumbnailUrl ?? null,
-    vendor: null,
-    modelKey: null,
-    taskId,
+// 历史回合 + 当前会话内存回合合并：同 id 以内存回合为准，内存新增回合按提交顺序追加。
+function mergeSessionTurns(
+  history: readonly HomeTurn[],
+  tracked: ReturnType<typeof trackedTurnsForSession>,
+): HomeTurn[] {
+  if (!tracked.length) return [...history]
+  const byId = new Map(tracked.map((turn) => [turn.turnId, turn]))
+  const seen = new Set<string>()
+  const merged: HomeTurn[] = []
+  for (const turn of history) {
+    const live = byId.get(turn.id)
+    if (live) {
+      merged.push(trackedTurnToHomeTurn(live, queuePositionOf(tracked, live.turnId)))
+      seen.add(live.turnId)
+    } else {
+      merged.push(turn)
+    }
   }
-}
-
-function toTurnAsset(item: TaskAssetDto): HomeChatTurnAssetDto {
-  return {
-    type: item.type as 'image' | 'video',
-    url: item.url,
-    ...(item.thumbnailUrl ? { thumbnailUrl: item.thumbnailUrl } : {}),
-    ...(item.assetName ? { title: item.assetName } : {}),
+  for (const turn of tracked) {
+    if (seen.has(turn.turnId)) continue
+    merged.push(trackedTurnToHomeTurn(turn, queuePositionOf(tracked, turn.turnId)))
   }
+  return merged
 }
 
 export function useHomeComposer(input: Readonly<{
@@ -144,32 +142,20 @@ export function useHomeComposer(input: Readonly<{
   const attachments = useHomeReferences(authenticated, input.onRequestLogin)
   const [uploadHighlight, setUploadHighlight] = React.useState(false)
 
-  const runVersionRef = React.useRef(0)
-  const pollTimerRef = React.useRef<number | null>(null)
   const submittingRef = React.useRef(false)
   const sessionKeyRef = React.useRef<string | null>(null)
   const [sessionKey, setSessionKey] = React.useState<string | null>(null)
-  const [turns, setTurns] = React.useState<HomeTurn[]>([])
+  const [historyTurns, setHistoryTurns] = React.useState<HomeTurn[]>([])
   const [initialSessionKey] = React.useState(() => (typeof window === 'undefined' ? null : readHomeConversationKey(window.location.search)))
   // 带 ?conversation= 进入时直接按对话态布局，避免先闪一下空态。
   const [restoring, setRestoring] = React.useState(() => Boolean(initialSessionKey) && authenticated)
 
-  const pending = turns.some((turn) => turn.assistant.status === 'pending')
-  const busy = pending || creatingCanvas
-  // 回合进行中或正在打开会话时，左侧栏不允许切换或新建对话，避免轮询中的结果丢失。
-  const locked = pending || restoring
+  const trackedTurns = useHomeGenerationStore((state) => (
+    sessionKey ? state.turnsBySession[sessionKey] ?? EMPTY_TRACKED : EMPTY_TRACKED
+  ))
+  const turns = React.useMemo(() => mergeSessionTurns(historyTurns, trackedTurns), [historyTurns, trackedTurns])
 
-  const clearPollTimer = React.useCallback((): void => {
-    if (pollTimerRef.current !== null) {
-      window.clearTimeout(pollTimerRef.current)
-      pollTimerRef.current = null
-    }
-  }, [])
-
-  React.useEffect(() => () => {
-    runVersionRef.current += 1
-    clearPollTimer()
-  }, [clearPollTimer])
+  const busy = creatingCanvas
 
   React.useEffect(() => {
     if (!composerSeed) return
@@ -178,20 +164,23 @@ export function useHomeComposer(input: Readonly<{
   }, [composerSeed])
 
   React.useEffect(() => {
-    useHomeSessionsStore.setState({ activeKey: sessionKey, busy: locked })
-    return () => useHomeSessionsStore.setState({ activeKey: null, busy: false })
-  }, [sessionKey, locked])
+    useHomeSessionsStore.setState({ activeKey: sessionKey })
+    return () => useHomeSessionsStore.setState({ activeKey: null })
+  }, [sessionKey])
 
-  // 切换会话；传 null 回到空态。version 用来丢弃切换后才返回的回合结果。
+  // 切换会话只切换视图；在途任务由全局 store 持有，不中断。
   const selectSession = React.useCallback((session: PublicConversationSessionDto | null): void => {
-    runVersionRef.current += 1
-    clearPollTimer()
     sessionKeyRef.current = session?.sessionKey ?? null
     setSessionKey(session?.sessionKey ?? null)
-    setTurns(session ? turnsFromSessionMessages(session.messages) : [])
+    const nextHistory = session ? turnsFromSessionMessages(session.messages) : []
+    setHistoryTurns(nextHistory)
+    if (session) {
+      pruneSettledHomeTurns(session.sessionKey, nextHistory)
+      adoptPendingHomeTurns(session.sessionKey, nextHistory)
+    }
     writeHomeConversationKey(session?.sessionKey ?? null)
     setMode('chat')
-  }, [clearPollTimer])
+  }, [])
 
   // 带 ?conversation=<sessionKey> 进入时恢复该会话；会话不存在则回到空态。
   React.useEffect(() => {
@@ -237,6 +226,7 @@ export function useHomeComposer(input: Readonly<{
   }, [selectSession])
 
   const handleSessionDeleted = React.useCallback((key: string): void => {
+    deleteHomeSessionTurns(key)
     if (sessionKeyRef.current === key) selectSession(null)
   }, [selectSession])
 
@@ -275,6 +265,19 @@ export function useHomeComposer(input: Readonly<{
     [activeModelValue, modelChoices],
   )
 
+  const videoDurationOptions = React.useMemo(
+    () => resolveHomeVideoDurations(videoCatalog.options, activeModelValue),
+    [videoCatalog.options, activeModelValue],
+  )
+
+  // 切换模型或目录刷新后，当前时长不在新列表里时落到第一项。
+  React.useEffect(() => {
+    if (mode !== 'video') return
+    if (!videoDurationOptions.includes(durationSeconds)) {
+      setDurationSeconds(videoDurationOptions[0] ?? 6)
+    }
+  }, [mode, durationSeconds, videoDurationOptions])
+
   const selectModel = React.useCallback((value: string): void => {
     setSelectedModelByMode((current) => ({ ...current, [mode]: value }))
   }, [mode])
@@ -287,27 +290,7 @@ export function useHomeComposer(input: Readonly<{
     setUploadHighlight(Boolean(chip.highlightUpload && attachments.references.length === 0))
   }
 
-  const patchTurn = React.useCallback((turnId: string, changes: Partial<HomeTurn['assistant']>): void => {
-    setTurns((current) => current.map((turn) => (
-      turn.id === turnId ? { ...turn, assistant: { ...turn.assistant, ...changes } } : turn
-    )))
-  }, [])
-
-  const failTurn = React.useCallback(((
-    turnId: string,
-    reason: unknown,
-    fallback: string,
-    detail: readonly HomeMessageDetail[],
-  ): void => {
-    patchTurn(turnId, {
-      status: 'failed',
-      statusMessage: '',
-      content: resolveErrorMessage(reason, fallback),
-      detail: [...detail, ...failureDetail(reason)],
-    })
-  }), [patchTurn])
-
-  // 第一条消息（对话或生成）发出时就绑定会话键，并同步到地址栏。
+  // 第一条消息发出时就绑定会话键，并同步到地址栏。
   function ensureSessionKey(): string {
     const key = sessionKeyRef.current ??= `home:${crypto.randomUUID()}`
     setSessionKey(key)
@@ -315,183 +298,16 @@ export function useHomeComposer(input: Readonly<{
     return key
   }
 
-  // 执行一轮请求并就地更新对应的消息；version 用来丢弃会话切换或新建对话后才返回的结果。
-  async function runTurn(request: HomeTurnRequest, turnId: string): Promise<void> {
-    const version = ++runVersionRef.current
-    const startedAt = Date.now()
-    const { mode: turnMode } = request
-    const detail: HomeMessageDetail[] = [{ label: '模型', value: request.modelKey || '—' }]
-    patchTurn(turnId, {
-      status: 'pending',
-      content: '',
-      statusMessage: turnMode === 'chat' ? '小 T 正在回复…' : '正在提交生成任务…',
-      assets: [],
-      detail: [],
-      retryable: true,
-    })
-
-    if (turnMode === 'chat') {
-      const key = ensureSessionKey()
-      try {
-        const urls = sanitizeReferenceImageUrls(request.referenceUrls)
-        const response = await agentsChat({
-          vendor: 'auto',
-          prompt: request.prompt,
-          displayPrompt: request.prompt,
-          clientPendingId: turnId,
-          sessionKey: key,
-          modelKey: request.modelKey,
-          ...(urls.length > 0 ? { referenceImages: urls } : {}),
-          mode: 'auto',
-          planOnly: false,
-          forceAssetGeneration: false,
-        })
-        if (runVersionRef.current !== version) return
-        touchHomeSessions()
-        const logicalTask = response.trace?.logicalTaskState
-        const verdict = response.trace?.turnVerdict
-        const replyText = response.text?.trim() || ''
-        // Muse 号池纯文本模型不输出 harness deliveryReport，physicalRunStatus 已完成且有正文时按正常回复渲染
-        const deliveryVerificationOnly =
-          Boolean(replyText)
-          && logicalTask?.physicalRunStatus === 'completed'
-          && logicalTask?.reasonCode === 'delivery_verification_missing'
-          && (!verdict?.reasons?.length || verdict.reasons.every((reason) => reason === 'delivery_verification_missing'))
-        if (
-          !deliveryVerificationOnly
-          && (logicalTask?.status === 'failed' || logicalTask?.status === 'cancelled' || verdict?.status === 'failed')
-        ) {
-          throw new Error(replyText || '对话未完成，请重试')
-        }
-        patchTurn(turnId, {
-          status: 'ready',
-          statusMessage: '',
-          content: replyText,
-          assets: (response.assets ?? []).map((item) => ({
-            type: item.type, url: item.url, title: item.title ?? null,
-            thumbnailUrl: item.thumbnailUrl ?? null, vendor: null, modelKey: null, taskId: null,
-          })),
-          detail: chatTurnDetail({ response, elapsedMs: Date.now() - startedAt }),
-        })
-      } catch (reason: unknown) {
-        if (runVersionRef.current !== version) return
-        failTurn(turnId, reason, '对话未完成，请重试', detail)
-      }
-      return
-    }
-
-    // 生成任务到达终态后写进当前会话；同一回合重试时沿用同一个 clientTurnId，替换上一次的结果。
-    const key = ensureSessionKey()
-    const persistTurn = (outcome: { taskId: string } & (
-      { status: 'succeeded'; assets: HomeChatTurnAssetDto[] }
-      | { status: 'failed'; message: string }
-    )): void => {
-      void appendHomeChatSessionTurn(key, {
-        clientTurnId: turnId,
-        kind: turnMode,
-        prompt: request.prompt,
-        referenceImages: [...request.referenceUrls],
-        modelKey: request.modelKey,
-        ...outcome,
-      })
-        .then(touchHomeSessions)
-        .catch(() => toast('这次生成结果没能写进对话记录', 'error'))
-    }
-    const settle = (result: TaskResultDto): boolean => {
-      const taskDetail = [...detail, { label: '任务 ID', value: result.id }]
-      if (result.status === 'failed') {
-        const message = readPromptGenerationTaskFailure(result, turnMode === 'image' ? '图片' : '视频')
-        patchTurn(turnId, {
-          status: 'failed',
-          statusMessage: '',
-          content: message,
-          detail: [...taskDetail, { label: '状态', value: '失败' }],
-        })
-        persistTurn({ status: 'failed', message, taskId: result.id })
-        return true
-      }
-      if (result.status === 'succeeded') {
-        const found = findPromptGenerationAssets(result.assets, turnMode)
-        const content = found.length ? '' : `任务已完成，但未返回${turnMode === 'image' ? '图片' : '视频'}地址。`
-        patchTurn(turnId, {
-          status: found.length ? 'ready' : 'failed',
-          statusMessage: '',
-          content,
-          assets: found.map((item) => toArtifactAsset(item, result.id)),
-          retryable: false,
-          detail: [...taskDetail, { label: '耗时', value: formatElapsed(Date.now() - startedAt) }],
-        })
-        persistTurn(found.length
-          ? { status: 'succeeded', assets: found.map(toTurnAsset), taskId: result.id }
-          : { status: 'failed', message: content, taskId: result.id })
-        notifyAssetRefresh()
-        return true
-      }
-      return false
-    }
-
-    try {
-      const payload = buildHomeGenerationTaskPayload({
-        mode: turnMode,
-        prompt: request.prompt,
-        modelKey: request.modelKey,
-        aspectRatio: request.aspectRatio ?? aspectRatio,
-        durationSeconds: request.durationSeconds,
-        referenceImageUrls: request.referenceUrls,
-      })
-      const response = await runPublicTaskWithAuth(payload)
-      if (runVersionRef.current !== version) return
-      if (settle(response.result)) return
-      patchTurn(turnId, { statusMessage: generationStatusMessage(turnMode, response.result.status) })
-      const poll = (attempt: number): void => {
-        clearPollTimer()
-        pollTimerRef.current = window.setTimeout(async () => {
-          if (runVersionRef.current !== version) return
-          try {
-            const fetched = await fetchPublicTaskResultWithAuth({
-              taskId: response.result.id,
-              vendor: response.vendor || undefined,
-              taskKind: payload.request.kind,
-              prompt: request.prompt,
-            })
-            if (runVersionRef.current !== version) return
-            if (settle(fetched.result)) return
-            if (attempt + 1 >= MAX_POLL_ATTEMPTS) {
-              patchTurn(turnId, {
-                status: 'failed',
-                retryable: false,
-                statusMessage: '',
-                content: '生成耗时较长，任务仍在后台执行，可稍后在「我的资产库」查看。',
-                detail: [...detail, { label: '任务 ID', value: response.result.id }, { label: '状态', value: '仍在执行' }],
-              })
-              return
-            }
-            patchTurn(turnId, { statusMessage: generationStatusMessage(turnMode, fetched.result.status) })
-            poll(attempt + 1)
-          } catch (reason: unknown) {
-            if (runVersionRef.current !== version) return
-            failTurn(turnId, reason, '查询任务状态失败', [...detail, { label: '任务 ID', value: response.result.id }])
-          }
-        }, POLL_INTERVAL_MS)
-      }
-      poll(0)
-    } catch (reason: unknown) {
-      if (runVersionRef.current !== version) return
-      failTurn(turnId, reason, '生成任务提交失败', detail)
-    }
-  }
-
   async function submit(): Promise<void> {
     const promptText = prompt.trim()
     const batch = attachments.getCurrent()
-    if (!promptText || submittingRef.current || busy || batch.some((file) => file.status !== 'ready')) return
+    if (!promptText || submittingRef.current || batch.some((file) => file.status !== 'ready')) return
     if (!authenticated) {
       input.onRequestLogin()
       return
     }
 
     submittingRef.current = true
-    const version = ++runVersionRef.current
     const submittedDraftVersion = draftVersion.current
     const referenceIds = batch.map((item) => item.id)
     const referenceUrls = batch.flatMap((item) => item.url ? [item.url] : [])
@@ -503,20 +319,21 @@ export function useHomeComposer(input: Readonly<{
 
     try {
       if (mode === 'canvas') {
-        if (await openCanvas(promptText, referenceUrls) && runVersionRef.current === version) clearSubmitted()
+        if (await openCanvas(promptText, referenceUrls)) clearSubmitted()
         return
       }
       clearSubmitted()
-      const turn = createPendingTurn({
+      const key = ensureSessionKey()
+      const request: HomeTurnRequest = {
         mode,
         prompt: promptText,
         referenceUrls,
         modelKey: resolveRequestModelKey(activeCatalog.options, mode, selectedModelByMode[mode]),
         aspectRatio,
         durationSeconds,
-      }, mode === 'chat' ? '小 T 正在回复…' : '正在提交生成任务…')
-      setTurns((current) => [...current, turn])
-      await runTurn(turn.request, turn.id)
+      }
+      enqueueHomeTurn({ sessionKey: key, request })
+      touchHomeSessions()
     } finally {
       submittingRef.current = false
     }
@@ -524,33 +341,42 @@ export function useHomeComposer(input: Readonly<{
 
   async function retryTurn(turnId: string): Promise<void> {
     const turn = turns.find((item) => item.id === turnId)
-    if (!turn || submittingRef.current || busy) return
+    if (!turn || submittingRef.current) return
     if (!authenticated) {
       input.onRequestLogin()
       return
     }
-    submittingRef.current = true
-    try {
-      // 历史里的回合没有记录当时的模型，回退到当前偏好的模型。
-      const { mode: turnMode } = turn.request
-      await runTurn({
-        ...turn.request,
-        modelKey: turn.request.modelKey || resolveRequestModelKey(
-          turnMode === 'image' ? imageCatalog.options : turnMode === 'video' ? videoCatalog.options : textCatalog.options,
-          turnMode,
-          selectedModelByMode[turnMode],
-        ),
-      }, turnId)
-    } finally {
-      submittingRef.current = false
+    const { mode: turnMode } = turn.request
+    const request: HomeTurnRequest = {
+      ...turn.request,
+      prompt: turn.request.prompt || turn.user.content,
+      referenceUrls: turn.request.referenceUrls.length ? turn.request.referenceUrls : turn.user.referenceUrls,
+      modelKey: turn.request.modelKey || resolveRequestModelKey(
+        turnMode === 'image' ? imageCatalog.options : turnMode === 'video' ? videoCatalog.options : textCatalog.options,
+        turnMode,
+        selectedModelByMode[turnMode],
+      ),
     }
+    const key = sessionKeyRef.current ?? ensureSessionKey()
+    retryHomeTurn(key, turnId, request)
+    touchHomeSessions()
   }
 
   function editTurn(turnId: string): void {
     const turn = turns.find((item) => item.id === turnId)
-    if (!turn?.request.prompt || pending) return
-    setPrompt(turn.request.prompt)
-    attachments.restoreReferences(turn.request.referenceUrls)
+    if (!turn?.request.prompt) return
+    const key = sessionKeyRef.current
+    const tracked = key ? getTrackedTurn(key, turnId) : null
+    if (tracked && (tracked.status === 'running' || tracked.status === 'dispatching')) return
+    if (key && tracked?.status === 'queued') removeQueuedHomeTurn(key, turnId)
+    setPrompt(turn.request.prompt || turn.user.content)
+    attachments.restoreReferences(turn.request.referenceUrls.length ? turn.request.referenceUrls : turn.user.referenceUrls)
+  }
+
+  function cancelTurn(turnId: string): void {
+    const key = sessionKeyRef.current
+    if (!key) return
+    cancelHomeTurn(key, turnId)
   }
 
   return {
@@ -568,6 +394,7 @@ export function useHomeComposer(input: Readonly<{
     setAspectRatio,
     durationSeconds,
     setDurationSeconds,
+    videoDurationOptions,
     attachments,
     uploadHighlight,
     setUploadHighlight,
@@ -581,6 +408,9 @@ export function useHomeComposer(input: Readonly<{
     openSession,
     retryTurn,
     editTurn,
+    cancelTurn,
     openCanvas,
   }
 }
+
+const EMPTY_TRACKED: ReturnType<typeof trackedTurnsForSession> = []

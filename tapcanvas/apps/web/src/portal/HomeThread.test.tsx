@@ -103,6 +103,30 @@ describe('HomeThread', () => {
     expect(screen.queryByRole('button', { name: '编辑后重发' })).toBeNull()
   })
 
+  it('shows the queue position with edit and cancel actions for a queued turn', () => {
+    const { handlers } = renderThread([buildTurn({
+      status: 'queued',
+      content: '',
+      queuePosition: 2,
+      statusMessage: '',
+    })])
+
+    expect(screen.getByText('排队中 · 第 2 位')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '编辑排队消息' }))
+    expect(handlers.onEdit).toHaveBeenCalledWith('turn-1')
+  })
+
+  it('shows the elapsed wait timer after 3 seconds for a pending turn', () => {
+    renderThread([buildTurn({
+      status: 'pending',
+      content: '',
+      statusMessage: '小 T 正在思考…',
+      startedAt: Date.now() - 5_000,
+    })])
+
+    expect(screen.getByRole('status').textContent).toMatch(/已等待 [45] 秒/)
+  })
+
   it('presents generated media as a card with the canvas hand-off', () => {
     const turn = buildTurn({ content: '', assets: [{
       type: 'image', title: null, url: IMAGE, thumbnailUrl: null, vendor: null, modelKey: null, taskId: 'task-1',

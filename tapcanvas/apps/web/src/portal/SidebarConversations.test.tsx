@@ -29,6 +29,7 @@ vi.mock('../auth/store', () => ({
 vi.mock('../ui/toast', () => ({ toast: mocks.toast }))
 
 import { registerHomeComposer, useHomeSessionsStore } from './homeSessionsStore'
+import { useHomeGenerationStore } from './homeGenerationStore'
 import { SidebarConversations } from './SidebarConversations'
 
 const KEYS = ['home:11111111-1111-4111-8111-111111111111', 'home:22222222-2222-4222-8222-222222222222']
@@ -50,7 +51,7 @@ const RENAMED = session(1, { title: '窗边的猫' })
 
 function renderList(props: Partial<React.ComponentProps<typeof SidebarConversations>> = {}) {
   const onOpen = vi.fn()
-  const view = render(<SidebarConversations activeKey={null} busy={false} {...props} onOpen={onOpen} />)
+  const view = render(<SidebarConversations activeKey={null} {...props} onOpen={onOpen} />)
   return { ...view, onOpen }
 }
 
@@ -58,6 +59,7 @@ beforeEach(() => {
   mocks.token = 'session'
   mocks.listHomeChatSessions.mockResolvedValue([PLAIN, RENAMED])
   useHomeSessionsStore.setState({ items: [], loading: false, ready: false, error: '', activeKey: null, busy: false, revision: 0 })
+  useHomeGenerationStore.setState({ turnsBySession: {} })
 })
 
 afterEach(() => {
@@ -180,14 +182,39 @@ describe('SidebarConversations', () => {
     expect(screen.getByText('第 1 句话')).toBeInTheDocument()
   })
 
-  it('locks every row while a turn is running', async () => {
-    renderList({ activeKey: FIRST, busy: true })
+  it('keeps every row usable while another conversation is generating', async () => {
+    useHomeGenerationStore.setState({
+      turnsBySession: {
+        [FIRST]: [{
+          turnId: 'turn-1', sessionKey: FIRST, kind: 'video', request: { mode: 'video', prompt: '让画面动起来', referenceUrls: [], modelKey: 'muse-video-2.0' },
+          status: 'running', createdAt: Date.now(), content: '', statusMessage: '正在渲染视频…', version: 1,
+        }],
+      },
+    })
+    renderList({ activeKey: null })
     await screen.findByText('第 1 句话')
 
-    expect(screen.getByRole('button', { name: '第 1 句话' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: '窗边的猫' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: '删除对话「窗边的猫」' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: '重命名对话「窗边的猫」' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '第 1 句话' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: '窗边的猫' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: '删除对话「窗边的猫」' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: '重命名对话「窗边的猫」' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: '第 1 句话' }).querySelector('.somnia-sidebar__session-dot')).not.toBeNull()
+  })
+
+  it('explains that running tasks keep going when deleting their conversation', async () => {
+    useHomeGenerationStore.setState({
+      turnsBySession: {
+        [FIRST]: [{
+          turnId: 'turn-1', sessionKey: FIRST, kind: 'image', request: { mode: 'image', prompt: '一只猫', referenceUrls: [], modelKey: 'muse-image-2.0' },
+          status: 'running', createdAt: Date.now(), content: '', statusMessage: '正在绘制', version: 1,
+        }],
+      },
+    })
+    renderList()
+    await screen.findByText('第 1 句话')
+
+    fireEvent.click(screen.getByRole('button', { name: '删除对话「第 1 句话」' }))
+    expect(screen.getByText('删除这段对话？正在生成的任务会继续，成片仍会进入资产库。')).toBeInTheDocument()
   })
 
   it('shows a short empty note and surfaces load failures', async () => {

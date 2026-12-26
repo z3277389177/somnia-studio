@@ -118,7 +118,12 @@ const homeTurnRequestBase = {
 };
 
 // 首页生图 / 生视频到达终态后的落库请求：成功必须带结果，失败必须带原因。
+// pending 是拿到任务号后立即写入的占位，终态到达后按同一 clientTurnId 覆盖。
 export const HomeChatSessionTurnWriteSchema = z.discriminatedUnion("status", [
+	z.object({
+		...homeTurnRequestBase,
+		status: z.literal("pending"),
+	}),
 	z.object({
 		...homeTurnRequestBase,
 		status: z.literal("succeeded"),

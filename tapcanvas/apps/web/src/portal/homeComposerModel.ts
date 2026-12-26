@@ -1,4 +1,8 @@
 import type { PublicRunTaskRequestDto } from '../api/server'
+import {
+  constrainVideoModelCatalogConfigByPricing,
+  parseVideoModelCatalogConfig,
+} from '../config/modelCatalogMeta'
 import type { ModelOption } from '../config/models'
 
 export type HomeCreationMode = 'chat' | 'image' | 'video' | 'canvas'
@@ -87,7 +91,35 @@ export const HOME_QUICK_CHIPS: readonly HomeQuickChip[] = [
 
 export const HOME_IMAGE_ASPECT_RATIOS = ['16:9', '1:1', '9:16', '4:3', '3:4'] as const
 export const HOME_VIDEO_ASPECT_RATIOS = ['16:9', '9:16', '1:1', '4:3', '3:4', '21:9'] as const
-export const HOME_VIDEO_DURATIONS = [6, 10, 15] as const
+// 目录不可用时的兜底时长，与首页兜底视频模型的能力一致。
+export const FALLBACK_HOME_VIDEO_DURATIONS = [6, 10, 15] as const
+
+function findHomeModelOption(options: readonly ModelOption[], selectedValue: string | null | undefined): ModelOption | null {
+  const target = typeof selectedValue === 'string' ? selectedValue.trim().toLowerCase() : ''
+  if (!target) return null
+  return options.find((option) => (
+    [option.value, option.modelKey, option.modelAlias]
+      .some((candidate) => typeof candidate === 'string' && candidate.trim().toLowerCase() === target)
+  )) ?? null
+}
+
+// 首页视频时长以模型目录为唯一事实源；目录不可用时回落到兜底档位。
+export function resolveHomeVideoDurations(
+  options: readonly ModelOption[],
+  selectedValue?: string | null,
+): number[] {
+  const selected = findHomeModelOption(options, selectedValue)
+  const config = selected
+    ? constrainVideoModelCatalogConfigByPricing(parseVideoModelCatalogConfig(selected.meta), selected.pricing)
+    : null
+  const durations = Array.from(new Set(
+    (config?.durationOptions ?? [])
+      .map((option) => Number(option.value))
+      .filter((value) => Number.isFinite(value) && value > 0)
+      .map((value) => Math.trunc(value)),
+  )).sort((a, b) => a - b)
+  return durations.length ? durations : [...FALLBACK_HOME_VIDEO_DURATIONS]
+}
 
 export function getHomeModeDefinition(mode: HomeCreationMode): HomeModeDefinition {
   return HOME_CREATION_MODES.find((item) => item.key === mode) ?? HOME_CREATION_MODES[0]

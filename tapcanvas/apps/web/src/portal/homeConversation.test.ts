@@ -7,6 +7,7 @@ import {
   formatElapsed,
   generationStatusMessage,
   homeSessionTitle,
+  initialGenerationStatusMessage,
   readHomeConversationKey,
   turnsFromSessionMessages,
   writeHomeConversationKey,
@@ -21,7 +22,7 @@ function message(
   id: string,
   role: 'user' | 'assistant',
   content: string,
-  extra: Partial<Pick<PublicConversationMessageDto, 'assets' | 'generationKind' | 'clientTurnId'>> = {},
+  extra: Partial<Pick<PublicConversationMessageDto, 'assets' | 'generationKind' | 'clientTurnId' | 'status' | 'taskId'>> = {},
 ): PublicConversationMessageDto {
   return { id, role, content, assets: [], createdAt: '2026-12-24T02:00:00.000Z', ...extra }
 }
@@ -97,6 +98,24 @@ describe('turnsFromSessionMessages', () => {
     expect(turns[0].id).toBe('turn-2')
     expect(turns[0].assistant).toMatchObject({ status: 'failed', content: '号池繁忙', retryable: true, assets: [] })
     expect(turns[0].request).toMatchObject({ mode: 'video', prompt: '让画面动起来', modelKey: '' })
+  })
+
+  it('keeps a pending generation placeholder with its task id instead of folding it into a failure', () => {
+    const turns = turnsFromSessionMessages([
+      message('home-turn:video:digest:turn-3:user', 'user', '让画面动起来', { generationKind: 'video', clientTurnId: 'turn-3' }),
+      message('home-turn:video:digest:turn-3:assistant', 'assistant', '正在生成视频…', {
+        generationKind: 'video', clientTurnId: 'turn-3', status: 'pending', taskId: 'task-9',
+      }),
+    ])
+
+    expect(turns[0].id).toBe('turn-3')
+    expect(turns[0].assistant).toMatchObject({
+      status: 'pending',
+      statusMessage: '正在生成视频…',
+      taskId: 'task-9',
+      retryable: false,
+    })
+    expect(turns[0].request).toMatchObject({ mode: 'video', prompt: '让画面动起来' })
   })
 
   it('marks a user message that never got a reply as retryable', () => {
@@ -231,5 +250,10 @@ describe('turn details', () => {
     expect(generationStatusMessage('image', 'queued')).toBe('任务排队中…')
     expect(generationStatusMessage('image', 'running')).toBe('正在绘制图像…')
     expect(generationStatusMessage('video', 'running')).toBe('正在渲染视频…')
+    expect(generationStatusMessage('video', 'running', {
+      stage: 'generating', progress: 40, elapsedSeconds: 3, queueElapsedSeconds: 1, statusText: '正在渲染 15 秒视频',
+    })).toBe('正在渲染 15 秒视频')
+    expect(initialGenerationStatusMessage('image')).toBe('收到，正在绘制画面…')
+    expect(initialGenerationStatusMessage('video', 15)).toBe('收到，正在生成 15 秒视频…')
   })
 })

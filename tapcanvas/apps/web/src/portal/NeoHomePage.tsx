@@ -24,7 +24,6 @@ import {
   HOME_IMAGE_ASPECT_RATIOS,
   HOME_QUICK_CHIPS,
   HOME_VIDEO_ASPECT_RATIOS,
-  HOME_VIDEO_DURATIONS,
   getHomeModeDefinition,
   type HomeCreationMode,
 } from './homeComposerModel'
@@ -170,7 +169,7 @@ function HomeWorkspace({
   const composer = useHomeComposer({ onNavigate, onRequestLogin: requestLogin, initialPrompt, onGuestDraftChange })
   const { attachments } = composer
   const ratios = composer.mode === 'image' ? HOME_IMAGE_ASPECT_RATIOS : HOME_VIDEO_ASPECT_RATIOS
-  const canSend = Boolean(composer.prompt.trim()) && !composer.busy && !composer.restoring && !attachments.uploading && !attachments.failed
+  const canSend = Boolean(composer.prompt.trim()) && !composer.restoring && !attachments.uploading && !attachments.failed
   const ambientCards = React.useMemo(() => buildAmbientCards(showcase), [showcase])
   const conversation = composer.turns.length > 0 || composer.restoring
   // 会话刚发出第一条消息、侧栏列表还没刷新时，先用首条用户消息当标题。
@@ -301,6 +300,7 @@ function HomeWorkspace({
               onEdit={editTurn}
               onQuote={quoteTurn}
               onOpenInCanvas={openTurnInCanvas}
+              onCancelTurn={(turnId) => composer.cancelTurn(turnId)}
             />
           ) : (
             <div className="somnia-hero">
@@ -512,7 +512,7 @@ function HomeWorkspace({
                       value={String(composer.durationSeconds)}
                       onChange={(event) => composer.setDurationSeconds(Number(event.target.value))}
                     >
-                      {HOME_VIDEO_DURATIONS.map((seconds) => (
+                      {composer.videoDurationOptions.map((seconds) => (
                         <option key={seconds} value={String(seconds)}>{seconds}s</option>
                       ))}
                     </select>

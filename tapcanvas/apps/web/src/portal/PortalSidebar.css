@@ -321,6 +321,33 @@
   white-space: nowrap;
 }
 
+.somnia-sidebar__session-open {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.somnia-sidebar__session-dot {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #e9b95c;
+  animation: somnia-sidebar-breathe 1.6s ease-in-out infinite;
+}
+
+@keyframes somnia-sidebar-breathe {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .somnia-sidebar__session-dot {
+    animation: none;
+    opacity: 1;
+  }
+}
+
 .somnia-sidebar__session-tools {
   position: absolute;
   top: 50%;

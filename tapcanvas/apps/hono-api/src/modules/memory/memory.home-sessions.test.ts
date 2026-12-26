@@ -177,6 +177,8 @@ describe("home chat session repo", () => {
 			"一只在窗边打盹的猫",
 			JSON.stringify([{ type: "image", title: null, url: REFERENCE_URL, thumbnailUrl: null, vendor: null, modelKey: null, taskId: null }]),
 			expect.any(String),
+			null,
+			null,
 		]);
 		expect(statements[3].params).toEqual([
 			turnIds.assistantMessageId,
@@ -186,6 +188,8 @@ describe("home chat session repo", () => {
 			"已生成 1 张图片",
 			JSON.stringify([{ type: "image", title: "猫", url: IMAGE_URL, thumbnailUrl: null, vendor: null, modelKey: "muse-image-2.0", taskId: "task-1" }]),
 			expect.any(String),
+			"succeeded",
+			"task-1",
 		]);
 		expect(statements[5].params).toEqual([expect.any(String), USER_ID, "session-1"]);
 	});
@@ -212,8 +216,24 @@ describe("home chat session repo", () => {
 			[turnIds.userMessageId, USER_ID, "session-1", "user", "一只猫"],
 			[turnIds.assistantMessageId, USER_ID, "session-1", "assistant", "已生成 1 张图片"],
 		]);
-		expect(inserts.every((statement) => statement.params.at(-1) === SUBMITTED_AT)).toBe(true);
+		expect(inserts.every((statement) => statement.params.at(-3) === SUBMITTED_AT)).toBe(true);
 		expect(inserts[1].params[5]).toBeNull();
+	});
+
+	it("writes a pending placeholder with a non-empty assistant text and task id", async () => {
+		await appendHomeChatSessionTurn(db, {
+			userId: USER_ID,
+			sessionKey: SESSION_KEY,
+			turn: { clientTurnId: "turn-pending", kind: "video", prompt: "让画面动起来", status: "pending", taskId: "task-pending-1" },
+		});
+
+		const pendingIds = buildHomeTurnMessageIds({ userId: USER_ID, sessionKey: SESSION_KEY, clientTurnId: "turn-pending", kind: "video" });
+		const inserts = executedSql(transactionClient).filter((statement) => statement.sql.startsWith("INSERT"));
+		expect(inserts.map((statement) => statement.params.slice(0, 5))).toEqual([
+			[pendingIds.userMessageId, USER_ID, "session-1", "user", "让画面动起来"],
+			[pendingIds.assistantMessageId, USER_ID, "session-1", "assistant", "正在生成视频…"],
+		]);
+		expect(inserts[1].params.slice(7)).toEqual(["pending", "task-pending-1"]);
 	});
 
 	it("does not create sessions for keys outside the home scope", async () => {
