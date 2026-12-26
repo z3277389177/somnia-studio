@@ -372,7 +372,9 @@ class RotateApiKeyTests(AdminKeyTestBase):
         self.assertEqual(res.status_code, 409)
         detail = res.json().get("detail", "")
         self.assertIn(".env", detail)
-        self.assertIn("两容器", detail)
+        # 六容器口径（EXP-67 契约 §5.3）：生成 Key 消费面 = muse2api/api/3 worker/agents-bridge。
+        self.assertIn("六容器", detail)
+        self.assertIn("agents-bridge", detail)
         self.assertEqual(app.CFG.api_key, old)  # 运行时 Key 不变
 
     async def test_rotate_succeeds_and_persists_outside_docker(self):

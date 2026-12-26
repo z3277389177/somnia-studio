@@ -77,12 +77,12 @@ describe.skipIf(skip)(`EXP-67 rotate 全流程实测（真实上游，mode=${MOD
 	});
 
 	if (MODE === "docker") {
-		it("rotate 在 env 管理模式（Docker 形态）返回 409 + 两容器一次重建口径", async () => {
+		it("rotate 在 env 管理模式（Docker 形态）返回 409 + 六容器一次重建口径", async () => {
 			const response = await call("/apikey/rotate", { method: "POST" });
 			expect(response.status).toBe(409);
 			const data = await response.json();
 			expect(data.code).toBe("muse_pool_rotate_env_managed");
-			expect(data.message).toContain("两容器一次重建");
+			expect(data.message).toContain("六容器一次重建");
 			expect(String(data.details?.upstreamStatus)).toBe("409");
 			expect(String(data.details?.upstreamDetail)).toContain(".env");
 			// 轮换未发生：生成 Key 不变。

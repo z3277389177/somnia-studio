@@ -213,7 +213,7 @@ describe("Key 管理面转发（EXP-67）", () => {
 		await expect(rotateMusePoolApiKey(node())).rejects.toMatchObject({
 			status: 409,
 			code: "muse_pool_rotate_env_managed",
-			message: expect.stringContaining("两容器一次重建"),
+			message: expect.stringContaining("六容器一次重建"),
 			details: { upstreamStatus: 409, upstreamDetail: "密钥由部署环境 .env 统一管理" },
 		});
 	});

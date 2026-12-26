@@ -115,7 +115,7 @@ musePoolRouter.get("/apikey", async (c) => {
 });
 
 // env 管理模式（生产形态）下上游固定 409 → muse_pool_rotate_env_managed（含 .env
-// + 两容器一次重建口径）；成功路径仅存在于非 env 部署，响应同样只含掩码凭证。
+// + 六容器一次重建口径）；成功路径仅存在于非 env 部署，响应同样只含掩码凭证。
 musePoolRouter.post("/apikey/rotate", async (c) => {
 	const payload = await rotateMusePoolApiKey(getMusePoolNode(c.env));
 	return c.json(payload);

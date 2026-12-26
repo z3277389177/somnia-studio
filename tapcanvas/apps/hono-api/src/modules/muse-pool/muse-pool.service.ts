@@ -339,7 +339,8 @@ export async function requestMusePool(
 	}
 	// Key 管理面（EXP-67）：beforeRedact 先把上游原始凭证替换为掩码形态——
 	// redactResponse 对 apikey 字段是无条件剔除，事后无法补写。
-	const prepared = options?.beforeRedact ? options.beforeRedact(payload) : payload;
+	const record = payload as Record<string, unknown>;
+	const prepared = options?.beforeRedact ? options.beforeRedact(record) : record;
 	// 双凭证脱敏：管理响应可能同时含生成 Key（/admin/apikey 接入信息）与转发
 	// 凭证字面值，两把都掩掉。
 	return redactResponse(redactResponse(prepared, node.adminApiKey), node.apiKey);
@@ -372,7 +373,7 @@ export async function rotateMusePoolApiKey(node: MusePoolNode): Promise<unknown>
 					api_key_masked: maskSecretKey(raw),
 					previous_masked: maskSecretKey(previous),
 					notice: message ||
-						"新 Key 已在 muse2api 生效；hono 与 worker 侧仍持旧凭证，须更新部署 .env 并按两容器一次重建口径重启后恢复",
+						"新 Key 已在 muse2api 生效；hono 与 worker 侧仍持旧凭证，须更新部署 .env 并按 muse2api/api/3 worker/agents-bridge 六容器一次重建口径重启后恢复",
 				};
 			},
 		});
@@ -382,9 +383,10 @@ export async function rotateMusePoolApiKey(node: MusePoolNode): Promise<unknown>
 			: undefined;
 		if (error instanceof AppError && details?.upstreamStatus === 409) {
 			// 改造版 rotate 的 409 只有「密钥由部署环境管理」一种语义；通用映射文案
-			// （资源忙）不适用，替换为可操作口径，原始原因保留在 details.upstreamDetail。
+			// （资源忙）不适用，替换为可操作口径（生成 Key 消费面 = 六容器，契约 §5.3），
+			// 原始原因保留在 details.upstreamDetail。
 			throw new AppError(
-				"密钥由部署环境 .env 统一管理，无法在线轮换：请更新部署 .env 中生成 Key 后，按 muse2api 与 api 两容器一次重建口径重启生效",
+				"密钥由部署环境 .env 统一管理，无法在线轮换：请更新部署 .env 中生成 Key 后，按 muse2api/api/3 worker/agents-bridge 六容器一次重建口径重启生效",
 				{ status: 409, code: "muse_pool_rotate_env_managed", details: error.details },
 			);
 		}

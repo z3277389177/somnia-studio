@@ -1,7 +1,7 @@
 #!/bin/bash
 # EXP-67 阶段 2 · Key 管理面 rotate 全流程实测（本地起服：真实 muse2api uvicorn + hono 内存应用）
 # 覆盖：
-#   场景 A（生产形态复刻）：MUSE2API_DOCKER=1 + env 注入 → rotate 409（.env + 两容器一次重建口径）
+#   场景 A（生产形态复刻）：MUSE2API_DOCKER=1 + env 注入 → rotate 409（.env + 六容器一次重建口径）
 #   场景 B（非容器 env 模式）：rotate 成功（掩码响应）→ 上游已生效 → 旧 Key 中转 401（.env 同步必要性）
 #   401 透传：管理 Key 配错 → 上游 401 经 hono 原样透传（不再折算 502，AC-1/RISK-3）
 # 不触碰 :18610 容器与生产 .env；全部用临时 HOME + 临时端口。

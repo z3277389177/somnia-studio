@@ -244,7 +244,7 @@ describe("Muse 号池管理员接口", () => {
 		expect(response.status).toBe(409);
 		const data = await response.json();
 		expect(data.code).toBe("muse_pool_rotate_env_managed");
-		expect(data.message).toContain("两容器一次重建");
+		expect(data.message).toContain("六容器一次重建");
 		expect(data.details).toMatchObject({ upstreamStatus: 409, upstreamDetail: "密钥由部署环境 .env 统一管理" });
 		expect(String(upstream.mock.calls[0][0])).toBe("http://127.0.0.1:18610/admin/apikey/rotate");
 	});
