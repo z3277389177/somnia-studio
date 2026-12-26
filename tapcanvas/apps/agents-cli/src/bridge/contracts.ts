@@ -304,7 +304,7 @@ function resolveApiStyle(value: unknown): "openai-completions" | "openai-respons
     return "openai-completions";
   }
   throw new BridgeRequestError(
-    `DeepSeek Harness 不支持当前 API 协议：${String(value ?? "")}`,
+    `Somnia 创作引擎不支持当前 API 协议：${String(value ?? "")}`,
     "deepseek_harness_api_style_invalid",
   );
 }
@@ -325,7 +325,7 @@ export function parseAgentsChatRequest(
   const systemPrompt = nonEmptyString(value.systemPrompt);
   if (!systemPrompt) {
     throw new BridgeRequestError(
-      "DeepSeek Harness 运行需要 Hono 注入本轮事实型 systemPrompt",
+      "Somnia 创作引擎运行需要 Hono 注入本轮事实型 systemPrompt",
       "deepseek_harness_system_prompt_required",
     );
   }
@@ -336,7 +336,7 @@ export function parseAgentsChatRequest(
     nonEmptyString(value.modelKey);
   if (!model) {
     throw new BridgeRequestError(
-      "DeepSeek Harness 运行缺少本轮显式模型",
+      "Somnia 创作引擎运行缺少本轮显式模型",
       "deepseek_harness_model_required",
     );
   }
@@ -349,14 +349,14 @@ export function parseAgentsChatRequest(
     nonEmptyString(environment.AGENTS_API_KEY);
   if (!apiBaseUrl) {
     throw new BridgeRequestError(
-      "DeepSeek Harness 运行缺少模型网关地址",
+      "Somnia 创作引擎运行缺少模型网关地址",
       "deepseek_harness_api_base_url_required",
       503,
     );
   }
   if (!apiKey) {
     throw new BridgeRequestError(
-      "DeepSeek Harness 运行缺少模型网关凭据",
+      "Somnia 创作引擎运行缺少模型网关凭据",
       "deepseek_harness_api_key_required",
       503,
     );

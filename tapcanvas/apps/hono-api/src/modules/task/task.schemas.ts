@@ -64,12 +64,24 @@ export const TaskReceiptReconciliationSchema = z.object({
 export type TaskReceiptAsset = z.infer<typeof TaskReceiptAssetSchema>;
 export type TaskReceiptReconciliation = z.infer<typeof TaskReceiptReconciliationSchema>;
 
+export const TaskProgressSchema = z.object({
+	stage: z.enum(["queued", "preparing", "generating", "fetching", "finalizing"]),
+	// 里程碑值，不是上游真实百分比；界面只展示阶段文案与计时。
+	progress: z.number().int().min(0).max(100),
+	elapsedSeconds: z.number().int().min(0),
+	queueElapsedSeconds: z.number().int().min(0),
+	statusText: z.string().max(60),
+});
+
+export type TaskProgressDto = z.infer<typeof TaskProgressSchema>;
+
 export const TaskResultSchema = z.object({
 	id: z.string(),
 	kind: TaskKindSchema,
 	status: TaskStatusSchema,
 	assets: z.array(TaskAssetSchema),
 	raw: z.unknown(),
+	progress: TaskProgressSchema.optional(),
 	receiptRecovery: TaskReceiptRecoverySchema.optional(),
 	receiptAssets: z.array(TaskReceiptAssetSchema).optional(),
 	receiptReconciliation: TaskReceiptReconciliationSchema.optional(),

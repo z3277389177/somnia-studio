@@ -3,7 +3,6 @@ import { Loader } from '@mantine/core'
 import {
   IconArrowUp,
   IconBuildingStore,
-  IconMicrophone,
   IconPlayerPlay,
   IconPlus,
   IconSearch,
@@ -16,7 +15,6 @@ import { useAuth } from '../auth/store'
 import DirectorPetLauncher from '../ui/DirectorPetLauncher'
 import { ManagedImage } from '../domain/resource-runtime/components/ManagedImage'
 import { SkillPickerPopover } from '../ui/chat/SkillPickerPopover'
-import { useVoiceInput } from '../ui/chat/useVoiceInput'
 import { SkillLibraryDialog } from '../ui/skills/SkillLibraryDialog'
 import { SkillLogo } from '../ui/skills/SkillLogo'
 import { useSkillLibraryData } from '../ui/skills/useSkillLibraryData'
@@ -154,13 +152,6 @@ export default function NeoTvPage(): JSX.Element {
       ),
     }))
     : officialSkillRows.map((skills) => ({ skills, skeletonKeys: [] }))
-
-  const voiceInput = useVoiceInput({
-    getBaseText: () => prompt,
-    onText: setPrompt,
-    onError: (message) => toast(message, 'error'),
-    disabled: promptBusy || !auth.token,
-  })
 
   React.useEffect(() => {
     if (!auth.token) {
@@ -358,7 +349,7 @@ export default function NeoTvPage(): JSX.Element {
               <p className="neo-tv-launcher__subtitle">{effectiveDecoration.greetingSubtitle}</p>
             ) : null}
           </div>
-          <div className={`neo-tv-launcher__box${voiceInput.isListening ? ' is-listening' : ''}`}>
+          <div className="neo-tv-launcher__box">
             <div
               className="neo-tv-launcher__selected-skills"
               aria-hidden={selectedSkills.length === 0}
@@ -407,14 +398,6 @@ export default function NeoTvPage(): JSX.Element {
                 />
               </div>
               <span className="neo-tv-launcher__spacer" />
-              <button
-                className={`neo-tv-launcher__voice${voiceInput.isListening ? ' is-active' : ''}`}
-                type="button"
-                aria-label={voiceInput.isListening ? '停止语音输入' : '语音输入'}
-                onClick={() => requireLogin(voiceInput.toggle)}
-              >
-                <IconMicrophone className="neo-tv-launcher__voice-icon" size={18} />
-              </button>
               <button
                 className={`neo-tv-launcher__send${prompt.trim() ? ' is-active' : ''}`}
                 type="button"

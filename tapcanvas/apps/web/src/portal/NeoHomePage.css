@@ -1,13 +1,13 @@
 /* Somnia Studio（织梦工坊）商业版对话式全能创作首页 */
 .neo-home {
-  --somnia-bg: #0b0c0f;
-  --somnia-surface: #16181e;
-  --somnia-surface-hover: #1d2028;
-  --somnia-border: rgba(255, 255, 255, 0.085);
-  --somnia-border-strong: rgba(255, 255, 255, 0.16);
-  --somnia-ink: #f4f5f7;
-  --somnia-ink-muted: #8b909c;
-  --somnia-gold: #e6b86a;
+  --somnia-bg: var(--tc-color-app-bg);
+  --somnia-surface: var(--tc-color-surface);
+  --somnia-surface-hover: var(--tc-color-surface-raised);
+  --somnia-border: var(--tc-color-border-subtle);
+  --somnia-border-strong: var(--tc-color-border-strong);
+  --somnia-ink: var(--tc-color-text-primary);
+  --somnia-ink-muted: var(--tc-color-text-secondary);
+  --somnia-gold: var(--tc-color-gold);
 
   position: relative;
   width: 100%;
@@ -17,7 +17,7 @@
   flex-direction: column;
   background: var(--somnia-bg);
   color: var(--somnia-ink);
-  font-family: "PingFang SC", "SF Pro Text", "Hiragino Sans GB", -apple-system, BlinkMacSystemFont, sans-serif;
+  font-family: var(--tc-font-system);
   overflow: hidden;
 }
 
@@ -26,6 +26,7 @@
   flex-direction: row;
 }
 
+/* 三段式：somnia-flow（空态主标题 / 对话态消息流）+ somnia-dock（输入框）+ somnia-tail（仅空态） */
 .neo-home__viewport {
   position: relative;
   flex: 1 1 auto;
@@ -36,32 +37,107 @@
   overflow: hidden;
 }
 
-.neo-home__scroll {
-  position: relative;
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-x: hidden;
+/* 空态内容超高时整体滚动；对话态只滚动消息流，输入框常驻底部 */
+.neo-home:not(.is-conversation) .neo-home__viewport {
   overflow-y: auto;
+}
+
+.somnia-topbar {
+  position: relative;
+  z-index: 3;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+  padding: 10px 18px 6px;
+}
+
+/* 登录后右上角常驻账户菜单，对话态顶栏为它让出位置（窄屏不显示该菜单） */
+@media (min-width: 961px) {
+  .tc-portal-shell--authed .somnia-topbar {
+    padding-right: 118px;
+  }
+}
+
+.somnia-topbar__button {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  background: var(--tc-color-surface);
+  color: var(--tc-color-lavender);
+  font-size: 12.5px;
+  font-weight: 540;
+  cursor: pointer;
+  transition: background 150ms ease, border-color 150ms ease, color 150ms ease;
+  border-color: var(--tc-color-border-subtle);
+}
+
+.somnia-topbar__button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.075);
+  border-color: var(--somnia-border-strong);
+  color: var(--somnia-ink);
+}
+
+.somnia-topbar__button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.somnia-topbar__title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--somnia-ink);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.somnia-flow {
+  position: relative;
+  z-index: 1;
+  flex: 1 1 0;
+  min-height: min-content;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+/* 消息流自己管理滚动位置（跟随最新消息），关闭浏览器滚动锚定以免媒体加载时自行改写 scrollTop */
+.neo-home.is-conversation .somnia-flow {
+  min-height: 0;
+  justify-content: flex-start;
+  overflow-y: auto;
+  overflow-anchor: none;
   overscroll-behavior-y: contain;
   scrollbar-width: thin;
   scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
 }
 
-.somnia-home-stage {
+/* ===== 空态：主标题 + 左右环绕氛围卡片 ===== */
+.somnia-hero {
   position: relative;
-  min-height: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: clamp(56px, 8vh, 96px) 28px 56px;
-  isolation: isolate;
+  z-index: 2;
+  width: 100%;
+  padding: 48px 28px 26px;
+  text-align: center;
 }
 
-.somnia-home-stage::before {
+.somnia-hero::before {
   content: "";
   position: absolute;
-  top: 18%;
+  bottom: -420px;
   left: 50%;
   width: min(880px, 92vw);
   height: 420px;
@@ -77,21 +153,35 @@
   z-index: -1;
 }
 
-.somnia-home-hero {
-  position: relative;
-  width: 100%;
-  max-width: 1160px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
+.somnia-home-heading {
+  text-align: center;
 }
 
-/* 左右四张环绕氛围卡片 */
+.somnia-home-title {
+  margin: 0;
+  font-family: var(--tc-font-display);
+  font-size: clamp(30px, 3.2vw, 44px);
+  font-weight: 680;
+  letter-spacing: -0.015em;
+  line-height: 1.18;
+  color: var(--tc-color-text-primary);
+  text-shadow: 0 2px 26px #b8a8fb32;
+}
+
+.somnia-home-subtitle {
+  margin: 10px 0 0;
+  font-size: 13.5px;
+  font-weight: 420;
+  letter-spacing: 0.01em;
+  color: var(--somnia-ink-muted);
+}
+
+/* 左右四张环绕氛围卡片：以输入框上沿（somnia-hero 底边）为基准定位 */
 .somnia-ambient-cards {
+  --somnia-ambient-edge: max(0px, calc(50% - 580px));
   position: absolute;
   inset: 0;
   pointer-events: none;
-  z-index: 0;
 }
 
 .somnia-ambient-card {
@@ -139,8 +229,8 @@
 }
 
 .somnia-ambient-card--left-top {
-  left: 0;
-  top: 72px;
+  left: var(--somnia-ambient-edge);
+  bottom: -168px;
   transform: rotate(-7deg);
 }
 
@@ -149,8 +239,8 @@
 }
 
 .somnia-ambient-card--left-bottom {
-  left: 72px;
-  top: 232px;
+  left: calc(var(--somnia-ambient-edge) + 72px);
+  bottom: -306px;
   width: 132px;
   transform: rotate(5deg);
 }
@@ -160,8 +250,8 @@
 }
 
 .somnia-ambient-card--right-top {
-  right: 8px;
-  top: 84px;
+  right: calc(var(--somnia-ambient-edge) + 8px);
+  bottom: -181px;
   transform: rotate(7deg);
 }
 
@@ -170,8 +260,8 @@
 }
 
 .somnia-ambient-card--right-bottom {
-  right: 68px;
-  top: 244px;
+  right: calc(var(--somnia-ambient-edge) + 68px);
+  bottom: -318px;
   width: 132px;
   transform: rotate(-5deg);
 }
@@ -180,62 +270,69 @@
   transform: rotate(-2deg) translateY(-4px);
 }
 
-/* 居中核心创作区 */
-.somnia-home-center {
+/* ===== 输入框：空态居中，对话态停靠底部 ===== */
+.somnia-dock {
   position: relative;
   z-index: 2;
+  flex: 0 0 auto;
   width: 100%;
-  max-width: 740px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
+  padding: 0 28px;
 }
 
-.somnia-home-heading {
-  text-align: center;
-  margin-bottom: 26px;
+/* 空态下氛围卡片延伸到这两段的留白里，容器本身不拦截指针，只有实际内容可交互 */
+.somnia-dock,
+.somnia-tail {
+  pointer-events: none;
 }
 
-.somnia-home-title {
-  margin: 0;
-  font-family: "PingFang SC", "SF Pro Display", "Hiragino Sans GB", -apple-system, sans-serif;
-  font-size: clamp(30px, 3.2vw, 44px);
-  font-weight: 680;
-  letter-spacing: -0.03em;
-  line-height: 1.18;
-  color: #f6f7f9;
+.somnia-dock > *,
+.somnia-tail > * {
+  pointer-events: auto;
 }
 
-.somnia-home-subtitle {
-  margin: 10px 0 0;
-  font-size: 13.5px;
-  font-weight: 420;
-  letter-spacing: 0.01em;
-  color: var(--somnia-ink-muted);
+.neo-home.is-conversation .somnia-dock {
+  padding: 10px 24px calc(18px + env(safe-area-inset-bottom, 0px));
 }
 
-/* 统一全能创作输入框 */
+/* 对话态下消息流底部渐隐，避免内容在输入框上沿被生硬截断 */
+.neo-home.is-conversation .somnia-dock::before {
+  content: "";
+  position: absolute;
+  top: -28px;
+  left: 0;
+  right: 0;
+  height: 28px;
+  background: linear-gradient(180deg, rgba(11, 12, 15, 0) 0%, var(--somnia-bg) 100%);
+  pointer-events: none;
+}
+
 .somnia-composer {
   width: 100%;
+  max-width: 740px;
+  margin: 0 auto;
   display: flex;
   flex-direction: column;
   gap: 14px;
   padding: 16px 16px 13px;
   border: 1px solid var(--somnia-border);
   border-radius: 20px;
-  background: var(--somnia-surface);
+  background: var(--tc-glass);
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.04);
   transition: border-color 180ms ease, box-shadow 180ms ease;
 }
 
+.neo-home.is-conversation .somnia-composer {
+  max-width: 800px;
+}
+
 .somnia-composer:focus-within {
-  border-color: rgba(255, 255, 255, 0.2);
+  border-color: #e6b86a77;
   box-shadow: 0 26px 72px rgba(0, 0, 0, 0.55), 0 0 0 3px rgba(255, 255, 255, 0.035);
 }
 
 .somnia-composer.is-drag-over {
   border-color: rgba(230, 184, 106, 0.55);
-  background: #1a1c24;
+  background: var(--tc-color-surface-raised);
 }
 
 .somnia-composer__top {
@@ -298,7 +395,7 @@
   padding: 4px 2px;
   border: 0;
   background: transparent;
-  color: var(--somnia-ink);
+  color: var(--tc-color-text-primary);
   font: inherit;
   font-size: 15px;
   line-height: 1.6;
@@ -310,47 +407,111 @@
   color: rgba(139, 144, 156, 0.72);
 }
 
-/* 已上传参考图预览条 */
+/* 已上传参考图缩略图条：状态角标 + 悬停删除 */
 .somnia-composer__refs {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
 }
 
-.somnia-composer__ref-chip {
+.somnia-ref {
   position: relative;
-  width: 56px;
-  height: 56px;
-  border-radius: 10px;
-  overflow: hidden;
+  width: 60px;
+  height: 60px;
   border: 1px solid rgba(255, 255, 255, 0.14);
-  background: #0e1015;
+  border-radius: 11px;
+  overflow: hidden;
+  background: var(--tc-color-input);
 }
 
-.somnia-composer__ref-thumb {
+.somnia-ref__thumb {
   width: 100%;
   height: 100%;
   object-fit: cover;
   display: block;
+  transition: opacity 160ms ease;
 }
 
-.somnia-composer__ref-remove {
+.somnia-ref.is-uploading .somnia-ref__thumb {
+  opacity: 0.45;
+}
+
+.somnia-ref.is-failed {
+  border-color: rgba(255, 120, 125, 0.65);
+}
+
+.somnia-ref.is-failed .somnia-ref__thumb {
+  opacity: 0.4;
+  filter: grayscale(1);
+}
+
+.somnia-ref__state {
+  position: absolute;
+  bottom: 4px;
+  left: 4px;
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: rgba(11, 12, 15, 0.88);
+  color: #f4f5f7;
+}
+
+.somnia-ref__state--ready {
+  color: #7ee2a8;
+}
+
+.somnia-ref__state--failed {
+  color: #ff989d;
+}
+
+.somnia-ref__remove {
   position: absolute;
   top: 3px;
   right: 3px;
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   display: grid;
   place-items: center;
   border: 0;
   border-radius: 50%;
-  background: rgba(11, 12, 15, 0.82);
+  background: rgba(11, 12, 15, 0.88);
   color: #f4f5f7;
   cursor: pointer;
+  opacity: 0;
+  transition: opacity 140ms ease, background 140ms ease;
 }
 
-.somnia-composer__ref-remove:hover {
+.somnia-ref:hover .somnia-ref__remove,
+.somnia-ref__remove:focus-visible {
+  opacity: 1;
+}
+
+.somnia-ref__remove:hover:not(:disabled) {
   background: #e5484d;
+}
+
+.somnia-ref__remove:disabled {
+  cursor: wait;
+}
+
+@media (hover: none) {
+  .somnia-ref__remove {
+    opacity: 1;
+  }
+}
+
+.somnia-composer__notice {
+  margin: 0;
+  color: var(--somnia-ink-muted);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.somnia-composer__notice.somnia-error {
+  color: #ff989d;
 }
 
 /* 输入框底部控制栏 */
@@ -469,14 +630,14 @@
   place-items: center;
   border: 0;
   border-radius: 11px;
-  background: #f5f6f8;
-  color: #0d0f12;
+  background: var(--tc-gold-fill);
+  color: var(--tc-color-on-gold);
   cursor: pointer;
   transition: background 150ms ease, transform 140ms ease, opacity 150ms ease;
 }
 
 .somnia-composer__submit:hover:not(:disabled) {
-  background: #ffffff;
+  background: var(--tc-color-gold-hover);
 }
 
 .somnia-composer__submit:active:not(:disabled) {
@@ -484,13 +645,26 @@
 }
 
 .somnia-composer__submit:disabled {
-  background: rgba(255, 255, 255, 0.14);
-  color: rgba(255, 255, 255, 0.35);
+  background: #e6b86a33;
+  color: #f1cf97a8;
   cursor: not-allowed;
 }
 
-/* 快捷玩法芯片 */
+/* ===== 空态尾部：快捷玩法 + 入口卡片 ===== */
+.somnia-tail {
+  position: relative;
+  z-index: 2;
+  flex: 1 1 0;
+  min-height: min-content;
+  width: 100%;
+  padding: 0 28px 40px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
 .somnia-quick-chips {
+  width: 100%;
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
@@ -524,9 +698,9 @@
   transform: scale(0.97);
 }
 
-/* 下方双主入口卡片 */
 .somnia-entry-cards {
   width: 100%;
+  max-width: 740px;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
@@ -540,11 +714,12 @@
   padding: 15px 16px;
   border: 1px solid rgba(255, 255, 255, 0.075);
   border-radius: 15px;
-  background: rgba(22, 24, 30, 0.78);
+  background: var(--tc-glass);
   color: var(--somnia-ink);
   text-align: left;
   cursor: pointer;
   transition: background 160ms ease, border-color 160ms ease, transform 160ms ease;
+  border-color: var(--tc-color-border-subtle);
 }
 
 .somnia-entry-card:hover:not(:disabled) {
@@ -570,8 +745,8 @@
 }
 
 .somnia-entry-card__badge--primary {
-  background: #f5f6f8;
-  color: #0d0f12;
+  background: var(--tc-gold-fill);
+  color: var(--tc-color-on-gold);
 }
 
 .somnia-entry-card__copy {
@@ -609,97 +784,355 @@
   color: var(--somnia-ink);
 }
 
-/* 内联创作结果卡片 */
-.somnia-result-card {
+/* ===== 对话态：居中阅读列内的消息流 ===== */
+.somnia-thread {
   width: 100%;
-  margin-top: 20px;
-  padding: 16px 18px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 16px;
-  background: #14161c;
-  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.42);
+  max-width: 848px;
+  margin: 0 auto;
+  padding: 20px 24px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+  animation: somnia-rise 280ms cubic-bezier(0.2, 0, 0, 1);
 }
 
-.somnia-result-card--pending .somnia-result-card__header {
-  margin-bottom: 0;
+.somnia-thread__note {
+  margin: 0;
+  text-align: center;
+  color: var(--somnia-ink-muted);
+  font-size: 13px;
 }
 
-.somnia-result-card__header {
+.somnia-turn {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+/* 用户消息：右对齐圆角深灰气泡 */
+.somnia-user {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  max-width: min(78%, 600px);
+  margin-left: auto;
+}
+
+.somnia-user.is-queued .somnia-user__bubble,
+.somnia-user.is-queued .somnia-user__refs {
+  opacity: 0.72;
+}
+
+.somnia-user__queue {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 12px;
-}
-
-.somnia-result-card__status {
-  display: inline-flex;
-  align-items: center;
   gap: 8px;
-  font-size: 13px;
-  font-weight: 600;
-  color: #f4f5f7;
-}
-
-.somnia-result-card__actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.somnia-result-card__action {
-  height: 28px;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 0 10px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.05);
-  color: #f4f5f7;
+  color: var(--somnia-ink-muted);
   font-size: 12px;
-  font-weight: 540;
-  cursor: pointer;
-  text-decoration: none;
-  transition: background 150ms ease, border-color 150ms ease;
 }
 
-.somnia-result-card__action:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.12);
+.somnia-user__queue-tools {
+  display: inline-flex;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.somnia-user__queue:hover .somnia-user__queue-tools,
+.somnia-user__queue:focus-within .somnia-user__queue-tools {
+  opacity: 1;
+}
+
+.somnia-user__queue-tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.somnia-user__queue-tool:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+}
+
+.somnia-user__bubble {
+  padding: 10px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 18px 18px 6px 18px;
+  background: var(--tc-color-surface-raised);
+  color: var(--somnia-ink);
+  font-size: 15px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  word-break: break-word;
+  border-color: var(--tc-color-border-strong);
+}
+
+.somnia-user__refs {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.somnia-user__refs a {
+  display: block;
+  width: 72px;
+  height: 72px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  background: var(--tc-color-input);
+}
+
+.somnia-user__refs img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* 小 T 回复：左对齐开放式布局，不套卡片边框 */
+.somnia-assistant {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  max-width: 100%;
+}
+
+.somnia-assistant__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.somnia-assistant__avatar {
+  flex: 0 0 auto;
+  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.35));
+}
+
+.somnia-assistant__name {
+  color: #f6f7f9;
+  font-size: 13px;
+  font-weight: 620;
+  letter-spacing: 0.01em;
+}
+
+.somnia-assistant__content {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: rgba(244, 245, 247, 0.92);
+  font-size: 15px;
+  line-height: 1.75;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.somnia-assistant.is-failed .somnia-assistant__content {
+  color: rgba(244, 245, 247, 0.8);
+}
+
+.somnia-assistant__alert {
+  flex: 0 0 auto;
+  margin-top: 4px;
+  color: var(--somnia-gold);
+}
+
+/* 等待态：柔和的三点脉动；生图/生视频另带骨架占位 */
+.somnia-assistant__pending {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 26px;
+  color: var(--somnia-ink-muted);
+  font-size: 13.5px;
+}
+
+.somnia-assistant__timer {
+  color: rgba(244, 245, 247, 0.5);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.somnia-dots {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.somnia-dots i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: somnia-dot 1.2s ease-in-out infinite;
+}
+
+.somnia-dots i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.somnia-dots i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+.somnia-skeleton {
+  width: min(100%, 480px);
+  max-height: 300px;
+  aspect-ratio: 16 / 9;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 14px;
+  background: linear-gradient(
+    100deg,
+    rgba(255, 255, 255, 0.035) 20%,
+    rgba(255, 255, 255, 0.075) 50%,
+    rgba(255, 255, 255, 0.035) 80%
+  );
+  background-size: 220% 100%;
+  animation: somnia-shimmer 1.6s linear infinite;
+}
+
+/* 媒体卡：生成的图片 / 视频以精致卡面展示 */
+.somnia-media {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 10px;
+  width: 100%;
+}
+
+.somnia-media > a {
+  display: block;
+  min-width: 0;
+}
+
+.somnia-media :is(img, video) {
+  display: block;
+  max-width: 100%;
+  max-height: 440px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 14px;
+  background: #0b0c0f;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.38);
+  transition: border-color 160ms ease;
+}
+
+.somnia-media img {
+  object-fit: contain;
+}
+
+.somnia-media video {
+  width: 100%;
+}
+
+.somnia-media audio {
+  width: 100%;
+}
+
+.somnia-media > a:hover img {
   border-color: rgba(255, 255, 255, 0.22);
 }
 
-.somnia-result-card__action:disabled {
+/* 轻量操作条 */
+.somnia-assistant__media-actions,
+.somnia-assistant__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  margin-top: 2px;
+}
+
+.somnia-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--somnia-ink-muted);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 540;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.somnia-action:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.075);
+  color: var(--somnia-ink);
+}
+
+.somnia-action:disabled {
   opacity: 0.55;
   cursor: not-allowed;
 }
 
-.somnia-result-card__media-grid {
+.somnia-action--primary {
+  border-color: rgba(255, 255, 255, 0.14);
+  color: var(--somnia-ink);
+}
+
+.somnia-action--primary:hover:not(:disabled) {
+  border-color: rgba(255, 255, 255, 0.26);
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.somnia-action__chevron {
+  transition: transform 180ms ease;
+}
+
+.somnia-action__chevron.is-open {
+  transform: rotate(-180deg);
+}
+
+/* 可折叠的技术详情 */
+.somnia-assistant__detail {
+  margin: 2px 0 0;
+  padding: 10px 12px;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 12px;
-  margin-top: 10px;
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: 16px;
+  row-gap: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 11.5px;
+  line-height: 1.6;
 }
 
-.somnia-result-card__image {
-  width: 100%;
-  max-height: 420px;
-  border-radius: 12px;
-  object-fit: contain;
-  background: #0b0c0f;
-  display: block;
+.somnia-assistant__detail > div {
+  display: contents;
 }
 
-.somnia-result-card__video {
-  width: 100%;
-  max-height: 440px;
-  border-radius: 12px;
-  background: #000000;
-  display: block;
+.somnia-assistant__detail dt {
+  color: rgba(139, 144, 156, 0.82);
 }
 
+.somnia-assistant__detail dd {
+  margin: 0;
+  color: rgba(244, 245, 247, 0.86);
+  overflow-wrap: anywhere;
+}
+
+/* ===== 通用小件 ===== */
 .somnia-spin {
   animation: somnia-spin 0.9s linear infinite;
+}
+
+.somnia-error {
+  color: #ff989d;
 }
 
 @keyframes somnia-spin {
@@ -717,15 +1150,44 @@
   }
 }
 
+@keyframes somnia-dot {
+  0%, 100% {
+    opacity: 0.28;
+    transform: translateY(0);
+  }
+  50% {
+    opacity: 1;
+    transform: translateY(-2px);
+  }
+}
+
+@keyframes somnia-shimmer {
+  to {
+    background-position: -220% 0;
+  }
+}
+
+@keyframes somnia-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ===== 焦点与动效降级 ===== */
 .somnia-composer__upload-tile:focus-visible,
 .somnia-mode-tab:focus-visible,
 .somnia-composer__submit:focus-visible,
 .somnia-quick-chip:focus-visible,
 .somnia-entry-card:focus-visible,
-.somnia-result-card__action:focus-visible,
-.somnia-text-button:focus-visible,
-.somnia-icon-button:focus-visible,
-.somnia-ambient-card:focus-visible {
+.somnia-ambient-card:focus-visible,
+.somnia-topbar__button:focus-visible,
+.somnia-ref__remove:focus-visible,
+.somnia-action:focus-visible {
   outline: 2px solid rgba(244, 245, 247, 0.65);
   outline-offset: 2px;
 }
@@ -737,17 +1199,25 @@
 }
 
 @media (max-width: 680px) {
-  .somnia-home-stage {
-    padding: 36px 16px 40px;
-    justify-content: flex-start;
+  .somnia-topbar {
+    min-height: 48px;
+    padding: 8px 12px 4px;
   }
 
-  .somnia-home-heading {
-    margin-bottom: 20px;
+  .somnia-hero {
+    padding: 36px 16px 20px;
   }
 
   .somnia-home-title {
     font-size: 25px;
+  }
+
+  .somnia-dock {
+    padding: 0 16px;
+  }
+
+  .neo-home.is-conversation .somnia-dock {
+    padding: 8px 12px 12px;
   }
 
   .somnia-composer {
@@ -761,8 +1231,25 @@
     transform: none;
   }
 
+  .somnia-tail {
+    padding: 0 16px 28px;
+  }
+
   .somnia-entry-cards {
     grid-template-columns: 1fr;
+  }
+
+  .somnia-thread {
+    padding: 16px 14px 24px;
+    gap: 24px;
+  }
+
+  .somnia-turn {
+    gap: 14px;
+  }
+
+  .somnia-user {
+    max-width: 92%;
   }
 }
 
@@ -772,449 +1259,14 @@
   .somnia-composer,
   .somnia-composer__upload-tile,
   .somnia-entry-card,
-  .somnia-spin {
+  .somnia-spin,
+  .somnia-dots i,
+  .somnia-skeleton,
+  .somnia-thread {
     animation: none;
     transition: none;
   }
 }
 
-/* ===== 会话流、参考图状态与创作记录（沿用首页深色卡片语言） ===== */
-.somnia-error {
-  color: #ff989d;
-}
-
-.somnia-text-button,
-.somnia-icon-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: #2997ff;
-  font: inherit;
-  font-size: 12.5px;
-  font-weight: 540;
-  cursor: pointer;
-}
-
-.somnia-text-button:hover:not(:disabled) {
-  text-decoration: underline;
-}
-
-.somnia-icon-button {
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
-  color: var(--somnia-ink-muted);
-}
-
-.somnia-icon-button:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.08);
-  color: var(--somnia-ink);
-}
-
-.somnia-text-button:disabled,
-.somnia-icon-button:disabled,
-.somnia-activity button:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
-/* 多轮会话流 */
-.somnia-thread {
-  width: 100%;
-  margin-bottom: 16px;
-  overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 16px;
-  background: #14161c;
-  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.42);
-}
-
-.somnia-thread__scroll {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  max-height: min(400px, 44vh);
-  padding: 14px 16px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
-}
-
-.somnia-message {
-  display: flex;
-  max-width: 88%;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 14px;
-  line-height: 1.7;
-}
-
-.somnia-message p {
-  margin: 0;
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-
-.somnia-message--user {
-  align-self: flex-end;
-  align-items: flex-end;
-  padding: 9px 14px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 15px 15px 4px 15px;
-  background: rgba(255, 255, 255, 0.075);
-  color: var(--somnia-ink);
-}
-
-.somnia-message--assistant {
-  align-self: flex-start;
-  color: rgba(244, 245, 247, 0.9);
-}
-
-.somnia-message--pending {
-  flex-direction: row;
-  align-items: center;
-  gap: 8px;
-  color: var(--somnia-ink-muted);
-  font-size: 13px;
-}
-
-.somnia-message__header {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.somnia-message__header strong {
-  color: var(--somnia-gold);
-  font-size: 12px;
-  font-weight: 620;
-  letter-spacing: 0.04em;
-}
-
-.somnia-media {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
-  gap: 8px;
-  width: 100%;
-}
-
-.somnia-media :is(img, video, audio) {
-  display: block;
-  width: 100%;
-  max-height: 360px;
-  border-radius: 10px;
-  object-fit: contain;
-  background: #0b0c0f;
-}
-
-/* 参考图缩略图与上传状态 */
-.somnia-attachments {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.somnia-attachment {
-  display: flex;
-  max-width: 100%;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 6px 4px 4px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.04);
-}
-
-.somnia-attachment img {
-  display: block;
-  width: 40px;
-  height: 40px;
-  border-radius: 8px;
-  object-fit: cover;
-  background: #0e1015;
-}
-
-.somnia-attachment div {
-  min-width: 0;
-}
-
-.somnia-attachment strong {
-  display: block;
-  max-width: 30ch;
-  overflow: hidden;
-  color: var(--somnia-ink);
-  font-size: 12px;
-  font-weight: 540;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.somnia-attachment span {
-  display: block;
-  color: var(--somnia-ink-muted);
-  font-size: 11px;
-  line-height: 1.45;
-  overflow-wrap: anywhere;
-}
-
-.somnia-attachment .somnia-error {
-  color: #ff989d;
-}
-
-.somnia-attachments > .somnia-error {
-  margin: 0;
-  font-size: 12px;
-}
-
-.somnia-composer-feedback {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 4px 10px;
-  margin-top: 10px;
-  text-align: center;
-}
-
-.somnia-composer-feedback p {
-  margin: 0;
-  font-size: 12.5px;
-  line-height: 1.6;
-  overflow-wrap: anywhere;
-}
-
-/* 创作记录：最近会话与生成记录 */
-.somnia-activity {
-  width: 100%;
-  max-height: 396px;
-  margin-top: 18px;
-  padding: 0 18px 12px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 16px;
-  background: #14161c;
-  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.42);
-  scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
-}
-
-.somnia-activity__heading {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin: 0 -18px;
-  padding: 16px 14px 10px 18px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
-  background: #14161c;
-}
-
-.somnia-activity h2 {
-  margin: 0;
-  color: #f6f7f9;
-  font-size: 14px;
-  font-weight: 620;
-  line-height: 28px;
-}
-
-.somnia-activity__tabs {
-  position: sticky;
-  top: 55px;
-  z-index: 1;
-  display: flex;
-  gap: 4px;
-  margin: 0 -18px;
-  padding: 10px 18px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
-  background: #14161c;
-}
-
-.somnia-activity__tabs button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  height: 30px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--somnia-ink-muted);
-  font-size: 12.5px;
-  font-weight: 540;
-  cursor: pointer;
-  transition: background 150ms ease, color 150ms ease;
-}
-
-.somnia-activity__tabs button:hover {
-  color: var(--somnia-ink);
-}
-
-.somnia-activity__tabs button[aria-pressed="true"] {
-  background: rgba(255, 255, 255, 0.11);
-  color: #ffffff;
-  font-weight: 620;
-}
-
-.somnia-new-session,
-.somnia-activity__session,
-.somnia-activity__generation summary {
-  display: grid;
-  justify-items: start;
-  gap: 3px;
-  width: 100%;
-  min-width: 0;
-  padding: 10px;
-  border: 0;
-  border-radius: 10px;
-  background: transparent;
-  color: var(--somnia-ink);
-  text-align: left;
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-  transition: background 150ms ease;
-}
-
-.somnia-new-session {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 10px;
-  color: #2997ff;
-  font-weight: 540;
-}
-
-.somnia-new-session + .somnia-error {
-  margin: 4px 10px 0;
-}
-
-.somnia-activity__session {
-  margin-top: 2px;
-}
-
-.somnia-new-session:hover:not(:disabled),
-.somnia-activity__session:hover:not(:disabled),
-.somnia-activity__generation summary:hover {
-  background: rgba(255, 255, 255, 0.06);
-}
-
-.somnia-activity__session[aria-current="true"] {
-  background: rgba(255, 255, 255, 0.09);
-}
-
-.somnia-activity :is(summary, button) strong {
-  display: block;
-  max-width: 100%;
-  overflow: hidden;
-  font-weight: 560;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.somnia-activity__line {
-  display: grid;
-  width: 100%;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 8px;
-}
-
-.somnia-activity__line svg {
-  color: var(--somnia-ink-muted);
-}
-
-.somnia-activity__meta {
-  color: var(--somnia-ink-muted);
-  font-size: 11.5px;
-  line-height: 1.5;
-}
-
-.somnia-activity__meta--failed {
-  color: #ff989d;
-}
-
-.somnia-activity__meta--succeeded {
-  color: #7ee2a8;
-}
-
-.somnia-activity__generation > :not(summary) {
-  margin: 8px 10px 2px;
-}
-
-.somnia-activity__generation > p {
-  font-size: 12.5px;
-  line-height: 1.6;
-  overflow-wrap: anywhere;
-}
-
-.somnia-activity .somnia-activity__empty {
-  margin: 0;
-  padding: 14px 10px 10px;
-  color: var(--somnia-ink-muted);
-  font-size: 13px;
-  line-height: 1.7;
-}
-
-.somnia-activity .somnia-activity__empty p {
-  margin: 0;
-}
-
-.somnia-activity__empty .somnia-text-button {
-  margin-top: 2px;
-  padding: 4px 0;
-}
-
-.somnia-activity > p {
-  margin: 0;
-  padding: 10px;
-  font-size: 12.5px;
-  line-height: 1.6;
-  overflow-wrap: anywhere;
-}
-
-.somnia-activity > .somnia-error {
-  padding-top: 4px;
-}
-
-.somnia-activity > .somnia-text-button {
-  margin: 6px 0 0 10px;
-}
-
-.somnia-activity :is(button, summary):focus-visible {
-  outline: 2px solid rgba(244, 245, 247, 0.65);
-  outline-offset: -2px;
-}
-
-@media (max-width: 680px) {
-  .somnia-thread__scroll {
-    max-height: min(320px, 40vh);
-    padding: 12px;
-  }
-
-  .somnia-message {
-    max-width: 100%;
-  }
-
-  .somnia-attachment strong {
-    max-width: 18ch;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .somnia-new-session,
-  .somnia-activity__session,
-  .somnia-activity__generation summary,
-  .somnia-activity__tabs button {
-    transition: none;
-  }
-}
+.tc-portal-shell .neo-home { background: transparent; }
+.somnia-home-title em { color: var(--tc-color-gold); font-style: normal; }

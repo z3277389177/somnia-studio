@@ -1,35 +1,16 @@
-import {
-  buildProjectDirectoryAssetData,
-  createDefaultProjectDirectoryState,
-  parseProjectDirectoryAssetData,
-  parseProjectDirectoryState,
-  PROJECT_DIRECTORY_ASSET_KIND,
-  PROJECT_DIRECTORY_ASSET_NAME,
-  type ProjectDirectoryAssetData,
-  type ProjectDirectoryFolderNode,
-  type ProjectDirectoryNode,
-  type ProjectDirectoryProjectNode,
-  type ProjectDirectoryState,
-} from '@tapcanvas/project-directory-protocol'
+import { parseProjectDirectoryState, type ProjectDirectoryFolderNode, type ProjectDirectoryNode, type ProjectDirectoryProjectNode, type ProjectDirectoryState } from '@tapcanvas/project-directory-protocol';
 
 export type ProjectFsFolderNode = ProjectDirectoryFolderNode
 export type ProjectFsProjectNode = ProjectDirectoryProjectNode
 export type ProjectFsNode = ProjectDirectoryNode
 export type ProjectFsState = ProjectDirectoryState
-export type ProjectFsAssetData = ProjectDirectoryAssetData
 
 export type ProjectFsIndex = {
   childrenByFolderId: Map<string, ProjectFsNode[]>
   projectNodeByProjectId: Map<string, ProjectFsProjectNode>
 }
 
-export const PROJECT_FS_ASSET_KIND = PROJECT_DIRECTORY_ASSET_KIND
-export const PROJECT_FS_ASSET_NAME = PROJECT_DIRECTORY_ASSET_NAME
 export const parseProjectFsState = parseProjectDirectoryState
-export const parseProjectFsAssetData = parseProjectDirectoryAssetData
-export const buildProjectFsAssetData = buildProjectDirectoryAssetData
-
-const STORAGE_PREFIX = 'tapcanvas-project-fs:v1:'
 
 function requireNonEmptyString(value: unknown, label: string): string {
   if (typeof value !== 'string' || !value.trim()) throw new Error(`${label} 必须是非空字符串`)
@@ -49,50 +30,6 @@ function uid(prefix: string) {
     throw new Error('当前环境不支持安全的目录节点 ID 生成')
   }
   return `${prefix}_${crypto.randomUUID()}`
-}
-
-export function storageKeyForUser(userId: string) {
-  return `${STORAGE_PREFIX}${requireNonEmptyString(userId, '用户 ID')}`
-}
-
-export function loadProjectFs(userId: string): ProjectFsState {
-  if (typeof localStorage === 'undefined') throw new Error('当前环境不支持本地目录存储')
-  const key = storageKeyForUser(userId)
-  const raw = localStorage.getItem(key)
-  if (!raw) return createDefaultFs()
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(raw)
-  } catch {
-    throw new Error('本地项目目录不是有效 JSON')
-  }
-  return parseProjectFsState(parsed)
-}
-
-export function saveProjectFs(userId: string, state: ProjectFsState) {
-  if (typeof localStorage === 'undefined') throw new Error('当前环境不支持本地目录存储')
-  const key = storageKeyForUser(userId)
-  localStorage.setItem(key, JSON.stringify(parseProjectFsState(state)))
-}
-
-export function createDefaultFs(): ProjectFsState {
-  return createDefaultProjectDirectoryState(now())
-}
-
-export function listChildren(state: ProjectFsState, folderId: string): ProjectFsNode[] {
-  const folder = state.nodesById[folderId]
-  if (!folder || folder.kind !== 'folder') throw new Error(`目录 ${folderId} 不存在`)
-  const out: ProjectFsNode[] = []
-  for (const node of Object.values(state.nodesById)) {
-    if (node.parentId === folderId) out.push(node)
-  }
-  out.sort((a, b) => {
-    const ak = a.kind === 'folder' ? 0 : 1
-    const bk = b.kind === 'folder' ? 0 : 1
-    if (ak !== bk) return ak - bk
-    return a.name.localeCompare(b.name, 'zh-Hans-CN-u-co-pinyin')
-  })
-  return out
 }
 
 export function buildProjectFsIndex(state: ProjectFsState): ProjectFsIndex {

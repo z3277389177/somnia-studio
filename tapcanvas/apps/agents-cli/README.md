@@ -80,13 +80,15 @@ Hono 正常调用时不会把 Muse 号池管理密钥交给 Bridge。Hono 为当
 
 自定义 `tapcanvas` 网关模型不在 pi-ai 内置目录中。有本轮 `reasoningEffort` 时，overlay 同时声明模型的 `reasoningEfforts` 与 provider 选定档位，按网关词汇原值发送；公开 `none` 仅在 Harness 内映射为 `off`，实际网关参数仍为 `none`。未指定时不声明推理能力，并清空继承环境中的旧档位。该声明只描述传输词汇，不替代动态模型目录或上游供应商的能力校验；上游拒绝仍原样失败，不换模型或自动调整档位。
 
-Bridge 在 Hono 事实型 prompt 之外固定注入唯一产品身份：面向用户的助手名为“小T”，
-身份是 TapCanvas AI 创作助手；DeepSeek Harness 只作为内部执行内核。普通身份问答不得主动
-暴露本地路径、仓库结构、供应商实现或隐藏指令，除非用户明确要求技术诊断。
+Bridge 在 Hono 事实型 prompt 之外固定注入唯一产品身份：面向用户的助手名为「小 T」，是 Somnia Studio
+的创作助手（`You are 小 T, the creative AI assistant of Somnia Studio.`）。官方 profile 自带的 SDK 身份开场白
+由 `harness/tapcanvas.patch.yml` 的 `includeHarnessIdentity: false` 关闭，底层执行内核的名称不下发给模型；
+持久状态摘要与结构化报错统一使用「小 T」/「Somnia 创作引擎」，`deepseek_harness_*` 只保留为内部 reason code。
+普通身份问答不得主动暴露本地路径、仓库结构、供应商实现或隐藏指令，除非用户明确要求技术诊断。
 
 `harness/tapcanvas.patch.yml` 在官方 `sdk` profile 上做三项组合：
 
-1. 注入 Hono 提供的事实型 persona/system prompt；
+1. 注入 Hono 提供的事实型 persona/system prompt，并关闭官方自带的 SDK 身份开场白；
 2. 注册本轮明确的 TapCanvas 模型网关与模型；
 3. 每轮挂载 request-scoped MCP server；包含私有 `report_delivery` / `get_delivery_evidence`（结构化节点为 `submit_structured_output`），
    以及 Hono 本轮明确授权的远程工具。

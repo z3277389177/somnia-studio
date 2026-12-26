@@ -1,5 +1,5 @@
 import { workflowAgentPublicTurnId, workflowAgentSessionKey } from "./execution.agent-identity";
-import { boundedReplayFixture } from "./execution.bounded-replay-fixture";
+import { boundedReplayFixture } from "../../test-utils/execution.bounded-replay-fixture";
 import { scopeWorkflowFlowData } from "./execution.flow-scope";
 import { describe, expect, it, vi } from "vitest";
 import type { WorkflowNodeOutputV1, WorkflowNodeSnapshot } from "./execution.node-runtime";

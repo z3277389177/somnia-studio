@@ -1,32 +1,23 @@
 import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
 import { Hono } from "hono";
-import { streamSSE } from "hono/streaming";
 import { randomUUID } from "node:crypto";
 import { AppError, errorMiddleware } from "../../middleware/error";
 import type { AppContext, AppEnv } from "../../types";
-import { getPrismaClient } from "../../platform/node/prisma";
 import { authMiddleware } from "../../middleware/auth";
 import { apiKeyAuthMiddleware, apiKeyScopeMiddleware } from "./apiKey.middleware";
 import { concatVideosFromUrls, muxAudioOntoVideo } from "./video-concat";
 import {
 	computeDoubaoSpeechCredits,
-	computeSpeechCredits,
 	doubaoSpeechReserveCeiling,
-	generateMusicToStorage,
-	isDoubaoSpeechModel,
 	synthesizeDoubaoSpeechToStorage,
-	synthesizeSpeechToStorage,
 } from "./audio-speech";
 import { requireSelectableAudioModel } from "../muse-pool/muse-audio-model";
 import { listDoubaoSeedAudioVoices } from "./seed-audio-voices";
-import { resolveTeamCreditsCostForTask } from "../billing/billing.service";
 import {
 	releaseTeamCreditsOnFailure,
 	requireSufficientTeamCredits,
 	settleTeamCreditsOnSuccess,
 } from "../team/team.service";
-import {
-} from "../../middleware/devPublicBypass";
 import { isHttpDebugLogEnabled } from "../../httpDebugLog";
 import {
 	ApiKeySchema,
@@ -47,8 +38,6 @@ import {
 	PublicVideoRequestSchema,
 	PublicOssUploadRequestSchema,
 	PublicOssUploadResponseSchema,
-	PublicVideoUnderstandRequestSchema,
-	PublicVideoUnderstandResponseSchema,
 	ApiKeyBillingOptionsResponseSchema,
 } from "./apiKey.schemas";
 import { registerPublicFlowRoutes } from "../flow/flow.public.routes";
@@ -74,21 +63,14 @@ import {
 import {
 	runGenericTaskForVendor,
 	resolveExecutableMuseTaskModel,
-	resolveVendorContext,
 } from "../task/task.service";
-import { TaskRequestSchema, type TaskRequestDto } from "../task/task.schemas";
-import { isAgentsBridgeEnabled, runAgentsBridgeChatTask } from "../task/task.agents-bridge";
+import { TaskRequestSchema } from "../task/task.schemas";
 import {
 	handlePublicAgentsChatRoute,
 	handlePublicAgentsChatInterruptRoute,
 	handlePublicAgentsChatResumeRoute,
 	handlePublicAgentsChatStatusRoute,
 } from "../task/public-agents-chat";
-import {
-	ensureModelCatalogSchema,
-	listCatalogModelsByModelAlias,
-	listCatalogModelsByModelKey,
-} from "../model-catalog/model-catalog.repo";
 import {
 	upsertTaskResult,
 } from "../task/task-result.repo";
@@ -102,13 +84,11 @@ import {
 	registerAsyncImageTask,
 } from "../task/async-image.processor";
 import {
-	ensureVendorCallLogsSchema,
 	upsertVendorCallLogFinal,
 	upsertVendorCallLogPayloads,
 } from "../task/vendor-call-logs.repo";
 import { fetchTaskResultForPolling } from "../task/task.polling";
-import { MUSE_POOL_VENDOR, normalizeDispatchVendor } from "../task/task.vendor";
-import { readMusePoolRelay } from "../muse-pool/muse-pool.service";
+import { MUSE_POOL_VENDOR } from "../task/task.vendor";
 import { maybeWrapSyncImageResultAsStoredTask } from "../task/task.task-store-wrap";
 import { resolveAuthorizedGenerationAssetContext } from "../task/generation-asset-context";
 import { IMAGE_UNDERSTANDING_MODEL_KEY } from "../task/media-understanding-model";
@@ -128,7 +108,6 @@ import {
 import { handleMcpRoute } from "./public-mcp";
 import { persistUserConversationTurn } from "../memory/memory.service";
 import { loadGenerationContractModule } from "../../platform/node/shared-schema-loader";
-import { registerPublicCodexWorkerRoutes } from "../codex/codex.routes";
 import { isSafePublicHttpUrl } from "../asset/public-http-url";
 
 const generationContractModule = loadGenerationContractModule();
@@ -702,236 +681,6 @@ async function readBodyFromSourceUrl(
 	return { contentType, bytes: buf };
 }
 
-type PublicVendorAuth = {
-	authType: "none" | "bearer" | "x-api-key" | "query";
-	authHeader: string | null;
-	authQueryParam: string | null;
-};
-
-async function resolvePublicVendorAuth(
-	c: any,
-	vendorKey: string,
-): Promise<PublicVendorAuth | null> {
-	const vk = String(vendorKey || "").trim().toLowerCase();
-	if (!vk) return null;
-	try {
-		await ensureModelCatalogSchema(c.env.DB);
-		const row = await getPrismaClient().model_catalog_vendors.findFirst({
-			where: {
-				key: {
-					equals: vk,
-					mode: "insensitive",
-				},
-			},
-			select: {
-				auth_type: true,
-				auth_header: true,
-				auth_query_param: true,
-			},
-		});
-		if (!row) return null;
-		const authTypeRaw =
-			typeof row?.auth_type === "string" ? row.auth_type.trim().toLowerCase() : "";
-		const authType =
-			authTypeRaw === "none" ||
-			authTypeRaw === "bearer" ||
-			authTypeRaw === "x-api-key" ||
-			authTypeRaw === "query"
-				? (authTypeRaw as PublicVendorAuth["authType"])
-				: "bearer";
-		const authHeader =
-			typeof row?.auth_header === "string" && row.auth_header.trim()
-				? row.auth_header.trim()
-				: null;
-		const authQueryParam =
-			typeof row?.auth_query_param === "string" && row.auth_query_param.trim()
-				? row.auth_query_param.trim()
-				: null;
-		return { authType, authHeader, authQueryParam };
-	} catch {
-		return null;
-	}
-}
-
-function normalizeGeminiPublicBaseUrl(raw: string): string {
-	const normalized = (raw || "").trim().replace(/\/+$/, "");
-	if (!normalized) return "https://generativelanguage.beqlee.icu";
-	try {
-		const url = new URL(normalized);
-		if (url.hostname.toLowerCase() !== "generativelanguage.googleapis.com") {
-			return normalized;
-		}
-		const target = new URL("https://generativelanguage.beqlee.icu");
-		url.protocol = target.protocol;
-		url.hostname = target.hostname;
-		url.port = target.port;
-		return url.toString().replace(/\/+$/, "");
-	} catch {
-		return normalized;
-	}
-}
-
-function normalizeGeminiCompatibleBaseForUpload(raw: string): string {
-	const trimmed = normalizeGeminiPublicBaseUrl(raw).trim().replace(/\/+$/, "");
-	if (!trimmed) return trimmed;
-	return trimmed
-		.replace(/\/openai\/v\d+(?:beta)?$/i, "")
-		.replace(/\/v\d+(?:beta)?\/openai$/i, "")
-		.replace(/\/openai$/i, "")
-		.replace(/\/v\d+(?:beta)?$/i, "");
-}
-
-function applyPublicVendorAuth(options: {
-	url: string;
-	headers: Record<string, string>;
-	apiKey: string;
-	auth: PublicVendorAuth | null;
-}): string {
-	let url = options.url;
-	const headers = options.headers;
-	const apiKey = options.apiKey;
-	const auth = options.auth;
-	if (auth?.authType === "none") return url;
-	if (auth?.authType === "query") {
-		const param = auth.authQueryParam || "key";
-		const u = new URL(url);
-		u.searchParams.set(param, apiKey);
-		return u.toString();
-	}
-	if (auth?.authType === "x-api-key") {
-		const header = auth.authHeader || "X-API-Key";
-		headers[header] = apiKey;
-		if (!auth.authHeader) headers["x-goog-api-key"] = apiKey;
-		return url;
-	}
-	const header = auth?.authHeader || "Authorization";
-	headers[header] = `Bearer ${apiKey}`;
-	return url;
-}
-
-async function uploadVideoToGeminiAndGetFileUri(options: {
-	c: any;
-	userId: string;
-	bytes: Uint8Array;
-	contentType: string;
-	displayName?: string;
-}): Promise<string> {
-	const { c, userId, bytes } = options;
-	const contentType = normalizeContentType(options.contentType || "video/mp4");
-	if (!/^video\//i.test(contentType)) {
-		throw new AppError("视频理解只支持 video/* MIME", {
-			status: 400,
-			code: "invalid_video_content_type",
-			details: { contentType },
-		});
-	}
-	if (!bytes.byteLength) {
-		throw new AppError("视频文件为空", {
-			status: 400,
-			code: "empty_video_file",
-		});
-	}
-	if (bytes.byteLength > PUBLIC_OSS_MAX_BYTES) {
-		throw new AppError("视频文件过大（最大 30MB）", {
-			status: 413,
-			code: "file_too_large",
-			details: { contentLength: bytes.byteLength, maxBytes: PUBLIC_OSS_MAX_BYTES },
-		});
-	}
-
-	const ctx = await resolveVendorContext(c, userId, "gemini");
-	const apiKey = String(ctx.apiKey || "").trim();
-	if (!apiKey) {
-		throw new AppError("未配置 Gemini API Key", {
-			status: 400,
-			code: "gemini_api_key_missing",
-		});
-	}
-
-	const auth = await resolvePublicVendorAuth(c, "gemini");
-	const base = normalizeGeminiCompatibleBaseForUpload(String(ctx.baseUrl || ""));
-	const uploadHeaders: Record<string, string> = {
-		Accept: "application/json",
-	};
-	let uploadUrl = `${base}/upload/v1beta/files`;
-	uploadUrl = applyPublicVendorAuth({
-		url: uploadUrl,
-		headers: uploadHeaders,
-		apiKey,
-		auth,
-	});
-
-	const form = new FormData();
-	const displayName = sanitizeUploadName(options.displayName || "") || `video-${Date.now()}`;
-	form.append(
-		"metadata",
-		new Blob([JSON.stringify({ file: { display_name: displayName } })], {
-			type: "application/json",
-		}),
-	);
-	form.append("file", new Blob([Buffer.from(bytes)], { type: contentType }), `${displayName}.mp4`);
-
-	const uploadRes = await fetch(uploadUrl, {
-		method: "POST",
-		headers: {
-			...uploadHeaders,
-			"X-Goog-Upload-Protocol": "multipart",
-		},
-		body: form,
-	});
-	const uploadJson = await uploadRes.json().catch(() => null);
-	if (!uploadRes.ok) {
-		throw new AppError(`Gemini 文件上传失败: ${uploadRes.status}`, {
-			status: 502,
-			code: "gemini_file_upload_failed",
-			details: { upstreamStatus: uploadRes.status, upstreamData: uploadJson },
-		});
-	}
-
-	const directUri =
-		(typeof uploadJson?.file?.uri === "string" && uploadJson.file.uri.trim()) ||
-		(typeof uploadJson?.uri === "string" && uploadJson.uri.trim()) ||
-		"";
-	if (directUri) return directUri;
-
-	const fileName =
-		(typeof uploadJson?.file?.name === "string" && uploadJson.file.name.trim()) ||
-		(typeof uploadJson?.name === "string" && uploadJson.name.trim()) ||
-		"";
-	if (!fileName) {
-		throw new AppError("Gemini 上传成功但未返回 file uri/name", {
-			status: 502,
-			code: "gemini_file_uri_missing",
-			details: { upstreamData: uploadJson },
-		});
-	}
-
-	const getHeaders: Record<string, string> = { Accept: "application/json" };
-	let getUrl = `${base}/v1beta/${fileName.replace(/^\/+/, "")}`;
-	getUrl = applyPublicVendorAuth({ url: getUrl, headers: getHeaders, apiKey, auth });
-
-	const getRes = await fetch(getUrl, { method: "GET", headers: getHeaders });
-	const getJson = await getRes.json().catch(() => null);
-	if (!getRes.ok) {
-		throw new AppError(`Gemini 文件查询失败: ${getRes.status}`, {
-			status: 502,
-			code: "gemini_file_get_failed",
-			details: { upstreamStatus: getRes.status, upstreamData: getJson },
-		});
-	}
-	const uri =
-		(typeof getJson?.uri === "string" && getJson.uri.trim()) ||
-		(typeof getJson?.file?.uri === "string" && getJson.file.uri.trim()) ||
-		"";
-	if (!uri) {
-		throw new AppError("Gemini 文件查询未返回 uri", {
-			status: 502,
-			code: "gemini_file_uri_missing",
-			details: { upstreamData: getJson },
-		});
-	}
-	return uri;
-}
 
 function requirePublicUserId(c: any): string {
 	const userId = c.get("userId");
@@ -1071,7 +820,6 @@ registerPublicAgentsEvalWorkspaceRoutes(publicApiRouter);
 registerPublicAgentsToolBridgeRoutes(publicApiRouter);
 registerStoryboardRecipeRoutes(publicApiRouter);
 registerStoryboardProfileRoutes(publicApiRouter);
-registerPublicCodexWorkerRoutes(publicApiRouter);
 
 // 用量自查：第三方持 tc_sk_* 即可查询「这把 key」自己的用量（作用域严格限于当前 key）。
 // 账户级总余额 / 跨 key 汇总 / key 的创建吊销仍只在网页端。
@@ -1616,6 +1364,19 @@ function sanitizePublicTaskPayload(value: unknown, fieldName = "", depth = 0): u
 		out[key] = sanitizePublicTaskPayload(child, key, depth + 1);
 	}
 	return out;
+}
+
+// 号池内部字段（账号标识与包装后的完整提示词）不进入公开任务结果。
+function stripMusePoolInternalResultFields(result: unknown): unknown {
+	if (!result || typeof result !== "object") return result;
+	const src = result as Record<string, unknown>;
+	const raw = src.raw;
+	if (!raw || typeof raw !== "object" || Array.isArray(raw)) return result;
+	const rawRecord = raw as Record<string, unknown>;
+	const response = rawRecord.response;
+	if (!response || typeof response !== "object" || Array.isArray(response)) return result;
+	const { account: _account, api_prompt: _apiPrompt, ...safeResponse } = response as Record<string, unknown>;
+	return { ...src, raw: { ...rawRecord, response: safeResponse } };
 }
 
 function sanitizePublicTaskResult(result: unknown): unknown {
@@ -2163,1097 +1924,6 @@ publicApiRouter.openapi(PublicOssUploadOpenApiRoute, async (c) => {
 	);
 });
 
-function extractTaskText(result: any): string {
-	const raw = result?.raw || {};
-	const resultText = typeof result?.text === "string" ? result.text.trim() : "";
-	if (resultText) return resultText;
-	const direct = typeof raw?.text === "string" ? raw.text.trim() : "";
-	if (direct) return direct;
-	const nested = typeof raw?.response?.text === "string" ? raw.response.text.trim() : "";
-	if (nested) return nested;
-	const outputTextDirect =
-		typeof raw?.response?.output_text === "string"
-			? raw.response.output_text.trim()
-			: typeof raw?.output_text === "string"
-				? raw.output_text.trim()
-				: "";
-	if (outputTextDirect) return outputTextDirect;
-	const outputTextArray = Array.isArray(raw?.response?.output_text)
-		? raw.response.output_text
-				.filter((item: any) => typeof item === "string")
-				.join("")
-				.trim()
-		: "";
-	if (outputTextArray) return outputTextArray;
-	const choiceContent =
-		typeof raw?.response?.choices?.[0]?.message?.content === "string"
-			? raw.response.choices[0].message.content.trim()
-			: "";
-	if (choiceContent) return choiceContent;
-	const geminiCandidatesText = Array.isArray(raw?.response?.candidates)
-		? raw.response.candidates
-				.flatMap((candidate: any) =>
-					Array.isArray(candidate?.content?.parts) ? candidate.content.parts : [],
-				)
-				.map((part: any) => (typeof part?.text === "string" ? part.text : ""))
-				.join("")
-				.trim()
-		: "";
-	if (geminiCandidatesText) return geminiCandidatesText;
-	return "";
-}
-
-const PublicVideoUnderstandOpenApiRoute = createRoute({
-	method: "post",
-	path: "/video/understand",
-	tags: [PUBLIC_TAG],
-	summary: "视频理解 /public/video/understand",
-	description:
-		"显式视频理解接口。内部走统一任务入口 kind=chat，并透传 videoFileUri/videoMimeType 到上游多模态模型。服务端固定请求 Muse 号池，外部传入 vendor/vendorCandidates 会被忽略。",
-	request: {
-		body: {
-			required: true,
-			content: {
-				"application/json": {
-					schema: PublicVideoUnderstandRequestSchema,
-					example: {
-						prompt: "请总结视频内容并给出 5 道题（含答案）。",
-						videoUrl: "https://example.com/sample.mp4",
-						videoMimeType: "video/mp4",
-						modelAlias: "gemini-3-flash-preview",
-					},
-				},
-			},
-		},
-	},
-	responses: {
-		200: {
-			description: "OK",
-			content: {
-				"application/json": {
-					schema: PublicVideoUnderstandResponseSchema,
-				},
-			},
-		},
-		400: {
-			description: "Invalid request body",
-			content: {
-				"application/json": {
-					schema: PublicValidationErrorSchema,
-					example: { error: "Invalid request body", issues: [] },
-				},
-			},
-		},
-		401: {
-			description: "Unauthorized (missing/invalid JWT or API key)",
-			content: { "application/json": { schema: PublicAppErrorSchema } },
-		},
-	},
-});
-
-publicApiRouter.openapi(PublicVideoUnderstandOpenApiRoute, async (c) => {
-	const userId = requirePublicUserId(c);
-	const input = c.req.valid("json");
-	const rawFileUri =
-		typeof input.videoFileUri === "string" ? input.videoFileUri.trim() : "";
-	const rawVideoUrl = typeof input.videoUrl === "string" ? input.videoUrl.trim() : "";
-	const rawVideoData = typeof input.videoData === "string" ? input.videoData.trim() : "";
-	const normalizedVideoMimeType =
-		typeof input.videoMimeType === "string" && input.videoMimeType.trim()
-			? normalizeContentType(input.videoMimeType)
-			: "video/mp4";
-
-	const videoFileUri = rawFileUri
-		? rawFileUri
-		: await (async () => {
-				if (rawVideoData) {
-					const parsed = decodeDataUrl(rawVideoData);
-					if (!parsed) {
-						throw new AppError("videoData 格式无效，必须为 data:video/*;base64,...", {
-							status: 400,
-							code: "invalid_video_data_url",
-						});
-					}
-					return uploadVideoToGeminiAndGetFileUri({
-						c,
-						userId,
-						bytes: parsed.bytes,
-						contentType: parsed.contentType || normalizedVideoMimeType,
-						displayName: "video-understand",
-					});
-				}
-				if (rawVideoUrl) {
-					const fetched = await readBodyFromSourceUrl(rawVideoUrl);
-					const contentType = /^video\//i.test(fetched.contentType)
-						? fetched.contentType
-						: normalizedVideoMimeType;
-					return uploadVideoToGeminiAndGetFileUri({
-						c,
-						userId,
-						bytes: fetched.bytes,
-						contentType,
-						displayName: "video-understand",
-					});
-				}
-				throw new AppError("videoFileUri / videoUrl / videoData 至少提供一个", {
-					status: 400,
-					code: "video_source_missing",
-				});
-			})();
-	const request = {
-		kind: "chat" as const,
-		prompt: input.prompt,
-		extras: {
-			videoFileUri,
-			videoMimeType: normalizedVideoMimeType,
-			...(typeof input.modelAlias === "string" && input.modelAlias.trim()
-				? { modelAlias: input.modelAlias.trim() }
-				: {}),
-			...(typeof input.modelKey === "string" && input.modelKey.trim()
-				? { modelKey: input.modelKey.trim() }
-				: {}),
-			...(typeof input.systemPrompt === "string" && input.systemPrompt.trim()
-				? { systemPrompt: input.systemPrompt.trim() }
-				: {}),
-			...(typeof input.temperature === "number"
-				? { temperature: input.temperature }
-				: {}),
-		},
-	};
-
-	const { vendor, result } = await runPublicTask(c, userId, {
-		request,
-	});
-	return c.json(
-		PublicVideoUnderstandResponseSchema.parse({
-			id: result.id,
-			vendor,
-			text: extractTaskText(result),
-			result,
-		}),
-		200,
-	);
-});
-
-function isPublicTaskKindSupported(kind: string): boolean {
-	const k = (kind || "").trim();
-	return (
-		k === "text_to_image" ||
-		k === "image_edit" ||
-		k === "text_to_video" ||
-			 k === "image_to_video" ||
-			 k === "video_edit" ||
-		k === "chat" ||
-		k === "prompt_refine" ||
-		k === "image_to_prompt"
-	);
-}
-
-function pickAutoVendorsForKind(
-	kind: string,
-	enabledSystemVendors: Set<string>,
-	extras?: Record<string, any> | null,
-): string[] {
-	const hasReferenceImages = (() => {
-		const refs = Array.isArray((extras as any)?.referenceImages)
-			? (extras as any).referenceImages
-			: [];
-		return refs.some((v: any) => typeof v === "string" && v.trim());
-	})();
-	const k = (kind || "").trim();
-	if (!isPublicTaskKindSupported(k)) return [];
-	const allowAgents = k === "chat" || k === "prompt_refine";
-	const enabled = enabledSystemVendors || new Set<string>();
-	const available = Array.from(enabled.values())
-		.map((v) => normalizeDispatchVendor(v))
-		.filter((v): v is string => !!v && (allowAgents || v !== "agents"))
-		.sort((a, b) => a.localeCompare(b));
-	const availableSet = new Set(available);
-	if (k === "image_to_prompt" && availableSet.has(MUSE_POOL_VENDOR)) {
-		return [MUSE_POOL_VENDOR];
-	}
-	const preferredOrder =
-		k === "chat" && hasReferenceImages
-			? ["agents", "apimart", "gemini", "openai", "yunwu"]
-			: [
-					"agents",
-					"apimart",
-					"gemini",
-					"openai",
-					"yunwu",
-					"qwen",
-					"anthropic",
-					"veo",
-			  ];
-	const prioritized = preferredOrder.filter(
-		(v) => availableSet.has(v) && (allowAgents || v !== "agents"),
-	);
-	const rest = available.filter((v) => !prioritized.includes(v));
-	return Array.from(new Set([...prioritized, ...rest]).values());
-}
-
-type PublicVendorRoutingPriority = Record<string, string[]>;
-
-let cachedPublicVendorRoutingPriority: { raw: string; priority: PublicVendorRoutingPriority } | null =
-	null;
-
-function readPublicVendorRoutingPriority(c: any): PublicVendorRoutingPriority {
-	const raw =
-		typeof c?.env?.PUBLIC_VENDOR_ROUTING === "string" ? c.env.PUBLIC_VENDOR_ROUTING : "";
-	const cached = cachedPublicVendorRoutingPriority;
-	if (cached && cached.raw === raw) {
-		return cached.priority;
-	}
-
-	const empty: PublicVendorRoutingPriority = {};
-	if (!raw || !raw.trim()) {
-		cachedPublicVendorRoutingPriority = { raw, priority: empty };
-		return empty;
-	}
-
-	try {
-		const parsed = JSON.parse(raw);
-		const root =
-			parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as any) : null;
-		const priorityRaw =
-			root && root.priority && typeof root.priority === "object" && !Array.isArray(root.priority)
-				? (root.priority as any)
-				: root;
-		if (!priorityRaw || typeof priorityRaw !== "object" || Array.isArray(priorityRaw)) {
-			cachedPublicVendorRoutingPriority = { raw, priority: empty };
-			return empty;
-		}
-
-		const priority: PublicVendorRoutingPriority = {};
-		for (const [keyRaw, value] of Object.entries(priorityRaw)) {
-			const key = String(keyRaw || "").trim();
-			if (!key) continue;
-			const list = Array.isArray(value)
-				? value
-						.map((v) => (typeof v === "string" ? v.trim() : ""))
-						.filter(Boolean)
-				: typeof value === "string"
-					? value
-							.split(",")
-							.map((v) => v.trim())
-							.filter(Boolean)
-					: [];
-			if (!list.length) continue;
-			priority[key] = list;
-		}
-
-		cachedPublicVendorRoutingPriority = { raw, priority };
-		return priority;
-	} catch {
-		cachedPublicVendorRoutingPriority = { raw, priority: empty };
-		return empty;
-	}
-}
-
-function uniqNormalizedVendors(input: string[]): string[] {
-	const out: string[] = [];
-	const seen = new Set<string>();
-	for (const item of input) {
-		const v = normalizeDispatchVendor(item);
-		if (!v || seen.has(v)) continue;
-		seen.add(v);
-		out.push(v);
-	}
-	return out;
-}
-
-function resolvePublicVendorPriorityList(
-	c: any,
-	taskKind: string | null | undefined,
-): string[] {
-	const config = readPublicVendorRoutingPriority(c);
-	const kind = typeof taskKind === "string" ? taskKind.trim() : "";
-	if (!kind) return [];
-
-	const catalogKind = resolveCatalogKindForTaskKind(kind);
-	const raw =
-		(Array.isArray(config[kind]) && config[kind]) ||
-		(catalogKind && Array.isArray(config[catalogKind]) ? config[catalogKind] : null) ||
-		(Array.isArray(config.default) && config.default) ||
-		(Array.isArray(config["*"]) && config["*"]) ||
-		[];
-	return uniqNormalizedVendors(raw);
-}
-
-function reorderCandidatesByVendorOrder(candidates: string[], order: string[]): string[] {
-	if (candidates.length <= 1) return candidates.slice();
-	const normalizedOrder = uniqNormalizedVendors(order);
-	if (!normalizedOrder.length) return candidates.slice();
-
-	const used = new Set<number>();
-	const out: string[] = [];
-	for (const preferredVendor of normalizedOrder) {
-		const idx = candidates.findIndex((candidate, i) => {
-			if (used.has(i)) return false;
-			return normalizeDispatchVendor(candidate) === preferredVendor;
-		});
-		if (idx >= 0) {
-			used.add(idx);
-			out.push(candidates[idx]!);
-		}
-	}
-	for (let i = 0; i < candidates.length; i += 1) {
-		if (!used.has(i)) out.push(candidates[i]!);
-	}
-	return out;
-}
-
-function resolvePinnedVendorsForPublicRequest(request: any): string[] {
-	const kind = typeof request?.kind === "string" ? request.kind.trim() : "";
-	if (!kind) return [];
-
-	if (kind === "chat" || kind === "prompt_refine") {
-		// If agents bridge is enabled, it will be included in enabledSystemVendors and tried first.
-		// Otherwise it will be filtered out and have no effect.
-		return ["agents"];
-	}
-
-	const extras = (request?.extras || {}) as Record<string, any>;
-
-	if (kind === "text_to_image" || kind === "image_edit") {
-		const pinned: string[] = [];
-
-		const modelAliasRaw =
-			typeof extras?.modelAlias === "string" && extras.modelAlias.trim()
-				? extras.modelAlias.trim()
-				: "";
-		if (/^nano-banana/i.test(modelAliasRaw)) {
-			// Nano Banana 默认优先走 gemini（grsai draw / 官方 Banana 能力），降低 apimart 线路抖动影响。
-			pinned.push("gemini");
-		}
-
-		const width = typeof request?.width === "number" ? request.width : null;
-		const height = typeof request?.height === "number" ? request.height : null;
-		const wantsStrictSize =
-			(typeof width === "number" && Number.isFinite(width) && width > 0) ||
-			(typeof height === "number" && Number.isFinite(height) && height > 0);
-		if (wantsStrictSize) pinned.unshift("qwen");
-
-		return pinned;
-	}
-
-	return [];
-}
-
-// 号池中转配置就绪后，hono-api 已知的全部 vendor 标签都视为「可调度」：请求统一
-// 直连 Muse 号池，由 modelKey 选择模型；hono-api 的 vendor 标签只用于计费与指标分组。
-// 历史标签（客户端节点里已保存的 vendor）因此无需迁移即可继续提交。
-const MUSE_POOL_RELAY_VENDOR_TAGS: readonly string[] = [
-	MUSE_POOL_VENDOR,
-	"anthropic",
-	"apimart",
-	"ark",
-	"beqlee",
-	"comfly",
-	"dmxapi",
-	"gemini",
-	"openai",
-	"qwen",
-	"tuzi",
-	"veo",
-	"volcengine",
-	"wuyinkeji",
-	"yunwu",
-];
-
-async function listEnabledSystemVendors(c: any): Promise<Set<string>> {
-	const enabledVendors = new Set<string>();
-
-	if (isMusePoolRelayConfigured(c)) {
-		for (const tag of MUSE_POOL_RELAY_VENDOR_TAGS) {
-			const v = normalizeDispatchVendor(tag);
-			if (v) enabledVendors.add(v);
-		}
-	}
-
-	if (isAgentsBridgeEnabled(c as any)) enabledVendors.add("agents");
-
-	return enabledVendors;
-}
-
-function isMusePoolRelayConfigured(c: any): boolean {
-	return readMusePoolRelay(c?.env) !== null;
-}
-
-async function listEnabledUserVendors(c: any, userId: string): Promise<Set<string>> {
-	const enabled = new Set<string>();
-	const uid = typeof userId === "string" ? userId.trim() : "";
-	if (!uid) return enabled;
-
-	// 1) User proxy configs (proxy_providers)
-	try {
-		const rows = await getPrismaClient().proxy_providers.findMany({
-			where: { owner_id: uid, enabled: 1 },
-			select: { vendor: true, enabled_vendors: true },
-		});
-
-		for (const row of rows) {
-			const vendorRaw = typeof row?.vendor === "string" ? row.vendor.trim() : "";
-			const vendor = normalizeDispatchVendor(vendorRaw);
-			if (vendor) enabled.add(vendor);
-
-			const enabledVendorsRaw =
-				typeof row?.enabled_vendors === "string" ? row.enabled_vendors.trim() : "";
-			if (enabledVendorsRaw) {
-				try {
-					const parsed = JSON.parse(enabledVendorsRaw);
-					if (Array.isArray(parsed)) {
-						for (const item of parsed) {
-							const v = normalizeDispatchVendor(typeof item === "string" ? item : "");
-							if (v) enabled.add(v);
-						}
-					}
-				} catch {
-					// ignore malformed json
-				}
-			}
-		}
-	} catch {
-		// best-effort only
-	}
-
-	// 2) User-owned model tokens (model_providers + model_tokens)
-	try {
-		const rows = await getPrismaClient().model_tokens.findMany({
-			where: {
-				user_id: uid,
-				enabled: 1,
-				model_providers: { owner_id: uid },
-			},
-			select: { model_providers: { select: { vendor: true } } },
-			distinct: ["provider_id"],
-		});
-		for (const row of rows) {
-			const vendorRaw =
-				typeof row.model_providers?.vendor === "string"
-					? row.model_providers.vendor.trim()
-					: "";
-			const vendor = normalizeDispatchVendor(vendorRaw);
-			if (vendor) enabled.add(vendor);
-		}
-	} catch {
-		// best-effort only
-	}
-
-	// 3) Shared tokens pool (cross-user)
-	try {
-		const nowIso = new Date().toISOString();
-		const rows = await getPrismaClient().model_tokens.findMany({
-			where: {
-				shared: 1,
-				enabled: 1,
-				OR: [
-					{ shared_disabled_until: null },
-					{ shared_disabled_until: { lt: nowIso } },
-				],
-			},
-			select: { model_providers: { select: { vendor: true } } },
-			distinct: ["provider_id"],
-		});
-		for (const row of rows) {
-			const vendorRaw =
-				typeof row.model_providers?.vendor === "string"
-					? row.model_providers.vendor.trim()
-					: "";
-			const vendor = normalizeDispatchVendor(vendorRaw);
-			if (vendor) enabled.add(vendor);
-		}
-	} catch {
-		// best-effort only
-	}
-
-	// Never include agents from user config (agents bridge is a separate runtime flag).
-	enabled.delete("agents");
-	return enabled;
-}
-
-function filterVendorsByEnabledSystemConfig(
-	candidates: string[],
-	enabledSystemVendors: Set<string>,
-): string[] {
-	const output: string[] = [];
-	for (const candidate of candidates) {
-		const v = normalizeDispatchVendor(candidate);
-		if (!v) continue;
-		if (!enabledSystemVendors.has(v)) continue;
-		if (!output.includes(candidate)) output.push(candidate);
-	}
-	return output;
-}
-
-function resolveCatalogKindForTaskKind(
-	taskKind: string | null | undefined,
-): "text" | "image" | "video" | null {
-	const k = (taskKind || "").trim();
-	if (!k) return null;
-	if (k === "chat" || k === "prompt_refine" || k === "image_to_prompt") return "text";
-	if (k === "text_to_image" || k === "image_edit") return "image";
-	if (k === "text_to_video" || k === "image_to_video" || k === "video_edit") return "video";
-	return null;
-}
-
-function isCatalogModelKindCompatibleForTaskKind(
-	taskKind: string | null | undefined,
-	modelKind: string | null | undefined,
-): boolean {
-	const expectedKind = resolveCatalogKindForTaskKind(taskKind);
-	const kindRaw = typeof modelKind === "string" ? modelKind.trim() : "";
-	if (!expectedKind || !kindRaw) return true;
-	if (kindRaw === expectedKind) return true;
-	return taskKind?.trim() === "image_to_prompt" && expectedKind === "text" && kindRaw === "image";
-}
-
-async function rankVendorsByRecentPerformance(
-	c: any,
-	userId: string,
-	taskKind: string | null | undefined,
-	vendorCandidates: string[],
-): Promise<string[]> {
-	if (!vendorCandidates.length) return [];
-	const deduped = Array.from(
-		new Set(vendorCandidates.map((v) => normalizeDispatchVendor(v)).filter(Boolean)),
-	);
-	if (deduped.length <= 1) return deduped;
-
-	const taskKindFilter = typeof taskKind === "string" && taskKind.trim() ? taskKind.trim() : null;
-	const isVideoTaskKind =
-		taskKindFilter === "text_to_video" || taskKindFilter === "image_to_video" || taskKindFilter === "video_edit";
-
-	try {
-		await ensureVendorCallLogsSchema(c.env.DB);
-	} catch {
-		return deduped;
-	}
-
-	const scoreVendor = async (vendor: string) => {
-		const v = normalizeDispatchVendor(vendor);
-		if (!v) return { vendor, rate: 0.5, total: 0, avgMs: Number.POSITIVE_INFINITY };
-		try {
-			const sinceIso = new Date(
-				Date.now() - 7 * 24 * 60 * 60 * 1000,
-			).toISOString();
-			const rows = await getPrismaClient().vendor_api_call_logs.findMany({
-				where: {
-					user_id: userId,
-					vendor: v,
-					status: { in: ["succeeded", "failed"] },
-					finished_at: { not: null },
-					...(taskKindFilter ? { task_kind: taskKindFilter } : {}),
-					...(!isVideoTaskKind ? { finished_at: { gte: sinceIso } } : {}),
-				},
-				select: { status: true, duration_ms: true },
-			});
-
-			const total = rows.length;
-			const success = rows.filter((row) => row.status === "succeeded").length;
-			const successDurations = rows
-				.filter((row) => row.status === "succeeded")
-				.map((row) => row.duration_ms)
-				.filter(
-					(duration): duration is number =>
-						typeof duration === "number" && Number.isFinite(duration),
-				);
-			const avgMs =
-				successDurations.length > 0
-					? successDurations.reduce((sum, duration) => sum + duration, 0) /
-						successDurations.length
-					: Number.POSITIVE_INFINITY;
-			const rate = (success + 1) / (total + 2); // Laplace smoothing
-			return { vendor: v, rate, total, avgMs };
-		} catch {
-			return { vendor: v, rate: 0.5, total: 0, avgMs: Number.POSITIVE_INFINITY };
-		}
-	};
-
-	const scored = await Promise.all(deduped.map((v) => scoreVendor(v)));
-
-	if (isVideoTaskKind) {
-		const MIN_CALLS_PER_VENDOR = 100;
-		const isWarm = scored.every((s) => s.total >= MIN_CALLS_PER_VENDOR);
-		if (!isWarm) return deduped;
-
-		const sorted = scored.sort((a, b) => {
-			if (b.rate !== a.rate) return b.rate - a.rate;
-			if (a.avgMs !== b.avgMs) return a.avgMs - b.avgMs;
-			if (b.total !== a.total) return b.total - a.total;
-			return a.vendor.localeCompare(b.vendor);
-		});
-		return sorted.map((s) => s.vendor);
-	}
-
-	const enriched = scored.map((s) => ({
-		...s,
-		// Prefer faster expected time-to-success (avgMs / successRate), then more reliable.
-		expectedMs:
-			s.avgMs === Number.POSITIVE_INFINITY
-				? Number.POSITIVE_INFINITY
-				: s.avgMs / Math.max(0.001, s.rate),
-	}));
-	const sorted = enriched.sort((a, b) => {
-		if (a.expectedMs !== b.expectedMs) return a.expectedMs - b.expectedMs;
-		if (b.rate !== a.rate) return b.rate - a.rate;
-		if (a.avgMs !== b.avgMs) return a.avgMs - b.avgMs;
-		if (b.total !== a.total) return b.total - a.total;
-		return a.vendor.localeCompare(b.vendor);
-	});
-	return sorted.map((s) => s.vendor);
-}
-
-async function resolvePreferredVendorFromModelCatalog(
-	c: any,
-	taskKind: string | null | undefined,
-	extras: Record<string, any>,
-	vendorCandidates: string[],
-): Promise<string | null> {
-	const raw =
-		typeof extras?.modelKey === "string" && extras.modelKey.trim()
-			? extras.modelKey.trim()
-			: "";
-	if (!raw) return null;
-
-	const eligibleVendorKeys = await listEligibleVendorKeysByModelKey(
-		c as AppContext,
-		taskKind,
-		raw,
-	);
-	if (!eligibleVendorKeys.size) return null;
-
-	for (const candidateVendor of vendorCandidates) {
-		const normalized = normalizeDispatchVendor(candidateVendor);
-		if (normalized && eligibleVendorKeys.has(normalized)) return normalized;
-	}
-
-	// Fall back to deterministic pick to preserve legacy behavior
-	// (modelKey may map to vendors outside the default candidate list).
-	const sorted = Array.from(eligibleVendorKeys.values()).sort((a, b) =>
-		a.localeCompare(b),
-	);
-	return sorted[0] || null;
-}
-
-async function resolveVendorModelKeyMapByExactModelKey(
-	c: AppContext,
-	taskKind: string | null | undefined,
-	modelKeyRaw: string,
-): Promise<Map<string, string>> {
-	const raw = String(modelKeyRaw || "").trim();
-	if (!raw) return new Map<string, string>();
-
-	const candidates = Array.from(
-		new Set([raw, raw.startsWith("models/") ? raw.slice(7) : ""]).values(),
-	).filter(Boolean);
-
-	for (const modelKey of candidates) {
-		try {
-			const rows = await listCatalogModelsByModelKey(c.env.DB, modelKey);
-			if (!rows.length) continue;
-
-			const vendorModelKeyMap = new Map<string, string>();
-			for (const row of rows) {
-				if (!row) continue;
-				if (Number(row.enabled ?? 1) === 0) continue;
-				if (!isCatalogModelKindCompatibleForTaskKind(taskKind, row.kind)) continue;
-				const vendorKeyRaw =
-					typeof row.vendor_key === "string" ? row.vendor_key.trim() : "";
-				const vendorKey = normalizeDispatchVendor(vendorKeyRaw);
-				const resolvedModelKey =
-					typeof row.model_key === "string" ? row.model_key.trim() : "";
-				if (!vendorKey || !resolvedModelKey) continue;
-				if (!vendorModelKeyMap.has(vendorKey)) {
-					vendorModelKeyMap.set(vendorKey, resolvedModelKey);
-				}
-			}
-
-			if (vendorModelKeyMap.size) return vendorModelKeyMap;
-		} catch {
-			continue;
-		}
-	}
-
-	return new Map<string, string>();
-}
-
-async function listEligibleVendorKeysByModelKey(
-	c: AppContext,
-	taskKind: string | null | undefined,
-	modelKeyRaw: string,
-): Promise<Set<string>> {
-	const vendorModelKeyMap = await resolveVendorModelKeyMapByExactModelKey(
-		c,
-		taskKind,
-		modelKeyRaw,
-	);
-	return new Set<string>(vendorModelKeyMap.keys());
-}
-
-type ResolvedPublicTaskVendors = {
-	vendorRaw: string;
-	enabledSystemVendors: Set<string>;
-	rawCandidates: string[];
-	vendorCandidates: string[];
-	modelAliasRaw: string;
-	aliasMap: Map<string, string> | null;
-	exactModelKeyMap: Map<string, string>;
-};
-
-export async function resolvePublicTaskVendors(
-	c: any,
-	userId: string,
-	inputVendor: unknown,
-	request: any,
-	inputVendorCandidates?: unknown,
-): Promise<ResolvedPublicTaskVendors> {
-	const extras = (request?.extras || {}) as Record<string, any>;
-	const taskKind = typeof request?.kind === "string" ? request.kind.trim() : "";
-	const vendorRaw = ((typeof inputVendor === "string" ? inputVendor : "") || "auto")
-		.trim()
-		.toLowerCase();
-	const enabledSystemVendors = await listEnabledSystemVendors(c);
-	const enabledUserVendors = await (async () => {
-		const kind = typeof request?.kind === "string" ? request.kind.trim() : "";
-		if (!kind) return new Set<string>();
-		if (kind === "chat" || kind === "prompt_refine") return new Set<string>();
-		return await listEnabledUserVendors(c, userId);
-	})();
-	const enabledVendors =
-		enabledUserVendors.size > 0
-			? new Set<string>([
-					...Array.from(enabledSystemVendors.values()),
-					...Array.from(enabledUserVendors.values()),
-				])
-			: enabledSystemVendors;
-	const isAutoVendor = vendorRaw === "auto";
-	const explicitVendor = !isAutoVendor ? normalizeDispatchVendor(vendorRaw) : "";
-	if (explicitVendor && !enabledVendors.has(explicitVendor)) {
-		const message =
-			explicitVendor === "agents"
-				? "Agents（vendor=agents）未启用：请配置 AGENTS_BRIDGE_BASE_URL，或在开发环境启用/默认自动拉起（AGENTS_BRIDGE_AUTOSTART=1）。"
-				: "该厂商已禁用或未配置（系统级）";
-		throw new AppError(message, {
-			status: 400,
-			code: "vendor_disabled",
-			details: {
-				vendorRaw: vendorRaw || null,
-				vendor: explicitVendor,
-				systemEnabledVendors: Array.from(enabledSystemVendors.values()),
-				userEnabledVendors:
-					enabledUserVendors.size > 0 ? Array.from(enabledUserVendors.values()) : [],
-			},
-		});
-	}
-
-	const modelKeyRaw =
-		typeof extras?.modelKey === "string" && extras.modelKey.trim()
-			? extras.modelKey.trim()
-			: "";
-
-	let modelAliasRaw =
-		typeof extras?.modelAlias === "string" && extras.modelAlias.trim()
-			? extras.modelAlias.trim()
-			: "";
-
-	const vendorCandidatesHint = (() => {
-		if (!isAutoVendor) return [];
-		if (!Array.isArray(inputVendorCandidates) || !inputVendorCandidates.length) return [];
-		const seen = new Set<string>();
-		const out: string[] = [];
-		for (const item of inputVendorCandidates) {
-			if (typeof item !== "string") continue;
-			const normalized = normalizeDispatchVendor(item);
-			if (!normalized) continue;
-			if (seen.has(normalized)) continue;
-			seen.add(normalized);
-			out.push(normalized);
-		}
-		return out;
-	})();
-
-	const useMusePoolOnly =
-		taskKind === "image_to_prompt" && enabledVendors.has(MUSE_POOL_VENDOR);
-	const defaultAutoCandidates = useMusePoolOnly
-		? [MUSE_POOL_VENDOR]
-		: modelAliasRaw
-			? Array.from(enabledVendors.values()).sort((a, b) => a.localeCompare(b))
-			: pickAutoVendorsForKind(request.kind, enabledVendors, extras);
-	const rawCandidates = isAutoVendor
-		? vendorCandidatesHint.length
-			? vendorCandidatesHint
-			: defaultAutoCandidates
-		: [vendorRaw];
-	let vendorCandidates = isAutoVendor
-		? filterVendorsByEnabledSystemConfig(rawCandidates, enabledVendors)
-		: rawCandidates.filter((v) => !!normalizeDispatchVendor(v));
-
-	// For auto routing, vendorCandidates is only a hint.
-	// If hinted vendors are all unavailable, fall back to normal auto candidates
-	// instead of failing with no_enabled_vendor.
-	if (isAutoVendor && !vendorCandidates.length && vendorCandidatesHint.length) {
-		vendorCandidates = filterVendorsByEnabledSystemConfig(
-			defaultAutoCandidates,
-			enabledVendors,
-		);
-	}
-
-	const resolveAliasMap = async (modelAlias: string): Promise<Map<string, string>> => {
-		try {
-			const rows = await listCatalogModelsByModelAlias(c.env.DB, modelAlias);
-			const map = new Map<string, string>();
-			for (const row of rows) {
-				if (!row) continue;
-				if (Number((row as any).enabled ?? 1) === 0) continue;
-				if (!isCatalogModelKindCompatibleForTaskKind(taskKind, (row as any).kind)) continue;
-				const vendorKeyRaw =
-					typeof (row as any).vendor_key === "string"
-						? (row as any).vendor_key.trim()
-						: "";
-				const vendorKey = normalizeDispatchVendor(vendorKeyRaw);
-				if (!vendorKey) continue;
-				const modelKey =
-					typeof (row as any).model_key === "string"
-						? (row as any).model_key.trim()
-						: "";
-				if (!modelKey) continue;
-				if (!map.has(vendorKey)) map.set(vendorKey, modelKey);
-			}
-			return map;
-		} catch {
-			return new Map<string, string>();
-		}
-	};
-
-	const resolveExactModelKeyMap = async (candidate: string): Promise<Map<string, string>> => {
-		try {
-			return await resolveVendorModelKeyMapByExactModelKey(
-				c as AppContext,
-				taskKind,
-				candidate,
-			);
-		} catch {
-			return new Map<string, string>();
-		}
-	};
-
-	let aliasMap: Map<string, string> | null = null;
-	const exactModelKeyMap =
-		isAutoVendor && !modelAliasRaw && modelKeyRaw
-			? await resolveVendorModelKeyMapByExactModelKey(c as AppContext, taskKind, modelKeyRaw)
-			: new Map<string, string>();
-	const supportedVendorsByModelKey =
-		new Set<string>(exactModelKeyMap.keys());
-
-	if (modelAliasRaw) {
-		aliasMap = await resolveAliasMap(modelAliasRaw);
-		const aliasAsModelKeyMap = await resolveExactModelKeyMap(modelAliasRaw);
-		if (aliasAsModelKeyMap.size) {
-			const merged = new Map<string, string>(aliasMap ?? []);
-			for (const [vendorKey, exactModelKey] of aliasAsModelKeyMap.entries()) {
-				if (!merged.has(vendorKey)) merged.set(vendorKey, exactModelKey);
-			}
-			aliasMap = merged;
-		}
-	} else if (modelKeyRaw && supportedVendorsByModelKey.size === 0) {
-		// Backward/ergonomic compatibility: callers sometimes pass a public model alias via extras.modelKey.
-		// Only fall back to alias lookup when exact model_key matching found no eligible vendors.
-		const candidate = await resolveAliasMap(modelKeyRaw);
-		if (candidate.size) {
-			if (isAutoVendor) {
-				modelAliasRaw = modelKeyRaw;
-				aliasMap = candidate;
-			} else {
-				const explicitVendorKey = normalizeDispatchVendor(vendorRaw);
-				if (explicitVendorKey && candidate.has(explicitVendorKey)) {
-					modelAliasRaw = modelKeyRaw;
-					aliasMap = new Map([[explicitVendorKey, candidate.get(explicitVendorKey)!]]);
-				}
-			}
-		}
-	}
-
-	// Model management no longer lives in hono-api — the model_catalog_models
-	// table is consulted only as a hint to narrow the auto-vendor candidate set
-	// when it happens to have matching rows. When the catalog has nothing to
-	// say (alias not registered, or modelKey unknown to hono-api), we trust
-	// the caller and let the request flow through to the Muse pool, which is the
-	// authoritative source for model routing.
-	if (modelAliasRaw) {
-		// Keep the agents-bridge fast-path since that dispatch skips the pool relay entirely.
-		if (explicitVendor === "agents") {
-			vendorCandidates = ["agents"];
-			return {
-				vendorRaw,
-				enabledSystemVendors,
-				rawCandidates,
-				vendorCandidates,
-				modelAliasRaw,
-				aliasMap,
-				exactModelKeyMap,
-			};
-		}
-		if (aliasMap && aliasMap.size) {
-			const supported = vendorCandidates.filter((candidate) => {
-				const v = normalizeDispatchVendor(candidate);
-				return !!v && ((useMusePoolOnly && v === MUSE_POOL_VENDOR) || aliasMap.has(v));
-			});
-			if (supported.length) vendorCandidates = supported;
-		}
-	}
-
-	if (isAutoVendor && !modelAliasRaw && modelKeyRaw && supportedVendorsByModelKey.size) {
-		vendorCandidates = vendorCandidates.filter((candidate) => {
-			const v = normalizeDispatchVendor(candidate);
-			return (
-				!!v &&
-				((useMusePoolOnly && v === MUSE_POOL_VENDOR) ||
-					supportedVendorsByModelKey.has(v))
-			);
-		});
-	}
-
-	let preferredVendor: string | null = null;
-	if (isAutoVendor && !modelAliasRaw) {
-		preferredVendor = await resolvePreferredVendorFromModelCatalog(
-			c,
-			request.kind,
-			extras,
-			vendorCandidates,
-		);
-	}
-
-	if (isAutoVendor && vendorCandidates.length > 1) {
-		const pinnedVendors = uniqNormalizedVendors([
-			...(preferredVendor ? [preferredVendor] : []),
-			...resolvePinnedVendorsForPublicRequest(request),
-		]).filter((v) => enabledVendors.has(v));
-
-		const priorityVendors = resolvePublicVendorPriorityList(c, request?.kind ?? null);
-
-		const pinnedCandidates: string[] = [];
-		for (const v of pinnedVendors) {
-			const candidate = vendorCandidates.find(
-				(candidateVendor) => normalizeDispatchVendor(candidateVendor) === v,
-			);
-			if (candidate) pinnedCandidates.push(candidate);
-		}
-
-		const pinnedSet = new Set(pinnedVendors);
-		const restCandidates = vendorCandidates.filter(
-			(candidateVendor) => !pinnedSet.has(normalizeDispatchVendor(candidateVendor)),
-		);
-
-		if (priorityVendors.length) {
-			const orderedRest = reorderCandidatesByVendorOrder(restCandidates, priorityVendors);
-			const prioritySet = new Set(priorityVendors);
-			const prioritized: string[] = [];
-			const others: string[] = [];
-			for (const candidate of orderedRest) {
-				const v = normalizeDispatchVendor(candidate);
-				if (prioritySet.has(v)) prioritized.push(candidate);
-				else others.push(candidate);
-			}
-
-			const rankedOthers =
-				others.length > 1
-					? await rankVendorsByRecentPerformance(
-							c,
-							userId,
-							request?.kind ?? null,
-							others,
-						)
-					: others;
-
-			vendorCandidates = [...pinnedCandidates, ...prioritized, ...rankedOthers];
-		} else {
-			const rankedRest =
-				restCandidates.length > 1
-					? await rankVendorsByRecentPerformance(
-							c,
-							userId,
-							request?.kind ?? null,
-							restCandidates,
-						)
-					: restCandidates;
-			vendorCandidates = [...pinnedCandidates, ...rankedRest];
-		}
-	} else if (preferredVendor && enabledVendors.has(preferredVendor)) {
-		// Even without reranking, keep modelKey resolved vendor stable.
-		vendorCandidates = [
-			preferredVendor,
-			...vendorCandidates.filter(
-				(v) => normalizeDispatchVendor(v) !== normalizeDispatchVendor(preferredVendor),
-			),
-		];
-	}
-
-	if (!vendorCandidates.length) {
-		if (isAutoVendor && !isPublicTaskKindSupported(request?.kind)) {
-			return Promise.reject(
-				Object.assign(new Error("unsupported task kind"), {
-					status: 400,
-					code: "unsupported_task_kind",
-					details: { kind: request?.kind },
-				}),
-			);
-		}
-		if (!isAutoVendor && !rawCandidates.length) {
-			return Promise.reject(
-				Object.assign(new Error("unsupported task kind"), {
-					status: 400,
-					code: "unsupported_task_kind",
-					details: { kind: request?.kind },
-				}),
-			);
-		}
-		if (!isAutoVendor) {
-			throw new AppError("无效的 vendor 参数", {
-				status: 400,
-				code: "invalid_vendor",
-				details: { vendor: vendorRaw || null },
-			});
-		}
-		const enabled = Array.from(enabledSystemVendors.values());
-		const onlyAgents = enabled.length === 1 && enabledSystemVendors.has("agents");
-		const kind = typeof request?.kind === "string" ? request.kind.trim() : "";
-		const needsNonAgents = kind && kind !== "chat" && kind !== "prompt_refine";
-		const message =
-			onlyAgents && needsNonAgents
-				? `当前仅启用了 Agents（仅支持 chat/prompt_refine）。要运行 ${kind}，请在 /stats -> 模型管理（系统级）启用并配置 OpenAI/Gemini 等厂商 API Key。`
-				: "没有可用的全局厂商配置（请在 /stats -> 模型管理（系统级）启用并配置 API Key）";
-		throw new AppError(
-			message,
-			{
-				status: 400,
-				code: "no_enabled_vendor",
-				details: {
-					kind: request?.kind,
-					vendorRaw: vendorRaw || null,
-					rawCandidates,
-					systemEnabledVendors: Array.from(enabledSystemVendors.values()),
-					userEnabledVendors:
-						enabledUserVendors.size > 0 ? Array.from(enabledUserVendors.values()) : [],
-					modelKey:
-						typeof extras?.modelKey === "string" && extras.modelKey.trim()
-							? extras.modelKey.trim()
-							: null,
-				},
-			},
-		);
-	}
-
-	return {
-		vendorRaw,
-		enabledSystemVendors: enabledVendors,
-		rawCandidates,
-		vendorCandidates,
-		modelAliasRaw,
-		aliasMap,
-		exactModelKeyMap,
-	};
-}
 
 export async function runPublicTask(
 	c: any,
@@ -3660,7 +2330,7 @@ const PublicDrawOpenApiRoute = createRoute({
 					schema: PublicDrawRequestSchema,
 					example: {
 						kind: "text_to_image",
-						prompt: "一张电影感海报，中文“TapCanvas”，高细节，干净背景",
+						prompt: "一张电影感海报，中文“Somnia Studio”，高细节，干净背景",
 						extras: { modelAlias: "nano-banana-pro", aspectRatio: "1:1" },
 					},
 				},
@@ -3957,65 +2627,41 @@ publicApiRouter.post("/audio/speech", async (c) => {
 	const catalogModel = await requireSelectableAudioModel(c, body?.model, "speech");
 	const model = catalogModel.requestModelKey;
 
-	const isDoubao = isDoubaoSpeechModel(model);
-
-	// MiniMax：按实际计费字符动态计价；豆包语音：按秒计费（预留封顶，结算实际时长）。
-	const required = isDoubao ? doubaoSpeechReserveCeiling() : computeSpeechCredits(model, text);
+	// 豆包语音按秒计费：先按封顶时长预留，结算时释放差额。
 	const reservation = await requireSufficientTeamCredits(c, userId, {
-		required,
+		required: doubaoSpeechReserveCeiling(),
 		taskKind: "text_to_audio",
 		vendor: "muse_pool",
 		modelKey: model,
 	});
 
 	try {
-		if (isDoubao) {
-			const result = await synthesizeDoubaoSpeechToStorage(c, userId, {
-				text,
-				model,
-				voiceId: typeof body?.voiceId === "string" ? body.voiceId : null,
-				speechRate: typeof body?.speechRate === "number" ? body.speechRate : null,
-				pitchRate: typeof body?.pitchRate === "number" ? body.pitchRate : null,
-				loudnessRate: typeof body?.loudnessRate === "number" ? body.loudnessRate : null,
-				sampleRate: typeof body?.sampleRate === "number" ? body.sampleRate : null,
-				responseFormat:
-					typeof body?.responseFormat === "string" ? body.responseFormat : null,
-				referenceAudioUrls: Array.isArray(body?.referenceAudioUrls)
-					? body.referenceAudioUrls
-					: null,
-				referenceImageUrl:
-					typeof body?.referenceImageUrl === "string" ? body.referenceImageUrl : null,
-			});
-			if (reservation) {
-				// 按实际时长结算（不足封顶部分自动释放）；时长缺失则保守按封顶。
-				const actual =
-					typeof result.durationSec === "number" && result.durationSec > 0
-						? computeDoubaoSpeechCredits(result.durationSec)
-						: reservation.amount;
-				await settleTeamCreditsOnSuccess(c, userId, {
-					taskId: reservation.reservationTaskId,
-					taskKind: "text_to_audio",
-					amount: actual,
-					vendor: "muse_pool",
-					modelKey: model,
-				});
-			}
-			return c.json(result, 200);
-		}
-
-		const result = await synthesizeSpeechToStorage(c, userId, {
+		const result = await synthesizeDoubaoSpeechToStorage(c, userId, {
 			text,
 			model,
 			voiceId: typeof body?.voiceId === "string" ? body.voiceId : null,
-			emotion: typeof body?.emotion === "string" ? body.emotion : null,
-			speed: typeof body?.speed === "number" ? body.speed : null,
-			soundEffects: Array.isArray(body?.soundEffects) ? body.soundEffects : null,
+			speechRate: typeof body?.speechRate === "number" ? body.speechRate : null,
+			pitchRate: typeof body?.pitchRate === "number" ? body.pitchRate : null,
+			loudnessRate: typeof body?.loudnessRate === "number" ? body.loudnessRate : null,
+			sampleRate: typeof body?.sampleRate === "number" ? body.sampleRate : null,
+			responseFormat:
+				typeof body?.responseFormat === "string" ? body.responseFormat : null,
+			referenceAudioUrls: Array.isArray(body?.referenceAudioUrls)
+				? body.referenceAudioUrls
+				: null,
+			referenceImageUrl:
+				typeof body?.referenceImageUrl === "string" ? body.referenceImageUrl : null,
 		});
 		if (reservation) {
+			// 按实际时长结算（不足封顶部分自动释放）；时长缺失则保守按封顶。
+			const actual =
+				typeof result.durationSec === "number" && result.durationSec > 0
+					? computeDoubaoSpeechCredits(result.durationSec)
+					: reservation.amount;
 			await settleTeamCreditsOnSuccess(c, userId, {
 				taskId: reservation.reservationTaskId,
 				taskKind: "text_to_audio",
-				amount: reservation.amount,
+				amount: actual,
 				vendor: "muse_pool",
 				modelKey: model,
 			});
@@ -4042,69 +2688,6 @@ publicApiRouter.post("/audio/speech", async (c) => {
 publicApiRouter.get("/audio/doubao-voices", async (c) => {
 	const voices = await listDoubaoSeedAudioVoices(c);
 	return c.json({ voices }, 200);
-});
-
-// 音乐生成（经号池中转；号池未提供音频模型时显式失败），同步 1-3 分钟。
-publicApiRouter.post("/audio/music", async (c) => {
-	const userId = requirePublicUserId(c);
-	let body: any;
-	try {
-		body = await c.req.json();
-	} catch {
-		return c.json({ error: "Invalid JSON body" }, 400);
-	}
-	const prompt = typeof body?.prompt === "string" ? body.prompt.trim() : "";
-	const lyrics = typeof body?.lyrics === "string" ? body.lyrics.trim() : "";
-	if (!prompt && !lyrics) return c.json({ error: "prompt or lyrics is required" }, 400);
-	const catalogModel = await requireSelectableAudioModel(c, body?.model, "music");
-	const model = catalogModel.requestModelKey;
-
-	// 音乐按次计价只接受 hono 自有定价行的价格；缺价显式失败。
-	const required = await resolveTeamCreditsCostForTask(c, {
-		taskKind: "text_to_audio",
-		modelKey: model,
-	});
-	const reservation = await requireSufficientTeamCredits(c, userId, {
-		required,
-		taskKind: "text_to_audio",
-		vendor: "muse_pool",
-		modelKey: model,
-	});
-
-	try {
-		const result = await generateMusicToStorage(c, userId, {
-			prompt,
-			lyrics: lyrics || null,
-			lyricsMode:
-				body?.lyricsMode === "custom" || body?.lyricsMode === "auto"
-					? body.lyricsMode
-					: "instrumental",
-			model,
-		});
-		if (reservation) {
-			await settleTeamCreditsOnSuccess(c, userId, {
-				taskId: reservation.reservationTaskId,
-				taskKind: "text_to_audio",
-				amount: reservation.amount,
-				vendor: "muse_pool",
-				modelKey: model,
-			});
-		}
-		return c.json(result, 200);
-	} catch (err) {
-		if (reservation) {
-			await releaseTeamCreditsOnFailure(c, userId, {
-				taskId: reservation.reservationTaskId,
-				taskKind: "text_to_audio",
-				vendor: "muse_pool",
-				modelKey: model,
-			});
-		}
-		return c.json(
-			{ error: "music generation failed", detail: String((err as Error)?.message || err) },
-			502,
-		);
-	}
 });
 
 // 把外部音轨（配音/旁白/BGM）合到视频上；视频流不转码，时长钉视频。
@@ -4211,7 +2794,7 @@ publicApiRouter.openapi(PublicFetchTaskResultOpenApiRoute, async (c) => {
 	return c.json(
 		PublicFetchTaskResultResponseSchema.parse({
 			vendor: outcome.vendor,
-			result: outcome.result,
+			result: stripMusePoolInternalResultFields(outcome.result),
 		}),
 		200,
 	);

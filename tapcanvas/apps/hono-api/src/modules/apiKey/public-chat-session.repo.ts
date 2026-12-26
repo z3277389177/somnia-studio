@@ -1,12 +1,16 @@
 import { createHash } from "node:crypto";
 import type { PrismaClient } from "../../types";
-import { execute, queryAll, queryOne } from "../../db/db";
-import { PUBLIC_CHAT_SESSION_KEY_MAX_LENGTH } from "./public-chat-session.constants";
+import { execute, queryAll, queryOne, type SqlClient } from "../../db/db";
+import {
+	PUBLIC_CHAT_HOME_SESSION_KEY_PATTERN,
+	PUBLIC_CHAT_SESSION_KEY_MAX_LENGTH,
+} from "./public-chat-session.constants";
 
 export type PublicChatSessionRow = {
 	id: string;
 	user_id: string;
 	session_key: string;
+	title: string | null;
 	created_at: string;
 	updated_at: string;
 };
@@ -21,6 +25,8 @@ export type PublicChatMessageRow = {
 	content: string;
 	assets_json: string | null;
 	created_at: string;
+	turn_status?: string | null;
+	turn_task_id?: string | null;
 };
 
 export type PublicChatTurnVerdict = "satisfied" | "partial" | "failed";
@@ -75,7 +81,7 @@ export function buildPublicChatTurnEntityId(input: {
 	return `public-chat-${input.kind}:${digest}`;
 }
 
-export async function ensurePublicChatSessionSchema(db: PrismaClient): Promise<void> {
+export async function ensurePublicChatSessionSchema(db: SqlClient): Promise<void> {
 	if (schemaEnsured) return;
 	if (schemaEnsurePromise) {
 		await schemaEnsurePromise;
@@ -94,6 +100,7 @@ export async function ensurePublicChatSessionSchema(db: PrismaClient): Promise<v
       UNIQUE(user_id, session_key)
     )`,
 		);
+		await execute(db, `ALTER TABLE public_chat_sessions ADD COLUMN IF NOT EXISTS title TEXT`);
 		await execute(
 			db,
 			`CREATE INDEX IF NOT EXISTS idx_public_chat_sessions_user_updated
@@ -113,6 +120,8 @@ export async function ensurePublicChatSessionSchema(db: PrismaClient): Promise<v
       FOREIGN KEY (session_id) REFERENCES public_chat_sessions(id)
     )`,
 		);
+		await execute(db, `ALTER TABLE public_chat_messages ADD COLUMN IF NOT EXISTS turn_status TEXT`);
+		await execute(db, `ALTER TABLE public_chat_messages ADD COLUMN IF NOT EXISTS turn_task_id TEXT`);
 		await execute(
 			db,
 			`CREATE INDEX IF NOT EXISTS idx_public_chat_messages_user_session_created
@@ -199,6 +208,12 @@ export function normalizePublicChatSessionKey(value: unknown): string {
 	return raw.replace(/[^a-z0-9:_-]/g, "").slice(0, PUBLIC_CHAT_SESSION_KEY_MAX_LENGTH);
 }
 
+const homeSessionKeyPattern = new RegExp(PUBLIC_CHAT_HOME_SESSION_KEY_PATTERN);
+
+export function isPublicChatHomeSessionKey(sessionKey: string): boolean {
+	return homeSessionKeyPattern.test(sessionKey);
+}
+
 export async function resolveOrCreatePublicChatSession(
 	db: PrismaClient,
 	input: { id: string; userId: string; sessionKey: string; nowIso: string },
@@ -278,7 +293,7 @@ export async function listPublicChatSessionsByPrefix(
 }
 
 export async function appendPublicChatMessage(
-	db: PrismaClient,
+	db: SqlClient,
 	input: {
 		id: string;
 		userId: string;
@@ -287,6 +302,8 @@ export async function appendPublicChatMessage(
 		content: string;
 		assetsJson?: string | null;
 		nowIso: string;
+		turnStatus?: string | null;
+		turnTaskId?: string | null;
 	},
 ): Promise<void> {
 	await ensurePublicChatSessionSchema(db);
@@ -296,8 +313,8 @@ export async function appendPublicChatMessage(
 	if (!userId || !sessionId || !content) return;
 	await execute(
 		db,
-		`INSERT INTO public_chat_messages (id, user_id, session_id, role, content, assets_json, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)
+		`INSERT INTO public_chat_messages (id, user_id, session_id, role, content, assets_json, created_at, turn_status, turn_task_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 	   ON CONFLICT (id) DO NOTHING`,
 		[
 			input.id,
@@ -307,6 +324,8 @@ export async function appendPublicChatMessage(
 			content,
 			input.assetsJson ?? null,
 			input.nowIso,
+			input.turnStatus ?? null,
+			input.turnTaskId ?? null,
 		],
 	);
 	await execute(

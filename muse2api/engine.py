@@ -11,8 +11,10 @@ from __future__ import annotations
 import base64
 import binascii
 import copy
+import difflib
 import hashlib
 import http.client
+import inspect
 import ipaddress
 import mimetypes
 import math
@@ -224,6 +226,28 @@ def _webm_duration(data: bytes) -> float | None:
 ESSENTIAL_COOKIES = ("hatch_sess",)
 
 
+# 账号级致命页面状态：命中即秒抛 MuseAuthError，不再等首轮导航超时或切号重试。
+_FATAL_UNLINKED_RE = re.compile(
+    r"Muse\s*(?:已|已经)?(?:解除|取消)(?:了)?关联|解除关联|"
+    r"账号(?:已|已经)?(?:被)?(?:解除关联|停用|封禁|暂停)|"
+    r"\b(?:unlinked|disconnected|suspended)\b|"
+    r"\baccount\b[^.\n]{0,40}\b(?:unlinked|disconnected|suspended|disabled)\b",
+    re.I)
+_FATAL_LOGIN_RE = re.compile(
+    r"log\s*in|sign\s*in|create an account|use another account|"
+    r"登录|重新登录|会话(?:已)?(?:过期|失效)|session\s+(?:has\s+)?expired",
+    re.I)
+
+
+def _fatal_account_state(text: str | None) -> str | None:
+    clean = text or ""
+    if _FATAL_UNLINKED_RE.search(clean):
+        return "unlinked"
+    if _FATAL_LOGIN_RE.search(clean):
+        return "login_required"
+    return None
+
+
 class MuseAuthError(RuntimeError):
     pass
 
@@ -429,6 +453,9 @@ class MuseEngine:
         self._contexts_lock = threading.Lock()
         self._proxy_relays: set[HTTPProxyRelay] = set()
         self._download_dirs: set[str] = set()
+        # 按账号缓存的保温页面（跨线程复用；账号租约保证同一账号同一时间只有一个使用者）
+        self._hot_pages: dict[str, dict] = {}
+        self._hot_lock = threading.RLock()
         self.proxy_resolver = None
         self._last_http_renew: dict[str, float] = {}
         self._log = None
@@ -592,39 +619,180 @@ class MuseEngine:
             self._download_dirs.add(directory)
         return directory
 
-    def _close_page(self):
-        """关闭当前线程专属的页面并销毁隔离的 BrowserContext，彻底释放内存与 Session。"""
-        p = self.page
-        ctx_id = self.current_context_id
-        if p:
+    def _destroy_state(self, page, ctx_id, relay, directory):
+        if page:
             try:
-                p.close()
+                page.close()
             except Exception:
                 pass
-            self.page = None
         if ctx_id and self.browser:
             try:
                 self.browser.send("Target.disposeBrowserContext", {"browserContextId": ctx_id})
             except Exception:
                 pass
+        if ctx_id:
             with self._contexts_lock:
                 self._active_contexts.discard(ctx_id)
-            self.current_context_id = None
-        self.current_acc_id = None
-        local = self._ensure_local()
-        relay = getattr(local, "proxy_relay", None)
         if relay:
-            relay.close()
+            try:
+                relay.close()
+            except Exception:
+                pass
             with self._contexts_lock:
                 self._proxy_relays.discard(relay)
-            local.proxy_relay = None
-        local.proxy_config = None
-        directory = getattr(local, "download_dir", None)
         if directory:
             shutil.rmtree(directory, ignore_errors=True)
             with self._contexts_lock:
                 self._download_dirs.discard(directory)
-            local.download_dir = None
+
+    def _clear_local_page(self):
+        local = self._ensure_local()
+        local.page = None
+        local.current_context_id = None
+        local.current_acc_id = None
+        local.proxy_relay = None
+        local.proxy_config = None
+        local.download_dir = None
+        local.cookies_hash = None
+
+    def _close_page(self):
+        """关闭当前线程专属的页面并销毁隔离的 BrowserContext，彻底释放内存与 Session。"""
+        local = self._ensure_local()
+        self._destroy_state(
+            getattr(local, "page", None),
+            getattr(local, "current_context_id", None),
+            getattr(local, "proxy_relay", None),
+            getattr(local, "download_dir", None),
+        )
+        self._clear_local_page()
+
+    # ---------------- 热页面复用 ----------------
+    def _page_reuse_enabled(self) -> bool:
+        return bool(getattr(self.cfg, "page_reuse", True))
+
+    def _hot_ttl(self) -> float:
+        try:
+            return max(1.0, float(getattr(self.cfg, "page_idle_ttl", 600)))
+        except (TypeError, ValueError):
+            return 600.0
+
+    def _max_hot_pages(self) -> int:
+        try:
+            return max(1, int(getattr(self.cfg, "max_hot_pages", 4)))
+        except (TypeError, ValueError):
+            return 4
+
+    @staticmethod
+    def _cookies_fingerprint(cookies: dict | None, expires: dict | None) -> str:
+        try:
+            payload = json.dumps([sorted((cookies or {}).items()),
+                                  sorted((expires or {}).items())],
+                                 ensure_ascii=False, sort_keys=True)
+            return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+        except Exception:
+            return ""
+
+    def _destroy_hot_entry(self, entry: dict | None):
+        if not entry:
+            return
+        self._destroy_state(entry.get("page"), entry.get("context_id"),
+                            entry.get("proxy_relay"), entry.get("download_dir"))
+
+    def cleanup_hot_pages(self, now: float | None = None):
+        """回收空闲超时的热页面，并按 MUSE2API_MAX_HOT_PAGES 淘汰最久未用项。"""
+        if not self._page_reuse_enabled():
+            with self._hot_lock:
+                entries = list(self._hot_pages.values())
+                self._hot_pages.clear()
+            for entry in entries:
+                self._destroy_hot_entry(entry)
+            return
+        cur = time.time() if now is None else now
+        ttl = self._hot_ttl()
+        stale = []
+        with self._hot_lock:
+            for aid, entry in list(self._hot_pages.items()):
+                if cur - float(entry.get("last_used") or 0) > ttl:
+                    stale.append(self._hot_pages.pop(aid))
+            while len(self._hot_pages) > self._max_hot_pages():
+                oldest = min(self._hot_pages.items(),
+                             key=lambda kv: float(kv[1].get("last_used") or 0))
+                stale.append(self._hot_pages.pop(oldest[0]))
+        for entry in stale:
+            self._destroy_hot_entry(entry)
+
+    def drop_hot_page(self, account_id: str | None = None):
+        """销毁指定账号（或全部）的热页面：账号被禁用/删除、代理变更时调用。"""
+        with self._hot_lock:
+            if account_id is None:
+                entries = list(self._hot_pages.values())
+                self._hot_pages.clear()
+            else:
+                entry = self._hot_pages.pop(account_id, None)
+                entries = [entry] if entry else []
+        for entry in entries:
+            self._destroy_hot_entry(entry)
+
+    def _bind_hot_entry(self, account_id: str, entry: dict):
+        local = self._ensure_local()
+        local.page = entry["page"]
+        local.current_context_id = entry.get("context_id")
+        local.current_acc_id = account_id
+        local.proxy_relay = entry.get("proxy_relay")
+        local.proxy_config = copy.deepcopy(entry.get("proxy_config"))
+        local.download_dir = entry.get("download_dir")
+        local.cookies_hash = entry.get("cookies_hash")
+
+    def _snapshot_hot_entry(self, account_id: str) -> dict | None:
+        local = self._ensure_local()
+        page = getattr(local, "page", None)
+        if not page:
+            return None
+        entry = {
+            "page": page,
+            "context_id": getattr(local, "current_context_id", None),
+            "proxy_relay": getattr(local, "proxy_relay", None),
+            "proxy_config": copy.deepcopy(getattr(local, "proxy_config", None)),
+            "download_dir": getattr(local, "download_dir", None),
+            "cookies_hash": getattr(local, "cookies_hash", None),
+            "last_used": time.time(),
+        }
+        self._clear_local_page()
+        return entry
+
+    def release_page(self, destroy: bool = False):
+        """请求结束释放页面：可复用时按账号保温，异常或命中销毁条件时彻底关闭。"""
+        account_id = getattr(self, "current_acc_id", None)
+        local = self._ensure_local()
+        page = getattr(local, "page", None)
+        if not page:
+            return
+        if destroy or not self._page_reuse_enabled() or not account_id:
+            self._close_page()
+            return
+        try:
+            bubbles = int(page.js(
+                "document.querySelectorAll('div[class*=\"hatch-chat-groupable-bubble\"]').length") or 0)
+            if bubbles >= 24:
+                log.info("【热页面】账号 %s 气泡数达到 %d，销毁重建", account_id, bubbles)
+                self._close_page()
+                return
+        except Exception:
+            self._close_page()
+            return
+        entry = self._snapshot_hot_entry(account_id)
+        if not entry:
+            self._close_page()
+            return
+        old = None
+        with self._hot_lock:
+            old = self._hot_pages.pop(account_id, None)
+            self._hot_pages[account_id] = entry
+        if old:
+            self._destroy_hot_entry(old)
+        self.cleanup_hot_pages()
+        log.info("【热页面】账号 %s 页面已保温（%d/%d）",
+                 account_id, len(self._hot_pages), self._max_hot_pages())
 
     def _open_page(self, proxy: dict | None = None):
         """Create an isolated account context; never fall back to shared cookies."""
@@ -1119,17 +1287,29 @@ class MuseEngine:
             out[name] = {"value": c.get("value", ""), "expires": exp}
         return out
 
-    def _wait_ws_ready(self, page: CDP, timeout: float = 15.0) -> bool:
-        """等待 muse.ai 页面完成 React hydration 且不再处于 Connecting... 状态。"""
+    def _raise_fatal_account_state(self, state: str | None):
+        if state == "unlinked":
+            raise MuseAuthError("Muse 已解除与该账号的关联，请更换账号或重新导入 cookie")
+        if state == "login_required":
+            raise MuseAuthError("此账号的 Muse 页面要求重新登录，无法据此判断是否受限；"
+                                "请用浏览器扩展重新导入 cookie")
+
+    def _wait_ws_ready(self, page: CDP, timeout: float = 15.0):
+        """等待 muse.ai 页面完成 React hydration 且不再处于 Connecting... 状态。
+        命中解绑/登录引导等致命文案时立即返回 'unlinked' / 'login_required'。"""
         deadline = time.time() + timeout
         while time.time() < deadline:
             try:
                 st = page.js("""(function(){
                     if (document.readyState !== 'complete') return 'loading';
-                    if (!document.querySelector('textarea')) return 'no-ta';
+                    var b = document.body ? (document.body.innerText || '') : '';
+                    if (/Muse\\s*(?:已|已经)?(?:解除|取消)(?:了)?关联|解除关联|\\bunlinked\\b|\\bdisconnected\\b|\\bsuspended\\b/i.test(b)) return 'unlinked';
+                    if (!document.querySelector('textarea')) {
+                        if (/log\\s*in|sign\\s*in|create an account|登录|use another account|session\\s+(?:has\\s+)?expired/i.test(b)) return 'login_required';
+                        return 'no-ta';
+                    }
                     var h = document.querySelector('[data-hatch-shell-hydration-state]');
                     if (h && h.getAttribute('data-hatch-shell-hydration-state') !== 'hydrated') return 'hydrating';
-                    var b = document.body ? (document.body.innerText || '') : '';
                     if (b.indexOf('Connecting...') !== -1) return 'connecting';
                     // Empty composers may not render Send until text has been entered.
                     if (document.querySelector('textarea').disabled) return 'input-disabled';
@@ -1137,10 +1317,38 @@ class MuseEngine:
                 })()""")
                 if st == "ready":
                     return True
+                if st in ("unlinked", "login_required"):
+                    return st
             except Exception:
                 pass
             time.sleep(0.1)
         return False
+
+    def probe_page_health(self) -> str:
+        """只读页面健康探针：ready / unlinked / login_required / unknown。"""
+        if not self.page:
+            return "unknown"
+        try:
+            state = self._wait_ws_ready(self.page, timeout=0.3)
+        except Exception:
+            return "unknown"
+        if state is True:
+            return "ready"
+        if state in ("unlinked", "login_required"):
+            return state
+        try:
+            body = self.page.js("document.body ? document.body.innerText.slice(0,2000) : ''") or ""
+        except Exception:
+            return "unknown"
+        fatal = _fatal_account_state(body)
+        if fatal:
+            return fatal
+        try:
+            if self.page.js("!!document.querySelector('textarea')"):
+                return "ready"
+        except Exception:
+            return "unknown"
+        return "unknown"
 
     def reset_thread(self, for_chat: bool = False):
         """关闭残留弹窗并确保处于干净会话且 WebSocket 已就绪。
@@ -1214,10 +1422,47 @@ class MuseEngine:
                 and getattr(self._ensure_local(), "proxy_config", None) == proxy
                 and (account_id is None or getattr(self, "current_acc_id", None) == account_id)):
             try:
-                if self.page.js("!!document.querySelector('textarea')") and self._wait_ws_ready(self.page, timeout=8.0):
-                    return self.page
+                if self.page.js("!!document.querySelector('textarea')"):
+                    state = self._wait_ws_ready(self.page, timeout=8.0)
+                    if state is True:
+                        return self.page
+                    if state in ("unlinked", "login_required"):
+                        self._close_page()
+                        self._raise_fatal_account_state(state)
+            except MuseAuthError:
+                raise
             except Exception:
                 pass
+        if self._page_reuse_enabled() and account_id:
+            self.cleanup_hot_pages()
+            with self._hot_lock:
+                hot = self._hot_pages.pop(account_id, None)
+            if hot and hot.get("proxy_config") != proxy:
+                self._destroy_hot_entry(hot)
+                hot = None
+            if hot:
+                self._close_page()
+                self._bind_hot_entry(account_id, hot)
+                state = False
+                try:
+                    if cookies:
+                        fp = self._cookies_fingerprint(cookies, expires)
+                        if fp != hot.get("cookies_hash"):
+                            self._apply_cookies(hot["page"], cookies, expires)
+                            self._ensure_local().cookies_hash = fp
+                    if hot["page"].js("!!document.querySelector('textarea')"):
+                        state = self._wait_ws_ready(hot["page"], timeout=8.0)
+                except MuseAuthError:
+                    self._close_page()
+                    raise
+                except Exception:
+                    state = False
+                if state is True:
+                    log.info("【热页面】账号 %s 命中保温页面", account_id)
+                    return hot["page"]
+                self._close_page()
+                if state in ("unlinked", "login_required"):
+                    self._raise_fatal_account_state(state)
         self._close_page()
         # 仅当距离上次 HTTP 续签超过 10 分钟时才在主链路调用 /api/session，避免每次切号重复阻塞
         last_map = getattr(self, "_last_http_renew", None)
@@ -1254,6 +1499,7 @@ class MuseEngine:
         self.page = page  # Cleanup must also own pages that never become ready.
         self._ensure_local().proxy_config = proxy
         self._apply_cookies(page, cookies, expires)
+        self._ensure_local().cookies_hash = self._cookies_fingerprint(cookies, expires)
         page.send("Page.navigate", {"url": "https://muse.ai/thread/new"})
         _raw_lw = getattr(self.cfg, "login_wait", None)
         login_wait = 60.0 if _raw_lw is None else float(_raw_lw)
@@ -1263,16 +1509,20 @@ class MuseEngine:
             first_nav_cap = 12.0
         if login_wait > 20.0:
             first_wait = min(first_nav_cap, login_wait * 0.5)
-            if self._wait_ws_ready(page, timeout=first_wait):
+            state = self._wait_ws_ready(page, timeout=first_wait)
+            if state is True:
                 self.current_acc_id = account_id
                 return page
+            if state in ("unlinked", "login_required"):
+                self._close_page()
+                self._raise_fatal_account_state(state)
             try:
                 early_body = (page.js("document.body ? document.body.innerText.slice(0,1200) : ''") or "").lower()
             except Exception:
                 early_body = ""
             fast_fail = (
                 (proxy and re.search(r"err_(?:proxy|tunnel)|proxy authentication|代理认证失败", early_body, re.I))
-                or re.search(r"log in|sign in|create an account|登录|use another account", early_body)
+                or _fatal_account_state(early_body)
             )
             if not fast_fail:
                 rest_wait = max(15.0, login_wait - first_wait)
@@ -1282,12 +1532,21 @@ class MuseEngine:
                     page.send("Page.navigate", {"url": "https://muse.ai/thread/new"})
                 except Exception:
                     pass
-                if self._wait_ws_ready(page, timeout=rest_wait):
+                state = self._wait_ws_ready(page, timeout=rest_wait)
+                if state is True:
                     self.current_acc_id = account_id
                     return page
-        elif self._wait_ws_ready(page, timeout=login_wait):
-            self.current_acc_id = account_id
-            return page
+                if state in ("unlinked", "login_required"):
+                    self._close_page()
+                    self._raise_fatal_account_state(state)
+        else:
+            state = self._wait_ws_ready(page, timeout=login_wait)
+            if state is True:
+                self.current_acc_id = account_id
+                return page
+            if state in ("unlinked", "login_required"):
+                self._close_page()
+                self._raise_fatal_account_state(state)
         try:
             body = (page.js("document.body ? document.body.innerText.slice(0,1200) : ''") or "").lower()
         except Exception:
@@ -1295,12 +1554,11 @@ class MuseEngine:
         self._close_page()
         if proxy and re.search(r"err_(?:proxy|tunnel)|proxy authentication|代理认证失败", body, re.I):
             raise MuseProxyError("账号代理浏览器连接失败，请检查节点或认证；未回退直连")
+        fatal = _fatal_account_state(body)
+        if fatal:
+            self._raise_fatal_account_state(fatal)
         if "connecting..." in body:
             raise MuseGenerationError("页面网关连接超时 (Connecting...)，正在自动切换账号")
-        # Distinguish an expired session from a page that never became ready.
-        if re.search(r"log in|sign in|create an account|登录|use another account", body):
-            raise MuseAuthError("此账号的 Muse 页面要求重新登录，无法据此判断是否受限；"
-                                "请用浏览器扩展重新导入 cookie")
         raise MuseGenerationError("muse.ai 页面加载超时（未出现聊天输入框），请检查服务器网络后重试；未确认会话失效")
 
     def close_current_page(self):
@@ -1589,6 +1847,13 @@ class MuseEngine:
             "return JSON.stringify({x:Math.round(r.left+r.width/2),"
             "y:Math.round(r.top+r.height/2)});})()")
         if not rect:
+            try:
+                body = self.page.js("document.body ? document.body.innerText.slice(0,2000) : ''") or ""
+            except Exception:
+                body = ""
+            fatal = _fatal_account_state(body)
+            if fatal:
+                self._raise_fatal_account_state(fatal)
             raise MuseGenerationError("找不到聊天输入框；请检查页面加载、服务器网络和账号代理，未确认会话失效")
         c = json.loads(rect)
         for t in ("mousePressed", "mouseReleased"):
@@ -1709,6 +1974,25 @@ class MuseEngine:
         option_clicks = 0
         option_txt, option_stable = "", 0
         option_retry_at = 0.0
+        current_stage = "preparing"
+        last_status_text = ""
+
+        def emit(progress, stage=None, status_text=None):
+            nonlocal progress_sent, current_stage
+            if not on_progress:
+                return
+            if stage:
+                current_stage = stage
+            if progress is not None and progress > progress_sent:
+                progress_sent = progress
+            self._call_progress(on_progress, progress if progress is not None else progress_sent,
+                                stage=stage or current_stage, status_text=status_text)
+
+        def found(att):
+            if on_progress and progress_sent < 80:
+                emit(80, stage="fetching")
+            return att
+
         while time.time() < deadline:
             if stop_event is not None and stop_event.is_set():
                 raise MuseGenerationError("客户端已断开连接，终止生成任务")
@@ -1776,13 +2060,13 @@ class MuseEngine:
                     check_src = src
                 if check_src and check_src not in baseline_sources:
                     if w > 0 and h > 0:
-                        return att
+                        return found(att)
                     if check_src == stable_src:
                         stable_n += 1
                     else:
                         stable_src, stable_n = check_src, 0
                     if stable_n >= 1:
-                        return att
+                        return found(att)
                 elif (expect == "video" and not check_src and att.get("videoWrapper")
                       and src and src not in baseline_sources
                       and time.time() >= viewer_retry_at):
@@ -1790,10 +2074,10 @@ class MuseEngine:
                     resolved = self._open_video_viewer(src)
                     viewer_retry_at = time.time() + 20.0
                     if resolved and resolved.get("src") and resolved["src"] not in baseline_sources:
-                        found = dict(att)
-                        found.update({"vSrc": resolved["src"], "w": resolved["w"],
-                                      "h": resolved["h"], "viewer": True})
-                        return found
+                        found_att = dict(att)
+                        found_att.update({"vSrc": resolved["src"], "w": resolved["w"],
+                                          "h": resolved["h"], "viewer": True})
+                        return found(found_att)
             elapsed = time.time() - t_start
             cur_cnt = base_agent_cnt
             cur_txt = ""
@@ -1833,11 +2117,12 @@ class MuseEngine:
                 if cur_cnt > base_agent_cnt:
                     milestone = 40
                 if milestone > progress_sent:
-                    try:
-                        on_progress(milestone)
-                        progress_sent = milestone
-                    except Exception:
-                        pass
+                    emit(milestone, stage="generating" if milestone >= 25 else "preparing")
+            if on_progress and cur_cnt > base_agent_cnt and cur_txt:
+                status_text = self._sanitize_status_text(cur_txt)
+                if status_text and status_text != last_status_text:
+                    last_status_text = status_text
+                    emit(progress_sent or 20, status_text=status_text)
 
             # COOL AI 2026-11-08：发出 25 秒后模型毫无回复、输入框里还留着附件 / 文字 = 这条消息没发出去。
             # 补点一次发送；60 秒仍没发出就报错，交给外层换号重试（以前要干等到总超时 10 分钟）。
@@ -1918,6 +2203,10 @@ class MuseEngine:
                 # Completion claims ("成品好了"/"视频已生成") with no media card yet get a
                 # bounded 30s grace window (still polled every 0.6s) so late cards mount
                 # immediately while genuinely missing attachments fail over cleanly.
+                if self._media_completion_claim(cur_txt):
+                    if on_progress and progress_sent < 80:
+                        emit(80, stage="fetching",
+                             status_text=self._sanitize_status_text(cur_txt) or last_status_text or None)
                 if (not pending_card and media_att_cnt <= base_att_cnt
                         and self._media_completion_claim(cur_txt)):
                     txt_stable = 0
@@ -2121,6 +2410,57 @@ class MuseEngine:
     def _clean_model_text(text: str, limit: int = 240) -> str:
         clean = re.sub(r"\s+", " ", text or "").strip()
         return clean[:limit]
+
+    @staticmethod
+    def _call_progress(cb, value, stage=None, status_text=None):
+        if not cb:
+            return
+        try:
+            params = inspect.signature(cb).parameters
+            accepts = (any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values())
+                       or "stage" in params or "status_text" in params)
+        except (TypeError, ValueError):
+            accepts = False
+        try:
+            if accepts:
+                cb(value, stage=stage, status_text=status_text)
+            else:
+                cb(value)
+        except Exception:
+            pass
+
+    _MEDIA_INTERNAL_MARKERS = (
+        "通道要求", "直出执行铁律", "严禁", "Muse 内置通道", "MuseGate", "muse.ai",
+        "内置通道", "待生成清单", "@Video", "@Image", "[图", "参考素材", "第一帧",
+    )
+
+    @classmethod
+    def _sanitize_status_text(cls, text: str) -> str:
+        """把助手状态文本清洗为可透传的短句；命中白名单/黑名单或内部指令时回退空串。"""
+        try:
+            raw = (text or "").strip()
+            if not raw:
+                return ""
+            if not (cls._media_progress_pending(raw) or cls._media_completion_claim(raw)):
+                return ""
+            if cls._MEDIA_PROGRESS_BLOCK_RE.search(raw):
+                return ""
+            kept = []
+            for part in re.split(r"[。！？!?\n]+", raw):
+                part = part.strip()
+                if not part:
+                    continue
+                if any(marker in part for marker in cls._MEDIA_INTERNAL_MARKERS):
+                    continue
+                cleaned = re.sub(
+                    r'("[^"]*"|“[^”]*”|「[^」]*」|『[^』]*』|\'[^\']*\')', "", part).strip()
+                if cleaned:
+                    kept.append(cleaned)
+            if not kept:
+                return ""
+            return cls._clean_model_text(kept[0], 40)
+        except Exception:
+            return ""
 
     # Require an actual exhaustion statement; a weekly allowance or a reset notice isn't one.
     _QUOTA_EXHAUSTED_WEEKLY_RE = re.compile(
@@ -2355,23 +2695,42 @@ class MuseEngine:
         "if(/hatch-agent-bubble-bg/.test(bs[i].className||''))n++;}"
         "return String(n);})()"
     )
-    _POLL_CHAT_JS = (
-        "(function(){"
-        "var els=[...document.querySelectorAll('*')].filter(function(e){"
-        "var s=getComputedStyle(e);"
-        "return (s.overflowY==='auto'||s.overflowY==='scroll')&&e.scrollHeight>e.clientHeight+100;});"
-        "els.sort(function(a,b){return b.scrollHeight-a.scrollHeight;});"
-        "if(els[0])els[0].scrollTop=els[0].scrollHeight;"
-        "var scope=document.querySelector('main,[class*=\"chat-scroll\"],[class*=\"hatch-chat-scroll\"]')||document.body;"
-        "var bs=[].slice.call(scope.querySelectorAll('div[class*=\"hatch-chat-groupable-bubble\"]'))"
-        ".filter(function(b){return /hatch-agent-bubble-bg/.test(b.className||'');});"
-        "var nonEmpty=bs.filter(function(b){return ((b.innerText||'').trim().length)>0;});"
-        "var txt=nonEmpty.length?(nonEmpty[nonEmpty.length-1].innerText||'').trim():'';"
-        "var stop=!!(document.querySelector('[data-testid=\"hatch-composer-stop-button\"]')"
-        "||document.querySelector('button[aria-label*=\"Stop\" i]')"
-        "||document.querySelector('button[aria-label*=\"停止\"]'));"
-        "return JSON.stringify({cnt:nonEmpty.length,total:bs.length,txt:txt,stop:stop});})()"
-    )
+    _POLL_CHAT_JS = r"""(function(){
+      var els=[...document.querySelectorAll('*')].filter(function(e){
+        var s=getComputedStyle(e);
+        return (s.overflowY==='auto'||s.overflowY==='scroll')&&e.scrollHeight>e.clientHeight+100;});
+      els.sort(function(a,b){return b.scrollHeight-a.scrollHeight;});
+      if(els[0])els[0].scrollTop=els[0].scrollHeight;
+      var scope=document.querySelector('main,[class*="chat-scroll"],[class*="hatch-chat-scroll"]')||document.body;
+      var all=[].slice.call(scope.querySelectorAll('div[class*="hatch-chat-groupable-bubble"]'));
+      var isAgent=function(b){
+        if(/hatch-agent-bubble-bg/.test(b.className||'')) return true;
+        var p=b.parentElement;
+        while(p){ if(/hatch-agent-bubble-bg/.test(p.className||'')) return true; p=p.parentElement; }
+        return false;
+      };
+      var leaves=all.filter(function(b){
+        if(!isAgent(b)) return false;
+        return b.querySelectorAll('div[class*="hatch-chat-groupable-bubble"]').length===0;
+      });
+      if(!leaves.length){
+        leaves=all.filter(function(b){return /hatch-agent-bubble-bg/.test(b.className||'');});
+      }
+      var hasWin=typeof window!=='undefined';
+      var seq=(hasWin&&window.__m2aBubbleSeq)||0;
+      var out=[];
+      leaves.forEach(function(b){
+        var id=b.getAttribute('data-m2a-id');
+        if(!id){ seq+=1; id='b'+seq; b.setAttribute('data-m2a-id',id); }
+        var t=(b.innerText||'').trim();
+        if(t) out.push({id:id,text:t});
+      });
+      if(hasWin) window.__m2aBubbleSeq=seq;
+      var txt=out.length?out[out.length-1].text:'';
+      var stop=!!(document.querySelector('[data-testid="hatch-composer-stop-button"]')
+        ||document.querySelector('button[aria-label*="Stop" i]')
+        ||document.querySelector('button[aria-label*="停止"]'));
+      return JSON.stringify({cnt:out.length,total:leaves.length,txt:txt,stop:stop,bubbles:out});})()"""
 
     def _agent_text(self) -> str:
         """最后一个助手气泡的文本（取不到就返回空串）。"""
@@ -2392,15 +2751,56 @@ class MuseEngine:
         except Exception:  # noqa: BLE001
             return 0
 
-    def _poll_chat(self) -> tuple[int, str, bool]:
+    def _poll_chat(self) -> tuple[int, str, bool, list[dict]]:
         try:
             raw = self.page.js(self._POLL_CHAT_JS)
             if raw:
                 d = json.loads(raw)
-                return int(d.get("cnt") or 0), (d.get("txt") or "").strip(), bool(d.get("stop"))
+                bubbles = []
+                for item in (d.get("bubbles") or []):
+                    if isinstance(item, dict) and item.get("text"):
+                        bubbles.append({"id": str(item.get("id") or ""),
+                                        "text": str(item.get("text"))})
+                return (int(d.get("cnt") or 0), (d.get("txt") or "").strip(),
+                        bool(d.get("stop")), bubbles)
         except Exception:
             pass
-        return 0, "", False
+        return 0, "", False, []
+
+    @staticmethod
+    def _unpack_poll(poll):
+        """兼容旧 3 元组桩（测试或旧调用方）：返回 (cnt, txt, stop, bubbles)。"""
+        if poll is None:
+            return 0, "", False, None
+        cnt, txt, stop = poll[0], poll[1], poll[2]
+        bubbles = poll[3] if len(poll) > 3 else None
+        return int(cnt or 0), (txt or "").strip(), bool(stop), bubbles
+
+    @staticmethod
+    def _active_bubble(bubbles, fallback_text: str):
+        if bubbles:
+            for item in reversed(bubbles):
+                text = (item.get("text") or "").strip()
+                if text:
+                    return str(item.get("id") or ""), text
+        return "legacy", fallback_text
+
+    @staticmethod
+    def _normalize_bubble_text(text: str) -> str:
+        return "".join(ch for ch in (text or "").lower()
+                       if not ch.isspace()
+                       and not unicodedata.category(ch).startswith(("P", "S")))
+
+    @classmethod
+    def _is_duplicate_bubble(cls, text: str, sent_text: str) -> bool:
+        a, b = cls._normalize_bubble_text(text), cls._normalize_bubble_text(sent_text)
+        if not a or not b:
+            return False
+        if a == b:
+            return True
+        if len(a) < 20 or len(b) < 20:
+            return False
+        return difflib.SequenceMatcher(None, a, b).ratio() >= 0.9
 
     def chat_stream(self, cookies: dict, prompt: str, expires: dict | None = None,
                     timeout: int | None = None, account_id: str | None = None,
@@ -2422,21 +2822,26 @@ class MuseEngine:
                 shutil.rmtree(upload["dir"], ignore_errors=True)
 
     def _chat_stream_turn(self, prompt: str, timeout: int, stop_event):
-        base_agent, base_text, _ = self._poll_chat()
+        base_agent, base_text, _, _ = self._unpack_poll(self._poll_chat())
         self._send(prompt)
 
         t_sent = time.time()
         deadline = t_sent + timeout
         first_token_deadline = min(deadline, t_sent + 40.0)
         sent, last, stable = "", None, 0
+        turn_text = ""
+        active_id = None
+        active_text = ""
         got_first = False
+        seen_stop = False
 
         # 1. 等待助手生成并开始吐字（高频 60ms 采样，捕获到首批增量文字瞬间 yield 出去）
         while time.time() < first_token_deadline:
             if stop_event is not None and stop_event.is_set():
                 return
             time.sleep(0.06)
-            cnt, cur, has_stop = self._poll_chat()
+            cnt, cur, has_stop, bubbles = self._unpack_poll(self._poll_chat())
+            seen_stop = seen_stop or has_stop
             if not cur or (cnt <= base_agent and cur == base_text):
                 if time.time() - t_sent > 14.0:
                     try:
@@ -2447,13 +2852,29 @@ class MuseEngine:
                         raise MuseDeliveryError("云端 VM 连接超时 (Still sending)")
                 continue
 
-            delta = cur[len(sent):] if cur.startswith(sent) else cur
-            if delta:
+            bid, btext = self._active_bubble(bubbles, cur)
+            cur = btext
+            if bid != active_id:
+                active_id, active_text = bid, cur
+                delta = cur
                 sent = cur
+                turn_text += delta
                 yield delta
                 last = cur
                 got_first = True
                 break
+            if cur.startswith(sent):
+                delta = cur[len(sent):]
+                if delta:
+                    sent = cur
+                    active_text = cur
+                    turn_text += delta
+                    yield delta
+                    last = cur
+                    got_first = True
+                    break
+            sent = cur
+            active_text = cur
 
         if not got_first:
             raise MuseGenerationError("等待助手首字响应超时")
@@ -2463,20 +2884,55 @@ class MuseEngine:
             if stop_event is not None and stop_event.is_set():
                 return
             time.sleep(0.06)
-            cnt, cur, has_stop = self._poll_chat()
+            cnt, cur, has_stop, bubbles = self._unpack_poll(self._poll_chat())
+            seen_stop = seen_stop or has_stop
             if not cur:
                 continue
 
-            if cur != last:
-                delta = cur[len(sent):] if cur.startswith(sent) else cur
-                if delta:
+            bid, btext = self._active_bubble(bubbles, cur)
+            cur = btext
+            changed = False
+            if bid == active_id:
+                if cur != last or cur != active_text:
+                    changed = True
+                if cur.startswith(sent):
+                    delta = cur[len(sent):]
+                    if delta:
+                        sent = cur
+                        turn_text += delta
+                        yield delta
+                else:
+                    if cur != sent:
+                        log.info("【对话气泡回退】同气泡文本非前缀延续，对齐不重发 (prev=%d, cur=%d)",
+                                 len(sent), len(cur))
                     sent = cur
+                active_text = cur
+                last = cur
+            else:
+                prev_len = len(active_text)
+                prefix_cont = bool(active_text) and cur.startswith(active_text)
+                duplicate = self._is_duplicate_bubble(cur, turn_text)
+                log.info("【对话气泡切换】prev_len=%d cur_len=%d prefix_continue=%s duplicate=%s",
+                         prev_len, len(cur), prefix_cont, duplicate)
+                if duplicate:
+                    sent = cur
+                else:
+                    delta = cur
+                    sent = cur
+                    turn_text += delta
                     yield delta
-                last, stable = cur, 0
+                active_id = bid
+                active_text = cur
+                last = cur
+                changed = True
+
+            if changed:
+                stable = 0
             else:
                 stable += 1
-                # Stop 按钮消失说明前端生成结束；放宽至连续 10 次（约 0.6s）消抖，避免多气泡切换瞬间误断流 (#85)
-                if not has_stop and stable >= 10:
+                # Stop 按钮消失且同一气泡连续 3 次不变即可收尾（S2-3 气泡身份后收窄消抖）；
+                # 本轮从未见过 Stop 时退回连续 10 次（约 0.6s）消抖，避免多气泡切换瞬间误断流 (#85)
+                if not has_stop and stable >= (3 if seen_stop else 10):
                     return
                 # Stop 按钮仍在时助手可能处于后台检索/多阶段思考，允许等待至 stable >= 1500（约 90s，总时长仍受 deadline 约束）(#85)
                 if has_stop and stable >= 1500:
@@ -2628,6 +3084,72 @@ class MuseEngine:
             pass
 
     # ---------------- 下载兜底 ----------------
+    def _cdp_download_timeout(self) -> float:
+        try:
+            return max(1.0, float(os.environ.get("MUSE2API_CDP_DOWNLOAD_TIMEOUT", "120") or "120"))
+        except ValueError:
+            return 120.0
+
+    @staticmethod
+    def _pick_completed_download(directory: str, before: set[str]) -> str | None:
+        """下载目录里出现新的非 .crdownload 成品且大小 > 0 才视为完成。"""
+        try:
+            entries = set(os.listdir(directory)) - set(before)
+        except OSError:
+            return None
+        finals = []
+        for name in entries:
+            if name.endswith(".crdownload") or name.endswith(".tmp"):
+                continue
+            p = os.path.join(directory, name)
+            try:
+                if os.path.isfile(p) and os.path.getsize(p) > 0:
+                    finals.append(p)
+            except OSError:
+                continue
+        if not finals:
+            return None
+        return max(finals, key=lambda p: os.path.getmtime(p))
+
+    def _download_blob_via_cdp(self, src: str, timeout: float | None = None) -> str | None:
+        """页内把视频源 fetch 成 blob 并经 <a download> 落盘到本上下文的 CDP 下载目录（字节不过 CDP）。"""
+        if not src or not self.page:
+            return None
+        try:
+            directory = self.download_dir
+            os.makedirs(directory, exist_ok=True)
+            before = set(os.listdir(directory))
+        except Exception:  # noqa: BLE001
+            return None
+        name = "m2a-" + uuid.uuid4().hex[:16] + self._pick_ext("", src, "video")
+        script = r"""(async function(src, name){
+            try {
+                var r = await fetch(src);
+                if (!r.ok) return 'http-' + r.status;
+                var b = await r.blob();
+                var u = URL.createObjectURL(b);
+                var a = document.createElement('a');
+                a.href = u; a.download = name; a.style.display = 'none';
+                (document.body || document.documentElement).appendChild(a);
+                a.click();
+                setTimeout(function(){ try{ URL.revokeObjectURL(u); a.remove(); }catch(e){} }, 30000);
+                return 'started:' + b.size;
+            } catch (e) { return 'error:' + e; }
+        })(%s, %s)""" % (json.dumps(src), json.dumps(name))
+        try:
+            started = self.page.js(script, await_promise=True, timeout=180)
+        except Exception:  # noqa: BLE001
+            return None
+        if not isinstance(started, str) or not started.startswith("started:"):
+            return None
+        deadline = time.time() + (self._cdp_download_timeout() if timeout is None else timeout)
+        while time.time() < deadline:
+            done = self._pick_completed_download(directory, before)
+            if done:
+                return done
+            time.sleep(0.3)
+        return None
+
     def _download_fallback(self, src: str, timeout: int = 180) -> str | None:
         directory = self.download_dir
         before = set(os.listdir(directory))
@@ -3040,6 +3562,7 @@ class MuseEngine:
                 full = self._full_image_src(att) if expect == "image" else None
                 if full:
                     try:
+                        self._call_progress(on_progress, 85, stage="downloading")
                         data, mime, url = self.extract_bytes(full["src"], expect=expect)
                         if data and hashlib.sha256(data).hexdigest() in upload_hashes:
                             log.warning("查看器原图命中参考素材哈希，丢弃查看器结果并回退读取成品卡片缩略图")
@@ -3051,8 +3574,36 @@ class MuseEngine:
                         data = mime = url = None
                         log.warning("原图读取失败，改用缩略图")
                     self._close_viewer()
+                if not data and expect == "video" and selected_src:
+                    self._call_progress(on_progress, 85, stage="downloading")
+                    cdp_path = None
+                    try:
+                        cdp_path = self._download_blob_via_cdp(selected_src)
+                    except Exception:  # noqa: BLE001
+                        cdp_path = None
+                    if cdp_path:
+                        with open(cdp_path, "rb") as f:
+                            digest = hashlib.sha256(f.read()).hexdigest()
+                        if digest in upload_hashes:
+                            os.remove(cdp_path)
+                            log.warning("下载到的文件是本次上传的参考素材，忽略并继续等待")
+                            baseline_sources |= {att.get(k) for k in ("src", "vSrc", "iSrc") if att.get(k)}
+                            time.sleep(0.1)
+                            continue
+                        ext = os.path.splitext(cdp_path)[1].lower() or self._pick_ext("", selected_src, expect)
+                        name = f"{uuid.uuid4().hex}{ext}"
+                        dst = os.path.join(self.cfg.media_dir, name)
+                        shutil.move(cdp_path, dst)
+                        kind = "video" if ext in (".mp4", ".webm", ".mov") else "image"
+                        if expect == "video" and kind != "video":
+                            raise MuseGenerationError(f"期望生成视频，但下载成品类型为图片 ({ext})，拒绝以图片冒充视频交付")
+                        return {"path": dst, "filename": name, "size": os.path.getsize(dst), "ext": ext, "mime": "",
+                                "kind": kind,
+                                "via": "cdp-download", "attachment": att.get("tid"),
+                                "w": out_w, "h": out_h}
                 try:
                     if not data:
+                        self._call_progress(on_progress, 85, stage="downloading")
                         data, mime, url = self.extract_bytes(selected_src, expect=expect)
                 except Exception:  # noqa: BLE001
                     self._debug_dump("extract-fail")

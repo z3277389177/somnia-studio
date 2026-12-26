@@ -1,26 +1,45 @@
 import React from 'react'
+import type { LoginView } from '../auth/LoginOverlay'
 import { useAuth } from '../auth/store'
 import { CanvasLoadingScreen } from '../ui/CanvasLoadingScreen'
 import { ToastHost } from '../ui/toast'
+import { spaReplace } from '../utils/spaNavigate'
 import { PortalAtmosphere } from './PortalAtmosphere'
 import type { PortalRoute } from './PortalHeader'
 import { PortalShellContext } from './PortalShellContext'
 import { PortalSidebar } from './PortalSidebar'
-import { loadCanvasHubPage, loadNeoHomePage, loadNeoTvPage, loadPromptDetailPage, loadPromptLibraryPage, loadSkillPortalPage } from './portalRouteModules'
+import { loadAssetLibraryPage, loadCanvasHubPage, loadNeoHomePage, loadNeoTvPage, loadPromptDetailPage, loadPromptLibraryPage, loadSkillPortalPage } from './portalRouteModules'
 import './portal.css'
 
 const NeoHomePageLazy = React.lazy(loadNeoHomePage)
 const NeoTvPageLazy = React.lazy(loadNeoTvPage)
 const CanvasHubPageLazy = React.lazy(loadCanvasHubPage)
+const AssetLibraryPageLazy = React.lazy(loadAssetLibraryPage)
 const SkillPortalPageLazy = React.lazy(loadSkillPortalPage)
 const PromptLibraryPageLazy = React.lazy(loadPromptLibraryPage)
 const PromptDetailPageLazy = React.lazy(loadPromptDetailPage)
 const PortalLoginRuntime = React.lazy(() => import('./PortalLoginRuntime'))
+const PortalAuthSlot = React.lazy(() => import('./PortalAuthSlot'))
 
-export type PortalPageRoute = 'home' | 'neo-tv' | 'prompts' | 'prompt-detail' | 'canvas-hub' | 'skills'
+export type PortalPageRoute = 'home' | 'neo-tv' | 'prompts' | 'prompt-detail' | 'canvas-hub' | 'skills' | 'asset-library'
+
+const PORTAL_DOCUMENT_TITLE = 'Somnia Studio'
+const DOCUMENT_TITLES: Partial<Record<PortalPageRoute, string>> = {
+  'canvas-hub': '我的画布 · Somnia Studio',
+  'asset-library': '我的资产库 · Somnia Studio',
+}
+
+/** `/login`、`/register`、`/forgot-password` 直接打开登录层的对应视图。 */
+export function resolvePortalAuthEntry(pathname: string): LoginView | null {
+  if (pathname === '/login' || pathname === '/login/') return 'login'
+  if (pathname === '/register' || pathname === '/register/') return 'register'
+  if (pathname === '/forgot-password' || pathname === '/forgot-password/') return 'forgot'
+  return null
+}
 
 export function resolvePortalPageRoute(pathname: string): PortalPageRoute | null {
   if (pathname === '/' || pathname === '/home' || pathname === '/home/') return 'home'
+  if (resolvePortalAuthEntry(pathname)) return 'home'
   if (pathname === '/skills' || pathname === '/skills/') return 'skills'
   if (pathname === '/prompts' || pathname === '/prompts/') return 'prompts'
   if (/^\/prompts\/[^/]+\/?$/.test(pathname)) return 'prompt-detail'
@@ -33,26 +52,51 @@ export function resolvePortalPageRoute(pathname: string): PortalPageRoute | null
   ) {
     return 'canvas-hub'
   }
+  if (pathname === '/assets' || pathname === '/assets/') return 'asset-library'
   return null
 }
 
 function toSidebarRoute(route: PortalPageRoute): PortalRoute {
   if (route === 'canvas-hub') return 'projects'
+  if (route === 'asset-library') return 'assets'
   if (route === 'prompt-detail') return 'prompts'
   return route
 }
 
-export function PortalRouter({ route }: { route: PortalPageRoute }): JSX.Element {
+export function PortalRouter({ route, authEntry = null }: { route: PortalPageRoute; authEntry?: LoginView | null }): JSX.Element {
   const auth = useAuth()
+  const shellRef = React.useRef<HTMLDivElement>(null)
   const [mobileSidebarOpen, setMobileSidebarOpen] = React.useState(false)
-  const [loginOpen, setLoginOpen] = React.useState(false)
+  const [loginView, setLoginView] = React.useState<LoginView | null>(authEntry)
 
   React.useEffect(() => {
     setMobileSidebarOpen(false)
   }, [route])
 
+  React.useEffect(() => {
+    if (authEntry) setLoginView(authEntry)
+  }, [authEntry])
+
+  React.useEffect(() => {
+    document.title = DOCUMENT_TITLES[route] ?? PORTAL_DOCUMENT_TITLE
+    // 离开门户路由（如进入画布）后不再沿用门户页的标题。
+    return () => {
+      document.title = PORTAL_DOCUMENT_TITLE
+    }
+  }, [route])
+
   const requestLogin = React.useCallback((): void => {
-    setLoginOpen(true)
+    setLoginView('login')
+  }, [])
+
+  const requestRegister = React.useCallback((): void => {
+    setLoginView('register')
+  }, [])
+
+  const closeLogin = React.useCallback((): void => {
+    setLoginView(null)
+    // 从 /login 等直达路径进入时，关闭后回到首页，不停留在直达路径上。
+    if (resolvePortalAuthEntry(window.location.pathname)) spaReplace('/home')
   }, [])
 
   const openMobileSidebar = React.useCallback((): void => {
@@ -69,8 +113,8 @@ export function PortalRouter({ route }: { route: PortalPageRoute }): JSX.Element
 
   return (
     <PortalShellContext.Provider value={shellContextValue}>
-      <div className={`tc-portal-shell tc-portal-shell--has-sidebar tc-portal-shell--${route}`}>
-        <PortalAtmosphere />
+      <div ref={shellRef} className={`tc-portal-shell tc-portal-shell--has-sidebar tc-portal-shell--${route}${auth.token ? ' tc-portal-shell--authed' : ''}`}>
+        <PortalAtmosphere hostRef={shellRef} />
         <PortalSidebar
           active={toSidebarRoute(route)}
           mobileOpen={mobileSidebarOpen}
@@ -78,30 +122,23 @@ export function PortalRouter({ route }: { route: PortalPageRoute }): JSX.Element
           onRequestLogin={requestLogin}
         />
         <div className="tc-portal-route">
-          {!auth.token ? (
-            <div className="somnia-shell-floating-auth">
-              <button
-                type="button"
-                className="somnia-shell-floating-login"
-                onClick={requestLogin}
-              >
-                登录
-              </button>
-            </div>
-          ) : null}
+          <React.Suspense fallback={null}>
+            <PortalAuthSlot onRequestLogin={requestLogin} onRequestRegister={requestRegister} />
+          </React.Suspense>
           <React.Suspense fallback={<CanvasLoadingScreen fixed />}>
             {route === 'home' ? <NeoHomePageLazy /> : null}
             {route === 'neo-tv' ? <NeoTvPageLazy /> : null}
             {route === 'canvas-hub' ? <CanvasHubPageLazy /> : null}
+            {route === 'asset-library' ? <AssetLibraryPageLazy /> : null}
             {route === 'skills' ? <SkillPortalPageLazy /> : null}
             {route === 'prompts' ? <PromptLibraryPageLazy /> : null}
             {route === 'prompt-detail' ? <PromptDetailPageLazy /> : null}
           </React.Suspense>
         </div>
         {showGlobalToastHost ? <ToastHost className="somnia-portal-toast" /> : null}
-        {loginOpen ? (
+        {loginView ? (
           <React.Suspense fallback={null}>
-            <PortalLoginRuntime opened={loginOpen} onClose={() => setLoginOpen(false)} />
+            <PortalLoginRuntime opened onClose={closeLogin} initialView={loginView} />
           </React.Suspense>
         ) : null}
       </div>

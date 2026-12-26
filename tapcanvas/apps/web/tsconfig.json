@@ -10,7 +10,6 @@
     "paths": {
       "@tapcanvas/agent-observability": ["../../packages/schemas/agent-observability/index.d.ts"],
       "@tapcanvas/canvas-plan-protocol": ["../../packages/schemas/canvas-plan-protocol/index.ts"],
-      "@tapcanvas/codex-task-protocol": ["../../packages/schemas/codex-task-protocol/index.ts"],
       "@tapcanvas/chapter-canvas-intents": ["../../packages/schemas/chapter-canvas-intents/index.ts"],
       "@tapcanvas/canvas-edge-semantics": ["../../packages/schemas/canvas-edge-semantics/index.ts"],
       "@tapcanvas/flow-anchor-bindings": ["../hono-api/src/modules/flow/flow.anchor-bindings.ts"],

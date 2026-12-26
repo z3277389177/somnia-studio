@@ -35,7 +35,9 @@ export function CanvasHubTemplateRail({
   error,
   cloningTemplateId,
   onUseTemplate,
-}: CanvasHubTemplateRailProps): JSX.Element {
+}: CanvasHubTemplateRailProps): JSX.Element | null {
+  // 没有公开模板时整块不渲染，不占页面空白；后台配置后下次加载自动出现。
+  if (!loading && !error && templates.length === 0) return null
   return (
     <section className="canvas-hub-templates" aria-label="热门画布模板">
       <div className="canvas-hub-template-tabs" role="tablist" aria-label="模板分类">
@@ -71,9 +73,6 @@ export function CanvasHubTemplateRail({
             <strong className="canvas-hub-template-card__title">{template.templateTitle || template.name}</strong>
           </button>
         )) : null}
-        {!loading && !error && templates.length === 0 ? (
-          <div className="canvas-hub-template-state">当前暂无已配置的公开模板</div>
-        ) : null}
       </div>
     </section>
   )

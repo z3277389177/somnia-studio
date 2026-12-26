@@ -1,24 +1,14 @@
 import React from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Paper, Title, Text, Button, Group, Stack, Transition, Tabs, Badge, ActionIcon, Tooltip, Loader, Popover, Modal, TextInput, Textarea, Select, useMantineColorScheme } from '@mantine/core'
+import { Paper, Title, Text, Button, Group, Stack, Transition, Tabs, Badge, ActionIcon, Tooltip, Loader, Popover, Modal, TextInput, Textarea, useMantineColorScheme } from '@mantine/core'
 import { useUIStore } from './uiStore'
 import {
-  deleteDreaminaAccount,
-  deleteDreaminaProjectBinding,
-  getDreaminaProjectBinding,
-  importDreaminaLoginResponse,
-  listDreaminaAccounts,
   listProjects,
   listPublicProjects,
-  probeDreaminaAccount,
   cloneProject,
   toggleProjectPublic,
   deleteProject,
   updateAdminProject,
-  upsertDreaminaAccount,
-  upsertDreaminaProjectBinding,
-  type DreaminaAccountDto,
-  type DreaminaProjectBindingDto,
   type ProjectDto,
 } from '../api/server'
 import { IconCopy, IconTrash, IconWorld, IconWorldOff, IconRefresh, IconLink, IconPencil } from '@tabler/icons-react'
@@ -32,7 +22,6 @@ import { spaNavigate } from '../utils/spaNavigate'
 import { buildStudioUrl } from '../utils/appRoutes'
 import { useRouteNavigationLease } from '../utils/useRouteNavigationLease'
 import { PanelCard } from './PanelCard'
-import { InlinePanel } from './InlinePanel'
 
 export default function ProjectPanel(): JSX.Element | null {
   const acquireRouteNavigationLease = useRouteNavigationLease()
@@ -66,24 +55,6 @@ export default function ProjectPanel(): JSX.Element | null {
   const [editingTemplateTitle, setEditingTemplateTitle] = React.useState('')
   const [editingTemplateDescription, setEditingTemplateDescription] = React.useState('')
   const [editingTemplateCoverUrl, setEditingTemplateCoverUrl] = React.useState('')
-  const [dreaminaAccounts, setDreaminaAccounts] = React.useState<DreaminaAccountDto[]>([])
-  const [dreaminaBinding, setDreaminaBinding] = React.useState<DreaminaProjectBindingDto | null>(null)
-  const [dreaminaLoading, setDreaminaLoading] = React.useState(false)
-  const [dreaminaBindingSaving, setDreaminaBindingSaving] = React.useState(false)
-  const [dreaminaAccountModalOpen, setDreaminaAccountModalOpen] = React.useState(false)
-  const [dreaminaSelectedAccountId, setDreaminaSelectedAccountId] = React.useState<string | null>(null)
-  const [dreaminaNewAccountLabel, setDreaminaNewAccountLabel] = React.useState('')
-  const [dreaminaNewAccountCliPath, setDreaminaNewAccountCliPath] = React.useState('')
-  const [dreaminaLoginJson, setDreaminaLoginJson] = React.useState('')
-  const currentProjectId = currentProject?.id ? String(currentProject.id).trim() : ''
-  const selectedDreaminaAccount = React.useMemo(
-    () => dreaminaAccounts.find((account) => account.id === dreaminaSelectedAccountId) || null,
-    [dreaminaAccounts, dreaminaSelectedAccountId],
-  )
-  const boundDreaminaAccount = React.useMemo(
-    () => dreaminaAccounts.find((account) => account.id === dreaminaBinding?.accountId) || null,
-    [dreaminaAccounts, dreaminaBinding?.accountId],
-  )
 
   React.useEffect(() => {
     if (!mounted) return
@@ -102,110 +73,6 @@ export default function ProjectPanel(): JSX.Element | null {
         .finally(() => setLoading(false))
     }
   }, [mounted, activeTab])
-
-  const reloadDreaminaState = React.useCallback(async () => {
-    if (!mounted) return
-    setDreaminaLoading(true)
-    try {
-      const accounts = await listDreaminaAccounts()
-      setDreaminaAccounts(accounts)
-      if (currentProjectId) {
-        const binding = await getDreaminaProjectBinding(currentProjectId)
-        setDreaminaBinding(binding)
-        setDreaminaSelectedAccountId(binding?.accountId || null)
-      } else {
-        setDreaminaBinding(null)
-        setDreaminaSelectedAccountId(null)
-      }
-    } catch (error) {
-      console.error('加载 Dreamina 状态失败:', error)
-      setDreaminaAccounts([])
-      setDreaminaBinding(null)
-    } finally {
-      setDreaminaLoading(false)
-    }
-  }, [mounted, currentProjectId])
-
-  React.useEffect(() => {
-    void reloadDreaminaState()
-  }, [reloadDreaminaState])
-
-  const handleSaveDreaminaBinding = React.useCallback(async () => {
-    if (!currentProjectId) return
-    if (!dreaminaSelectedAccountId) {
-      notifications.show({ title: $('失败'), message: $('请先选择一个 Dreamina 账号'), autoClose: 2000, color: 'red' })
-      return
-    }
-    setDreaminaBindingSaving(true)
-    try {
-      const binding = await upsertDreaminaProjectBinding(currentProjectId, {
-        accountId: dreaminaSelectedAccountId,
-        enabled: true,
-      })
-      setDreaminaBinding(binding)
-      notifications.show({ title: $('成功'), message: $('Dreamina 项目账号已绑定'), autoClose: 2000, color: 'green' })
-    } catch (error) {
-      console.error('保存 Dreamina 绑定失败:', error)
-      notifications.show({ title: $('失败'), message: $('保存 Dreamina 绑定失败'), autoClose: 2500, color: 'red' })
-    } finally {
-      setDreaminaBindingSaving(false)
-    }
-  }, [currentProjectId, dreaminaSelectedAccountId])
-
-  const handleCreateDreaminaAccount = React.useCallback(async () => {
-    const nextLabel = dreaminaNewAccountLabel.trim()
-    if (!nextLabel) {
-      notifications.show({ title: $('失败'), message: $('请先填写账号名称'), autoClose: 2000, color: 'red' })
-      return
-    }
-    try {
-      const account = await upsertDreaminaAccount({
-        label: nextLabel,
-        cliPath: dreaminaNewAccountCliPath.trim() || null,
-      })
-      setDreaminaNewAccountLabel('')
-      setDreaminaNewAccountCliPath('')
-      setDreaminaSelectedAccountId(account.id)
-      await reloadDreaminaState()
-      notifications.show({ title: $('成功'), message: $('Dreamina 账号已创建'), autoClose: 2000, color: 'green' })
-    } catch (error) {
-      console.error('创建 Dreamina 账号失败:', error)
-      notifications.show({ title: $('失败'), message: $('创建 Dreamina 账号失败'), autoClose: 2500, color: 'red' })
-    }
-  }, [dreaminaNewAccountCliPath, dreaminaNewAccountLabel, reloadDreaminaState])
-
-  const handleImportDreaminaLogin = React.useCallback(async () => {
-    if (!dreaminaSelectedAccountId) {
-      notifications.show({ title: $('失败'), message: $('请先选择账号'), autoClose: 2000, color: 'red' })
-      return
-    }
-    const nextJson = dreaminaLoginJson.trim()
-    if (!nextJson) {
-      notifications.show({ title: $('失败'), message: $('请先粘贴登录 JSON'), autoClose: 2000, color: 'red' })
-      return
-    }
-    try {
-      const probe = await importDreaminaLoginResponse(dreaminaSelectedAccountId, nextJson)
-      setDreaminaLoginJson('')
-      await reloadDreaminaState()
-      notifications.show({ title: probe.ok ? $('成功') : $('失败'), message: probe.message, autoClose: 2500, color: probe.ok ? 'green' : 'red' })
-    } catch (error) {
-      console.error('导入 Dreamina 登录态失败:', error)
-      notifications.show({ title: $('失败'), message: $('导入 Dreamina 登录态失败'), autoClose: 2500, color: 'red' })
-    }
-  }, [dreaminaLoginJson, dreaminaSelectedAccountId, reloadDreaminaState])
-
-  const handleProbeDreaminaAccount = React.useCallback(async () => {
-    if (!dreaminaSelectedAccountId) return
-    try {
-      const probe = await probeDreaminaAccount(dreaminaSelectedAccountId)
-      await reloadDreaminaState()
-      notifications.show({ title: probe.ok ? $('成功') : $('失败'), message: probe.message, autoClose: 2500, color: probe.ok ? 'green' : 'red' })
-    } catch (error) {
-      console.error('检查 Dreamina 账号失败:', error)
-      notifications.show({ title: $('失败'), message: $('检查 Dreamina 账号失败'), autoClose: 2500, color: 'red' })
-    }
-  }, [dreaminaSelectedAccountId, reloadDreaminaState])
 
   const handleRefreshPublicProjects = async () => {
     setLoading(true)
@@ -546,14 +413,6 @@ export default function ProjectPanel(): JSX.Element | null {
                 <Group className="project-panel-header" justify="space-between" mb={8}>
                   <Title className="project-panel-title" order={6}>{$('项目')}</Title>
                   <Group className="project-panel-header-actions" gap={8}>
-                    <Button
-                      className="project-panel-header-dreamina-button"
-                      size="xs"
-                      variant="subtle"
-                      onClick={() => setDreaminaAccountModalOpen(true)}
-                    >
-                      {$('Dreamina 账号')}
-                    </Button>
                     <motion.div className="project-panel-create-motion" whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}>
                       <Button className="project-panel-create-button" size="xs" variant="light" onClick={async () => {
                         if (!confirmLeaveForProjectChange({ nextProjectName: '新建项目' })) return
@@ -568,82 +427,6 @@ export default function ProjectPanel(): JSX.Element | null {
               </motion.div>
 
                 <div className="project-panel-body" style={{ flex: 1, overflowY: 'auto', paddingRight: 4, minHeight: 0 }}>
-                {currentProjectId ? (
-                  <InlinePanel
-                    className="project-panel-dreamina-card"
-                    mb="sm"
-                    style={{
-                      border: projectCardBorder,
-                      background: projectCardBackground,
-                    }}
-                  >
-                    <Stack className="project-panel-dreamina-stack" gap={8}>
-                      <Group className="project-panel-dreamina-header" justify="space-between" align="center">
-                        <div className="project-panel-dreamina-header-text">
-                          <Text className="project-panel-dreamina-title" fw={600} size="sm">Dreamina / 即梦</Text>
-                          <Text className="project-panel-dreamina-subtitle" size="xs" c="dimmed">
-                            {boundDreaminaAccount
-                              ? `当前项目已绑定账号 ${boundDreaminaAccount.label}`
-                              : '当前项目尚未绑定 Dreamina 账号'}
-                          </Text>
-                        </div>
-                        <Group className="project-panel-dreamina-actions" gap={6}>
-                          <Button className="project-panel-dreamina-manage-button" size="compact-xs" variant="light" onClick={() => setDreaminaAccountModalOpen(true)}>
-                            {$('管理账号')}
-                          </Button>
-                          <Button className="project-panel-dreamina-probe-button" size="compact-xs" variant="subtle" onClick={() => void handleProbeDreaminaAccount()} disabled={!dreaminaSelectedAccountId}>
-                            {$('检查')}
-                          </Button>
-                        </Group>
-                      </Group>
-                      <Group className="project-panel-dreamina-binding-row" align="flex-end" gap={8} wrap="nowrap">
-                        <Select
-                          className="project-panel-dreamina-select"
-                          style={{ flex: 1 }}
-                          label={$('项目账号')}
-                          placeholder={dreaminaLoading ? $('加载中...') : $('选择 Dreamina 账号')}
-                          data={dreaminaAccounts.map((account) => ({
-                            value: account.id,
-                            label: `${account.label}${account.lastError ? ' · 未就绪' : ''}`,
-                          }))}
-                          value={dreaminaSelectedAccountId}
-                          onChange={setDreaminaSelectedAccountId}
-                          searchable
-                          clearable
-                        />
-                        <Button
-                          className="project-panel-dreamina-bind-button"
-                          size="sm"
-                          loading={dreaminaBindingSaving}
-                          onClick={() => void handleSaveDreaminaBinding()}
-                        >
-                          {$('保存绑定')}
-                        </Button>
-                        <Button
-                          className="project-panel-dreamina-unbind-button"
-                          size="sm"
-                          variant="subtle"
-                          color="red"
-                          disabled={!dreaminaBinding}
-                          onClick={async () => {
-                            if (!currentProjectId) return
-                            try {
-                              await deleteDreaminaProjectBinding(currentProjectId)
-                              setDreaminaBinding(null)
-                              await reloadDreaminaState()
-                              notifications.show({ title: $('成功'), message: $('Dreamina 项目绑定已移除'), autoClose: 2000, color: 'green' })
-                            } catch (error) {
-                              console.error('删除 Dreamina 项目绑定失败:', error)
-                              notifications.show({ title: $('失败'), message: $('删除 Dreamina 项目绑定失败'), autoClose: 2500, color: 'red' })
-                            }
-                          }}
-                        >
-                          {$('解绑')}
-                        </Button>
-                      </Group>
-                    </Stack>
-                  </InlinePanel>
-                ) : null}
                 <Tabs className="project-panel-tabs" value={activeTab} onChange={(value) => value && handleTabChange(value as 'my' | 'public')}>
                   <Tabs.List className="project-panel-tab-list">
                     <motion.div
@@ -1195,94 +978,6 @@ export default function ProjectPanel(): JSX.Element | null {
                 </Tabs.Panel>
                 </Tabs>
                 </div>
-              <Modal
-                className="project-panel-dreamina-modal"
-                opened={dreaminaAccountModalOpen}
-                onClose={() => setDreaminaAccountModalOpen(false)}
-                title={$('Dreamina 账号管理')}
-                centered
-                radius="md"
-                size="lg"
-              >
-                <Stack className="project-panel-dreamina-modal-stack" gap="sm">
-                  <TextInput
-                    className="project-panel-dreamina-new-label"
-                    label={$('新账号名称')}
-                    placeholder={$('例如：项目 A 专用即梦')}
-                    value={dreaminaNewAccountLabel}
-                    onChange={(e) => setDreaminaNewAccountLabel(e.currentTarget.value)}
-                  />
-                  <TextInput
-                    className="project-panel-dreamina-cli-path"
-                    label={$('CLI 路径（可选）')}
-                    placeholder="dreamina"
-                    value={dreaminaNewAccountCliPath}
-                    onChange={(e) => setDreaminaNewAccountCliPath(e.currentTarget.value)}
-                  />
-                  <Group className="project-panel-dreamina-create-actions" justify="flex-end">
-                    <Button className="project-panel-dreamina-create-submit" onClick={() => void handleCreateDreaminaAccount()}>
-                      {$('创建账号')}
-                    </Button>
-                  </Group>
-                  <Select
-                    className="project-panel-dreamina-modal-select"
-                    label={$('当前操作账号')}
-                    data={dreaminaAccounts.map((account) => ({
-                      value: account.id,
-                      label: `${account.label}${account.lastError ? ' · 未就绪' : ''}`,
-                    }))}
-                    value={dreaminaSelectedAccountId}
-                    onChange={setDreaminaSelectedAccountId}
-                    searchable
-                    clearable
-                  />
-                  <Textarea
-                    className="project-panel-dreamina-login-json"
-                    label={$('导入登录 JSON')}
-                    placeholder={$('把 dreamina import_login_response 需要的完整 JSON 粘贴到这里')}
-                    value={dreaminaLoginJson}
-                    onChange={(e) => setDreaminaLoginJson(e.currentTarget.value)}
-                    minRows={6}
-                    maxRows={10}
-                  />
-                  <Group className="project-panel-dreamina-modal-actions" justify="space-between" align="center">
-                    <Text className="project-panel-dreamina-modal-tip" size="xs" c="dimmed">
-                      {selectedDreaminaAccount
-                        ? $t('当前账号：{{label}}。支持账号创建、登录态导入、健康检查和删除。', { label: selectedDreaminaAccount.label })
-                        : $('支持账号创建、登录态导入、健康检查和删除。')}
-                    </Text>
-                    <Group className="project-panel-dreamina-modal-buttons" gap={8}>
-                      <Button className="project-panel-dreamina-import-button" variant="light" onClick={() => void handleImportDreaminaLogin()} disabled={!dreaminaSelectedAccountId}>
-                        {$('导入登录态')}
-                      </Button>
-                      <Button className="project-panel-dreamina-probe-button" variant="subtle" onClick={() => void handleProbeDreaminaAccount()} disabled={!dreaminaSelectedAccountId}>
-                        {$('检查账号')}
-                      </Button>
-                      <Button
-                        className="project-panel-dreamina-delete-button"
-                        variant="subtle"
-                        color="red"
-                        disabled={!dreaminaSelectedAccountId}
-                        onClick={async () => {
-                          if (!dreaminaSelectedAccountId) return
-                          if (!window.confirm($('确定删除当前 Dreamina 账号吗？'))) return
-                          try {
-                            await deleteDreaminaAccount(dreaminaSelectedAccountId)
-                            setDreaminaSelectedAccountId(null)
-                            await reloadDreaminaState()
-                            notifications.show({ title: $('成功'), message: $('Dreamina 账号已删除'), autoClose: 2000, color: 'green' })
-                          } catch (error) {
-                            console.error('删除 Dreamina 账号失败:', error)
-                            notifications.show({ title: $('失败'), message: $('删除 Dreamina 账号失败'), autoClose: 2500, color: 'red' })
-                          }
-                        }}
-                      >
-                        {$('删除账号')}
-                      </Button>
-                    </Group>
-                  </Group>
-                </Stack>
-              </Modal>
               <Modal
                 className="project-panel-template-edit-modal"
                 opened={templateEditOpen}

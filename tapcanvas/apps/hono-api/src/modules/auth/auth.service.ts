@@ -8,43 +8,9 @@ import { getPrismaClient } from "../../platform/node/prisma";
 import type { UserPayload } from "./auth.schemas";
 import { ensurePersonalBillingTeamOnLogin } from "../team/team.service";
 import {
-	isAliyunEmailConfigured,
-	sendAliyunEmail,
-} from "./aliyun-email";
-import {
 	hasPasswordConfigured,
 	verifyPasswordRecord,
 } from "./password";
-
-function normalizeEmailLocalPart(email: string): string {
-	const at = email.indexOf("@");
-	const local = (at >= 0 ? email.slice(0, at) : email).trim();
-	const cleaned = local.replace(/[^\w.-]/g, "");
-	return cleaned || "user";
-}
-
-function randomDigits(length: number): string {
-	const out: number[] = [];
-	const bytes = new Uint8Array(length);
-	crypto.getRandomValues(bytes);
-	for (let i = 0; i < length; i += 1) {
-		out.push(bytes[i] % 10);
-	}
-	return out.join("");
-}
-
-function hexFromArrayBuffer(buffer: ArrayBuffer): string {
-	const bytes = new Uint8Array(buffer);
-	let out = "";
-	for (const b of bytes) out += b.toString(16).padStart(2, "0");
-	return out;
-}
-
-export async function sha256Hex(input: string): Promise<string> {
-	const enc = new TextEncoder();
-	const buf = await crypto.subtle.digest("SHA-256", enc.encode(input));
-	return hexFromArrayBuffer(buf);
-}
 
 type PersistLoginUserInput = {
 	id: string;
@@ -205,41 +171,6 @@ export async function issueAuthPayload(
 	};
 }
 
-async function sendEmailOtpIfConfigured(options: {
-	c: AppContext;
-	to: string;
-	code: string;
-}): Promise<{ sent: boolean; skipped: boolean }> {
-	const { c, to, code } = options;
-	const config = getConfig(c.env);
-
-	if (!isAliyunEmailConfigured(config)) {
-		return { sent: false, skipped: true };
-	}
-
-	const result = await sendAliyunEmail({
-		config: {
-			accessKeyId: config.aliyunEmailAccessKeyId!,
-			accessKeySecret: config.aliyunEmailAccessKeySecret!,
-			accountName: config.aliyunEmailFrom!,
-			fromAlias: config.aliyunEmailFromAlias ?? "TapCanvas",
-		},
-		to,
-		subject: "TapCanvas 登录验证码",
-		textBody: `你的 TapCanvas 登录验证码：${code}\n\n10 分钟内有效。`,
-	});
-
-	if (!result.ok) {
-		console.error("[auth/email] aliyun send failed", {
-			errorMessage: result.errorMessage,
-			requestId: result.requestId,
-		});
-		return { sent: false, skipped: false };
-	}
-
-	return { sent: true, skipped: false };
-}
-
 export async function exchangeGithubCode(c: AppContext, code: string) {
 	const config = getConfig(c.env);
 
@@ -266,7 +197,7 @@ export async function exchangeGithubCode(c: AppContext, code: string) {
 			headers: {
 				Accept: "application/json",
 				"Content-Type": "application/json",
-				"User-Agent": "TapCanvas/1.0",
+				"User-Agent": "SomniaStudio/1.0",
 			},
 			body: JSON.stringify({
 				client_id: config.githubClientId,
@@ -317,7 +248,7 @@ export async function exchangeGithubCode(c: AppContext, code: string) {
 			headers: {
 				Authorization: `Bearer ${accessToken}`,
 				Accept: "application/vnd.github+json",
-				"User-Agent": "TapCanvas/1.0",
+				"User-Agent": "SomniaStudio/1.0",
 			},
 		},
 		{ tag: "github:user" },
@@ -357,7 +288,7 @@ export async function exchangeGithubCode(c: AppContext, code: string) {
 				headers: {
 					Authorization: `Bearer ${accessToken}`,
 					Accept: "application/vnd.github+json",
-					"User-Agent": "TapCanvas/1.0",
+					"User-Agent": "SomniaStudio/1.0",
 				},
 			},
 			{ tag: "github:emails" },
@@ -446,158 +377,19 @@ export async function createGuestUser(c: AppContext, nickname?: string) {
 	});
 }
 
-export async function requestEmailLoginCode(c: AppContext, email: string) {
-	const config = getConfig(c.env);
-
-	const now = Date.now();
-	const nowIso = new Date(now).toISOString();
-	const expiresAtIso = new Date(now + 10 * 60 * 1000).toISOString();
-
-	const isDebug = config.emailLoginDebug;
-	const host = (c.req.header("host") || "").toLowerCase();
-	const isLocalhost = host.includes("localhost") || host.includes("127.0.0.1");
-	const canReturnDevCode = isDebug || isLocalhost;
-
-	if (!isAliyunEmailConfigured(config)) {
-		if (!canReturnDevCode) {
-			return c.json(
-				{
-					success: false,
-					error: "邮箱登录未配置邮件发送服务，请联系管理员",
-					code: "email_login_not_configured",
-					missing: {
-						ALIYUN_EMAIL_ACCESS_KEY_ID: !config.aliyunEmailAccessKeyId,
-						ALIYUN_EMAIL_ACCESS_KEY_SECRET: !config.aliyunEmailAccessKeySecret,
-						ALIYUN_EMAIL_FROM: !config.aliyunEmailFrom,
-					},
-				},
-				501,
-			);
-		}
-	}
-
-	const id = crypto.randomUUID();
-	const code = randomDigits(6);
-	const salt = crypto.randomUUID();
-	const codeHash = await sha256Hex(`${salt}:${code}`);
-
-	try {
-		await getPrismaClient().email_login_codes.create({
-			data: {
-				id,
-				email,
-				code_salt: salt,
-				code_hash: codeHash,
-				expires_at: expiresAtIso,
-				used_at: null,
-				created_at: nowIso,
-				updated_at: nowIso,
-			},
-		});
-	} catch (err: unknown) {
-		const msg = err instanceof Error ? err.message : String(err);
-		if (msg.includes("does not exist") || msg.includes("no such table")) {
-			return c.json(
-				{
-					success: false,
-					error:
-						"邮箱登录尚未初始化（缺少 email_login_codes 表），请先执行数据库 schema 更新",
-					code: "email_login_schema_missing",
-				},
-				501,
-			);
-		}
-		throw err;
-	}
-
-	const mail = await sendEmailOtpIfConfigured({ c, to: email, code });
-	if (!mail.sent && !mail.skipped) {
-		return c.json({ success: false, error: "验证码发送失败，请稍后再试" }, 502);
-	}
-
-	return { sent: true, expiresInSeconds: 10 * 60 };
-}
-
-export async function verifyEmailLoginCode(
-	c: AppContext,
-	email: string,
-	code: string,
-) {
-	const nowIso = new Date().toISOString();
-
-	const row = await getPrismaClient().email_login_codes.findFirst({
-		where: {
-			email,
-			used_at: null,
-			expires_at: { gt: nowIso },
-		},
-		orderBy: { created_at: "desc" },
-		select: {
-			id: true,
-			code_salt: true,
-			code_hash: true,
-			expires_at: true,
-		},
-	});
-
-	if (!row) {
-		return c.json({ success: false, error: "验证码不正确或已过期" }, 401);
-	}
-
-	const expected = String(row.code_hash || "");
-	const salt = String(row.code_salt || "");
-	const actual = await sha256Hex(`${salt}:${code}`);
-
-	if (!expected || expected !== actual) {
-		return c.json({ success: false, error: "验证码不正确或已过期" }, 401);
-	}
-
-	try {
-		await getPrismaClient().email_login_codes.update({
-			where: { id: String(row.id) },
-			data: { used_at: nowIso, updated_at: nowIso },
-		});
-	} catch {
-		// Best-effort; even if it fails, token is already issued below.
-	}
-
-	const userId = `email_${await sha256Hex(email)}`;
-	const login = normalizeEmailLocalPart(email);
-	const name = login;
-
-	await persistLoginUser(c, {
-		id: userId,
-		login,
-		name,
-		avatarUrl: null,
-		email,
-		phone: null,
-		guest: false,
-		role: resolveLocalDevRole(c, null),
-		nowIso,
-	});
-
-	return issueAuthPayload(c, {
-		userId,
-		login,
-		name,
-		avatarUrl: null,
-		email,
-		phone: null,
-		guest: false,
-	});
-}
-
 export async function loginWithCredentials(
 	c: AppContext,
 	username: string,
 	password: string,
 ) {
-	const normalizedUsername = username.trim();
-	const matchingUsers = await getPrismaClient().users.findMany({
+	const identifier = username.trim();
+	const candidates = await getPrismaClient().users.findMany({
 		where: {
-			login: normalizedUsername,
 			deleted_at: null,
+			OR: [
+				{ login: { equals: identifier, mode: "insensitive" } },
+				{ email: { equals: identifier, mode: "insensitive" } },
+			],
 		},
 		select: {
 			id: true,
@@ -611,8 +403,11 @@ export async function loginWithCredentials(
 			password_hash: true,
 			password_salt: true,
 		},
-		take: 2,
+		take: 5,
 	});
+	// 历史数据允许仅大小写不同的账号并存：有完全匹配的账号时优先，否则才按忽略大小写匹配。
+	const exact = candidates.filter((row) => row.login === identifier || row.email === identifier);
+	const matchingUsers = exact.length > 0 ? exact : candidates;
 	if (matchingUsers.length > 1) {
 		return c.json(
 			{ success: false, error: "账号数据不唯一，请联系管理员", code: "login_not_unique" },
@@ -622,7 +417,7 @@ export async function loginWithCredentials(
 	const userRow = matchingUsers[0];
 
 	if (!userRow) {
-		return c.json({ success: false, error: "账号或密码不正确" }, 401);
+		return c.json({ success: false, error: "账号或密码错误" }, 401);
 	}
 	if (Number(userRow.disabled ?? 0) !== 0) {
 		return c.json({ success: false, error: "账号已被禁用", code: "user_disabled" }, 403);
@@ -640,7 +435,7 @@ export async function loginWithCredentials(
 		salt: userRow.password_salt,
 	});
 	if (!matched) {
-		return c.json({ success: false, error: "账号或密码不正确" }, 401);
+		return c.json({ success: false, error: "账号或密码错误" }, 401);
 	}
 
 	const nowIso = new Date().toISOString();

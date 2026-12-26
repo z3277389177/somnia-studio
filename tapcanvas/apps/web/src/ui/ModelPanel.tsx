@@ -1,21 +1,11 @@
 import React from 'react'
-import { ActionIcon, Button, Checkbox, Divider, Group, Paper, PasswordInput, Stack, Switch, Text, Title, Tooltip, Transition } from '@mantine/core'
+import { ActionIcon, Button, Group, Paper, PasswordInput, Stack, Switch, Text, Title, Tooltip, Transition } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
 import { IconRestore } from '@tabler/icons-react'
 import { PanelCard } from './PanelCard'
 import { useUIStore } from './uiStore'
 import { calculateSafeMaxHeight } from './utils/panelPosition'
 import { stopPanelWheelPropagation } from './utils/panelWheel'
-
-type VendorOption = { value: string; label: string; description: string }
-
-const DEFAULT_ENABLED_VENDORS: VendorOption[] = [
-  { value: 'openai', label: 'OpenAI', description: 'GPT / 图像理解 / 图像编辑 等' },
-  { value: 'anthropic', label: 'Anthropic', description: 'Claude / GLM（Claude 兼容）等' },
-  { value: 'gemini', label: 'Gemini', description: 'Nano Banana / Imagen 等' },
-  { value: 'qwen', label: 'Qwen', description: '绘图（严格像素宽高常用）' },
-  { value: 'veo', label: 'Veo', description: '视频生成' },
-]
 
 const normalizeApiKey = (value: string): string => String(value || '').trim()
 
@@ -28,11 +18,8 @@ export default function ModelPanel(): JSX.Element | null {
   const [saving, setSaving] = React.useState(false)
   const storedApiKey = useUIStore((s) => s.publicApiKey)
   const setStoredApiKey = useUIStore((s) => s.setPublicApiKey)
-  const storedVendorCandidates = useUIStore((s) => s.publicVendorCandidates)
-  const setStoredVendorCandidates = useUIStore((s) => s.setPublicVendorCandidates)
 
   const [enabled, setEnabled] = React.useState(true)
-  const [vendorCandidates, setVendorCandidates] = React.useState<string[]>([])
   const [apiKey, setApiKey] = React.useState('')
   const [apiKeyVisible, setApiKeyVisible] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
@@ -40,10 +27,9 @@ export default function ModelPanel(): JSX.Element | null {
   React.useEffect(() => {
     if (!mounted) return
     setEnabled(true)
-    setVendorCandidates(Array.isArray(storedVendorCandidates) ? storedVendorCandidates : [])
     setApiKey(storedApiKey || '')
     setError(null)
-  }, [mounted, storedApiKey, storedVendorCandidates])
+  }, [mounted, storedApiKey])
 
   const handleSave = React.useCallback(async () => {
     setSaving(true)
@@ -53,10 +39,8 @@ export default function ModelPanel(): JSX.Element | null {
         const normalizedKey = normalizeApiKey(apiKey)
         if (!normalizedKey) throw new Error('请填写 API Key')
         setStoredApiKey(normalizedKey)
-        setStoredVendorCandidates(vendorCandidates)
       } else {
         setStoredApiKey('')
-        setStoredVendorCandidates([])
       }
 
       notifications.show({ title: '已保存', message: '模型配置已更新', color: 'teal' })
@@ -67,24 +51,7 @@ export default function ModelPanel(): JSX.Element | null {
     } finally {
       setSaving(false)
     }
-  }, [apiKey, enabled, setStoredApiKey, setStoredVendorCandidates, vendorCandidates])
-
-  const toggleVendor = React.useCallback((vendor: string, nextChecked: boolean) => {
-    setVendorCandidates((prev) => {
-      const set = new Set(prev)
-      if (nextChecked) set.add(vendor)
-      else set.delete(vendor)
-      return Array.from(set)
-    })
-  }, [])
-
-  const selectAll = React.useCallback(() => {
-    setVendorCandidates(DEFAULT_ENABLED_VENDORS.map((v) => v.value))
-  }, [])
-
-  const clearAll = React.useCallback(() => {
-    setVendorCandidates([])
-  }, [])
+  }, [apiKey, enabled, setStoredApiKey])
 
   if (!mounted) return null
 
@@ -167,40 +134,7 @@ export default function ModelPanel(): JSX.Element | null {
                       >
                         清空 Key
                       </Button>
-                      <Button className="tc-model-panel-select-all" size="xs" variant="subtle" onClick={selectAll} disabled={saving}>
-                        全选
-                      </Button>
-                      <Button className="tc-model-panel-clear-all" size="xs" variant="subtle" onClick={clearAll} disabled={saving}>
-                        全不选
-                      </Button>
                     </Group>
-
-                    <Divider className="tc-model-panel-divider" label="vendorCandidates（可选）" labelPosition="left" />
-                    <Text className="tc-model-panel-hint" size="xs" c="dimmed">
-                      留空表示 `vendor=auto` 使用系统级可用厂商；勾选则限制自动回退范围。
-                    </Text>
-                    <Stack className="tc-model-panel-vendor-list" gap={6}>
-                      {DEFAULT_ENABLED_VENDORS.map((opt) => {
-                        const checked = vendorCandidates.includes(opt.value)
-                        return (
-                          <Checkbox
-                            key={opt.value}
-                            className="tc-model-panel-vendor-item"
-                            checked={checked}
-                            onChange={(e) => toggleVendor(opt.value, e.currentTarget.checked)}
-                            label={
-                              <span className="tc-model-panel-vendor-label">
-                                {opt.label}
-                                <span className="tc-model-panel-vendor-desc" style={{ marginLeft: 6, opacity: 0.7 }}>
-                                  {opt.description}
-                                </span>
-                              </span>
-                            }
-                            disabled={saving}
-                          />
-                        )
-                      })}
-                    </Stack>
 
                     {error && (
                       <Text className="tc-model-panel-error" size="xs" c="red">

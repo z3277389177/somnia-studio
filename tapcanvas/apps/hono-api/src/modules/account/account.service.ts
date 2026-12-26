@@ -443,10 +443,9 @@ export async function getOverview(c: AppContext, userId: string, auth: unknown) 
 		}),
 		readAccountSettings(c),
 	]);
-	const platformOwnerId = resolveConfiguredPlatformOwnerId(c);
-	const products = settings.settings?.membershipEnabled === true && platformOwnerId
+	const products = settings.settings?.membershipEnabled === true
 		? await listProductsForCatalog(c, {
-			ownerId: platformOwnerId,
+			ownerId: resolveConfiguredPlatformOwnerId(c),
 			status: "active",
 			entitlementType: "membership",
 			page: 1,

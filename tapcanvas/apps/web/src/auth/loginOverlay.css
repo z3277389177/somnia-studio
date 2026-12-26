@@ -1,108 +1,427 @@
-/* apps/web/src/auth/loginOverlay.css — 全屏登录覆盖层（恒暗色，不随主题） */
 .tc-login {
   position: fixed;
   inset: 0;
   z-index: 1000;
   display: flex;
-  background: #08080a;
-  color: #f2f2f5;
+  background: var(--tc-color-app-bg);
+  color: var(--tc-color-text-primary);
 }
 
-/* 左侧视频舞台 */
-.tc-login__stage { position: relative; flex: 1 1 auto; min-width: 0; overflow: hidden; }
-.tc-login__video { width: 100%; height: 100%; object-fit: cover; display: block; }
-.tc-login__fallback {
-  width: 100%; height: 100%;
+.tc-login__stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  display: grid;
+  align-items: center;
+  padding: clamp(20px, 3.5vw, 64px);
   background:
-    radial-gradient(1200px 600px at 20% 20%, rgba(120, 90, 40, 0.35), transparent 60%),
-    radial-gradient(900px 500px at 80% 80%, rgba(40, 44, 70, 0.5), transparent 65%),
-    #0a0a0d;
+    radial-gradient(ellipse at 60% 41%, #6d5ef51e, transparent 64%),
+    var(--tc-color-app-bg-strong);
 }
-.tc-login__stage-shade {
-  position: absolute; inset: 0; pointer-events: none;
-  background: linear-gradient(to right, transparent 55%, rgba(8, 8, 10, 0.55) 85%, rgba(8, 8, 10, 0.92) 100%);
+
+.tc-login-muse {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  width: min(100%, 1040px);
+  justify-self: center;
+  padding: clamp(20px, 3.1vw, 54px);
+  border: 1px solid var(--tc-color-border-subtle);
+  border-radius: 22px;
+  background:
+    radial-gradient(ellipse at 72% 34%, #6d5ef525, transparent 66%),
+    linear-gradient(145deg, var(--tc-color-rail), var(--tc-color-input) 76%);
+  box-shadow: 0 30px 75px #0503088c, inset 0 1px #ffffff09;
 }
+
+.tc-login-muse__stars {
+  z-index: -1;
+  mask-image: linear-gradient(#000 10%, transparent 94%);
+}
+
+.tc-login-muse__graph {
+  display: grid;
+  position: relative;
+  grid-template-columns: minmax(100px, 1fr) minmax(0, 2.35fr);
+  column-gap: clamp(26px, 5vw, 84px);
+  align-items: center;
+}
+
+.tc-login-muse__sources,
+.tc-login-muse__output {
+  display: grid;
+  gap: clamp(12px, 2vw, 26px);
+}
+
+.tc-login-muse__sources {
+  transform: translateY(-15%);
+}
+
+.tc-login-muse__output {
+  gap: clamp(29px, 3.4vw, 52px);
+}
+
+.tc-login-muse__node {
+  position: relative;
+  min-width: 0;
+  padding: 9px;
+  border: 1px solid var(--tc-color-border-subtle);
+  border-radius: 11px;
+  background: linear-gradient(155deg, var(--tc-color-surface-raised), var(--tc-color-surface));
+  box-shadow: 0 12px 32px #09061280, inset 0 1px #ffffff0b;
+}
+
+.tc-login-muse__node::before {
+  content: '';
+  position: absolute;
+  inset: -1px 6px auto;
+  height: 1px;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent 33%, #d5c7ff9c 50%, transparent 67%);
+  background-size: 250% 100%;
+  opacity: 0.5;
+  animation: tc-login-edge-light 7s ease-in-out infinite;
+}
+
+.tc-login-muse__node--preview {
+  padding: 11px;
+  border-color: #b8a8fb66;
+  box-shadow: 0 0 30px #6d5ef525, inset 0 1px #ffffff12;
+}
+
+.tc-login-muse__node--timeline {
+  box-sizing: border-box;
+  width: 86%;
+  justify-self: end;
+  border-color: color-mix(in srgb, var(--tc-color-gold) 25%, var(--tc-color-border-subtle));
+}
+
+.tc-login-muse__label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 1px 8px;
+  color: var(--tc-color-lavender);
+  font-size: clamp(11px, 1.1vw, 14px);
+  font-weight: 640;
+}
+
+.tc-login-muse__node p {
+  margin: 0;
+  padding: 8px;
+  border-radius: 6px;
+  background: var(--tc-color-input);
+  color: var(--tc-color-text-secondary);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.tc-login-muse__screen {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--tc-color-app-bg-strong);
+}
+
+.tc-login__video,
+.tc-login-muse__poster {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.tc-login-muse__poster,
+.tc-login-muse__video {
+  object-fit: cover;
+}
+
+.tc-login-muse__reference,
+.tc-login-muse__stills img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 5px;
+}
+
+.tc-login-muse__stills {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.tc-login-muse__stills img:nth-child(2) {
+  outline: 1px solid color-mix(in srgb, var(--tc-color-gold) 75%, transparent);
+  outline-offset: -1px;
+}
+
+.tc-login-muse__play {
+  position: absolute;
+  right: 9px;
+  bottom: 9px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid #f7d4a37a;
+  border-radius: 50%;
+  background: #171223cf;
+  color: #fff2dc;
+  cursor: pointer;
+}
+
+.tc-login-muse__play[data-playing='true'] {
+  animation: tc-login-play-pulse 3.6s ease-in-out infinite;
+}
+
+.tc-login-muse__wires {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  color: #b8a6ff;
+}
+
+.tc-login-muse__wire--gold { color: #f3c681; }
+
+.tc-login-muse__wires path {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+}
+
+.tc-login-muse__wires circle {
+  fill: var(--tc-color-rail);
+  stroke: currentColor;
+  stroke-width: 1.1;
+}
+
+.tc-login-muse__wire { stroke-width: 1.35; opacity: 0.73; }
+.tc-login-muse__wire-glow { stroke-width: 6; filter: blur(4px); opacity: 0.55; }
+
+.tc-login-muse__wire-signal {
+  stroke-width: 3;
+  stroke-dasharray: 10 100;
+  filter: drop-shadow(0 0 4px currentColor);
+  animation: tc-login-signal 4.1s linear infinite;
+}
+
+.tc-login-muse__wires g:nth-child(2) .tc-login-muse__wire-signal { animation-delay: -1.2s; }
+.tc-login-muse__wires g:nth-child(3) .tc-login-muse__wire-signal { animation-delay: -2.4s; }
+
+@keyframes tc-login-signal {
+  from { stroke-dashoffset: 10; opacity: 0; }
+  12%, 79% { opacity: 1; }
+  to { stroke-dashoffset: -100; opacity: 0; }
+}
+
+@keyframes tc-login-edge-light {
+  0%, 100% { background-position: 0% 0; opacity: 0.32; }
+  50% { background-position: 100% 0; opacity: 0.82; }
+}
+
+@keyframes tc-login-play-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 #f3c68126; }
+  50% { box-shadow: 0 0 0 5px #f3c6810d; }
+}
+
+.tc-login-muse__headline {
+  margin: clamp(22px, 3.1vw, 50px) 0 0;
+  color: var(--tc-color-text-primary);
+  font: 640 clamp(24px, 3.2vw, 49px)/1.12 var(--tc-font-display);
+}
+
+.tc-login-muse__headline span { color: var(--tc-color-gold); }
+
 .tc-login__caption {
-  position: absolute; left: 0; right: 0; bottom: 28px;
-  text-align: center; font-size: 15px; line-height: 1.7;
-  color: rgba(255, 255, 255, 0.88); text-shadow: 0 1px 8px rgba(0, 0, 0, 0.7);
-  white-space: pre-line; pointer-events: none;
+  position: absolute;
+  inset: auto 24px 12px;
+  text-align: center;
+  font-size: 14px;
+  color: var(--tc-color-text-secondary);
+  white-space: pre-line;
+  pointer-events: none;
 }
+
 .tc-login__dots {
-  position: absolute; left: 18px; top: 50%; transform: translateY(-50%);
-  display: flex; flex-direction: column; gap: 10px;
+  position: absolute;
+  left: 13px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
+
 .tc-login__dot {
-  width: 8px; height: 8px; border-radius: 50%; border: none; padding: 0;
-  background: rgba(255, 255, 255, 0.35); cursor: pointer; transition: background 0.2s;
+  width: 9px;
+  height: 9px;
+  border: 1px solid var(--tc-color-lavender);
+  border-radius: 50%;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
 }
-.tc-login__dot--active { background: #fff; }
 
-/* 右侧登录面板 */
+.tc-login__dot--active { background: var(--tc-color-gold); border-color: var(--tc-color-gold); }
+
+/* 保留左右分栏与表单顺序，边框和阴影向外绘制。 */
 .tc-login__panel {
-  position: relative; flex: 0 0 460px; max-width: 100vw;
-  background: #101013; display: flex; align-items: center; justify-content: center;
-  padding: 48px 44px; overflow-y: auto;
+  position: relative;
+  flex: 0 0 460px;
+  max-width: 100vw;
+  background: radial-gradient(ellipse at 45% 29%, #b8a8fb12, transparent 66%), var(--tc-color-rail);
+  border-left: 1px solid var(--tc-color-border-subtle);
+  display: flex;
+  align-items: safe center;
+  justify-content: center;
+  padding: 48px 44px;
+  overflow-y: auto;
 }
+
 .tc-login__panel .tc-login__close { position: absolute; top: 20px; right: 20px; z-index: 2; }
-.tc-login__panel-inner { width: 100%; max-width: 340px; display: flex; flex-direction: column; gap: 14px; }
+.tc-login__panel-inner {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  max-width: 340px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tc-login__panel-inner::before {
+  content: '';
+  position: absolute;
+  inset: -23px -24px;
+  z-index: -1;
+  border-radius: 18px;
+  border: 1px solid var(--tc-color-border-subtle);
+  background: var(--tc-glass);
+  box-shadow: 0 26px 60px #08061080, inset 0 1px #ffffff13;
+}
+
 .tc-login__brand {
-  display: flex; align-items: center; justify-content: center; gap: 10px;
-  text-align: center; font-size: 26px; font-weight: 800; letter-spacing: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 24px;
+  font-weight: 740;
+  line-height: 1.17;
 }
-.tc-login__title { margin: 4px 0 0; text-align: center; font-size: 30px; font-weight: 700; }
-/* 登录 / 注册切换与状态提示 */
-:where(.tc-login__panel-inner) p { margin: 0; font-size: 13px; line-height: 1.6; color: rgba(255, 255, 255, 0.6); }
-.tc-login__subtitle { margin: 0 0 6px; text-align: center; font-size: 14px; color: rgba(255, 255, 255, 0.55); }
-.tc-login__referral {
-  display: flex; gap: 8px; align-items: flex-start;
-  padding: 10px 12px; border-radius: 10px; background: rgba(150, 120, 255, 0.12);
+
+.tc-login__brand small {
+  display: block;
+  color: var(--tc-color-text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
 }
+
+.tc-login__title { margin: 3px 0 0; font-size: 24px; font-weight: 680; }
+:where(.tc-login__panel-inner) p { margin: 0; font-size: 13px; line-height: 1.6; color: var(--tc-color-text-secondary); }
+.tc-login__subtitle { color: var(--tc-color-gold); }
+.tc-login__tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--tc-color-input);
+  box-shadow: inset 0 0 0 1px var(--tc-color-border-subtle);
+}
+
+.tc-login__tab {
+  height: 36px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--tc-color-text-secondary);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 150ms ease, color 150ms ease;
+}
+
+.tc-login__tab:hover { color: var(--tc-color-text-primary); }
+.tc-login__tab[aria-selected='true'] {
+  background: var(--tc-color-surface-raised);
+  color: var(--tc-color-gold);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tc-color-gold) 32%, var(--tc-color-border-subtle));
+}
+.tc-login :is(button, a):focus-visible { outline: 2px solid var(--tc-color-gold); outline-offset: 2px; }
 .tc-login__error { color: #ff989d; }
-.tc-login__success { padding: 9px 12px; border-radius: 10px; background: rgba(48, 164, 108, 0.14); color: #6ee7b7; }
+.tc-login__notice { padding: 9px 12px; border-radius: 10px; background: var(--tc-color-input); color: var(--tc-color-lavender); }
+.tc-login__hint { color: var(--tc-color-text-tertiary); font-size: 12px; }
 .tc-login__switch {
-  align-self: center; margin-top: 4px; padding: 4px 8px;
-  border: 0; border-radius: 8px; background: transparent;
-  color: #2997ff; font-size: 13px; font-weight: 540; cursor: pointer;
-  transition: background 150ms ease;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--tc-color-lavender);
+  font-size: 13px;
+  font-weight: 540;
+  cursor: pointer;
 }
-.tc-login__switch:hover { background: rgba(41, 151, 255, 0.12); }
-.tc-login__switch:focus-visible { outline: 2px solid #2997ff; outline-offset: 2px; }
-/* 面板内 Mantine 输入控件强制暗色（不随全局主题） */
-.tc-login__panel .mantine-TextInput-input,
-.tc-login__panel .mantine-PasswordInput-input,
-.tc-login__panel .mantine-PasswordInput-innerInput {
-  background: #1a1a1f; border-color: rgba(255, 255, 255, 0.12); color: #f2f2f5;
+
+.tc-login__switch:hover { background: #b8a8fb19; }
+.tc-login__links { display: flex; align-items: center; justify-content: space-between; }
+.tc-login__links--center { justify-content: center; }
+
+.tc-login__panel :is(.mantine-TextInput-input, .mantine-PasswordInput-input) {
+  background: var(--tc-color-input);
+  border-color: var(--tc-color-border-subtle);
+  color: var(--tc-color-text-primary);
 }
-.tc-login__panel .mantine-TextInput-label,
-.tc-login__panel .mantine-PasswordInput-label {
-  color: rgba(255, 255, 255, 0.75);
+
+.tc-login__panel :is(.mantine-TextInput-input, .mantine-PasswordInput-input):focus-within {
+  border-color: var(--tc-color-gold);
 }
-.tc-login__panel .mantine-SegmentedControl-root {
-  background: #1a1a1f;
+
+.tc-login__panel .mantine-Input-input[data-error="true"] { border-color: var(--tc-color-danger); }
+.tc-login__panel .mantine-PasswordInput-innerInput { color: var(--tc-color-text-primary); }
+.tc-login__panel :is(.mantine-TextInput-label, .mantine-PasswordInput-label) { color: var(--tc-color-text-secondary); }
+.tc-login__panel .mantine-SegmentedControl-root { background: var(--tc-color-input); }
+.tc-login__panel .mantine-Divider-label { color: var(--tc-color-text-tertiary); }
+.tc-login__panel .tc-login-form__submit {
+  background: var(--tc-gold-fill);
+  color: var(--tc-color-on-gold);
+  box-shadow: 0 4px 16px #e6b86a22;
 }
-.tc-login__panel .mantine-Divider-label {
-  color: rgba(255, 255, 255, 0.4);
-}
+.tc-login__panel .tc-login-form__submit .mantine-Button-label { color: var(--tc-color-on-gold); }
+.tc-login__panel .tc-login-form__submit:hover:enabled { background: var(--tc-color-gold-hover); }
+.tc-login__panel .tc-login-form__submit:disabled { opacity: 0.63; }
+
 .tc-login-form__third-party-divider { margin-top: 2px; }
-.tc-login-form__third-party-actions { min-height: 40px; }
-.tc-login-form__third-party-button { border-radius: 50% !important; }
-.tc-login-form__third-party-button--wechat { background: #07c160; color: #fff; }
-.tc-login-form__third-party-button--wechat:hover { background: #06ad56; }
-.tc-login-wechat-modal .mantine-Modal-content { background: #151517; color: #f2f2f5; }
-.tc-login-wechat-modal .mantine-Modal-header { min-height: 46px; background: #151517; }
-.tc-login-wechat-modal .mantine-Modal-title { font-size: 14px; font-weight: 650; }
-.tc-login-wechat-modal .mantine-Modal-body { padding-top: 8px; }
+.tc-login__panel .tc-login-form__wechat { border-radius: 10px; background: #07c160; color: #fff; font-weight: 600; }
+.tc-login__panel .tc-login-form__wechat:hover { background: #06ad56; }
+.tc-login-wechat { display: flex; flex-direction: column; align-items: center; gap: 12px; }
 
-/* 窄屏：视频退居背景，面板全宽 */
-@media (max-width: 780px) {
-  .tc-login__stage { position: absolute; inset: 0; }
-  .tc-login__panel { flex: 1 1 auto; background: rgba(16, 16, 19, 0.92); backdrop-filter: blur(6px); }
+@media (max-width: 960px) and (min-width: 781px) {
+  .tc-login__panel { flex-basis: 400px; padding-inline: 36px; }
+  .tc-login-muse__graph { grid-template-columns: minmax(74px, 1fr) minmax(0, 2fr); column-gap: 18px; }
 }
 
-/* 微信扫码登录二维码。
-   ⚠️ ManagedImage 会在外层包一个 wrapper，尺寸必须【同时】覆盖 wrapper 和内部 img，
-   只写其中一个会导致图片撑破或塌陷（项目既有约定）。 */
+@media (max-width: 780px) {
+  .tc-login__stage { position: absolute; inset: 0; padding: 0; }
+  .tc-login__panel { flex: 1 1 auto; background: #14111dec; backdrop-filter: blur(6px); border: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tc-login-muse__wire-signal { display: none; }
+  .tc-login-muse__node::before,
+  .tc-login-muse__play[data-playing='true'] { animation: none; }
+  .tc-login__tab { transition: none; }
+}
+
+/* ManagedImage 的容器与内部图片必须保持相同尺寸。 */
 .wechat-login-qrcode,
 .wechat-login-qrcode img {
   width: 200px;

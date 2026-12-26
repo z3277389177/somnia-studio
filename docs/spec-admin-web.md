@@ -7,6 +7,8 @@
 1. 原有 TapCanvas 后台全量管理能力（用户与积分、任务调用日志、商品套餐与团队、签到与邀请裂变、项目管理、提示词/技能/知识库、通知与会话治理）；
 2. Somnia Studio 商业中转核心运营能力（Muse 号池总控台、账号与代理运维、额度与冷却治理、生成队列与任务监控、模型目录与定价视图）。
 
+> 2026-12-25 更新（CESH-31）：后端下线了三个上游遗留模块，管理端同步收口——`/content` 页去掉「知识库」「提示词库采集」页签（对应接口恒返回 501 或属于爬虫采集），`/models` 页去掉多供应商「模型目录」页签，只留号池模型与积分定价。接口清单以 `docs/admin-api-contract.md` 为准。
+
 ### 明确边界（本期不做）
 - 不修改 `tapcanvas/apps/web/src/portal/NeoHomePage*`（首页改版区域）；
 - 不修改 `tapcanvas/apps/hono-api/` 后端代码（由并行子任务 `CESH-9` 交付 `/api/admin/muse-pool/*` 与 CORS 配置）；
@@ -40,8 +42,8 @@ admin-web/
     │   ├── users.ts           # 用户、积分、账本、发放记录、任务日志、邮件群发
     │   ├── commerce.ts        # 商品、权益、团队、团队套餐、商业字典
     │   ├── growth.ts          # 账户签到设置、邀请裂变配置与明细
-    │   ├── models.ts          # Muse 号池模型目录、就绪状态与启停、模型目录与计费定价
-    │   ├── content.ts         # 项目、提示词采集、Agent 技能/能力/预设、知识库
+    │   ├── models.ts          # Muse 号池模型目录、就绪状态与启停、计费定价
+    │   ├── content.ts         # 项目、Agent 技能/能力/预设
     │   └── system.ts          # 站内通知、活跃会话、全局规则上下文
     ├── stores/
     │   └── auth.ts            # 管理员会话状态（仅允许 role === 'admin'）
@@ -70,11 +72,11 @@ admin-web/
 | `/dashboard` | 运营总览 | `admin` | `GET /stats`, `/stats/dau`, `/stats/vendors`, `/admin/muse-pool/status` |
 | `/muse-pool` | Muse 号池总控台 | `admin` | `/admin/muse-pool/*`（状态、账号 CRUD、导入、代理测速、测活、重新登录、额度、清冷却、保活） |
 | `/queue` | 生成队列与任务监控 | `admin` | `/admin/muse-pool/generation-queue`, `/admin/muse-pool/tasks*`, `GET /tasks/logs` |
-| `/models` | 模型与定价视图 | `admin` | `/muse-models*`, `/model-catalog/*`, `/billing/models`, `/billing/model-costs` |
+| `/models` | 号池模型与积分定价 | `admin` | `/muse-models*`, `/billing/models`, `/billing/model-costs`（上游多供应商「模型目录」已随 CESH-31 下线） |
 | `/users` | 用户与积分管理 | `admin` | `/admin/users*`, `/admin/users/:id/credits*`, `/admin/users/:id/tasks/:taskId/log`, `/admin/users/credit-grants`, `/admin/users/email-campaign*` |
 | `/commerce` | 会员、套餐与团队 | `admin` | `/products*`, `/commerce/products/:id/entitlement`, `/commerce/dictionaries*`, `/teams*` |
 | `/growth` | 增长运营（签到与拉新） | `admin` | `/admin/account/settings`, `/admin/referral/*` |
-| `/content` | 内容与能力管理 | `admin` | `/admin/projects*`, `/admin/prompt-library/*`, `/admin/agents/*`, `/admin/ai/node-presets`, `/admin/knowledge*` |
+| `/content` | 内容与能力管理 | `admin` | `/admin/projects*`, `/admin/agents/*`, `/admin/ai/node-presets`（知识库管理、提示词爬虫采集两个页签已随 CESH-31 下线） |
 | `/system` | 系统治理（通知与会话） | `admin` | `/admin/account/notifications`, `/admin/account/sessions*` |
 
 ### 鉴权流转规则

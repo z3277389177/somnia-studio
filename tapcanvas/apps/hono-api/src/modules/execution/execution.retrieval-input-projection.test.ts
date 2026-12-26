@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { AgentNodeReadSchema } from "./execution.agent-history";
 import { collectWorkflowCandidateProjections, projectWorkflowCandidateInput } from "./execution.retrieval-input-projection";
 
 describe("workflow candidate input references", () => {
@@ -19,7 +18,7 @@ describe("workflow candidate input references", () => {
     };
     expect(result.candidateCount).toBe(2316);
     expect(result.diagnostics).toEqual(artifact.diagnostics);
-    const reader = AgentNodeReadSchema.parse(result.contentRead.args);
+    const reader = result.contentRead.args as { path: string[] };
     expect(reader).toMatchObject({ executionId: "run", nodeId: "writer", field: "input", view: "content" });
     let selected: unknown = input;
     for (const key of reader.path) selected = (selected as Record<string, unknown>)[key];

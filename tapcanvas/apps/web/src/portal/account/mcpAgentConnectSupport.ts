@@ -17,7 +17,7 @@ export function buildMcpAgentKeyLabel(now: Date): string {
 export function buildMcpAgentConnectPrompt(input: { endpoint: string; apiKey: string }): string {
   const { endpoint, apiKey } = input
   return [
-    '请把 TapCanvas 小T 接入为你的 MCP 工具，接好后我会用它创作视频。',
+    '请把 Somnia Studio 小T 接入为你的 MCP 工具，接好后我会用它创作视频。',
     `MCP 地址（Streamable HTTP）：${endpoint}`,
     `鉴权头：Authorization: Bearer ${apiKey}`,
     '工具：ask_tapcanvas（传 canvasProjectId 才会在对应画布出图、出视频，按这把密钥的计费账户扣费）。',

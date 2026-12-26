@@ -32,12 +32,12 @@ import {
 
 const CHAPTER_EMPTY_TEXT_PLACEHOLDER =
   '该章节尚无构思或正文。可在左侧目录编辑本章构思，也可以新增文本节点，与小T逐步完成本章。'
-const CODEX_SAVE_WAIT_TIMEOUT_MS = 15_000
-const CODEX_SAVE_POLL_INTERVAL_MS = 25
+const DISPATCH_SAVE_WAIT_TIMEOUT_MS = 15_000
+const DISPATCH_SAVE_POLL_INTERVAL_MS = 25
 
 type ChapterCanvasRuntimeWindow = Window & {
   __TAPCANVAS_CHAPTER_SAVE__?: () => Promise<void>
-  __TAPCANVAS_CODEX_CHAPTER_SAVE__?: (chapterId: string) => Promise<number>
+  __TAPCANVAS_CHAPTER_SAVE_REVISION__?: (chapterId: string) => Promise<number>
 }
 
 type ChapterCanvasPageProps = {
@@ -537,22 +537,22 @@ export default function ChapterCanvasPage(props: ChapterCanvasPageProps) {
   }, [chapterId])
 
   const waitForFlushIdle = React.useCallback(async (): Promise<void> => {
-    const deadline = Date.now() + CODEX_SAVE_WAIT_TIMEOUT_MS
+    const deadline = Date.now() + DISPATCH_SAVE_WAIT_TIMEOUT_MS
     while (flushInFlightRef.current) {
       if (Date.now() >= deadline) {
-        throw new Error('等待章节画布保存完成超时，Codex 派发已停止')
+        throw new Error('等待章节画布保存完成超时，未提交任务')
       }
       await new Promise<void>((resolve) => {
-        window.setTimeout(resolve, CODEX_SAVE_POLL_INTERVAL_MS)
+        window.setTimeout(resolve, DISPATCH_SAVE_POLL_INTERVAL_MS)
       })
     }
   }, [])
 
-  const flushForCodex = React.useCallback(async (
+  const flushForDispatch = React.useCallback(async (
     requestedChapterId: string,
   ): Promise<number> => {
     if (requestedChapterId !== chapterId) {
-      throw new Error('当前章节已切换，Codex 派发已停止')
+      throw new Error('当前章节已切换，未提交任务')
     }
 
     for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -561,7 +561,7 @@ export default function ChapterCanvasPage(props: ChapterCanvasPageProps) {
       await waitForFlushIdle()
       const { nodes, edges, graphProvenanceKey } = useRFStore.getState()
       if (graphProvenanceKey !== `chapter:${chapterId}`) {
-        throw new Error('当前画布内容不属于待派发章节，Codex 派发已停止')
+        throw new Error('当前画布内容不属于待派发章节，未提交任务')
       }
       const fingerprint = JSON.stringify({ n: nodes, e: edges })
       if (fingerprint === lastSavedFingerprintRef.current) {
@@ -569,7 +569,7 @@ export default function ChapterCanvasPage(props: ChapterCanvasPageProps) {
       }
     }
 
-    throw new Error('章节画布仍有未持久化编辑，请保存完成后重新派发 Codex')
+    throw new Error('章节画布仍有未持久化编辑，请保存完成后重试')
   }, [chapterId, flush, waitForFlushIdle])
 
   React.useEffect(() => {
@@ -577,17 +577,17 @@ export default function ChapterCanvasPage(props: ChapterCanvasPageProps) {
     // 暴露给画布内的组触发（generateGroupStoryboard）在章节画布上强制存盘后再派发 orchestrate。
     const runtimeWindow = window as ChapterCanvasRuntimeWindow
     runtimeWindow.__TAPCANVAS_CHAPTER_SAVE__ = flush
-    runtimeWindow.__TAPCANVAS_CODEX_CHAPTER_SAVE__ = flushForCodex
+    runtimeWindow.__TAPCANVAS_CHAPTER_SAVE_REVISION__ = flushForDispatch
     return () => {
       if (saveRef) saveRef.current = null
       if (runtimeWindow.__TAPCANVAS_CHAPTER_SAVE__ === flush) {
         delete runtimeWindow.__TAPCANVAS_CHAPTER_SAVE__
       }
-      if (runtimeWindow.__TAPCANVAS_CODEX_CHAPTER_SAVE__ === flushForCodex) {
-        delete runtimeWindow.__TAPCANVAS_CODEX_CHAPTER_SAVE__
+      if (runtimeWindow.__TAPCANVAS_CHAPTER_SAVE_REVISION__ === flushForDispatch) {
+        delete runtimeWindow.__TAPCANVAS_CHAPTER_SAVE_REVISION__
       }
     }
-  }, [saveRef, flush, flushForCodex])
+  }, [saveRef, flush, flushForDispatch])
 
   const scheduleSave = React.useCallback(() => {
     if (saveTimerRef.current != null) {

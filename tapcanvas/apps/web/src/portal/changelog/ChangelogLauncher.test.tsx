@@ -2,7 +2,7 @@ import React from 'react'
 import { MantineProvider } from '@mantine/core'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { installMantineDomMocks } from '../testMantineDomMocks'
+import { installMantineDomMocks } from '../../../_test/testMantineDomMocks'
 import { CHANGELOG_READ_STORAGE_KEY, ChangelogLauncher } from './ChangelogLauncher'
 import { LATEST_CHANGELOG_ID } from './entries'
 
@@ -24,6 +24,13 @@ describe('community changelog', () => {
     cleanup()
     vi.restoreAllMocks()
     window.localStorage.removeItem(CHANGELOG_READ_STORAGE_KEY)
+  })
+
+  it('opens on the home route, where the page itself has no MantineProvider', async () => {
+    render(<ChangelogLauncher />)
+
+    await openChangelog()
+    expect(window.localStorage.getItem(CHANGELOG_READ_STORAGE_KEY)).toBe(LATEST_CHANGELOG_ID)
   })
 
   it('opens only on request and records read state after content mounts', async () => {

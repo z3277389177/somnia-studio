@@ -20,18 +20,11 @@ vi.mock("../../middleware/auth", () => ({
 }));
 
 vi.mock("./commerce.service", () => ({
-	createDetailPageFeedbackForOwner: vi.fn(),
-	deleteDetailPageSampleForOwner: vi.fn(),
 	consumeSubscriptionQuotaForOwner: vi.fn(),
 	deleteCommerceDictionaryItem: vi.fn(),
-	getDetailPageEvolutionSummaryForOwner: vi.fn(),
 	listActiveSubscriptionsForOwner: vi.fn(),
 	listCommerceDictionaryItems,
-	listDetailPageSamplesForOwner: vi.fn(),
 	listSubscriptionDailyQuotasForOwner: vi.fn(),
-	retrieveDetailPageSamplesForOwner: vi.fn(),
-	runDetailPageEvolutionForOwner: vi.fn(),
-	upsertDetailPageSampleForOwner: vi.fn(),
 	upsertCommerceDictionaryItem,
 	upsertProductEntitlementForCatalog: vi.fn(),
 }));

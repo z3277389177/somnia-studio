@@ -1,12 +1,11 @@
 import React from 'react'
 import {
+  IconAlertCircle,
   IconArrowRight,
   IconArrowUp,
   IconCheck,
   IconChevronDown,
-  IconCopy,
   IconCpu,
-  IconDownload,
   IconLayoutGridAdd,
   IconLoader2,
   IconMessageCircle,
@@ -17,22 +16,21 @@ import {
   IconVideo,
   IconX,
 } from '@tabler/icons-react'
-import type { PublicAssetDto, PublicConversationSessionDto } from '../api/server'
+import type { PublicAssetDto } from '../api/server'
 import { useAuth } from '../auth/store'
-import { hostedAssetUrl } from '../config/objectStorageAssets'
-import { toast } from '../ui/toast'
 import { spaNavigate } from '../utils/spaNavigate'
 import {
   HOME_CREATION_MODES,
   HOME_IMAGE_ASPECT_RATIOS,
   HOME_QUICK_CHIPS,
   HOME_VIDEO_ASPECT_RATIOS,
-  HOME_VIDEO_DURATIONS,
   getHomeModeDefinition,
   type HomeCreationMode,
 } from './homeComposerModel'
-import { HomeActivity, HomeMedia } from './HomeActivity'
+import { buildConversationCanvasPrompt, homeSessionTitle, type HomeTurn } from './homeConversation'
+import { HomeThread } from './HomeThread'
 import { useHomepagePreviewSnapshot } from './homepagePreviewSnapshot'
+import { useHomeSessionsStore } from './homeSessionsStore'
 import { buildNeoTvWatchPath } from './neoTvNavigation'
 import { loadPortalPublishedVideos } from './portalDataLoader'
 import { PortalHeader } from './PortalHeader'
@@ -49,25 +47,25 @@ const FALLBACK_AMBIENT_CARDS = [
   {
     id: 'ambient-1',
     title: '电影感剧本分镜',
-    coverUrl: hostedAssetUrl('static/portal/tc-home-production-1-v2-20260722.webp'),
+    coverUrl: `${import.meta.env.BASE_URL}brand/ambient/tidal-gate.webp`,
     href: '/neo-tv',
   },
   {
     id: 'ambient-2',
     title: '角色与世界观设定',
-    coverUrl: hostedAssetUrl('static/portal/tc-home-production-2-v2-20260722.webp'),
+    coverUrl: `${import.meta.env.BASE_URL}brand/ambient/lantern-alley.webp`,
     href: '/neo-tv',
   },
   {
     id: 'ambient-3',
     title: '多镜头连续分镜',
-    coverUrl: hostedAssetUrl('static/portal/tc-home-production-3-v2-20260722.webp'),
+    coverUrl: `${import.meta.env.BASE_URL}brand/ambient/twilight-ridge.webp`,
     href: '/neo-tv',
   },
   {
     id: 'ambient-4',
     title: '原生音画成片合成',
-    coverUrl: hostedAssetUrl('static/portal/tc-home-production-4-v2-20260722.webp'),
+    coverUrl: `${import.meta.env.BASE_URL}brand/ambient/amber-cove.webp`,
     href: '/neo-tv',
   },
 ] as const
@@ -156,69 +154,156 @@ function HomeWorkspace({
   const shell = usePortalShell()
   const fileInput = React.useRef<HTMLInputElement>(null)
   const textarea = React.useRef<HTMLTextAreaElement>(null)
-  const thread = React.useRef<HTMLDivElement>(null)
+  const scroller = React.useRef<HTMLDivElement>(null)
+  const composerBox = React.useRef<HTMLDivElement>(null)
+  // 空态与对话态切换时，输入框从原位置平滑移动到新位置。
+  const composerRect = React.useRef<DOMRect | null>(null)
+  const stickToBottom = React.useRef(true)
+  const lastView = React.useRef({ count: 0, key: '' })
   const composing = React.useRef(false)
-  const revealThread = React.useRef(false)
   const [loginOpen, setLoginOpen] = React.useState(false)
   const [dragging, setDragging] = React.useState(false)
-  const [openingSession, setOpeningSession] = React.useState(false)
   const [failedAmbientIds, setFailedAmbientIds] = React.useState(new Set<string>())
-  const [copied, setCopied] = React.useState('')
-  const [pendingPrompt, setPendingPrompt] = React.useState('')
   const requestLogin = onRequestLogin ?? (shell.insidePortalShell ? shell.requestLogin : () => setLoginOpen(true))
   const navigate = onNavigate ?? spaNavigate
   const composer = useHomeComposer({ onNavigate, onRequestLogin: requestLogin, initialPrompt, onGuestDraftChange })
   const { attachments } = composer
   const ratios = composer.mode === 'image' ? HOME_IMAGE_ASPECT_RATIOS : HOME_VIDEO_ASPECT_RATIOS
-  const canSend = Boolean(composer.prompt.trim()) && !composer.busy && !openingSession && !attachments.uploading && !attachments.failed
+  const canSend = Boolean(composer.prompt.trim()) && !composer.restoring && !attachments.uploading && !attachments.failed
   const ambientCards = React.useMemo(() => buildAmbientCards(showcase), [showcase])
-  const chatMode = composer.mode === 'chat'
-  const visibleMessages = chatMode ? composer.messages : []
-  // 对话等待期间消息尚未写入会话流，先就地展示已发送内容与等待态。
-  const waiting = chatMode && composer.status === 'submitting'
-  const generating = !chatMode && (composer.status === 'submitting' || composer.status === 'polling')
+  const conversation = composer.turns.length > 0 || composer.restoring
+  // 会话刚发出第一条消息、侧栏列表还没刷新时，先用首条用户消息当标题。
+  const listedSession = useHomeSessionsStore((state) => state.items.find((item) => item.sessionKey === composer.sessionKey))
+  const conversationTitle = listedSession
+    ? homeSessionTitle(listedSession)
+    : composer.turns.find((turn) => turn.user.content.trim())?.user.content.trim() || '新对话'
+  const failedReference = attachments.references.find((item) => item.status === 'failed')
 
+  // 新消息或切换会话时滚到最新；用户上翻阅读时只有仍在底部附近才跟随。
   React.useEffect(() => {
-    if (thread.current) thread.current.scrollTop = thread.current.scrollHeight
-  }, [visibleMessages.length, composer.sessionKey, waiting])
+    const node = scroller.current
+    if (!node || !conversation) return
+    const view = { count: composer.turns.length, key: composer.sessionKey ?? '' }
+    const changed = view.count !== lastView.current.count || view.key !== lastView.current.key
+    lastView.current = view
+    if (changed || stickToBottom.current) node.scrollTop = node.scrollHeight
+    stickToBottom.current = true
+  }, [composer.turns, composer.sessionKey, conversation])
 
+  // 媒体加载撑高内容后保持在底部；浏览器在尺寸回调之后才更新可滚动范围，所以延后一帧再滚。
   React.useEffect(() => {
-    if (!revealThread.current) return
-    revealThread.current = false
-    thread.current?.scrollIntoView({ block: 'start' })
-  }, [visibleMessages.length, composer.sessionKey])
+    const node = scroller.current
+    const content = node?.firstElementChild
+    if (!node || !content || !conversation) return
+    const observer = new ResizeObserver(() => {
+      if (!stickToBottom.current) return
+      window.requestAnimationFrame(() => { node.scrollTop = node.scrollHeight })
+    })
+    observer.observe(content)
+    return () => observer.disconnect()
+  }, [conversation])
 
-  function send() {
-    if (!canSend || composing.current) return
-    setPendingPrompt(composer.prompt.trim())
-    void composer.submit()
-  }
+  React.useLayoutEffect(() => {
+    const node = composerBox.current
+    const previous = composerRect.current
+    if (!node || !previous || !node.animate) return
+    const next = node.getBoundingClientRect()
+    if (!next.width || !next.height) return
+    node.animate(
+      [
+        {
+          transform: `translate(${previous.left - next.left}px, ${previous.top - next.top}px) scale(${previous.width / next.width}, ${previous.height / next.height})`,
+          transformOrigin: 'top left',
+        },
+        { transform: 'none', transformOrigin: 'top left' },
+      ],
+      { duration: 340, easing: 'cubic-bezier(0.2, 0, 0, 1)' },
+    )
+  }, [conversation])
 
-  function selectSession(session: PublicConversationSessionDto | null) {
-    composer.selectSession(session)
-    revealThread.current = true
+  // 每次界面更新后记下输入框的位置。切换可以来自侧栏（打开、新建、删除当前会话），
+  // 统一在这里记录才能保证上面的位移动画总拿得到切换前的位置。
+  React.useLayoutEffect(() => {
+    composerRect.current = composerBox.current?.getBoundingClientRect() ?? null
+  })
+
+  function focusComposer(): void {
     textarea.current?.focus({ preventScroll: true })
   }
 
-  async function copy(id: string, content: string) {
-    try {
-      await navigator.clipboard.writeText(content)
-      setCopied(id)
-    } catch {
-      toast('复制失败', 'error')
-    }
+  // 从对话态回到空态（侧栏新建对话、删除当前会话）后，光标直接落回输入框。
+  const wasConversation = React.useRef(conversation)
+  React.useEffect(() => {
+    if (wasConversation.current && !conversation) focusComposer()
+    wasConversation.current = conversation
+  }, [conversation])
+
+  function send() {
+    if (!canSend || composing.current) return
+    void composer.submit()
   }
 
-  const activityTab = new URLSearchParams(window.location.search).get('activity') === 'generations' ? 'generations' : 'sessions'
+  function editTurn(turnId: string) {
+    composer.editTurn(turnId)
+    focusComposer()
+  }
+
+  function quoteTurn(turnId: string) {
+    const turn = composer.turns.find((item) => item.id === turnId)
+    if (!turn?.assistant.content) return
+    const text = turn.assistant.content.trim()
+    const excerpt = text.length > 160 ? `${text.slice(0, 160).trimEnd()}…` : text
+    const quote = excerpt.split('\n').map((line) => `> ${line}`).join('\n')
+    composer.setPrompt(`${quote}\n\n${composer.prompt}`)
+    focusComposer()
+  }
+
+  function openTurnInCanvas(turn: HomeTurn) {
+    const images = turn.assistant.assets.filter((asset) => asset.type === 'image').map((asset) => asset.url)
+    const video = turn.assistant.assets.find((asset) => asset.type === 'video')
+    // 图片可以直接作为参考图交给画布 Agent；视频只在请求里给出地址。画布以这一轮的提示词命名。
+    const prompt = video && !images.length ? `${turn.request.prompt}\n\n生成视频：${video.url}` : turn.request.prompt
+    void composer.openCanvas(prompt, images, { name: turn.request.prompt })
+  }
+
+  function openConversationInCanvas() {
+    void composer.openCanvas(buildConversationCanvasPrompt(composer.turns), [], { name: conversationTitle })
+  }
 
   return (
-    <div className={`neo-home${shell.insidePortalShell ? '' : ' neo-home--standalone'}`}>
+    <div className={`neo-home${shell.insidePortalShell ? '' : ' neo-home--standalone'}${conversation ? ' is-conversation' : ''}`}>
       {!shell.insidePortalShell && <PortalSidebar active="home" onNavigate={onNavigate} onRequestLogin={requestLogin} />}
       <div className="neo-home__viewport">
         {shell.insidePortalShell && <PortalHeader active="home" onNavigate={onNavigate} onRequestLogin={requestLogin} />}
-        <div className="neo-home__scroll">
-          <main className="somnia-home-stage">
-            <section className="somnia-home-hero" aria-labelledby="somnia-home-title">
+
+        {composer.authenticated && conversation ? (
+          <div className="somnia-topbar">
+            <span className="somnia-topbar__title" title={conversationTitle}>{conversationTitle}</span>
+            <button className="somnia-topbar__button" type="button" disabled={composer.busy} onClick={openConversationInCanvas}>
+              <IconLayoutGridAdd size={15} stroke={1.9} aria-hidden="true" />
+              <span>转入画布</span>
+            </button>
+          </div>
+        ) : null}
+
+        <div
+          className="somnia-flow" ref={scroller}
+          onScroll={(event) => {
+            const node = event.currentTarget
+            stickToBottom.current = node.scrollHeight - node.scrollTop - node.clientHeight < 64
+          }}
+        >
+          {conversation ? (
+            <HomeThread
+              turns={composer.turns} loading={composer.restoring} busy={composer.busy || composer.restoring}
+              onRetry={(turnId) => void composer.retryTurn(turnId)}
+              onEdit={editTurn}
+              onQuote={quoteTurn}
+              onOpenInCanvas={openTurnInCanvas}
+              onCancelTurn={(turnId) => composer.cancelTurn(turnId)}
+            />
+          ) : (
+            <div className="somnia-hero">
               <div className="somnia-ambient-cards" aria-hidden="true">
                 {ambientCards.map((card, index) => {
                   const slot = AMBIENT_CARD_SLOTS[index]
@@ -247,371 +332,267 @@ function HomeWorkspace({
                   )
                 })}
               </div>
+              <header className="somnia-home-heading">
+                <h1 className="somnia-home-title" id="somnia-home-title">你好，今天想要<em>创作</em>什么？</h1>
+                <p className="somnia-home-subtitle">一句话灵感，开启对话、生图、生视频与无限画布创作</p>
+              </header>
+            </div>
+          )}
+        </div>
 
-              <div className="somnia-home-center">
-                <header className="somnia-home-heading">
-                  <h1 className="somnia-home-title" id="somnia-home-title">
-                    你好，今天想要创作什么？
-                  </h1>
-                  <p className="somnia-home-subtitle">
-                    一句话灵感，开启对话、生图、生视频与无限画布创作
-                  </p>
-                </header>
-
-                {visibleMessages.length > 0 || waiting ? (
-                  <section className="somnia-thread" aria-label="当前会话">
-                    <div ref={thread} className="somnia-thread__scroll">
-                      {visibleMessages.map((message) => (
-                        <article key={message.id} className={`somnia-message somnia-message--${message.role}`}>
-                          {message.role === 'assistant' ? (
-                            <div className="somnia-message__header">
-                              <strong>小 T</strong>
-                              {message.content ? (
-                                <button className="somnia-icon-button" type="button" aria-label={copied === message.id ? '已复制' : '复制回复'}
-                                  onClick={() => void copy(message.id, message.content)}>{copied === message.id ? <IconCheck size={15} /> : <IconCopy size={15} />}</button>
-                              ) : null}
-                            </div>
-                          ) : null}
-                          {message.content ? <p>{message.content}</p> : null}
-                          <HomeMedia assets={message.assets} />
-                        </article>
-                      ))}
-                      {waiting ? (
-                        <>
-                          {pendingPrompt ? <article className="somnia-message somnia-message--user"><p>{pendingPrompt}</p></article> : null}
-                          <article className="somnia-message somnia-message--pending">
-                            <IconLoader2 className="somnia-spin" size={15} stroke={2} />
-                            <span>小 T 正在回复…</span>
-                          </article>
-                        </>
-                      ) : null}
-                    </div>
-                  </section>
-                ) : null}
-
-                <div
-                  className={`somnia-composer${dragging ? ' is-drag-over' : ''}`}
-                  onDragOver={(event) => {
-                    if (!event.dataTransfer.types.includes('Files')) return
-                    event.preventDefault()
-                    setDragging(true)
+        <div className="somnia-dock">
+          <div
+            ref={composerBox}
+            className={`somnia-composer${dragging ? ' is-drag-over' : ''}`}
+            onDragOver={(event) => {
+              if (!event.dataTransfer.types.includes('Files')) return
+              event.preventDefault()
+              setDragging(true)
+            }}
+            onDragLeave={(event) => {
+              if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setDragging(false)
+            }}
+            onDrop={(event) => {
+              event.preventDefault()
+              setDragging(false)
+              if (event.dataTransfer.files.length) void attachments.uploadReferenceFiles(event.dataTransfer.files)
+            }}
+          >
+            <div className="somnia-composer__top">
+              <div className="somnia-composer__ref-slot">
+                <input
+                  ref={fileInput}
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  className="somnia-composer__file-input"
+                  onChange={(event) => {
+                    if (event.target.files?.length) {
+                      composer.setUploadHighlight(false)
+                      void attachments.uploadReferenceFiles(event.target.files)
+                    }
+                    event.target.value = ''
                   }}
-                  onDragLeave={(event) => {
-                    if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setDragging(false)
-                  }}
-                  onDrop={(event) => {
-                    event.preventDefault()
-                    setDragging(false)
-                    if (event.dataTransfer.files.length) void attachments.uploadReferenceFiles(event.dataTransfer.files)
-                  }}
+                />
+                <button
+                  type="button"
+                  className={`somnia-composer__upload-tile${composer.uploadHighlight ? ' is-highlighted' : ''}`}
+                  disabled={attachments.uploading}
+                  aria-label="添加参考图"
+                  title="添加参考图（支持粘贴截图或拖入图片）"
+                  onClick={() => fileInput.current?.click()}
                 >
-                  <div className="somnia-composer__top">
-                    <div className="somnia-composer__ref-slot">
-                      <input
-                        ref={fileInput}
-                        type="file"
-                        accept="image/*"
-                        multiple
-                        className="somnia-composer__file-input"
-                        onChange={(event) => {
-                          if (event.target.files?.length) {
-                            composer.setUploadHighlight(false)
-                            void attachments.uploadReferenceFiles(event.target.files)
-                          }
-                          event.target.value = ''
-                        }}
-                      />
-                      <button
-                        type="button"
-                        className={`somnia-composer__upload-tile${composer.uploadHighlight ? ' is-highlighted' : ''}`}
-                        disabled={attachments.uploading}
-                        aria-label="添加参考图"
-                        title="添加参考图（支持粘贴截图或拖入图片）"
-                        onClick={() => fileInput.current?.click()}
-                      >
-                        {attachments.uploading
-                          ? <IconLoader2 className="somnia-spin" size={20} stroke={1.8} />
-                          : <IconPlus size={20} stroke={1.8} />}
-                      </button>
-                    </div>
+                  {attachments.uploading
+                    ? <IconLoader2 className="somnia-spin" size={20} stroke={1.8} />
+                    : <IconPlus size={20} stroke={1.8} />}
+                </button>
+              </div>
 
-                    <textarea
-                      ref={textarea}
-                      className="somnia-composer__textarea"
-                      aria-label="创作描述输入框"
-                      placeholder={getHomeModeDefinition(composer.mode).placeholder}
-                      value={composer.prompt}
-                      rows={2}
-                      onChange={(event) => composer.setPrompt(event.target.value)}
-                      onCompositionStart={() => { composing.current = true }}
-                      onCompositionEnd={() => { composing.current = false }}
-                      onKeyDown={(event) => {
-                        if (event.key !== 'Enter' || event.shiftKey || composing.current || event.nativeEvent.isComposing || event.keyCode === 229) return
-                        event.preventDefault()
-                        if (!event.repeat) send()
-                      }}
-                      onPaste={(event) => {
-                        const images = readPastedReferenceImages(event.clipboardData)
-                        if (!images.length) return
-                        if (!event.clipboardData.getData('text/plain')) event.preventDefault()
-                        composer.setUploadHighlight(false)
-                        void attachments.uploadReferenceFiles(images)
-                      }}
-                    />
-                  </div>
+              <textarea
+                ref={textarea}
+                className="somnia-composer__textarea"
+                aria-label="创作描述输入框"
+                placeholder={getHomeModeDefinition(composer.mode).placeholder}
+                value={composer.prompt}
+                rows={2}
+                onChange={(event) => composer.setPrompt(event.target.value)}
+                onCompositionStart={() => { composing.current = true }}
+                onCompositionEnd={() => { composing.current = false }}
+                onKeyDown={(event) => {
+                  if (event.key !== 'Enter' || event.shiftKey || composing.current || event.nativeEvent.isComposing || event.keyCode === 229) return
+                  event.preventDefault()
+                  if (!event.repeat) send()
+                }}
+                onPaste={(event) => {
+                  const images = readPastedReferenceImages(event.clipboardData)
+                  if (!images.length) return
+                  if (!event.clipboardData.getData('text/plain')) event.preventDefault()
+                  composer.setUploadHighlight(false)
+                  void attachments.uploadReferenceFiles(images)
+                }}
+              />
+            </div>
 
-                  {attachments.references.length > 0 || attachments.notice ? (
-                    <div className="somnia-attachments" aria-label="已添加参考图" aria-live="polite">
-                      {attachments.references.map((item) => (
-                        <div className="somnia-attachment" key={item.id}>
-                          <img src={item.preview} alt={item.name} />
-                          <div>
-                            <strong title={item.name}>{item.name}</strong>
-                            <span className={item.error ? 'somnia-error' : undefined}>{item.error ? `上传失败 · ${item.error}` : item.status === 'ready' ? '已上传' : '上传中…'}</span>
-                          </div>
-                          <button type="button" className="somnia-icon-button" aria-label={`移除参考图 ${item.name}`} disabled={item.status === 'uploading'}
-                            onClick={() => attachments.removeReferences([item.id])}><IconX size={15} /></button>
-                        </div>
-                      ))}
-                      {attachments.notice ? <p className="somnia-error">{attachments.notice}</p> : null}
-                    </div>
-                  ) : null}
-
-                  <div className="somnia-composer__toolbar">
-                    <div className="somnia-composer__controls">
-                      <div className="somnia-mode-tabs" role="tablist" aria-label="创作模式">
-                        {HOME_CREATION_MODES.map((item) => {
-                          const ModeIcon = MODE_ICON_MAP[item.key]
-                          const selected = composer.mode === item.key
-                          return (
-                            <button
-                              key={item.key}
-                              type="button"
-                              role="tab"
-                              aria-selected={selected}
-                              className={`somnia-mode-tab${selected ? ' is-active' : ''}`}
-                              onClick={() => composer.setMode(item.key)}
-                            >
-                              <ModeIcon size={14} stroke={1.8} aria-hidden="true" />
-                              <span>{item.label}</span>
-                            </button>
-                          )
-                        })}
-                      </div>
-
-                      {composer.mode !== 'canvas' ? (
-                        <label className="somnia-select-pill" aria-label="选择模型">
-                          <IconCpu className="somnia-select-pill__icon" size={14} stroke={1.8} aria-hidden="true" />
-                          <select
-                            className="somnia-select-pill__native"
-                            aria-label="模型"
-                            value={composer.activeModelValue}
-                            onChange={(event) => composer.selectModel(event.target.value)}
-                          >
-                            {composer.modelChoices.map((choice) => (
-                              <option key={choice.value} value={choice.value}>
-                                {choice.label}
-                              </option>
-                            ))}
-                          </select>
-                          <IconChevronDown className="somnia-select-pill__caret" size={13} stroke={1.8} aria-hidden="true" />
-                        </label>
-                      ) : null}
-
-                      {composer.mode === 'image' || composer.mode === 'video' ? (
-                        <label className="somnia-select-pill" aria-label="画幅比例">
-                          <select
-                            className="somnia-select-pill__native"
-                            aria-label="画幅"
-                            value={composer.aspectRatio}
-                            onChange={(event) => composer.setAspectRatio(event.target.value)}
-                          >
-                            {ratios.map((ratio) => (
-                              <option key={ratio} value={ratio}>{ratio}</option>
-                            ))}
-                          </select>
-                          <IconChevronDown className="somnia-select-pill__caret" size={13} stroke={1.8} aria-hidden="true" />
-                        </label>
-                      ) : null}
-
-                      {composer.mode === 'video' ? (
-                        <label className="somnia-select-pill" aria-label="视频时长">
-                          <select
-                            className="somnia-select-pill__native"
-                            aria-label="时长"
-                            value={String(composer.durationSeconds)}
-                            onChange={(event) => composer.setDurationSeconds(Number(event.target.value))}
-                          >
-                            {HOME_VIDEO_DURATIONS.map((seconds) => (
-                              <option key={seconds} value={String(seconds)}>{seconds}s</option>
-                            ))}
-                          </select>
-                          <IconChevronDown className="somnia-select-pill__caret" size={13} stroke={1.8} aria-hidden="true" />
-                        </label>
-                      ) : null}
-                    </div>
-
-                    <button
-                      type="button"
-                      className="somnia-composer__submit"
-                      disabled={!canSend}
-                      aria-label="发起创作"
-                      onClick={send}
+            {attachments.references.length ? (
+              <div className="somnia-composer__refs" aria-label="已添加参考图">
+                {attachments.references.map((item) => (
+                  <div
+                    key={item.id}
+                    className={`somnia-ref${item.status === 'uploading' ? ' is-uploading' : item.status === 'failed' ? ' is-failed' : ''}`}
+                    title={item.error ? `${item.name} · ${item.error}` : item.name}
+                  >
+                    <img className="somnia-ref__thumb" src={item.preview} alt={item.name} />
+                    <span
+                      className={`somnia-ref__state somnia-ref__state--${item.status}`}
+                      role="status" aria-label={item.error ? '上传失败' : item.status === 'ready' ? '已就绪' : '上传中'}
                     >
-                      {composer.busy
-                        ? <IconLoader2 className="somnia-spin" size={18} stroke={2} />
-                        : <IconArrowUp size={18} stroke={2.2} />}
+                      {item.status === 'uploading' ? <IconLoader2 className="somnia-spin" size={13} stroke={2.2} />
+                        : item.status === 'failed' ? <IconAlertCircle size={13} stroke={2.2} />
+                          : <IconCheck size={13} stroke={2.6} />}
+                    </span>
+                    <button
+                      type="button" className="somnia-ref__remove" aria-label={`移除参考图 ${item.name}`}
+                      disabled={item.status === 'uploading'} onClick={() => attachments.removeReferences([item.id])}
+                    >
+                      <IconX size={13} stroke={2.4} />
                     </button>
                   </div>
-                </div>
-
-                {composer.error || composer.recoverablePrompt ? (
-                  <div className="somnia-composer-feedback" aria-live="polite">
-                    {composer.error ? <p className="somnia-error">{composer.error}</p> : null}
-                    {composer.recoverablePrompt ? (
-                      <button type="button" className="somnia-text-button" disabled={Boolean(composer.prompt)}
-                        onClick={() => { composer.setPrompt(composer.recoverablePrompt); textarea.current?.focus() }}>
-                        填回上次失败的描述
-                      </button>
-                    ) : null}
-                  </div>
-                ) : null}
-
-                {!visibleMessages.length && !composer.result && !waiting ? (
-                  <div className="somnia-quick-chips" aria-label="快捷玩法">
-                    {HOME_QUICK_CHIPS.map((chip) => (
-                      <button
-                        key={chip.id}
-                        type="button"
-                        className="somnia-quick-chip"
-                        onClick={() => {
-                          composer.applyQuickChip(chip)
-                          textarea.current?.focus()
-                        }}
-                      >
-                        <IconSparkles size={13} stroke={1.8} aria-hidden="true" />
-                        <span>{chip.label}</span>
-                      </button>
-                    ))}
-                  </div>
-                ) : null}
-
-                <div className="somnia-entry-cards">
-                  <button
-                    type="button"
-                    className="somnia-entry-card"
-                    disabled={composer.creatingCanvas}
-                    onClick={() => void composer.createBlankCanvas()}
-                  >
-                    <span className="somnia-entry-card__badge somnia-entry-card__badge--primary">
-                      {composer.creatingCanvas
-                        ? <IconLoader2 className="somnia-spin" size={17} stroke={2} />
-                        : <IconPlus size={18} stroke={2.2} />}
-                    </span>
-                    <span className="somnia-entry-card__copy">
-                      <span className="somnia-entry-card__title">新建画布创作</span>
-                      <span className="somnia-entry-card__sub">节点式无限画布，掌控每一步</span>
-                    </span>
-                    <IconArrowRight className="somnia-entry-card__arrow" size={16} stroke={1.8} aria-hidden="true" />
-                  </button>
-
-                  <button
-                    type="button"
-                    className="somnia-entry-card"
-                    onClick={() => navigate('/neo-tv')}
-                  >
-                    <span className="somnia-entry-card__badge">
-                      <IconMovie size={17} stroke={1.8} />
-                    </span>
-                    <span className="somnia-entry-card__copy">
-                      <span className="somnia-entry-card__title">作品广场 / 剧本创作</span>
-                      <span className="somnia-entry-card__sub">剧本分镜与作品广场工作流</span>
-                    </span>
-                    <IconArrowRight className="somnia-entry-card__arrow" size={16} stroke={1.8} aria-hidden="true" />
-                  </button>
-                </div>
-
-                {generating || composer.result ? (
-                  <section className={`somnia-result-card${composer.result ? '' : ' somnia-result-card--pending'}`} aria-live="polite" aria-label="生成结果">
-                    <div className="somnia-result-card__header">
-                      <span className="somnia-result-card__status">
-                        {generating ? <IconLoader2 className="somnia-spin" size={15} stroke={2} /> : null}
-                        <span>
-                          {generating
-                            ? composer.statusMessage
-                            : composer.result?.kind === 'image' ? '生图结果' : '视频结果'}
-                        </span>
-                      </span>
-
-                      <div className="somnia-result-card__actions">
-                        {composer.result?.kind === 'image' ? (
-                          <button
-                            type="button"
-                            className="somnia-result-card__action"
-                            disabled={composer.busy}
-                            onClick={() => {
-                              const result = composer.result
-                              if (result?.kind === 'image') void composer.openCanvasWithPrompt(result.prompt, result.images)
-                            }}
-                          >
-                            <IconLayoutGridAdd size={13} />
-                            <span>转入画布</span>
-                          </button>
-                        ) : null}
-                        <button
-                          type="button"
-                          className="somnia-result-card__action"
-                          aria-label="关闭结果面板"
-                          onClick={composer.resetResult}
-                        >
-                          <IconX size={13} />
-                        </button>
-                      </div>
-                    </div>
-
-                    {composer.result?.kind === 'image' ? (
-                      <div className="somnia-result-card__media-grid">
-                        {composer.result.images.map((url) => (
-                          <a key={url} href={url} target="_blank" rel="noreferrer">
-                            <img className="somnia-result-card__image" src={url} alt="生成图像" />
-                          </a>
-                        ))}
-                      </div>
-                    ) : null}
-
-                    {composer.result?.kind === 'video' ? (
-                      <div>
-                        <video
-                          className="somnia-result-card__video"
-                          src={composer.result.videoUrl}
-                          poster={composer.result.thumbnailUrl || undefined}
-                          controls
-                          playsInline
-                        />
-                        <div className="somnia-result-card__actions" style={{ marginTop: 10 }}>
-                          <a
-                            className="somnia-result-card__action"
-                            href={composer.result.videoUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                            download
-                          >
-                            <IconDownload size={13} />
-                            <span>下载视频</span>
-                          </a>
-                        </div>
-                      </div>
-                    ) : null}
-                  </section>
-                ) : null}
-
-                <HomeActivity key={activityTab} authenticated={composer.authenticated} initialTab={activityTab} revision={composer.historyRevision}
-                  busy={composer.busy} sessionKey={composer.sessionKey} onSession={selectSession} onLoadingSession={setOpeningSession} onRequestLogin={requestLogin} />
+                ))}
               </div>
-            </section>
-          </main>
+            ) : null}
+
+            {failedReference?.error ? (
+              <p className="somnia-composer__notice somnia-error" role="alert">参考图上传失败（{failedReference.error}），请移除后重新添加</p>
+            ) : attachments.notice ? (
+              <p className="somnia-composer__notice">{attachments.notice}</p>
+            ) : null}
+
+            <div className="somnia-composer__toolbar">
+              <div className="somnia-composer__controls">
+                <div className="somnia-mode-tabs" role="tablist" aria-label="创作模式">
+                  {HOME_CREATION_MODES.map((item) => {
+                    const ModeIcon = MODE_ICON_MAP[item.key]
+                    const selected = composer.mode === item.key
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        role="tab"
+                        aria-selected={selected}
+                        className={`somnia-mode-tab${selected ? ' is-active' : ''}`}
+                        onClick={() => composer.setMode(item.key)}
+                      >
+                        <ModeIcon size={14} stroke={1.8} aria-hidden="true" />
+                        <span>{item.label}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+
+                {composer.mode !== 'canvas' ? (
+                  <label className="somnia-select-pill" aria-label="选择模型">
+                    <IconCpu className="somnia-select-pill__icon" size={14} stroke={1.8} aria-hidden="true" />
+                    <select
+                      className="somnia-select-pill__native"
+                      aria-label="模型"
+                      value={composer.activeModelValue}
+                      onChange={(event) => composer.selectModel(event.target.value)}
+                    >
+                      {composer.modelChoices.map((choice) => (
+                        <option key={choice.value} value={choice.value}>
+                          {choice.label}
+                        </option>
+                      ))}
+                    </select>
+                    <IconChevronDown className="somnia-select-pill__caret" size={13} stroke={1.8} aria-hidden="true" />
+                  </label>
+                ) : null}
+
+                {composer.mode === 'image' || composer.mode === 'video' ? (
+                  <label className="somnia-select-pill" aria-label="画幅比例">
+                    <select
+                      className="somnia-select-pill__native"
+                      aria-label="画幅"
+                      value={composer.aspectRatio}
+                      onChange={(event) => composer.setAspectRatio(event.target.value)}
+                    >
+                      {ratios.map((ratio) => (
+                        <option key={ratio} value={ratio}>{ratio}</option>
+                      ))}
+                    </select>
+                    <IconChevronDown className="somnia-select-pill__caret" size={13} stroke={1.8} aria-hidden="true" />
+                  </label>
+                ) : null}
+
+                {composer.mode === 'video' ? (
+                  <label className="somnia-select-pill" aria-label="视频时长">
+                    <select
+                      className="somnia-select-pill__native"
+                      aria-label="时长"
+                      value={String(composer.durationSeconds)}
+                      onChange={(event) => composer.setDurationSeconds(Number(event.target.value))}
+                    >
+                      {composer.videoDurationOptions.map((seconds) => (
+                        <option key={seconds} value={String(seconds)}>{seconds}s</option>
+                      ))}
+                    </select>
+                    <IconChevronDown className="somnia-select-pill__caret" size={13} stroke={1.8} aria-hidden="true" />
+                  </label>
+                ) : null}
+              </div>
+
+              <button
+                type="button"
+                className="somnia-composer__submit"
+                disabled={!canSend}
+                aria-label="发起创作"
+                onClick={send}
+              >
+                {composer.busy
+                  ? <IconLoader2 className="somnia-spin" size={18} stroke={2} />
+                  : <IconArrowUp size={18} stroke={2.2} />}
+              </button>
+            </div>
+          </div>
         </div>
+
+        {!conversation ? (
+          <div className="somnia-tail">
+            <div className="somnia-quick-chips" aria-label="快捷玩法">
+              {HOME_QUICK_CHIPS.map((chip) => (
+                <button
+                  key={chip.id}
+                  type="button"
+                  className="somnia-quick-chip"
+                  onClick={() => {
+                    composer.applyQuickChip(chip)
+                    focusComposer()
+                  }}
+                >
+                  <IconSparkles size={13} stroke={1.8} aria-hidden="true" />
+                  <span>{chip.label}</span>
+                </button>
+              ))}
+            </div>
+
+            <div className="somnia-entry-cards">
+              <button
+                type="button"
+                className="somnia-entry-card"
+                disabled={composer.busy}
+                onClick={() => void composer.openCanvas('')}
+              >
+                <span className="somnia-entry-card__badge somnia-entry-card__badge--primary">
+                  {composer.busy
+                    ? <IconLoader2 className="somnia-spin" size={17} stroke={2} />
+                    : <IconPlus size={18} stroke={2.2} />}
+                </span>
+                <span className="somnia-entry-card__copy">
+                  <span className="somnia-entry-card__title">新建画布创作</span>
+                  <span className="somnia-entry-card__sub">节点式无限画布，掌控每一步</span>
+                </span>
+                <IconArrowRight className="somnia-entry-card__arrow" size={16} stroke={1.8} aria-hidden="true" />
+              </button>
+
+              <button
+                type="button"
+                className="somnia-entry-card"
+                onClick={() => navigate('/neo-tv')}
+              >
+                <span className="somnia-entry-card__badge">
+                  <IconMovie size={17} stroke={1.8} />
+                </span>
+                <span className="somnia-entry-card__copy">
+                  <span className="somnia-entry-card__title">作品广场 / 剧本创作</span>
+                  <span className="somnia-entry-card__sub">剧本分镜与作品广场工作流</span>
+                </span>
+                <IconArrowRight className="somnia-entry-card__arrow" size={16} stroke={1.8} aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        ) : null}
       </div>
+
       {!shell.insidePortalShell && !onRequestLogin && loginOpen &&
         <React.Suspense fallback={null}><PortalLoginRuntime opened={loginOpen} onClose={() => setLoginOpen(false)} /></React.Suspense>}
     </div>

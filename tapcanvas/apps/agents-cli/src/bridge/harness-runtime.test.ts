@@ -2,13 +2,23 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { BridgeRequestError } from "./contracts.js";
-import { buildHarnessExecutionSessionId, HarnessRuntime } from "./harness-runtime.js";
+import { buildHarnessExecutionSessionId, HarnessRuntime, harnessSystemPrompt } from "./harness-runtime.js";
 import { RequestMcpGateway } from "./mcp-gateway.js";
 
 const request = {
   sessionId: "public-session-1",
   userId: "user-1",
 };
+
+test("sends only the Somnia 小 T identity to the model and never the SDK name", () => {
+  const prompt = harnessSystemPrompt("Hono 提供的本轮事实。");
+
+  assert.ok(prompt.startsWith("Hono 提供的本轮事实。\n\n"));
+  assert.match(prompt, /You are 小 T, the creative AI assistant of Somnia Studio\./);
+  // 官方 profile 自带的身份开场白由 patch 关闭；这里保证 Bridge 自己注入的段落也不再提到 SDK。
+  assert.doesNotMatch(prompt, /deepseek|harness/i);
+  assert.match(prompt, /<tapcanvas_delivery_protocol>[\s\S]*<\/tapcanvas_delivery_protocol>/);
+});
 
 test("rejects invalid explicit SDK handshake timeouts before initializing runtime resources", () => {
   for (const configured of ["", "abc", "0", "-1", "1.5", "Infinity", "9007199254740992"]) {

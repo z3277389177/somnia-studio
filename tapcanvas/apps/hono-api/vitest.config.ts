@@ -12,10 +12,6 @@ export default defineConfig({
 				__dirname,
 				"./src/modules/project-directory/project-directory.contract.ts",
 			),
-			"@tapcanvas/codex-task-protocol": path.resolve(
-				__dirname,
-				"../../packages/schemas/codex-task-protocol/index.ts",
-			),
 			"@tapcanvas/chapter-canvas-intents": path.resolve(
 				__dirname,
 				"../../packages/schemas/chapter-canvas-intents/index.ts",

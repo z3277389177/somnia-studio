@@ -137,36 +137,6 @@ export function normalizeStoryBeatPlan(value: unknown): StoryBeatPlanItem[] {
     .slice(0, MAX_STORY_BEATS)
 }
 
-export function formatStoryBeatPlanItem(item: StoryBeatPlanItem): string {
-  if (typeof item === 'string') return item.trim()
-  const parts = [item.summary.trim()]
-  if (item.rhythm) parts.push(`节奏=${item.rhythm}`)
-  if (item.durationSec) parts.push(`时长=${item.durationSec}s`)
-  if (item.motionIntensity) parts.push(`运动=${item.motionIntensity}`)
-  if (item.cameraMotion) parts.push(`运镜=${item.cameraMotion}`)
-  if (item.continuity) parts.push(`承接=${item.continuity}`)
-  if (item.beatRole) parts.push(`阶段=${item.beatRole}`)
-  return parts.filter(Boolean).join(' | ')
-}
-
-export function serializeStoryBeatPlan(value: unknown): string {
-  return normalizeStoryBeatPlan(value).map(formatStoryBeatPlanItem).join('\n')
-}
-
-export function summarizeStoryBeatPlan(value: unknown, limit = 8): string {
-  return normalizeStoryBeatPlan(value)
-    .slice(0, limit)
-    .map((item) => {
-      if (typeof item === 'string') return item
-      const meta: string[] = []
-      if (item.rhythm) meta.push(item.rhythm)
-      if (item.durationSec) meta.push(`${item.durationSec}s`)
-      return meta.length ? `${item.summary}（${meta.join(' / ')}）` : item.summary
-    })
-    .filter(Boolean)
-    .join('；')
-}
-
 export function storyBeatPlanToPromptText(value: unknown): string {
   return normalizeStoryBeatPlan(value)
     .map((item, index) => {

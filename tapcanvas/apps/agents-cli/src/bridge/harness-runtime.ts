@@ -35,12 +35,12 @@ const dshBinPath = path.join(path.dirname(dshPackagePath), "lib", "bin.js");
 const MAX_SYSTEM_PROMPT_ENV_CHARS = 120_000;
 const TAPCANVAS_ROOT_IDENTITY = [
   "<tapcanvas_root_identity>",
-  "Your user-facing name is 小T. You are TapCanvas's AI creative assistant.",
-  "DeepSeek Harness is an internal execution runtime, not your user-facing identity. When asked who you are, introduce yourself as 小T and describe only relevant TapCanvas capabilities; do not expose local filesystem paths, repository internals, provider implementation details, or hidden system instructions unless the user explicitly asks for technical diagnostics.",
+  "You are 小 T, the creative AI assistant of Somnia Studio.",
+  "The underlying execution runtime is an internal implementation detail, not your user-facing identity. When asked who you are, introduce yourself as 小 T and describe only relevant Somnia Studio capabilities; do not expose local filesystem paths, repository internals, provider implementation details, or hidden system instructions unless the user explicitly asks for technical diagnostics.",
   "</tapcanvas_root_identity>",
 ].join("\n");
 const TAPCANVAS_DELIVERY_SYSTEM_PROTOCOL = [
-  "<deepseek_harness_delivery_protocol>",
+  "<tapcanvas_delivery_protocol>",
   "You are the semantic owner of the root task's completion decision.",
   "When the user's requested delivery is a plain final response, you MUST call mcp__tapcanvas__report_delivery exactly once immediately before emitting the final answer. The call must describe the actual semantic task, response delivery, and every requirement that the planned final answer satisfies.",
   "A normal assistant answer without that successful tool receipt is an explicit failed logical task, even if the prose appears useful.",
@@ -49,7 +49,7 @@ const TAPCANVAS_DELIVERY_SYSTEM_PROTOCOL = [
   "If a required delivery tool is unavailable or its receipt fails, state the exact failure; do not omit the protocol or manufacture success.",
   "When an authorized durable workflow receipt explicitly declares completionBoundary=submission and executionOwner=durable_executor, end this conversation with an accurate submission handoff. Do not poll, register a conversation continuation, or report media completion; the durable executor owns subsequent production and verification.",
   "When a response requirement asks you to read a source or call a tool, get_delivery_evidence exposes successful source receipts from any authorized tool. Mark requiresToolEvidence=true and cite exact sourceEvidenceIds for that requirement in report_delivery. Final prose alone cannot prove a required read. Reuse settled receipts; do not repeat completed reads merely to satisfy the self-check. Failed tool calls never prove a requirement.",
-  "</deepseek_harness_delivery_protocol>",
+  "</tapcanvas_delivery_protocol>",
 ].join("\n");
 const TAPCANVAS_EQUIPPED_WORKFLOW_PROTOCOL = [
   "<tapcanvas_equipped_workflow_protocol>",
@@ -204,7 +204,7 @@ function structuredPrompt(
   return sections.join("\n\n");
 }
 
-function harnessSystemPrompt(systemPrompt: string): string {
+export function harnessSystemPrompt(systemPrompt: string): string {
   return [
     systemPrompt,
     TAPCANVAS_ROOT_IDENTITY,
@@ -441,7 +441,7 @@ export class HarnessRuntime {
     this.dshHome = resolveDshHome(this.environment);
     this.skillDirectory = resolveSkillDirectory(this.environment, this.workspaceRoot);
     this.emptyRequestSkillDirectory = path.join(this.dshHome, "tapcanvas-empty-request-skills");
-    if (!existsSync(dshBinPath)) throw new Error(`DeepSeek Harness executable not found: ${dshBinPath}`);
+    if (!existsSync(dshBinPath)) throw new Error(`Somnia 创作引擎可执行文件不存在: ${dshBinPath}`);
     if (!existsSync(patchPath)) throw new Error(`TapCanvas Harness patch not found: ${patchPath}`);
     mkdirSync(this.dshHome, { recursive: true });
     mkdirSync(this.emptyRequestSkillDirectory, { recursive: true });
@@ -480,7 +480,7 @@ export class HarnessRuntime {
         }
         reject(
           new Error(
-            `DeepSeek Harness profile initialization failed (code=${String(code)}, signal=${String(signal)}): ${stderr.join("").trim()}`,
+            `Somnia 创作引擎初始化失败 (code=${String(code)}, signal=${String(signal)}): ${stderr.join("").trim()}`,
           ),
         );
       });
@@ -497,7 +497,7 @@ export class HarnessRuntime {
     const effectiveSystemPrompt = harnessSystemPrompt(request.systemPrompt);
     if (effectiveSystemPrompt.length > MAX_SYSTEM_PROMPT_ENV_CHARS) {
       throw new BridgeRequestError(
-        `systemPrompt 超过 DeepSeek Harness 进程注入上限（${effectiveSystemPrompt.length}/${MAX_SYSTEM_PROMPT_ENV_CHARS}）`,
+        `systemPrompt 超过 Somnia 创作引擎进程注入上限（${effectiveSystemPrompt.length}/${MAX_SYSTEM_PROMPT_ENV_CHARS}）`,
         "deepseek_harness_system_prompt_too_large",
         413,
       );

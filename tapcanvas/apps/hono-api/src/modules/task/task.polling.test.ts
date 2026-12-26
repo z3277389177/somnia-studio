@@ -35,6 +35,7 @@ vi.mock("./vendor-task-refs.repo", () => ({
 
 vi.mock("./task.service", () => ({
 	fetchMuseTaskResult: mockedFetchMuseTaskResult,
+	fetchMuseImageTaskResult: vi.fn(),
 	hostTaskAssetsSynchronously: mockedHostTaskAssetsSynchronously,
 }));
 

@@ -35,17 +35,116 @@ scripts/docker-deploy.sh down        # 停止（保留数据卷）
 
 启动前在 `admin-web/` 执行 `pnpm install --frozen-lockfile`。在本地 `tapcanvas/apps/hono-api/.env` 中配置 `MUSE2API_BASE_URL` 和 `MUSE2API_API_KEY`，密钥使用 Muse 服务端 `MUSE2API_KEY` 的配置值。管理端默认通过 Vite 的同源 `/api` 代理访问 Hono。管理端直连 Hono 时，用 `CORS_ALLOWED_ORIGINS` 列出实际启用的管理端来源。
 
-用户端为 `http://localhost:5175`，独立管理端为 `http://localhost:5176`。muse2api 管理台为 `http://127.0.0.1:18610/admin`。hono-api 的对话、生图、生视频与模型目录均直连号池，模型启停与积分定价在管理端「模型与定价」中维护。
+用户端为 `http://localhost:5175`，独立管理端为 `http://localhost:5176`。muse2api 管理台为 `http://127.0.0.1:18610/admin`，需用管理员密码登录（见下文「muse2api 管理台登录」）。hono-api 的对话、生图、生视频与模型目录均直连号池，模型启停与积分定价在管理端「模型与定价」中维护。
+
+未配置云端对象存储（`OBJECT_STORAGE_PROVIDER`）时，hono-api 在 Node 运行时把上传文件与生成结果写入本地 `tapcanvas/assets/public/`，由 `GET /assets/local/*` 提供访问；`LOCAL_ASSET_PUBLIC_BASE_URL` 指定写进资产记录的访问前缀。用户端开发代理与 nginx 都把 `/assets/local` 同源反代到 API。画布上传音视频与大图走的直传接口（`/assets/upload/presign`、`/commit`）仍要求对象存储。
+
+Agents Bridge 自身的兜底模型网关由 `AGENTS_API_BASE_URL` / `AGENTS_API_KEY` 指定，本地同样指向 Muse 号池（`http://127.0.0.1:18610/v1`，密钥与 `MUSE2API_API_KEY` 相同）；正常对话时 hono-api 每轮都会下发用户级的网关地址与短期凭据，不走这组兜底值。
+
+### 部署形态与环境变量模板
+
+仓库走宿主机脚本部署：本地用根目录的 `start.sh` / `status.sh` / `stop.sh`。仓库里不再包含 Docker Compose、Dockerfile 与 `docker/` 配置（`muse2api/` 自带的除外），`tapcanvas/` 下的 `pnpm dev`、`compose:*`、`deploy` 脚本已随之移除（CESH-30）。
+
+`apps/hono-api/.env.example` 与 `apps/web/.env.example` 只给占位值：`JWT_SECRET`、`TAPCANVAS_ADMIN_PASSWORD` 与两个对象存储公网地址在复制后必须换成自己的配置。
+
+### muse2api 管理台登录
+
+`muse2api` 自 v1.6.20 起使用独立登录页：未登录打开 `http://127.0.0.1:18610/admin` 会跳到 `/login`。管理员密码取自 `muse2api/.env` 的 `MUSE2API_ADMIN_PASSWORD`；未配置时服务首次启动自动生成 `adm_` 开头的密码并写回该文件，在本机查看：
+
+```bash
+grep '^MUSE2API_ADMIN_PASSWORD=' muse2api/.env
+```
+
+`MUSE2API_KEY` 只用于 `/v1/*` 与管理 API 的 Header Key（`Authorization: Bearer` 或 `X-API-Key`），hono-api、Agents Bridge 与脚本都走这条路，不受登录页影响；它不能用来登录管理台。修改或删除 `MUSE2API_ADMIN_PASSWORD` 后重启 `muse2api` 即可重置密码，已登录的会话随之失效。
+
+管理台的「一键从 GitHub 在线更新」拉取的是上游仓库，会连独立登录页一起覆盖，升级前先按 `roadmap.md` 确定更新策略。
+
+### 号池对话不可用时
+
+首页对话提示「创作引擎暂时无法回复」，或画布对话提示「找不到聊天输入框」时，先用号池里的账号打开 `https://muse.ai/thread/new`：如果页面显示「Muse已解除关联」，说明上游解除了该账号的 Muse 关联，与代理、Cookie 有效期和本机服务无关。点页面上的「提交工单」申请重新关联，或导入新的可用账号，再到号池管理台 `http://127.0.0.1:18610/admin` 对该账号点「测试」确认。号池返回的原始原因可在 `logs/tapcanvas-api.log` 的 `[home-direct-chat] upstream failed` 行里查看。
 
 ### 用户端界面
 
-用户端沿用原深色商业版界面：首页为居中对话式创作台，支持粘贴或拖入参考图、多轮会话流与「创作记录」（最近会话 / 生成记录）。
+用户端沿用原深色商业版界面。左侧导航栏自上而下是「+ 新建对话」、主导航（创作对话 / 我的画布 / 我的资产库 / 作品广场）、灵感区（提示词灵感 / 技能与模板）和底部的「领积分」「更新日志」。登录后导航下方常驻「最近对话」，可切换、重命名与删除；有回合正在进行时暂不可切换或新建。
 
-### 账号密码注册
+未登录时门户右上角并排「登录」「注册」；`/login`、`/register`、`/forgot-password` 分别直达登录、注册与忘记密码。登录后账户入口统一在右上角的账户菜单（移动端为顶栏账户菜单）：个人中心、签到、切换账号与退出登录都从这里进入。左下角的「领积分」未登录呼起登录，已登录打开个人中心的「赚取积分」页（签到与邀请）。账号密码登录失败时统一提示「账号或密码错误」。
 
-Hono 默认关闭自助注册。仅在受控环境验证时，在 Hono 进程环境中设定 `AUTH_PASSWORD_REGISTRATION_ENABLED=1` 并重启。登录层的「创建新账号」会显示当前注册状态。注册创建普通账号，之后使用现有密码登录。个人计费账户在登录时初始化，注册不会自动发放积分。
+首页分为两种状态：
 
-向公网开放前需为 `POST /auth/register` 与 `POST /auth/login` 配置网关限流，并确定防滥用与找回方式。当前账号注册不收集邮箱，邮件验证码路由仍停用。若产品需要验证邮箱归属或邮件找回，需要先配置邮件服务并确认验证码及账户绑定策略。
+- **空态创作台**：主标题、居中输入框、快捷玩法与入口卡片。
+- **沉浸式对话态**：发出第一条消息或从左侧栏打开会话后进入。用户消息为右对齐气泡（附带参考图缩略图），小 T 回复左对齐展示，生成结果以媒体卡呈现，消息下方提供「查看技术详情」「编辑后重发」「重试」「引用」「复制」；输入框停靠在页面底部，消息流独立滚动。地址同步为 `/home?conversation=<sessionKey>`，刷新后原位恢复。顶栏的「转入画布」把整段对话带进新画布，媒体卡上的「转入画布」只带这一轮的素材。
+
+支持粘贴或拖入参考图。失败或积分不足时以小 T 提示呈现并可直接重试；对话回合失败（上游失败、超时或异常）不扣积分。对话、生图与生视频的结果随会话保存；被直接拒绝或尚未结束的生成任务不写入对话历史。
+
+首页纯对话走轻量直连：hono-api 不经 Agent Harness，带精简的 Somnia 小 T 系统提示、最近几轮会话历史和本轮参考图直接请求 Muse 号池，结果照常落库、计费并出现在「最近对话」里。需要画布编排、Skills 与工具的对话在 `/studio` 内仍走完整 Agent Harness；把 `TAP_HOME_CHAT_DIRECT` 设为 `false` 可让首页对话也回到完整链路。
+
+- **我的画布**（`/canvas`）：画布目录、分组与画布模板，在页面内新建画布；后台没有配置公开模板时不显示模板区。
+- **我的资产库**（`/assets`）：当前用户的上传参考图与生成的图片、视频，按分类或关键词筛选，可预览、下载、「带进新对话」或「转入画布」；缩略图或原图加载失败时显示占位图，视频封面失效时改由视频渲染首帧。
+
+### 曜石暖金视觉改版与回退
+
+用户端使用曜石紫黑、深紫玻璃和暖金材质，覆盖门户、账户中心、登录注册与无限画布。指针经过门户和画布时会点亮局部十字星芒和微尘。画布平移、拖节点或缩放时淡出。系统选择减少动态效果后保留静态星纹。
+
+本地备份标签为 `backup/pre-ui-reskin-031c73a`，特性分支为 `feat/ui-reskin-obsidian-gold`。在本地 `dev` 查找该分支对应的合并提交。有多个合并提交时，把最新的 SHA 放在首位。
+
+```bash
+git log dev --merges --first-parent --oneline --grep='feat/ui-reskin-obsidian-gold'
+```
+
+在 `dev` 上保留历史回退时，用实际 SHA 代入命令。只有一个合并提交时，传入一个 SHA。
+
+```bash
+git revert -m 1 <latest-merge-sha> <earlier-merge-sha>
+```
+
+需要把整个分支恢复至改版前时，先在仓库外备份未提交工作，并确认标签之后的所有变更都可以丢弃，再手动执行。
+
+```bash
+git reset --hard backup/pre-ui-reskin-031c73a
+```
+
+### 注册、登录与找回密码
+
+注册必须使用邮箱验证码：在登录层「注册」Tab 填入邮箱，收到 6 位验证码后设置 6–128 位密码，注册成功即自动登录，并赠送新用户积分（`AUTH_REGISTER_WELCOME_CREDITS`，默认 50）。已注册账号可用「用户名或邮箱 + 密码」登录，也可在登录层切换为邮箱验证码登录；忘记密码时经「忘记密码」用邮箱验证码重置，重置后该账号已登录的设备全部下线。
+
+Hono 默认关闭自助注册。在 Hono 进程环境中设定 `AUTH_PASSWORD_REGISTRATION_ENABLED=1` 并重启后，门户右上角才出现「注册」。验证码 10 分钟内有效，同一邮箱同一用途 60 秒内只能发送一次。
+
+#### 邮件服务配置
+
+发码需配置以下任意一种邮件通道，按「阿里云 → SMTP → Resend」取第一个配置完整者，均未配置时发码接口返回 `503 邮件服务未配置`。
+
+| 通道 | 环境变量 | 说明 |
+| --- | --- | --- |
+| 阿里云 DirectMail | `ALIYUN_EMAIL_ACCESS_KEY_ID`、`ALIYUN_EMAIL_ACCESS_KEY_SECRET`、`ALIYUN_EMAIL_FROM` | 发信地址须已在控制台创建；`ALIYUN_EMAIL_FROM_ALIAS` 为可选发信人名称 |
+| 标准 SMTP | `SMTP_HOST`、`SMTP_PORT`、`SMTP_SECURE`、`SMTP_USER`、`SMTP_PASS`、`SMTP_FROM` | QQ 邮箱：`smtp.qq.com`、端口 `465`、`SMTP_SECURE=1`，`SMTP_PASS` 填授权码，`SMTP_FROM` 与 `SMTP_USER` 保持一致；163 邮箱：`smtp.163.com`、端口 `465`、`SMTP_SECURE=1`；Resend SMTP：`smtp.resend.com`、端口 `465`、`SMTP_SECURE=1`，`SMTP_USER=resend`，`SMTP_PASS` 为 API Key |
+| Resend HTTP API | `RESEND_API_KEY`、`RESEND_FROM` | `RESEND_FROM` 须为已验证域名下的地址 |
+
+`SMTP_PORT` 留空时按 `SMTP_SECURE` 取 `465`（SSL）或 `587`（STARTTLS）。
+
+注册、登录、重置密码三类验证码邮件都带 Somnia Studio 品牌的 HTML 与纯文本两个版本，三条通道一致（CESH-39）。
+
+仅本地开发可设 `AUTH_EMAIL_DEV_ECHO=1`：未配置邮件通道时，验证码打印到 hono-api 日志（`logs/tapcanvas-api.log`）并随响应返回 `devCode`，用于联调与自动化验证。对外环境切勿开启。
+
+向公网开放前需为 `POST /auth/email/code`、`POST /auth/register`、`POST /auth/login` 与 `POST /auth/password/reset` 配置网关限流。
+
+### 签到与账户中心配置
+
+每日签到开关、奖励积分、会员中心、会话时长与设备数上限归于 `COMMERCE_PLATFORM_OWNER_ID` 指向的平台账号，未配置时使用内置管理员 `tapcanvas_admin`。在管理端保存「账户中心配置」并开启签到后，用户点右上角账户菜单的「签到有礼」按钮即可一键签到；左侧栏「领积分」与菜单里的「赚取积分」进入签到与邀请页。
+
+### 本机调试账号
+
+本机管理员为 `admin` / `123456`（`TAPCANVAS_ADMIN_USERNAME` / `TAPCANVAS_ADMIN_PASSWORD` 只在空库首次启动时建号，已有库需另行重置密码），可同时登录用户端与管理端。
+
+### 已下线的上游遗留模块
+
+仓库沿用自上游的废弃模块已按定案摘除，本地运行与验收时不要再找这些入口：
+
+- 后端不再有 `/codex/*`、`/models/*`、`/model-catalog/*`、`/lark/*`、`/dreamina/*`、`/admin/knowledge*`、`/admin/prompt-library/*`、`/commerce/detail-page-*`、`/assets/external/character-library/*`、`/public/video/understand`、`/public/audio/music` 与 `/ws/asr/realtime`，带着登录态访问返回 404。小说书籍链路的 22 条死接口一并下线，上传、解析、分镜与角色卡不受影响。
+- 环境变量模板不再包含 `CODEX_*`、`PIXELVAULT_*`、`YUNWU_GENERATE_CONTENT_*`；`.env` 里残留这些值不影响启动，可以清掉。
+- 用户端不再有 Codex 节点与 `/preview/:id`、项目面板的即梦绑定、对话与作品广场的麦克风输入、「模型设置」里的 vendorCandidates 勾选；管理端 `/content` 只剩「项目与模板」「技能与节点预设」，`/models` 只剩号池模型与积分定价。
+- 仍在保留的部分：豆包语音合成与配音链路、`seedance-*` 技能包、已下线模块的数据表（观察一版后再删），以及技能案例的 38 段演示视频（仍指向远程文件服务器）。
+
+逐项清单、前后对比与回退命令见 [规格说明](spec.md)「废弃业务模块与死接口摘除、品牌收口（CESH-31）」。清理前的本地 `dev` 留有备份标签 `backup/pre-phase2-cleanup-400abb2`；阶段二清理已由 CESH-40 逐笔 cherry-pick 合入本地 `dev`。
 
 ## 安全约定
 
@@ -55,7 +154,8 @@ Hono 默认关闭自助注册。仅在受控环境验证时，在 Hono 进程环
 
 ## 文档
 
-- [规格说明](spec.md) · [路线图](roadmap.md)
+- [规格说明](spec.md) · [路线图](roadmap.md)（规格里含上游遗留模块去留定案、CESH-30 与 CESH-31 清理记录、验证码邮件品牌模板，路线图里含分阶段清理进度）
+- [工作区信息架构规格（方案 A：对话 / 画布 / 资产库分轨）](docs/spec-scheme-a-workspace-ia.md)
 - [安全后门审计与来源/品牌信息清理报告](docs/security-and-cleanup-report.md)
 - [tapcanvas 说明](tapcanvas/README.md) · [muse2api 说明](muse2api/README.md)
 

@@ -1,5 +1,5 @@
 import { runNodeDagToTarget } from '../../runner/dag'
-import { persistCodexCanvasBeforeDispatch } from '../../ui/chat/codex/codexCanvasPersistence'
+import { persistCanvasBeforeDispatch } from '../persistence/canvasDispatchSaveBarrier'
 import { useRFStore } from '../store'
 import { normalizeTaskNodeKind } from '../nodes/taskNodeSchema'
 import { assertWorkbenchScope, isWorkbenchScopeCurrent, requireWorkbenchScope } from './workbenchScope'
@@ -26,7 +26,7 @@ export async function generateWorkbenchTargets(ids: readonly string[], signal?: 
   if (!targetIds.length) throw new Error('请先选择要生成的节点')
   const scope = requireWorkbenchScope()
   targetIds.forEach(requireTarget)
-  const persisted = await persistCodexCanvasBeforeDispatch({ flowId: scope.flowId, chapterId: scope.chapterId })
+  const persisted = await persistCanvasBeforeDispatch({ flowId: scope.flowId, chapterId: scope.chapterId })
   assertWorkbenchScope(scope)
   signal?.throwIfAborted()
   if (persisted.flowId !== scope.flowId || persisted.chapterId !== scope.chapterId) {

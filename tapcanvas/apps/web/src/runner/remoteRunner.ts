@@ -55,8 +55,6 @@ import {
 import { resolveCatalogVideoVendor } from '../config/modelRouting'
 import { normalizeOrientation, type Orientation } from '../utils/orientation'
 import { buildVideoBillingSpecKey, normalizeVideoResolution } from '../utils/videoBillingSpec'
-import { buildKlingMotionControlExtras, isKlingMotionControlModel, normalizeKlingKeepOriginalSound } from '../utils/klingMotionControl'
-import { isKlingV3OmniVideoModel, normalizeKlingVideoReferType } from '../utils/klingV3'
 import {
   buildVideoDurationPatch,
   parseVideoDurationFromSpecKey,
@@ -156,7 +154,7 @@ import {
 
 configureTaskHub({
   fetch: async (taskId, kind, prompt) => {
-    requireCanvasAuthRuntime()
+    requireCanvasAuthSession()
     const res = await fetchPublicTaskResultWithAuth({
       taskId: taskId.trim(),
       taskKind: kind,
@@ -1378,16 +1376,10 @@ function isRunTokenActive(getState: Getter, id: string, runToken: string): boole
   return readNodeRunToken(getState, id) === runToken
 }
 
-function requireCanvasAuthRuntime(): { vendorCandidates?: string[] } {
-  const ui = useUIStore.getState()
+function requireCanvasAuthSession(): void {
   if (!hasAuthSession()) {
     throw new Error('未登录：请先登录后再试')
   }
-  const candidates = ui.publicVendorCandidates
-  const vendorCandidates = candidates
-    .map((v: string) => v.trim())
-    .filter(Boolean)
-  return vendorCandidates.length ? { vendorCandidates } : {}
 }
 
 const TASK_LOG_REQUEST_MAX_CHARS = 12000
@@ -1504,11 +1496,10 @@ async function runTaskByVendor(vendor: string, request: TaskRequestDto): Promise
   if (!normalizedVendor) {
     throw new Error('vendor is required')
   }
-  const { vendorCandidates } = requireCanvasAuthRuntime()
+  requireCanvasAuthSession()
   const contextualRequest = withCanvasGenerationContext(request, useUIStore.getState())
   const res = await runPublicTaskWithAuth({
     vendor: normalizedVendor,
-    ...(normalizedVendor === 'auto' && vendorCandidates ? { vendorCandidates } : {}),
     request: contextualRequest,
   })
   return res.result
@@ -1605,10 +1596,9 @@ async function runChatByVendor(vendor: string, payload: {
   if (!normalizedVendor) {
     throw new Error('vendor is required')
   }
-  const { vendorCandidates } = requireCanvasAuthRuntime()
+  requireCanvasAuthSession()
   const res = await agentsChat({
     vendor: normalizedVendor,
-    ...(normalizedVendor === 'auto' && vendorCandidates ? { vendorCandidates } : {}),
     prompt: payload.prompt,
     ...(payload.systemPrompt ? { systemPrompt: payload.systemPrompt } : {}),
     ...(payload.modelKey ? { modelKey: payload.modelKey } : {}),
@@ -1652,7 +1642,7 @@ async function fetchTaskResult(
   taskKind?: TaskKind,
   prompt?: string | null,
 ): Promise<TaskResultDto> {
-  requireCanvasAuthRuntime()
+  requireCanvasAuthSession()
   const res = await fetchPublicTaskResultWithAuth({
     taskId: taskId.trim(),
     ...(taskKind ? { taskKind } : {}),
@@ -3810,29 +3800,6 @@ async function runGenericVideoTask(ctx: RunnerContext, options: GenericVideoTask
     // 上游渠道据此做续写（pixverse 的 extend_from_task_id）。
     const sourcePrevTaskId = String((data as any)?.sourcePrevTaskId || '').trim()
     if (sourcePrevTaskId && !extras.prevTaskId) extras.prevTaskId = sourcePrevTaskId
-
-    if (isKlingMotionControlModel(modelKey)) {
-      const motionExtras = buildKlingMotionControlExtras({
-        data: data as Record<string, unknown>,
-        durationSeconds: options.durationSeconds,
-      })
-      extras.characterOrientation = motionExtras.characterOrientation
-      extras.motionMode = motionExtras.motionMode
-      extras.keepOriginalSound = motionExtras.keepOriginalSound
-      extras.watermarkEnabled = motionExtras.watermarkEnabled
-      extras.durationSeconds = motionExtras.durationSeconds
-    }
-
-    // kling-v3-omni「参考视频用途」：feature=动作迁移（上游参考视频只供动作/运镜，
-    // 新主体来自参考图）、base=底片重绘/续演。仅显式设置时透传，hono 只对 omni 注入。
-    if (isKlingV3OmniVideoModel(modelKey)) {
-      const referType = normalizeKlingVideoReferType((data as any)?.videoReferType)
-      if (referType) extras.videoReferType = referType
-      const rawKeepSound = (data as any)?.keepOriginalSound
-      if (rawKeepSound !== undefined && rawKeepSound !== null && String(rawKeepSound).trim() !== '') {
-        extras.keepOriginalSound = normalizeKlingKeepOriginalSound(rawKeepSound)
-      }
-    }
 
     const request: TaskRequestDto = {
       kind: 'text_to_video',

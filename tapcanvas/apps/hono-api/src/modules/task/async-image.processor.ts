@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 
-import type { AppEnv, WorkerEnv } from "../../types";
-import { runGenericTaskForVendor } from "./task.service";
+import type { AppContext, AppEnv, WorkerEnv } from "../../types";
+import { fetchMuseImageTaskResult, runGenericTaskForVendor } from "./task.service";
 import {
 	createTaskResultWithDurableDispatch,
 	failTaskResultIfNonTerminal,
@@ -31,6 +31,8 @@ const ASYNC_IMAGE_VENDOR = "muse";
 export const ASYNC_IMAGE_DISPATCH_PROVIDER = "async_image_dispatch";
 const ASYNC_IMAGE_DISPATCH_LEASE_MS = 60_000;
 const ASYNC_IMAGE_DISPATCH_MAX_ATTEMPTS = 10;
+const IMAGE_RELAY_POLL_INTERVAL_MS = 2_000;
+const IMAGE_RELAY_POLL_TIMEOUT_MS = 15 * 60_000;
 
 export type AsyncImageDispatchContractV1 = Readonly<{
 	version: 1;
@@ -448,6 +450,63 @@ async function executeTaskWithWorkerContext(
 	return TaskResultSchema.parse(taskResult);
 }
 
+function createImagePollContext(env: WorkerEnv, job: AsyncImageQueueJob): AppContext {
+	const store = new Map<string, unknown>([
+		["apiKeyId", job.apiKeyId ?? "async-image-worker"],
+		["routingTaskKind", job.request.kind],
+		["requestId", `async-image:${job.taskId}`],
+	]);
+	const c: any = {
+		env,
+		req: { url: "http://async-image-worker/poll", header: () => undefined, raw: { signal: null } },
+		get: (key: string) => store.get(key),
+		set: (key: string, value: unknown) => store.set(key, value),
+	};
+	return c as AppContext;
+}
+
+// 号池异步生图：提交后按 2s 轮询 /v1/images/tasks/{id}，把进度写回存储行直到终态。
+async function pollAsyncImageRelayToTerminal(
+	env: WorkerEnv,
+	job: AsyncImageQueueJob,
+	initial: TaskResultDto,
+	startedAt: string,
+): Promise<TaskResultDto> {
+	let latest = initial;
+	const deadline = Date.now() + IMAGE_RELAY_POLL_TIMEOUT_MS;
+	while (latest.status === "queued" || latest.status === "running") {
+		if (Date.now() >= deadline) throw new Error("image task polling timed out");
+		if (latest.progress) {
+			const running = buildAsyncImageRunningResult(job, startedAt);
+			await upsertTaskResult(env.DB, {
+				userId: job.userId,
+				taskId: job.taskId,
+				vendor: ASYNC_IMAGE_VENDOR,
+				kind: job.request.kind,
+				status: "running",
+				result: { ...running, progress: latest.progress },
+				completedAt: null,
+				nowIso: new Date().toISOString(),
+			}).catch(() => undefined);
+		}
+		await new Promise((resolve) => setTimeout(resolve, IMAGE_RELAY_POLL_INTERVAL_MS));
+		const c = createImagePollContext(env, job);
+		latest = await fetchMuseImageTaskResult(c, job.userId, job.taskId, {
+			taskKind: job.request.kind,
+			vendor: ASYNC_IMAGE_VENDOR,
+			timeoutMs: 20_000,
+		});
+	}
+	if (latest.status === "failed") {
+		const raw = readRecord(latest.raw);
+		const response = readRecord(raw?.response);
+		const message = [response?.error, response?.message, raw?.failureReason]
+			.find((value): value is string => typeof value === "string" && value.trim().length > 0);
+		throw new Error(message ? message.trim() : "图像生成失败");
+	}
+	return latest;
+}
+
 export async function markAsyncImageQueueJobFailed(
 	env: WorkerEnv,
 	job: AsyncImageQueueJob,
@@ -494,7 +553,10 @@ export async function processAsyncImageTask(
 	}
 
 	try {
-		const providerResult = await executeTaskWithWorkerContext(env, job);
+		let providerResult = await executeTaskWithWorkerContext(env, job);
+		if (providerResult.status === "queued" || providerResult.status === "running") {
+			providerResult = await pollAsyncImageRelayToTerminal(env, job, providerResult, startedAt);
+		}
 		const completedAt = new Date().toISOString();
 		const succeededResult = buildAsyncImageSucceededResult(
 			job,

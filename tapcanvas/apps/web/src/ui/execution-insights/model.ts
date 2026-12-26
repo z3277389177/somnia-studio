@@ -1,4 +1,4 @@
-import type { WorkflowExecutionEventDto, WorkflowNodeRunDto } from '../../api/server'
+import type { WorkflowNodeRunDto } from '../../api/server';
 
 export const isRecord = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -43,26 +43,6 @@ export function buildTimeline(runs: readonly WorkflowNodeRunDto[], observedAt: n
       ? Math.max(0, (v.start ?? v.end)! - v.created) / span * 100 : 0,
   }))
   return { origin, end, rows }
-}
-
-export const waitEventTypes = new Set([
-  'node_waiting_external', 'node_external_check_started', 'node_recovered_after_restart',
-  'node_recovery_started', 'node_retry_scheduled', 'node_restart_interrupted',
-])
-export const closeWaitEventTypes = new Set(['node_started', 'node_succeeded', 'node_failed'])
-export function waitHistory(events: readonly WorkflowExecutionEventDto[]) {
-  const waiting = new Map<string, WorkflowExecutionEventDto>()
-  return [...events].sort((a, b) => a.seq - b.seq).flatMap((event) => {
-    const nodeId = event.nodeId
-    if (!nodeId) return []
-    const previous = waiting.get(nodeId)
-    if (event.eventType === 'node_waiting_external') waiting.set(nodeId, event)
-    if (!waitEventTypes.has(event.eventType) && !(previous && closeWaitEventTypes.has(event.eventType))) return []
-    const start = previous ? timestamp(previous.createdAt) : null
-    const end = timestamp(event.createdAt)
-    if (closeWaitEventTypes.has(event.eventType)) waiting.delete(nodeId)
-    return [{ event, sinceWaitMs: start !== null && end !== null && end >= start ? end - start : null }]
-  })
 }
 
 export type JsonChange = { path: string; kind: 'added' | 'removed' | 'changed'; before?: unknown; after?: unknown }

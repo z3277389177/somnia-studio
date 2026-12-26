@@ -29,11 +29,6 @@ import {
 import type { OpenAPIHono } from "@hono/zod-openapi";
 import type { AppContext, AppEnv } from "../../types";
 import { AppError } from "../../middleware/error";
-import {
-	createPromptLibraryIncrementalCrawl,
-	kickPromptLibraryCrawl,
-} from "../prompt-library/prompt-library.crawler";
-import { PromptSyncProtocolSchema } from "../prompt-library/prompt-library.protocol";
 import { ParentAgentExecutionSchema } from "./agent-execution-provenance";
 import {
   getExecutionTraceAcceptedSnapshot,
@@ -318,7 +313,6 @@ export const AgentsToolExecuteRequestSchema = z.object({
     "tapcanvas_workflow_execution_inspect",
     "tapcanvas_workflow_resume",
     "tapcanvas_workflow_run",
-    "tapcanvas_prompt_library_sync",
     "tapcanvas_equipped_workflow_run",
     "tapcanvas_flow_get",
     "tapcanvas_flow_search",
@@ -394,11 +388,6 @@ const WorkflowExecutionInspectArgsSchema = z.object({
 	cursor: z.string().trim().min(1).optional(),
 	limit: z.number().int().min(1).max(200).optional(),
 });
-
-const PromptLibraryIncrementalSyncArgsSchema = z.object({
-	protocol: PromptSyncProtocolSchema,
-	idempotencyKey: z.string().trim().min(1).max(128),
-}).strict();
 
 const AgentsToolExecuteResponseSchema = z.object({
   ok: z.literal(true),
@@ -1301,7 +1290,7 @@ function stringifyAgentVisibleToolResult(value: unknown): string {
 }
 
 export function registerPublicAgentsToolBridgeRoutes(publicApiRouter: OpenAPIHono<AppEnv>) {
-  publicApiRouter.openapi(PublicAgentsToolExecuteRoute, async (c) => {
+  publicApiRouter.openapi(PublicAgentsToolExecuteRoute, async (c): Promise<Response> => {
     const requestUserId = requireUserId(c);
     const devBypass = isDevBypassEnabled(c);
     const body = AgentsToolExecuteRequestSchema.parse(await c.req.json());
@@ -1622,68 +1611,6 @@ export function registerPublicAgentsToolBridgeRoutes(publicApiRouter: OpenAPIHon
         ...(!selectorRequired ? { validationParameters: declaredTool.parameters } : {}),
       });
     }
-	if (body.toolName === "tapcanvas_prompt_library_sync") {
-		if (!adminWorkflowAccess) {
-			throw new AppError("Administrator workflow access required", {
-				status: 403,
-				code: "admin_required",
-			});
-		}
-		const projectId = readTrimmedString(body.canvasProjectId);
-		const flowId = readTrimmedString(body.canvasFlowId);
-		const executionId = readTrimmedString(body.executionId);
-		if (!projectId || !flowId || !executionId) {
-			throw new AppError("Prompt library sync requires project, flow, and workflow execution scope", {
-				status: 400,
-				code: "prompt_library_sync_scope_required",
-				details: {
-					projectId: projectId || null,
-					flowId: flowId || null,
-					executionId: executionId || null,
-				},
-			});
-		}
-		const [project, flow] = await Promise.all([
-			getProjectForUserAccess(c.env.DB, projectId, requestUserId),
-			getFlowForOwner(c.env.DB, flowId, requestUserId),
-		]);
-		if (!project || !flow || flow.project_id !== projectId) {
-			throw new AppError("Prompt library sync scope was not found", {
-				status: 404,
-				code: "prompt_library_sync_scope_not_found",
-			});
-		}
-		const args = PromptLibraryIncrementalSyncArgsSchema.parse(body.args);
-		const receipt = await createPromptLibraryIncrementalCrawl(c.env.DB, {
-			actorUserId: requestUserId,
-			projectId,
-			flowId,
-			executionId,
-			idempotencyKey: args.idempotencyKey,
-			protocol: args.protocol,
-		});
-		if (receipt.selectedCount > 0) {
-			c.executionCtx.waitUntil(kickPromptLibraryCrawl(c.env, receipt.run.id).catch((error: unknown) => {
-				console.error(`[prompt-library] incremental workflow crawl failed: ${receipt.run.id}`, error);
-			}));
-		}
-		const response = {
-			status: receipt.selectedCount > 0 ? "accepted" as const : "up_to_date" as const,
-			runId: receipt.run.id,
-			alreadyAccepted: receipt.alreadyAccepted,
-			selectedCount: receipt.selectedCount,
-			sourceCounts: receipt.sourceCounts,
-			maxItems: args.protocol.batch.maxItems,
-			immutability: "source_prompt_text_preserved" as const,
-			deduplication: ["source_url", "canonical_prompt_hash"] as const,
-			mediaPersistence: "tapcanvas_r2_before_import" as const,
-			vectorRoots: {
-				image: "tapcanvas:prompt-library:market-validated:image",
-				video: "tapcanvas:prompt-library:market-validated:video",
-			},
-		};
-		return c.json({ ok: true as const, content: JSON.stringify(response), data: response });
-	}
     const envelopeBookId =
       readTrimmedString(body.bookId) || deriveBookScopeIdFromChapterId(body.chapterId) || "";
     for (const [scopeName, envelopeValue, argumentValue] of [

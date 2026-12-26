@@ -128,6 +128,7 @@ export default defineConfig(({ command, mode }) => {
       VitePWA({
         registerType: 'prompt',
         injectRegister: 'auto',
+        includeAssets: ['somnia-favicon.svg', 'somnia-favicon.png', 'somnia-favicon-64.png', 'apple-touch-icon.png'],
         workbox: {
           // The app has no offline navigation fallback, so the HTML entry must
           // always come from the server instead of a previous precache.
@@ -188,7 +189,10 @@ export default defineConfig(({ command, mode }) => {
           theme_color: '#1a1b1e',
           background_color: '#1a1b1e',
           display: 'browser',
-          icons: [{ src: '/somnia-mark.png', sizes: '192x192', type: 'image/png' }],
+          icons: [
+            { src: '/somnia-mark.png', sizes: '192x192', type: 'image/png' },
+            { src: '/somnia-mark-512.png', sizes: '512x512', type: 'image/png' },
+          ],
         },
         devOptions: {
           enabled: false,
@@ -205,8 +209,7 @@ export default defineConfig(({ command, mode }) => {
 	        // node_modules so it works regardless of the alias target's location.
 	        zod: resolve(__dirname, 'node_modules/zod'),
 	        '@tapcanvas/canvas-plan-protocol': resolve(__dirname, '../../packages/schemas/canvas-plan-protocol/index.ts'),
-	        '@tapcanvas/codex-task-protocol': resolve(__dirname, '../../packages/schemas/codex-task-protocol/index.ts'),
-	        '@tapcanvas/chapter-canvas-intents': resolve(__dirname, '../../packages/schemas/chapter-canvas-intents/index.ts'),
+		        '@tapcanvas/chapter-canvas-intents': resolve(__dirname, '../../packages/schemas/chapter-canvas-intents/index.ts'),
 	        '@tapcanvas/canvas-edge-semantics': resolve(__dirname, '../../packages/schemas/canvas-edge-semantics/index.ts'),
 	        '@tapcanvas/character-bible-protocol': resolve(__dirname, '../../packages/schemas/character-bible-protocol/index.ts'),
 	        '@tapcanvas/flow-anchor-bindings': resolve(__dirname, '../hono-api/src/modules/flow/flow.anchor-bindings.ts'),
@@ -252,6 +255,16 @@ export default defineConfig(({ command, mode }) => {
         },
         '/public': {
 	          target: process.env.API_PROXY_TARGET || 'http://localhost:8788',
+          changeOrigin: false,
+          configure: (proxy) => {
+            proxy.on('proxyReq', (proxyReq) => {
+              proxyReq.removeHeader('accept-encoding');
+            });
+          },
+        },
+        // 未配置对象存储时资产落在本机磁盘，由 API 的 /assets/local/* 提供；与 nginx.conf 保持同源反代。
+        '/assets/local': {
+          target: process.env.API_PROXY_TARGET || 'http://localhost:8788',
           changeOrigin: false,
           configure: (proxy) => {
             proxy.on('proxyReq', (proxyReq) => {

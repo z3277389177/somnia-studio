@@ -1178,7 +1178,7 @@ export const PublicDrawRequestSchema = z.object({
 	}),
 	prompt: z.string().min(1).openapi({
 		description: "提示词（必填）。",
-		example: "一张电影感海报，中文“TapCanvas”，高细节，干净背景",
+		example: "一张电影感海报，中文“Somnia Studio”，高细节，干净背景",
 	}),
 	negativePrompt: z.string().optional().openapi({
 		description: "反向提示词（可选；不同厂商可能忽略）。",
@@ -1281,64 +1281,3 @@ export const PublicOssUploadResponseSchema = z.object({
 
 export type PublicOssUploadResponseDto = z.infer<typeof PublicOssUploadResponseSchema>;
 
-export const PublicVideoUnderstandRequestSchema = z.object({
-	vendor: z.string().optional().openapi({
-		description:
-			"兼容旧字段；服务端会忽略外部传入值并固定请求 Muse 号池。调用方不应再传该字段。",
-		example: "muse",
-	}),
-	vendorCandidates: z.array(z.string()).optional().openapi({
-		description: "兼容旧字段；服务端会忽略，不再做多渠道候选重试。",
-		example: ["muse"],
-	}),
-	prompt: z.string().min(1).openapi({
-		description: "视频理解任务提示词（例如总结、提取分镜、问答等）。",
-		example: "请总结视频内容并输出 5 个镜头段落。",
-	}),
-	videoFileUri: z.string().min(1).optional().openapi({
-		description: "Gemini Files API 返回的 file_uri（可选；若未提供可用 videoUrl/videoData 自动上传）。",
-		example: "https://generativelanguage.googleapis.com/v1beta/files/abc123",
-	}),
-	videoUrl: z.string().optional().openapi({
-		description: "远程视频 URL（http/https）。当未传 videoFileUri 时，服务端会下载并上传为 Gemini file_uri。",
-		example: "https://example.com/sample.mp4",
-	}),
-	videoData: z.string().optional().openapi({
-		description: "视频 Data URL（data:video/*;base64,...）。当未传 videoFileUri 时，服务端会上传为 Gemini file_uri。",
-		example: "data:video/mp4;base64,AAAAIGZ0eXBpc29tAAACAGlzb20...",
-	}),
-	videoMimeType: z.string().optional().openapi({
-		description: "视频 MIME（默认 video/mp4）。",
-		example: "video/mp4",
-	}),
-	modelAlias: z.string().optional().openapi({
-		description: "模型别名（推荐文本模型别名）。",
-		example: "gemini-3-flash-preview",
-	}),
-	modelKey: z.string().optional().openapi({
-		description: "模型 key（可选）。",
-		example: "gemini-3-flash-preview",
-	}),
-	systemPrompt: z.string().optional().openapi({
-		description: "系统提示词（可选）。",
-		example: "请用中文回答。",
-	}),
-	temperature: z.number().min(0).max(2).optional().openapi({
-		description: "采样温度（可选）。",
-		example: 0.2,
-	}),
-}).refine((v) => Boolean(v.videoFileUri || v.videoUrl || v.videoData), {
-	message: "videoFileUri / videoUrl / videoData 至少提供一个",
-	path: ["videoFileUri"],
-});
-
-export type PublicVideoUnderstandRequestDto = z.infer<typeof PublicVideoUnderstandRequestSchema>;
-
-export const PublicVideoUnderstandResponseSchema = z.object({
-	id: z.string(),
-	vendor: z.string(),
-	text: z.string(),
-	result: TaskResultSchema,
-});
-
-export type PublicVideoUnderstandResponseDto = z.infer<typeof PublicVideoUnderstandResponseSchema>;

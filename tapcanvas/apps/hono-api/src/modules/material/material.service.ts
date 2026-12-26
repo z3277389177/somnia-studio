@@ -8,31 +8,24 @@ import type {
 	MaterialAssetDto,
 	MaterialAssetVersionDto,
 	MaterialFolderDto,
-	MaterialImpactResponseDto,
-	MaterialShotRefDto,
 	UpdateMaterialAssetRequest,
-	UpsertShotMaterialRefsRequest,
 } from "./material.schemas";
 import {
 	createMaterialAsset,
 	createMaterialVersion,
 	createTeamMaterialAsset,
 	createMaterialFolder as createMaterialFolderRepo,
-	deleteTeamMaterialAsset,
 	deleteMaterialAsset,
 	deleteMaterialFolder as deleteMaterialFolderRepo,
 	ensureMaterialSchema,
 	getMaterialAssetById,
 	getMaterialAssetForOwner,
 	getMaterialFolderById,
-	listImpactedShots,
 	listMaterialFolders as listMaterialFoldersRepo,
-	listShotMaterialRefs,
 	listMaterialAssets,
 	listMaterialVersions,
 	listTeamMaterialAssets,
 	updateMaterialAsset,
-	upsertShotMaterialRef,
 	writeCanvasIndexRefs,
 	readCanvasIndexStyleImages,
 	writeCanvasIndexStyleImages,
@@ -255,87 +248,6 @@ export async function listMaterialVersionsForOwner(
 	});
 }
 
-export async function upsertShotMaterialRefsForOwner(
-	c: AppContext,
-	userId: string,
-	input: UpsertShotMaterialRefsRequest,
-): Promise<MaterialShotRefDto[]> {
-	await ensureMaterialSchema(c.env.DB);
-	const access = await assertProjectAccess(c, userId, input.projectId);
-	const nowIso = new Date().toISOString();
-	const out: MaterialShotRefDto[] = [];
-	for (const ref of input.refs) {
-		const asset = await getMaterialAssetForOwner(c.env.DB, {
-			ownerId: access.ownerId,
-			assetId: ref.assetId,
-		});
-		if (!asset || asset.projectId !== input.projectId) {
-			throw new AppError("Material asset not found in project", {
-				status: 404,
-				code: "material_asset_not_in_project",
-				details: { assetId: ref.assetId, projectId: input.projectId },
-			});
-		}
-		if (ref.assetVersion > asset.currentVersion) {
-			throw new AppError("assetVersion exceeds currentVersion", {
-				status: 400,
-				code: "material_version_out_of_range",
-				details: {
-					assetId: ref.assetId,
-					requestedVersion: ref.assetVersion,
-					currentVersion: asset.currentVersion,
-				},
-			});
-		}
-		const row = await upsertShotMaterialRef(c.env.DB, {
-			id: crypto.randomUUID(),
-			ownerId: access.ownerId,
-			projectId: input.projectId,
-			shotId: input.shotId,
-			assetId: ref.assetId,
-			assetVersion: ref.assetVersion,
-			nowIso,
-		});
-		out.push(row);
-	}
-	return out;
-}
-
-export async function listImpactedShotsForOwner(
-	c: AppContext,
-	userId: string,
-	input: {
-		projectId: string;
-		assetId?: string;
-	},
-): Promise<MaterialImpactResponseDto> {
-	await ensureMaterialSchema(c.env.DB);
-	const access = await assertProjectAccess(c, userId, input.projectId);
-	return listImpactedShots(c.env.DB, {
-		ownerId: access.ownerId,
-		projectId: input.projectId,
-		assetId: input.assetId,
-	});
-}
-
-export async function listShotMaterialRefsForOwner(
-	c: AppContext,
-	userId: string,
-	input: {
-		projectId: string;
-		shotId: string;
-	},
-): Promise<MaterialShotRefDto[]> {
-	await ensureMaterialSchema(c.env.DB);
-	const access = await assertProjectAccess(c, userId, input.projectId);
-	return listShotMaterialRefs(c.env.DB, {
-		ownerId: access.ownerId,
-		projectId: input.projectId,
-		shotId: input.shotId,
-	});
-}
-
-// ── Team asset helpers ────────────────────────────────────────────────────────
 
 async function assertTeamAccess(
 	c: AppContext,
@@ -394,20 +306,6 @@ export async function createTeamMaterialAssetForMember(
 	return { asset, version };
 }
 
-export async function deleteTeamMaterialAssetForMember(
-	c: AppContext,
-	userId: string,
-	assetId: string,
-): Promise<void> {
-	await ensureMaterialSchema(c.env.DB);
-	const asset = await getMaterialAssetById(c.env.DB, assetId);
-	if (!asset) throw new AppError("Material asset not found", { status: 404, code: "material_asset_not_found" });
-	if (!asset.teamId) throw new AppError("Asset is not a team asset", { status: 400, code: "not_team_asset" });
-	await assertTeamAccess(c, userId, asset.teamId);
-	await deleteTeamMaterialAsset(c.env.DB, { assetId, teamId: asset.teamId });
-}
-
-// ── Folder helpers ────────────────────────────────────────────────────────────
 
 export async function createMaterialFolderForUser(
 	c: AppContext,

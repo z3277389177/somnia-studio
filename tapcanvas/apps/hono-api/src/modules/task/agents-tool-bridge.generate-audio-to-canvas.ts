@@ -2,18 +2,10 @@ import type { AppContext } from "../../types";
 import { AppError } from "../../middleware/error";
 import type { FlowRow } from "../flow/flow.repo";
 import {
-  synthesizeSpeechToStorage,
-  synthesizeDoubaoSpeechToStorage,
-  isDoubaoSpeechModel,
-  generateMusicToStorage,
+	synthesizeDoubaoSpeechToStorage,
+	isDoubaoSpeechModel,
 } from "../apiKey/audio-speech";
 import { requireSelectableAudioModel } from "../muse-pool/muse-audio-model";
-import { resolveTeamCreditsCostForTask } from "../billing/billing.service";
-import {
-  releaseTeamCreditsOnFailure,
-  requireSufficientTeamCredits,
-  settleTeamCreditsOnSuccess,
-} from "../team/team.service";
 import { listDoubaoSeedAudioVoices } from "../apiKey/seed-audio-voices";
 import { autoPickVoiceId, voiceCardDisplayFields } from "./voice-card-dub";
 import { inferCharacterGender } from "./face-dna";
@@ -30,13 +22,9 @@ import { registerGeneratedMediaAsset } from "../asset/asset.hosting";
 
 // 【音频节点生成工具·补工具缺口】此前 agent(小T) 唯一的语音工具是 tapcanvas_voice_card_dub，它必须挂在
 // 一个已有视频节点上（做「TTS + mux 到视频」），画布无视频节点时就无法凭空出一段音频/试听音色/建配音卡。
-// 本工具直接走 /audio/speech 的 TTS 核心（synthesizeSpeechToStorage），把语音合成成独立音频节点落画布：
+// 本工具直接走 /audio/speech 的 TTS 核心（synthesizeDoubaoSpeechToStorage），把语音合成成独立音频节点落画布：
 //  - audioType=speech（默认）：把 text 合成为配音/旁白音频节点（可连到视频/成片节点作音轨）。
 //  - audioType=voice_card：建「配音卡」（可复用音色锚，voiceCharacter=角色名）；带 text 则同时出一段试听。
-//  - audioType=music：曲风/氛围描述（text）→ MiniMax music 生成独立 BGM/环境音节点（与 /audio/music
-//    路由同口径按次计费；lyricsMode 默认 instrumental 纯音乐）。mixExclude=true 标记「独立素材」——
-//    collectComposeAudioNodeIds 收编混音时跳过（章级 BGM 用户在剪辑软件自行拼接，混进成片=双轨打架）。
-//    上游无时长参数：短曲诉求写进 prompt（如「30秒短引子/可循环」），成品时长以实际为准。
 // 与角色卡「成对生成」：出角色卡时同时对该角色调本工具（audioType=voice_card + voiceCharacter）建声音卡。
 
 function readTrimmedString(value: unknown): string {
@@ -115,8 +103,8 @@ export async function generateAudioToCanvas(input: {
     readTrimmedString(nodeData.voiceId) || readTrimmedString(nodeData.doubaoVoiceId);
   const requireExactVoiceId = nodeData.requireExactVoiceId === true;
   const audioType = (readTrimmedString(nodeData.audioType) || "speech").toLowerCase();
-  if (audioType !== "speech" && audioType !== "music" && audioType !== "voice_card") {
-    throw new AppError("audioType 必须是 speech、music 或 voice_card", {
+  if (audioType !== "speech" && audioType !== "voice_card") {
+    throw new AppError("audioType 必须是 speech 或 voice_card", {
       status: 400,
       code: "audio_gen_type_invalid",
       details: { audioType },
@@ -125,7 +113,6 @@ export async function generateAudioToCanvas(input: {
   const voiceCharacter =
     readTrimmedString(nodeData.voiceCharacter) || readTrimmedString(nodeData.roleName);
   const requestedModel = readTrimmedString(nodeData.audioModel);
-  const emotion = readTrimmedString(nodeData.emotion);
   const speed = readNumber(nodeData.speed);
   const mixExclude =
     nodeData.mixExclude === true || readTrimmedString(nodeData.mixExclude).toLowerCase() === "true";
@@ -133,11 +120,9 @@ export async function generateAudioToCanvas(input: {
     readTrimmedString(nodeData.label) ||
     (audioType === "voice_card"
       ? `配音卡｜${voiceCharacter || "未命名"}`
-      : audioType === "music"
-        ? "BGM"
-        : voiceCharacter
-          ? `配音｜${voiceCharacter}`
-          : "配音");
+      : voiceCharacter
+        ? `配音｜${voiceCharacter}`
+        : "配音");
 
   if (audioType === "voice_card" && !voiceCharacter) {
     throw new AppError("voice_card 需要 voiceCharacter（角色名）", {
@@ -146,7 +131,7 @@ export async function generateAudioToCanvas(input: {
     });
   }
   if (audioType !== "voice_card" && !text) {
-    throw new AppError("text is required（speech=口播文案；music=曲风/氛围描述）", {
+    throw new AppError("text is required（speech=口播文案）", {
       status: 400,
       code: "audio_gen_no_text",
     });
@@ -161,7 +146,7 @@ export async function generateAudioToCanvas(input: {
   const catalogModel = await requireSelectableAudioModel(
     input.c,
     requestedModel,
-    audioType === "music" ? "music" : "speech",
+    "speech",
   );
   if (
     audioType === "voice_card" &&
@@ -177,13 +162,9 @@ export async function generateAudioToCanvas(input: {
   }
   const model = catalogModel.requestModelKey;
 
-  // 【音色路由 + 有效性解析】模型来自实时目录。此前 bug：无论模型是不是豆包，
-  // 都走 MiniMax 的 synthesizeSpeechToStorage —— 它在 voiceId 空时兜底成 MiniMax speaker
-  // `male-qn-qingse`，打到 seed-audio relay 就报「speaker not found in speaker_map」；小T
-  // 手填的豆包 speaker id 也常是猜的（不在真实目录）→ 同样报错、还触发防死循环停手。
-  // 根治：豆包模型走豆包合成路径；voiceId 若空 or 不在真实豆包目录，则按「角色名+性别」
-  // 确定性从 414 富音色目录挑一把有效音色（与 asset-selfheal / VOICE_CARD_AUTO_DUB 同口径：
-  // 同角色跨镜跨章恒定同一把嗓），彻底消除假 speaker id 与哑卡。
+  // 【音色路由 + 有效性解析】voiceId 为空或不在实时豆包目录时，按「角色名 + 性别」确定性挑一把
+  // 有效音色（与 asset-selfheal / VOICE_CARD_AUTO_DUB 同口径：同角色跨镜跨章恒定同一把嗓），
+  // 避免手填的 speaker id 不在目录里导致合成失败，也避免没有真实音频的哑卡。
   const useDoubao = isDoubaoSpeechModel(model);
   let resolvedVoiceId = voiceId;
   if (useDoubao) {
@@ -272,77 +253,19 @@ export async function generateAudioToCanvas(input: {
   let audioUrl = "";
   let durationSec: number | null = null;
   let usedVoiceId = resolvedVoiceId;
-  if (audioType === "music") {
-    // 与 /audio/music 路由同口径：只接受 hono 自有定价行的按次价，缺价显式失败。
-    const lyricsModeRaw = readTrimmedString(nodeData.lyricsMode).toLowerCase();
-    const lyricsMode =
-      lyricsModeRaw === "auto" || lyricsModeRaw === "custom" ? lyricsModeRaw : "instrumental";
-    const lyrics = readTrimmedString(nodeData.lyrics);
-    const required = await resolveTeamCreditsCostForTask(input.c, {
-      taskKind: "text_to_audio",
-      modelKey: model,
+  if (effectiveText) {
+    // 入参 speed 是 0.5~2.0 倍率；豆包 seed-audio 的 speechRate 是 -50~100（0=常速）。
+    const speechRate =
+      speed !== null ? Math.max(-50, Math.min(100, Math.round((speed - 1) * 100))) : null;
+    const r = await synthesizeDoubaoSpeechToStorage(input.c, input.requestUserId, {
+      text: effectiveText,
+      model,
+      voiceId: resolvedVoiceId || null,
+      ...(speechRate !== null ? { speechRate } : {}),
     });
-    const reservation = await requireSufficientTeamCredits(input.c, input.requestUserId, {
-      required,
-      taskKind: "text_to_audio",
-      vendor: "muse_pool",
-      modelKey: model,
-    });
-    try {
-      const r = await generateMusicToStorage(input.c, input.requestUserId, {
-        prompt: text,
-        lyrics: lyrics || null,
-        lyricsMode,
-        model,
-      });
-      audioUrl = r.url;
-      durationSec = r.durationSec;
-      if (reservation) {
-        await settleTeamCreditsOnSuccess(input.c, input.requestUserId, {
-          taskId: reservation.reservationTaskId,
-          taskKind: "text_to_audio",
-          amount: reservation.amount,
-          vendor: "muse_pool",
-          modelKey: model,
-        });
-      }
-    } catch (err) {
-      if (reservation) {
-        await releaseTeamCreditsOnFailure(input.c, input.requestUserId, {
-          taskId: reservation.reservationTaskId,
-          taskKind: "text_to_audio",
-          vendor: "muse_pool",
-          modelKey: model,
-        }).catch(() => {});
-      }
-      throw err;
-    }
-  } else if (effectiveText) {
-    if (useDoubao) {
-      // MiniMax 的 speed 是 0.5~2.0 倍率；豆包 seed-audio 的 speechRate 是 -50~100（0=常速）。
-      const speechRate =
-        speed !== null ? Math.max(-50, Math.min(100, Math.round((speed - 1) * 100))) : null;
-      const r = await synthesizeDoubaoSpeechToStorage(input.c, input.requestUserId, {
-        text: effectiveText,
-        model,
-        voiceId: resolvedVoiceId || null,
-        ...(speechRate !== null ? { speechRate } : {}),
-      });
-      audioUrl = r.url;
-      durationSec = r.durationSec;
-      usedVoiceId = r.voiceId || resolvedVoiceId;
-    } else {
-      const r = await synthesizeSpeechToStorage(input.c, input.requestUserId, {
-        text: effectiveText,
-        model,
-        voiceId: voiceId || null,
-        ...(emotion ? { emotion } : {}),
-        ...(speed !== null ? { speed } : {}),
-      } as never);
-      audioUrl = r.url;
-      durationSec = r.durationSec;
-      usedVoiceId = r.voiceId || voiceId;
-    }
+    audioUrl = r.url;
+    durationSec = r.durationSec;
+    usedVoiceId = r.voiceId || resolvedVoiceId;
   }
 
   const nodeId = readTrimmedString(node.id) || crypto.randomUUID();
@@ -356,7 +279,7 @@ export async function generateAudioToCanvas(input: {
         type: "audio",
         url: audioUrl,
         sourceUrl: audioUrl,
-        vendor: useDoubao ? "doubao" : "muse_pool",
+        vendor: "doubao",
         taskKind: "text_to_audio",
         prompt: effectiveText || text,
         modelKey: model,

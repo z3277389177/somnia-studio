@@ -1,6 +1,6 @@
 import type { Edge, Node } from '@xyflow/react'
 import { toast } from '../ui/toast'
-import { generateMusicAudio, synthesizeSpeechAudio } from '../api/server'
+import { synthesizeSpeechAudio } from '../api/server'
 
 function nowLabel() {
   return new Date().toLocaleTimeString()
@@ -121,11 +121,8 @@ export async function runNodeAudio(
   const allNodes = get().nodes as Node[]
   const allEdges = get().edges as Edge[]
   const text = resolveAudioNodeText(node, allNodes, allEdges)
-  const isMusic = data.audioType === 'music'
   if (!text) {
-    const msg = isMusic
-      ? '音乐节点缺少描述：请在底部输入曲风/氛围描述或歌词'
-      : '音频节点缺少口播文案：请在底部输入文本或连接文本节点'
+    const msg = '音频节点缺少口播文案：请在底部输入文本或连接文本节点'
     setNodeStatus(id, 'error', { progress: 0, lastError: msg })
     toast(msg, 'error')
     return
@@ -139,71 +136,32 @@ export async function runNodeAudio(
   }
 
   setNodeStatus(id, 'queued', { progress: 0 })
-  appendLog(id, `[${nowLabel()}] queued (${isMusic ? 'music' : 'tts'})`)
+  appendLog(id, `[${nowLabel()}] queued (tts)`)
   if (isCanceled(id)) {
     setNodeStatus(id, 'canceled', { progress: 0 })
     return
   }
   setNodeStatus(id, 'running', { progress: 10 })
-  appendLog(
-    id,
-    isMusic
-      ? `[${nowLabel()}] 开始音乐生成（约 1-3 分钟）…`
-      : `[${nowLabel()}] 开始语音合成（${text.length} 字）…`,
-  )
+  appendLog(id, `[${nowLabel()}] 开始语音合成（${text.length} 字）…`)
 
   try {
     let resultUrl = ''
     let resultDuration: number | null = null
     let resultModel = ''
-    if (isMusic) {
-      const lyricsMode =
-        data.lyricsMode === 'auto' || data.lyricsMode === 'custom'
-          ? (data.lyricsMode as 'auto' | 'custom')
-          : 'instrumental'
-      const result = await generateMusicAudio({
-        // custom 模式：底部输入框内容作为歌词；其余模式作为曲风描述
-        prompt: lyricsMode === 'custom' ? undefined : text,
-        lyrics: lyricsMode === 'custom' ? text : undefined,
-        lyricsMode,
-        model: audioModel,
-      })
-      resultUrl = result.url
-      resultDuration = result.durationSec
-      resultModel = result.model
-    } else {
-      const isDoubao = audioModel.toLowerCase().startsWith('doubao-seed-audio')
-      if (isDoubao) {
-        const refs = resolveAudioNodeReferences(node, allNodes, allEdges)
-        const result = await synthesizeSpeechAudio({
-          text,
-          model: audioModel,
-          voiceId: pickText(data.doubaoVoiceId) || undefined,
-          speechRate: typeof data.speechRate === 'number' ? data.speechRate : undefined,
-          pitchRate: typeof data.pitchRate === 'number' ? data.pitchRate : undefined,
-          loudnessRate: typeof data.loudnessRate === 'number' ? data.loudnessRate : undefined,
-          referenceAudioUrls: refs.referenceAudioUrls.length ? refs.referenceAudioUrls : undefined,
-          referenceImageUrl: refs.referenceImageUrl || undefined,
-        })
-        resultUrl = result.url
-        resultDuration = result.durationSec
-        resultModel = result.model
-      } else {
-        const result = await synthesizeSpeechAudio({
-          text,
-          model: audioModel,
-          voiceId: pickText(data.voiceId) || undefined,
-          emotion: pickText(data.emotion) || undefined,
-          speed: typeof data.speed === 'number' ? data.speed : undefined,
-          soundEffects: Array.isArray(data.soundEffects)
-            ? data.soundEffects.filter((v: unknown) => typeof v === 'string')
-            : undefined,
-        })
-        resultUrl = result.url
-        resultDuration = result.durationSec
-        resultModel = result.model
-      }
-    }
+    const refs = resolveAudioNodeReferences(node, allNodes, allEdges)
+    const result = await synthesizeSpeechAudio({
+      text,
+      model: audioModel,
+      voiceId: pickText(data.doubaoVoiceId) || undefined,
+      speechRate: typeof data.speechRate === 'number' ? data.speechRate : undefined,
+      pitchRate: typeof data.pitchRate === 'number' ? data.pitchRate : undefined,
+      loudnessRate: typeof data.loudnessRate === 'number' ? data.loudnessRate : undefined,
+      referenceAudioUrls: refs.referenceAudioUrls.length ? refs.referenceAudioUrls : undefined,
+      referenceImageUrl: refs.referenceImageUrl || undefined,
+    })
+    resultUrl = result.url
+    resultDuration = result.durationSec
+    resultModel = result.model
     if (isCanceled(id)) {
       setNodeStatus(id, 'canceled', { progress: 0 })
       return
@@ -220,9 +178,7 @@ export async function runNodeAudio(
       `[${nowLabel()}] 生成完成：${resultDuration ? `${resultDuration}s` : ''} ${resultUrl}`,
     )
   } catch (error: unknown) {
-    const msg = error instanceof Error && error.message
-      ? error.message
-      : isMusic ? '音乐生成失败' : '语音合成失败'
+    const msg = error instanceof Error && error.message ? error.message : '语音合成失败'
     setNodeStatus(id, 'error', { progress: 0, lastError: msg })
     appendLog(id, `[${nowLabel()}] error: ${msg}`)
     if (!isCanceled(id)) toast(msg, 'error')

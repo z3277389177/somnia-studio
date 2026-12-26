@@ -3,7 +3,7 @@ import { IconHistory } from '@tabler/icons-react'
 import { LATEST_CHANGELOG_ID } from './entries'
 import './ChangelogLauncher.css'
 
-const ChangelogDialog = lazy(() => import('./ChangelogDialog'))
+const ChangelogRuntime = lazy(() => import('./ChangelogRuntime'))
 export const CHANGELOG_READ_STORAGE_KEY = 'tapcanvas.community.changelog.read'
 
 type ReadState = { id: string | null; error: string | null }
@@ -52,7 +52,7 @@ export function ChangelogLauncher(): JSX.Element {
       </button>
       {opened ? (
         <Suspense fallback={<span className="portal-changelog-launcher__loading" role="status">正在加载更新日志…</span>}>
-          <ChangelogDialog onClose={() => setOpened(false)} onRead={markRead} storageError={readState.error} />
+          <ChangelogRuntime onClose={() => setOpened(false)} onRead={markRead} storageError={readState.error} />
         </Suspense>
       ) : null}
     </>

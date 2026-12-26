@@ -400,29 +400,3 @@ taskRouter.post("/:taskId/link", async (c) => {
 	if (updated.count !== 1) return c.json({ error: "not_found" }, 404);
 	return c.json({ ok: true });
 });
-
-// POST /tasks/gemini/result - legacy endpoint path; polling is handled by the Muse pool relay.
-taskRouter.post("/gemini/result", async (c) => {
-	const userId = c.get("userId");
-	if (!userId) return c.json({ error: "Unauthorized" }, 401);
-	const parsed = await parseFetchTaskResultBody(c);
-	if (!parsed.ok) return parsed.response;
-
-	const taskKind = parsed.data.taskKind ?? null;
-	if (taskKind && taskKind !== "text_to_image" && taskKind !== "image_edit") {
-		return c.json(
-			{
-				error: "gemini result endpoint only supports text_to_image/image_edit polling",
-				code: "invalid_task_kind",
-			},
-			400,
-		);
-	}
-
-	const result = await fetchMuseTaskResult(c, userId, parsed.data.taskId, {
-		taskKind: (taskKind as any) ?? null,
-		vendor: "muse",
-		promptFromClient: parsed.data.prompt ?? null,
-	});
-	return c.json(TaskResultSchema.parse(result));
-});

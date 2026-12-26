@@ -15,8 +15,8 @@
   padding: 0 12px;
   border: none;
   border-radius: 6px;
-  background: #f1f2f5;
-  color: #0e0f12;
+  background: var(--tc-gold-fill);
+  color: var(--tc-color-on-gold);
   font-family: var(--tc-font-sans);
   font-size: 13px;
   font-weight: 600;
@@ -32,11 +32,11 @@
 
 .floating-nav--bottom .floating-nav-film-cta:hover:not(:disabled),
 .floating-nav--bottom .floating-nav-film-cta[data-active='true'] {
-  background: #ffffff;
+  background: var(--tc-color-gold-hover);
 }
 
 .floating-nav--bottom .floating-nav-film-cta:focus-visible {
-  outline: 2px solid rgba(236, 238, 242, 0.65);
+  outline: 2px solid var(--tc-color-gold);
   outline-offset: 2px;
 }
 
@@ -46,17 +46,16 @@
   box-shadow: none;
 }
 
-/* Running state: elevated charcoal surface + live semantic status dot */
+/* 运行态使用独立表面，状态点保持语义颜色。 */
 .floating-nav--bottom .floating-nav-film-cta[data-status='running'] {
-  background: #1c1e24;
-  color: #eceef2;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+  background: var(--tc-glass);
+  color: var(--tc-color-text-primary);
+  box-shadow: inset 0 0 0 1px var(--tc-color-border-subtle);
 }
 
 .floating-nav--bottom .floating-nav-film-cta[data-status='running']:hover:not(:disabled),
 .floating-nav--bottom .floating-nav-film-cta[data-status='running'][data-active='true'] {
-  background: #242730;
-  color: #ffffff;
+  background: var(--tc-color-surface-raised);
 }
 
 .floating-nav-film-cta__dot {
@@ -113,7 +112,9 @@
   background: #0a0b0d;
 }
 
-:root[data-mantine-color-scheme="light"] .floating-nav--bottom .floating-nav-film-cta[data-status='running'] {
+:root[data-mantine-color-scheme="light"] .floating-nav--bottom .floating-nav-film-cta[data-status='running'],
+:root[data-mantine-color-scheme="light"] .floating-nav--bottom .floating-nav-film-cta[data-status='running']:hover:not(:disabled),
+:root[data-mantine-color-scheme="light"] .floating-nav--bottom .floating-nav-film-cta[data-status='running'][data-active='true'] {
   background: #eef1f6;
   color: #101427;
   box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.14);

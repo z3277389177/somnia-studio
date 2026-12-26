@@ -105,11 +105,20 @@ export function useHomeReferences(authenticated: boolean, onRequestLogin: () => 
     setNotice('')
   }
 
+  // 「编辑后重发」时把某条消息已上传的参考图原样放回输入框。
+  function restoreReferences(urls: readonly string[]) {
+    removeReferences(current.current.map((item) => item.id))
+    update(urls.slice(0, MAX_REFERENCES).map((url, index) => ({
+      id: crypto.randomUUID(), name: `参考图 ${index + 1}`, preview: url, url, status: 'ready' as const,
+    })))
+  }
+
   return {
     references,
     notice,
     uploadReferenceFiles,
     removeReferences,
+    restoreReferences,
     getCurrent: () => current.current,
     uploading: references.some((item) => item.status === 'uploading'),
     failed: references.some((item) => item.status === 'failed'),

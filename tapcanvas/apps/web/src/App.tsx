@@ -63,7 +63,6 @@ import ModelPanel from './ui/ModelPanel'
 import HistoryPanel from './ui/HistoryPanel'
 import GenerationHistoryPanel from './ui/GenerationHistoryPanel'
 import TaskInboxPanel from './ui/TaskInboxPanel'
-import FeishuPanel from './ui/FeishuPanel'
 import ExecutionPanel from './ui/ExecutionPanel'
 import ParamModal from './ui/ParamModal'
 import PreviewModal from './ui/PreviewModal'
@@ -1628,7 +1627,7 @@ function CanvasApp({
       exportCanvasAsJSON(workflow.nodes, workflow.edges, `${safeBase}.workflow.json`, {
         metadata: {
           title: workflow.name,
-          description: 'TapCanvas 可复用工作流；插入时会生成新的节点与工作流实例身份。',
+          description: 'Somnia Studio 可复用工作流；插入时会生成新的节点与工作流实例身份。',
           tags: ['tapcanvas-workflow'],
         },
       })
@@ -1908,7 +1907,6 @@ function CanvasApp({
         />
         <GenerationHistoryPanel />
         <TaskInboxPanel />
-        <FeishuPanel />
         <ExecutionPanel
           onOpenLog={(id) => {
             setExecId(id)

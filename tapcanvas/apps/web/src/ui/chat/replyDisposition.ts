@@ -103,12 +103,6 @@ export function formatTurnVerdictSummary(
   return `${prefix}：${labels.join('；')}`
 }
 
-export function formatChatTurnVerdictSummary(
-  response: ChatTurnVerdictCarrier,
-): string | null {
-  return formatTurnVerdictSummary(readChatTurnVerdict(response))
-}
-
 export function isFailedChatTurn(
   response: ChatTerminalCarrier,
 ): boolean {

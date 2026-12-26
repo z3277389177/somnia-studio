@@ -215,7 +215,7 @@ a{color:#a78bfa}
   <div class="logo">TapCanvas</div>
   ${contentBlock}
   <div class="footer">
-    你收到这封邮件是因为你注册了 TapCanvas。<br>
+    你收到这封邮件是因为你注册了 Somnia Studio。<br>
     <a href="${homeUrl}">取消订阅邮件推送</a>
   </div>
 </div>
@@ -422,7 +422,7 @@ userAdminRouter.post("/email-campaign", async (c) => {
 					accessKeyId: config.aliyunEmailAccessKeyId!,
 					accessKeySecret: config.aliyunEmailAccessKeySecret!,
 					accountName: config.aliyunEmailFrom!,
-					fromAlias: config.aliyunEmailFromAlias ?? "TapCanvas",
+					fromAlias: config.aliyunEmailFromAlias ?? "Somnia Studio",
 				},
 				to: user.email,
 				subject,

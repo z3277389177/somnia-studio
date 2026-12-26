@@ -13,7 +13,6 @@ export type MediaGenerationControlBinding =
   | 'aspectRatio'
   | 'imageSize'
   | 'quality'
-  | 'videoReferType'
 
 export type MediaGenerationMappedControl = {
   key: string
@@ -36,7 +35,6 @@ type BuildMediaGenerationSettingsInput = {
   imageResolution: string
   imageSize: string
   imageQuality?: string
-  videoReferType: string
   mappedControls: ReadonlyArray<MediaGenerationMappedControl>
   fallbackAspectOptions: ReadonlyArray<GenerationSettingOption>
   onFallbackAspectChange: (value: string) => void
@@ -68,7 +66,6 @@ function resolveControlValue(
   if (control.binding === 'aspectRatio') return input.aspect
   if (control.binding === 'imageSize') return input.imageSize
   if (control.binding === 'quality') return input.imageQuality || ''
-  if (control.binding === 'videoReferType') return input.videoReferType
   return ''
 }
 

@@ -6,7 +6,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { listPromptLibrary, type PromptLibraryCard as PromptLibraryCardDto, type PromptLibraryPageResult } from '../api/promptLibrary'
 import PromptLibraryPage from './PromptLibraryPage'
-import { installMantineDomMocks } from './testMantineDomMocks'
+import { installMantineDomMocks } from '../../_test/testMantineDomMocks'
 
 installMantineDomMocks()
 

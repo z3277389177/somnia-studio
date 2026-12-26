@@ -1110,10 +1110,3 @@ export function constrainImageModelCatalogConfigByPricing(
     ...(typeof base.supportsImageToImage === 'boolean' ? { supportsImageToImage: base.supportsImageToImage } : {}),
   }
 }
-
-export function formatVideoOptionLabel(label: string, priceLabel?: string): string {
-  const trimmedLabel = label.trim()
-  const trimmedPrice = typeof priceLabel === 'string' ? priceLabel.trim() : ''
-  if (!trimmedPrice) return trimmedLabel
-  return `${trimmedLabel} ${trimmedPrice}`
-}

@@ -101,6 +101,46 @@ export const ExecutionTraceWriteRequestSchema = z.object({
 	errorDetail: z.string().max(8000).optional(),
 });
 
+export const HomeChatSessionTitleUpdateSchema = z.object({
+	title: z.string().trim().min(1).max(120),
+});
+
+const homeTurnHttpUrl = z.string().trim().regex(/^https?:\/\//i).max(2048);
+
+const homeTurnRequestBase = {
+	// 消息 id 里会保留 clientTurnId，所以限定字符集与长度。
+	clientTurnId: z.string().trim().regex(/^[A-Za-z0-9_-]+$/).max(64),
+	kind: z.enum(["image", "video"]),
+	prompt: z.string().trim().min(1).max(4000),
+	referenceImages: z.array(homeTurnHttpUrl).max(12).optional(),
+	modelKey: z.string().trim().max(128).optional(),
+	taskId: z.string().trim().max(160).optional(),
+};
+
+// 首页生图 / 生视频到达终态后的落库请求：成功必须带结果，失败必须带原因。
+// pending 是拿到任务号后立即写入的占位，终态到达后按同一 clientTurnId 覆盖。
+export const HomeChatSessionTurnWriteSchema = z.discriminatedUnion("status", [
+	z.object({
+		...homeTurnRequestBase,
+		status: z.literal("pending"),
+	}),
+	z.object({
+		...homeTurnRequestBase,
+		status: z.literal("succeeded"),
+		assets: z.array(z.object({
+			type: z.enum(["image", "video"]),
+			url: homeTurnHttpUrl,
+			thumbnailUrl: homeTurnHttpUrl.optional(),
+			title: z.string().trim().max(200).optional(),
+		})).min(1).max(24),
+	}),
+	z.object({
+		...homeTurnRequestBase,
+		status: z.literal("failed"),
+		message: z.string().trim().min(1).max(2000),
+	}),
+]);
+
 export type MemoryScopeType = z.infer<typeof MemoryScopeTypeSchema>;
 export type MemoryEntryType = z.infer<typeof MemoryEntryTypeSchema>;
 export type MemoryStatus = z.infer<typeof MemoryStatusSchema>;
@@ -109,3 +149,5 @@ export type MemoryContextRequest = z.infer<typeof MemoryContextRequestSchema>;
 export type MemoryProjectChatArtifactSessionsRequest = z.infer<typeof MemoryProjectChatArtifactSessionsRequestSchema>;
 export type MemorySearchRequest = z.infer<typeof MemorySearchRequestSchema>;
 export type ExecutionTraceWriteRequest = z.infer<typeof ExecutionTraceWriteRequestSchema>;
+export type HomeChatSessionTitleUpdateRequest = z.infer<typeof HomeChatSessionTitleUpdateSchema>;
+export type HomeChatSessionTurnWriteRequest = z.infer<typeof HomeChatSessionTurnWriteSchema>;

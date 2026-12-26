@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { projectChapterSequence } from "./execution.chapter-sequence";
 import { compileChapterScript } from "./execution.chapter-script";
-import { globalSequenceFixture } from "./execution.chapter-sequence.fixture";
+import { globalSequenceFixture } from "../../test-utils/execution.chapter-sequence.fixture";
 import { clipSegmentStaging, clipStagingPlan, stagingCharacterDiagramFacts } from "./execution.chapter-staging";
 
 function clips() {

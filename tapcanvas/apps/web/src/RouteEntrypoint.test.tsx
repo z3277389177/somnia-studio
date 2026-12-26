@@ -18,6 +18,7 @@ vi.mock('./portal/portalRouteModules', async () => {
 	}
 	const loadProbe = async () => ({ default: MantineContextProbe })
 	return {
+		loadAssetLibraryPage: loadProbe,
 		loadCanvasHubPage: loadProbe,
 		loadNeoHomePage: loadProbe,
 		loadNeoTvPage: loadProbe,
@@ -46,6 +47,13 @@ describe('RouteEntrypoint', () => {
 	afterEach(() => cleanup())
 
 	it('provides Mantine context to portal routes', async () => {
+		render(React.createElement(RouteEntrypoint))
+
+		expect(await screen.findByText('mantine-context-ready', {}, { timeout: 10_000 })).not.toBeNull()
+	}, 15_000)
+
+	it('wraps the asset library in the same portal runtime', async () => {
+		window.history.replaceState({}, '', '/assets')
 		render(React.createElement(RouteEntrypoint))
 
 		expect(await screen.findByText('mantine-context-ready', {}, { timeout: 10_000 })).not.toBeNull()

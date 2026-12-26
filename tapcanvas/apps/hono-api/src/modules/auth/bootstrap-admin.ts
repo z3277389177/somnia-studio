@@ -5,6 +5,7 @@ import { createPasswordRecord } from "./password";
 export const DEFAULT_TAPCANVAS_ADMIN_USERNAME = "admin";
 export const DEFAULT_TAPCANVAS_ADMIN_PASSWORD = "123456";
 export const DEFAULT_TAPCANVAS_ADMIN_CREDITS = 100_000;
+export const BOOTSTRAP_ADMIN_USER_ID = "tapcanvas_admin";
 
 type BootstrapAdminCredentials = {
 	username: string;
@@ -77,9 +78,9 @@ export async function ensureBootstrapAdmin(
 	await prisma.$transaction(async (tx) => {
 		await tx.users.create({
 			data: {
-				id: "tapcanvas_admin",
+				id: BOOTSTRAP_ADMIN_USER_ID,
 				login: credentials.username,
-				name: "TapCanvas Admin",
+				name: "Somnia Studio Admin",
 				password_hash: hash,
 				password_salt: salt,
 				password_updated_at: nowIso,
@@ -90,7 +91,7 @@ export async function ensureBootstrapAdmin(
 				updated_at: nowIso,
 			},
 		});
-		const teamId = "personal_tapcanvas_admin";
+		const teamId = `personal_${BOOTSTRAP_ADMIN_USER_ID}`;
 		await tx.teams.create({
 			data: {
 				id: teamId,
@@ -108,11 +109,11 @@ export async function ensureBootstrapAdmin(
 			entryType: "topup",
 			taskId: "bootstrap-admin-initial-credits",
 			sourceType: "bootstrap_admin",
-			sourceKey: "tapcanvas_admin",
-			actorUserId: "tapcanvas_admin",
+			sourceKey: BOOTSTRAP_ADMIN_USER_ID,
+			actorUserId: BOOTSTRAP_ADMIN_USER_ID,
 			note: "管理员账号首次创建赠送积分",
 			nowIso,
 		});
 	});
-	return "tapcanvas_admin";
+	return BOOTSTRAP_ADMIN_USER_ID;
 }

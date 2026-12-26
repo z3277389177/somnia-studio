@@ -1,53 +1,22 @@
-import React from 'react'
+import type { RefObject } from 'react'
+import { StardustGlow } from '../ui/StardustGlow'
 
-const POINTER_INACTIVE = '0'
-const POINTER_ACTIVE = '1'
+const HIGHLIGHT_CARDS = [
+  '.somnia-composer',
+  '.somnia-entry-card',
+  '.canvas-hub-template-card:not(.canvas-hub-template-card--skeleton)',
+  '.canvas-hub-card:not(.canvas-hub-card--skeleton)',
+  '.asset-card',
+  '.neo-tv-work-card',
+  '.prompt-library-card',
+  '.skill-portal-card:not(.skill-portal-card--skeleton)',
+].join(', ')
 
-export function PortalAtmosphere(): JSX.Element {
-  const atmosphereRef = React.useRef<HTMLDivElement | null>(null)
-
-  React.useEffect(() => {
-    const atmosphere = atmosphereRef.current
-    if (!atmosphere) return
-
-    let animationFrameId: number | null = null
-    let pointerX = 0
-    let pointerY = 0
-
-    const paintPointer = (): void => {
-      animationFrameId = null
-      atmosphere.style.setProperty('--tc-portal-pointer-x', `${pointerX}px`)
-      atmosphere.style.setProperty('--tc-portal-pointer-y', `${pointerY}px`)
-      atmosphere.style.setProperty('--tc-portal-pointer-active', POINTER_ACTIVE)
-    }
-
-    const handlePointerMove = (event: PointerEvent): void => {
-      if (event.pointerType && event.pointerType !== 'mouse' && event.pointerType !== 'pen') return
-      pointerX = event.clientX
-      pointerY = event.clientY
-      if (animationFrameId === null) animationFrameId = window.requestAnimationFrame(paintPointer)
-    }
-
-    const hidePointer = (): void => {
-      atmosphere.style.setProperty('--tc-portal-pointer-active', POINTER_INACTIVE)
-    }
-
-    window.addEventListener('pointermove', handlePointerMove, { passive: true })
-    document.documentElement.addEventListener('pointerleave', hidePointer, { passive: true })
-    window.addEventListener('blur', hidePointer)
-
-    return () => {
-      window.removeEventListener('pointermove', handlePointerMove)
-      document.documentElement.removeEventListener('pointerleave', hidePointer)
-      window.removeEventListener('blur', hidePointer)
-      if (animationFrameId !== null) window.cancelAnimationFrame(animationFrameId)
-    }
-  }, [])
-
+export function PortalAtmosphere({ hostRef }: { hostRef: RefObject<HTMLElement> }): JSX.Element {
   return (
-    <div ref={atmosphereRef} className="tc-portal-atmosphere" aria-hidden="true">
-      <div className="tc-portal-atmosphere__dots" />
-      <div className="tc-portal-atmosphere__radiance" />
+    <div className="tc-portal-atmosphere" aria-hidden="true">
+      <div className="tc-stardust-pattern" />
+      <StardustGlow hostRef={hostRef} nearSelector={HIGHLIGHT_CARDS} />
     </div>
   )
 }

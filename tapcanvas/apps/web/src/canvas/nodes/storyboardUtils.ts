@@ -6,29 +6,12 @@ export type StoryboardScene = {
   movement?: 'static' | 'push' | 'pull' | 'pan' | 'tilt'
 }
 
-type StoryboardFramingValue = Exclude<StoryboardScene['framing'], undefined>
-type StoryboardMovementValue = Exclude<StoryboardScene['movement'], undefined>
-
 const SCENE_ID_PREFIX = 'scene'
 export const STORYBOARD_DEFAULT_DURATION = 5
-export const STORYBOARD_DURATION_STEP = 0.5
+
 export const STORYBOARD_MIN_DURATION = 1
 export const STORYBOARD_MAX_DURATION = 60
 export const STORYBOARD_MAX_TOTAL_DURATION = 25
-
-export const STORYBOARD_FRAMING_OPTIONS: { value: StoryboardFramingValue; label: string }[] = [
-  { value: 'close', label: '近景' },
-  { value: 'medium', label: '中景' },
-  { value: 'wide', label: '远景' },
-]
-
-export const STORYBOARD_MOVEMENT_OPTIONS: { value: StoryboardMovementValue; label: string }[] = [
-  { value: 'static', label: '静止' },
-  { value: 'push', label: '推镜' },
-  { value: 'pull', label: '拉镜' },
-  { value: 'pan', label: '摇镜' },
-  { value: 'tilt', label: '俯仰' },
-]
 
 const randomId = () => {
   if (typeof crypto !== 'undefined' && typeof (crypto as any)?.randomUUID === 'function') {
@@ -47,30 +30,6 @@ export const createScene = (partial?: Partial<StoryboardScene>): StoryboardScene
   framing: partial?.framing,
   movement: partial?.movement,
 })
-
-export const enforceStoryboardTotalLimit = (
-  scenes: StoryboardScene[],
-  maxDuration = STORYBOARD_MAX_TOTAL_DURATION,
-): StoryboardScene[] => {
-  const next: StoryboardScene[] = []
-  let used = 0
-  for (const scene of scenes) {
-    if (used >= maxDuration) break
-    const remaining = maxDuration - used
-    const duration = Math.max(0, Math.min(scene.duration, remaining))
-    if (duration <= 0) break
-    next.push({ ...scene, duration })
-    used += duration
-  }
-  if (next.length === 0) {
-    next.push(
-      createScene({
-        duration: Math.min(STORYBOARD_DEFAULT_DURATION, maxDuration),
-      }),
-    )
-  }
-  return next
-}
 
 const parseShotBlocks = (text: string): StoryboardScene[] => {
   const blocks = text.split(/Shot\s+\d+:\s*/gi).filter(Boolean)
@@ -156,20 +115,3 @@ export const serializeStoryboardScenes = (
 
 export const totalStoryboardDuration = (scenes: StoryboardScene[]): number =>
   scenes.reduce((sum, scene) => sum + (scene.duration || 0), 0)
-
-export const scenesAreEqual = (a: StoryboardScene[], b: StoryboardScene[]): boolean => {
-  if (a.length !== b.length) return false
-  for (let i = 0; i < a.length; i += 1) {
-    const sa = a[i]
-    const sb = b[i]
-    if (
-      sa.description !== sb.description ||
-      sa.duration !== sb.duration ||
-      sa.framing !== sb.framing ||
-      sa.movement !== sb.movement
-    ) {
-      return false
-    }
-  }
-  return true
-}

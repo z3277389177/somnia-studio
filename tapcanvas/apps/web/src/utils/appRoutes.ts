@@ -1,4 +1,3 @@
-export const LANDING_PATH = '/'
 export const STUDIO_PATH = '/studio'
 export const GITHUB_OAUTH_CALLBACK_PATH = '/oauth/github'
 
@@ -36,17 +35,6 @@ export function isGithubOauthCallbackRoute(pathname?: string): boolean {
         : ''
 
   return path === GITHUB_OAUTH_CALLBACK_PATH
-}
-
-export function resolveCodexPreviewId(pathname?: string): string | null {
-  const path =
-    typeof pathname === 'string'
-      ? pathname
-      : typeof window !== 'undefined'
-        ? window.location.pathname || ''
-        : ''
-  const match = path.match(/^\/preview\/([A-Za-z0-9_-]{16,160})\/?$/)
-  return match ? match[1] : null
 }
 
 export function buildStudioUrl(input?: string | null | {
@@ -129,16 +117,6 @@ export function buildStudioUrl(input?: string | null | {
     const search = params.toString()
     return search ? `${STUDIO_PATH}?${search}` : STUDIO_PATH
   }
-}
-
-export function buildProjectChapterUrl(projectId: string, chapterId: string, shotId?: string | null): string {
-  const normalizedProjectId = String(projectId || '').trim()
-  const normalizedChapterId = String(chapterId || '').trim()
-  const normalizedShotId = typeof shotId === 'string' ? shotId.trim() : ''
-  if (normalizedShotId) {
-    return `/projects/${encodeURIComponent(normalizedProjectId)}/chapters/${encodeURIComponent(normalizedChapterId)}/shots/${encodeURIComponent(normalizedShotId)}`
-  }
-  return `/projects/${encodeURIComponent(normalizedProjectId)}/chapters/${encodeURIComponent(normalizedChapterId)}`
 }
 
 export function buildProjectChapterCanvasUrl(projectId: string, chapterId: string): string {

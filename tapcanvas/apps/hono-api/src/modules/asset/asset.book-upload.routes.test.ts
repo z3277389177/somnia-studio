@@ -103,7 +103,7 @@ describe("assetRouter book upload integration", () => {
 		}
 
 		await waitForReconfirmWorker({
-			app,
+			repoRoot,
 			bookId: terminalJob.result.bookId,
 		});
 		await waitForPathMissing(buildUploadSourcePath(repoRoot, started.uploadId));

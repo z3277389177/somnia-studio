@@ -34,14 +34,3 @@ export function buildVirtualGridWindow(input: BuildVirtualGridWindowInput): Virt
     endRow: Math.min(rowCount - 1, lastVisibleRow + input.overscanRows),
   }
 }
-
-export function shouldLoadNextVirtualGridBatch(input: {
-  scrollTop: number
-  viewportHeight: number
-  totalHeight: number
-  rowStride: number
-  remainingItemCount: number
-}): boolean {
-  if (input.remainingItemCount <= 0 || input.totalHeight <= 0) return false
-  return input.scrollTop + input.viewportHeight >= input.totalHeight - input.rowStride * 2
-}

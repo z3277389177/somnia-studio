@@ -6,8 +6,6 @@ import type { TaskResultDto } from '../../api/server'
 export const MAX_VEO_REFERENCE_IMAGES = 3
 export const HANDLE_HORIZONTAL_OFFSET = 36
 export const HANDLE_VERTICAL_OFFSET = 36
-export const CHARACTER_CLIP_MIN = 1.2
-export const CHARACTER_CLIP_MAX = 3
 
 export type VisualNodeDefaults = {
   width: number

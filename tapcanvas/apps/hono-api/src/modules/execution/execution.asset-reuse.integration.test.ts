@@ -4,7 +4,7 @@ import { projectRuntimeBoundJsonSchema } from '../../../../../packages/schemas/j
 import { projectNodeAssetsFromCanvases } from '../material/material.project-node-assets';
 import { createWorkflowProjectContext } from './execution.project-context';
 import { readWorkflowProjectImageFacts } from './execution.project-image-candidates';
-import { lookupWorkflowProjectImages } from './execution.project-asset-lookup';
+import { frozenReadyProjectImages } from './execution.project-image-references';
 import { bindRegisteredAssetReferenceSchema } from './execution.asset-reference-schema';
 import { validateWorkflowToolArguments } from './execution.json-schema-validator';
 import { workflowAgentPrompt } from './execution.agent-runner';
@@ -22,10 +22,9 @@ function fixture() {
       prompt: 'Frozen observed identity facts', assetPurpose: 'identity_anchor' } })), edges: [] } }]);
   const context = createWorkflowProjectContext({ projectId: 'project', canvasId: 'current-chapter', principalId: 'owner',
     canvasData: { nodes: [], edges: [] }, assets, selectedAssetIds: [] });
-  const lookup = lookupWorkflowProjectImages(context, { referenceType: 'character', physicalIdentityKey: 'body:stable' });
-  const chosen = lookup.candidates[0]!;
+  const chosen = frozenReadyProjectImages(context)[0]!;
   const plan = { objectRegistry: [{ objectId: 'object', kind: 'character', name: 'Current source name',
-    physicalIdentityKey: chosen.physicalIdentityKey, referenceRole: 'identity', identityInvariant: 'Frozen identity',
+    physicalIdentityKey: chosen.sourceFacts.physicalIdentityKey, referenceRole: 'identity', identityInvariant: 'Frozen identity',
     imageSource: { mode: 'reuse', assetIds: [chosen.assetId] } }], backgroundPlans: [] };
   const schema = bindRegisteredAssetReferenceSchema(bindChapterAssetPartSchema({ objectId: 'object', kind: 'character',
     name: 'Current source name' }), context);
@@ -37,12 +36,12 @@ function fixture() {
     inputs: {}, requiredSkills: [], mountedKnowledgeCardIds: [], disabledSkills: [], disabledKnowledgeCardIds: [],
     allowedTools: ['tapcanvas_workflow_execution_inspect'], forcedAgentRole: 'writer', resumeOnly: false,
     previousEvidence: null, projectContext: context };
-  return { url, assets, context, lookup, chosen, plan, schema, request };
+  return { url, assets, context, chosen, plan, schema, request };
 }
 
 describe('unselected project asset reuse across authoring and execution', () => {
   it.each([undefined, 'compact_structured'] as const)('starts without an asset catalog and resolves a requested identity (%s)', promptMode => {
-    const { context, lookup, chosen, plan, schema, request } = fixture();
+    const { context, chosen, plan, schema, request } = fixture();
     const before = JSON.stringify(context);
     const prompt = workflowAgentPrompt({ ...request, promptMode, projectContextPromptMode: 'identity_only' });
     const authorSchema = JSON.stringify(projectRuntimeBoundJsonSchema(schema));
@@ -52,8 +51,6 @@ describe('unselected project asset reuse across authoring and execution', () => 
     }
     expect(prompt).not.toContain('body:stable');
     expect(prompt).toContain('asset_match');
-    expect(lookup).toMatchObject({ status: 'matched', basis: { handleCount: 2, mediaCount: 1 },
-      candidates: [{ assetId: chosen.assetId, physicalIdentityKey: 'body:stable', aliases: [expect.any(String)] }] });
     expect(prompt).not.toContain('Frozen observed identity facts');
     expect(readWorkflowProjectImageFacts(context, [chosen.assetId])[0]?.sourceFacts.prompt)
       .toBe('Frozen observed identity facts');

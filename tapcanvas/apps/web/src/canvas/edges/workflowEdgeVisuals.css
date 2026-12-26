@@ -45,3 +45,35 @@
     animation: none;
   }
 }
+
+.tc-edge-stardust {
+  fill: none;
+  stroke: var(--tc-color-lavender);
+  stroke-width: 2.3;
+  stroke-linecap: round;
+  stroke-dasharray: 3 97;
+  opacity: 0.68;
+  pointer-events: none;
+  animation: tc-edge-stardust 3s linear infinite;
+}
+
+.tc-edge-stardust--video {
+  stroke: var(--tc-color-gold);
+  animation-delay: -1.4s;
+}
+
+@keyframes tc-edge-stardust {
+  to { stroke-dashoffset: -100; }
+}
+
+.tc-canvas:is([data-viewport-moving='true'], [data-dragging='true'], [data-large-canvas='true']) .tc-edge-stardust {
+  visibility: hidden;
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tc-edge-stardust {
+    display: none;
+    animation: none;
+  }
+}

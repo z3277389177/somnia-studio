@@ -14,16 +14,6 @@ export type WorkflowStage = (typeof WORKFLOW_STAGE_VALUES)[number]
 
 const WORKFLOW_STAGE_SET = new Set<string>(WORKFLOW_STAGE_VALUES)
 
-export type WorkflowNodeMeta = {
-  experimentGroupId?: string
-  workflowStage?: WorkflowStage
-  iterationKey?: string
-}
-
-export type WorkflowEdgeMeta = {
-  branchGroupId?: string
-}
-
 function readTrimmedString(value: unknown): string | null {
   if (typeof value !== 'string') return null
   const trimmed = value.trim()

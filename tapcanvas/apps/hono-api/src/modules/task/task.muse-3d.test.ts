@@ -103,6 +103,7 @@ vi.mock("../../trace", () => ({
 
 vi.mock("./task.progress", () => ({
   emitTaskProgress: () => undefined,
+  buildTaskProgressSnapshot: () => null,
 }));
 
 vi.mock("../asset/asset.publicBase", () => ({
@@ -119,12 +120,6 @@ vi.mock("../asset/asset.hosting", () => ({
       url: `https://assets.example.com/${a.url.replace(/.*\//, "")}`,
     })),
   stageTaskAssetsForAsyncHosting: async () => undefined,
-}));
-
-vi.mock("./task.http-utils", () => ({
-  extractUpstreamErrorMessage: () => null,
-  fetchJsonWithDebug: async () => ({}),
-  resolveRequiredVendorHttpContext: async () => ({ baseUrl: "", token: "" }),
 }));
 
 vi.mock("./task.billing", () => ({

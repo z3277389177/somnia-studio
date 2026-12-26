@@ -16,11 +16,6 @@ export type HomepagePreviewSnapshot = {
   templateWeights: Record<string, number>
 }
 
-type HomepagePreviewSnapshotMessage = {
-  type: typeof HOMEPAGE_PREVIEW_MESSAGE_TYPE
-  snapshot: HomepagePreviewSnapshot
-}
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 }
@@ -79,14 +74,6 @@ export function readHomepagePreviewSnapshotMessage(value: unknown): HomepagePrev
     showcase: snapshot.showcase,
     templateWeights: snapshot.templateWeights,
   }
-}
-
-export function postHomepagePreviewSnapshot(target: Window, snapshot: HomepagePreviewSnapshot): void {
-  const message: HomepagePreviewSnapshotMessage = {
-    type: HOMEPAGE_PREVIEW_MESSAGE_TYPE,
-    snapshot,
-  }
-  target.postMessage(message, window.location.origin)
 }
 
 export function useHomepagePreviewSnapshot(): HomepagePreviewSnapshot | null {

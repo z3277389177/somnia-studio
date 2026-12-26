@@ -57,9 +57,9 @@ class ReleaseIntegrationTests(unittest.TestCase):
         def consume():
             try:list(app.safe_chat_stream(account['cookies'],'fixture',None,2,account['id']))
             except BaseException as ex:errors.append(ex)
-        with patch.object(app,'store',store),patch.object(app,'ACCOUNT_POOL',pool),patch.object(app,'GEN_LOCK',TrackedLock()), \
+        with patch.object(app,'store',store),patch.object(app,'ACCOUNT_POOL',pool),patch.object(app,'CHAT_LOCK',TrackedLock()), \
              patch.object(app,'_renew_and_persist',return_value=None),patch.object(app,'_sync_cookies'), \
-             patch.object(app.engine,'start'),patch.object(app.engine,'close_current_page'), \
+             patch.object(app.engine,'start'),patch.object(app.engine,'release_page'), \
              patch.object(app.engine,'chat_stream',return_value=iter(['ok'])):
             lock.acquire();thread=threading.Thread(target=consume,daemon=True);thread.start()
             leased=False
@@ -81,9 +81,9 @@ class ReleaseIntegrationTests(unittest.TestCase):
         store=Store(app.CFG);store.accounts=[];store.tasks={}
         account=store.add_account({'hatch_sess':'fixture'},'fixture')
         pool=app.AccountPoolManager(store);lock=app.ConcurrencyLock(1)
-        with patch.object(app,'store',store),patch.object(app,'ACCOUNT_POOL',pool),patch.object(app,'GEN_LOCK',lock), \
+        with patch.object(app,'store',store),patch.object(app,'ACCOUNT_POOL',pool),patch.object(app,'CHAT_LOCK',lock), \
              patch.object(app,'_renew_and_persist',return_value=None),patch.object(app,'_sync_cookies'), \
-             patch.object(app.engine,'start'),patch.object(app.engine,'close_current_page',side_effect=RuntimeError('fixture cleanup')), \
+             patch.object(app.engine,'start'),patch.object(app.engine,'release_page',side_effect=RuntimeError('fixture cleanup')), \
              patch.object(app.engine,'chat_stream',return_value=iter(['ok'])):
             self.assertEqual(list(app.safe_chat_stream(account['cookies'],'fixture',None,2,account['id'])),['ok'])
             self.assertFalse(lock.locked());self.assertFalse(pool.busy_accounts)

@@ -7,10 +7,12 @@
 
 import { describe, expect, it, vi, beforeEach } from "vitest";
 
-const { mockFetchWithHttpDebugLog, mockListMuseModels, mockHostTaskAssets } = vi.hoisted(() => ({
+const { mockFetchWithHttpDebugLog, mockListMuseModels, mockHostTaskAssets, mockUpsertVendorTaskRefWithWarn, mockGetVendorTaskRefByTaskId } = vi.hoisted(() => ({
 	mockFetchWithHttpDebugLog: vi.fn(),
 	mockListMuseModels: vi.fn(),
 	mockHostTaskAssets: vi.fn(),
+	mockUpsertVendorTaskRefWithWarn: vi.fn(),
+	mockGetVendorTaskRefByTaskId: vi.fn(),
 }));
 
 vi.mock("../../httpDebugLog", () => ({
@@ -33,7 +35,7 @@ vi.mock("../muse-pool/muse-models.service", () => ({
 }));
 
 vi.mock("../team/team.service", () => ({
-	requireSufficientTeamCredits: async () => null,
+	requireSufficientTeamCredits: async () => ({ teamId: "team-1", reservationTaskId: "reservation-1", amount: 1, taskKind: "text_to_image" }),
 	settleTeamCreditsOnSuccess: async () => undefined,
 	releaseTeamCreditsOnFailure: async () => undefined,
 	bindTeamCreditsReservationToTaskId: async () => undefined,
@@ -50,7 +52,7 @@ vi.mock("../billing/billing.models", () => ({
 vi.mock("./task.stored-task-utils", async (importOriginal) => {
 	const real = await importOriginal<typeof import("./task.stored-task-utils")>();
 	return {
-		upsertVendorTaskRefWithWarn: async () => undefined,
+		upsertVendorTaskRefWithWarn: (...args: unknown[]) => mockUpsertVendorTaskRefWithWarn(...args),
 		upsertStoredTaskRefSafely: async () => undefined,
 		bindTeamCreditsReservationToTaskId: async () => undefined,
 		persistStoredTaskResult: async () => undefined,
@@ -71,7 +73,10 @@ vi.mock("./task.vendor-call-utils", () => ({
 }));
 
 vi.mock("../../trace", () => ({ setTraceStage: () => undefined }));
-vi.mock("./task.progress", () => ({ emitTaskProgress: () => undefined }));
+vi.mock("./task.progress", async (importOriginal) => ({
+	...(await importOriginal<typeof import("./task.progress")>()),
+	emitTaskProgress: () => undefined,
+}));
 vi.mock("../asset/asset.publicBase", () => ({ resolvePublicAssetBaseUrl: () => "https://assets.example.com" }));
 vi.mock("../asset/asset.hosting", () => ({
 	hostTaskAssetsInWorker: mockHostTaskAssets,
@@ -83,12 +88,6 @@ vi.mock("./image-reference-hosting", () => ({
 }));
 vi.mock("./video-reference-transport", () => ({
 	prepareVideoReferenceTransport: async ({ extras }: { extras: Record<string, unknown> }) => extras,
-}));
-
-vi.mock("./task.http-utils", () => ({
-	extractUpstreamErrorMessage: () => null,
-	fetchJsonWithDebug: async () => ({}),
-	resolveRequiredVendorHttpContext: async () => ({ baseUrl: "", token: "" }),
 }));
 
 vi.mock("./task.billing", () => ({
@@ -111,14 +110,14 @@ vi.mock("../model/model.repo", () => ({
 }));
 
 vi.mock("./task-result.repo", () => ({ getTaskResultByTaskId: async () => null }));
-vi.mock("./vendor-task-refs.repo", () => ({ getVendorTaskRefByTaskId: async () => null }));
+vi.mock("./vendor-task-refs.repo", () => ({ getVendorTaskRefByTaskId: mockGetVendorTaskRefByTaskId }));
 vi.mock("./generation-asset-context", () => ({
 	resolveAuthorizedGenerationAssetContext: async () => null,
 	readStoredGenerationAssetContext: async () => null,
 	attachGenerationAssetContextToTaskResult: (result: unknown) => result,
 }));
 
-import { extractMuseVideoAssets, fetchMuseTaskResult, runGenericTaskForVendor } from "./task.service";
+import { extractMuseVideoAssets, fetchMuseImageTaskResult, fetchMuseTaskResult, runGenericTaskForVendor } from "./task.service";
 import type { AppContext } from "../../types";
 
 const POOL_BASE = "http://muse-pool.internal:18610";
@@ -166,6 +165,7 @@ function firstUpstreamCall() {
 
 beforeEach(() => {
 	vi.clearAllMocks();
+	mockGetVendorTaskRefByTaskId.mockResolvedValue(null);
 	mockListMuseModels.mockResolvedValue(POOL_MODELS);
 	mockHostTaskAssets.mockImplementation(async ({ assets }: { assets: Array<{ type: string; url: string; thumbnailUrl: string | null }> }) =>
 		assets.map((asset) => ({ ...asset, url: `https://assets.example.com/${asset.url.replace(/.*\//, "")}` })));
@@ -200,6 +200,26 @@ describe("Muse 号池视频提交", () => {
 		expect(result.id).toBe("video-task-1");
 		expect(result.status).toBe("queued");
 		expect(result.raw).toMatchObject({ provider: "muse_pool", vendor: "muse", upstreamTaskId: "video-task-1" });
+	});
+
+	it("不带 forceTaskId 提交视频时仍把号池任务号写入 vendor_task_refs.pid", async () => {
+		mockFetchWithHttpDebugLog.mockImplementation(async () => mockJsonResponse({
+			id: "video-task-pid", task_id: "video-task-pid", object: "video.task", status: "queued", progress: 10,
+		}));
+
+		const result = await runGenericTaskForVendor(buildCtx(), "u1", "any", {
+			kind: "text_to_video",
+			prompt: "海边日落",
+			extras: { modelKey: "muse-video", durationSeconds: 6, persistAssets: false },
+		});
+
+		expect(result.id).toBe("video-task-pid");
+		expect(mockUpsertVendorTaskRefWithWarn).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+			userId: "u1",
+			kind: "video",
+			taskId: "video-task-pid",
+			pid: "video-task-pid",
+		}));
 	});
 
 	it("图生视频把全部参考图放进 images（首帧置首），续写源视频放进 videos", async () => {
@@ -274,6 +294,68 @@ describe("Muse 号池图片与对话提交", () => {
 			{ type: "image", url: `${POOL_BASE}/v1/media/cat.png`, thumbnailUrl: null },
 		]);
 		expect(result.assets).toEqual([{ type: "image", url: "https://assets.example.com/cat.png", thumbnailUrl: null }]);
+	});
+
+	it("开启异步中转时生图提交到 /v1/images/tasks，记录 pid 并返回排队进度", async () => {
+		mockFetchWithHttpDebugLog.mockImplementation(async () => mockJsonResponse({
+			id: "pool-img-1", task_id: "pool-img-1", object: "image.task", status: "queued", progress: 0, created_at: 1_700_000_000,
+		}));
+
+		const result = await runGenericTaskForVendor(buildCtx(), "u1", "any", {
+			kind: "text_to_image",
+			prompt: "一只猫",
+			extras: { modelKey: "muse-image", persistAssets: false },
+		}, { forceTaskId: "job-task-1" });
+
+		const { url, init, body } = firstUpstreamCall();
+		expect(url).toBe(`${POOL_BASE}/v1/images/tasks`);
+		expect(init.headers["Idempotency-Key"]).toBe("reservation-1");
+		expect(body).toMatchObject({ model: "muse-image", prompt: "一只猫", n: 1, response_format: "url", size: "1:1" });
+		expect(result.id).toBe("job-task-1");
+		expect(result.status).toBe("queued");
+		expect(result.progress).toMatchObject({ stage: "queued", progress: 5, statusText: "排队中" });
+		expect(mockUpsertVendorTaskRefWithWarn).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+			kind: "image", taskId: "job-task-1", pid: "pool-img-1",
+		}));
+	});
+
+	it("异步中转查询 /v1/images/tasks/{id} 并映射进度与成图", async () => {
+		mockGetVendorTaskRefByTaskId.mockResolvedValue({ vendor: "muse", pid: "pool-img-1" });
+		mockFetchWithHttpDebugLog.mockImplementation(async () => mockJsonResponse({
+			id: "pool-img-1", status: "processing", progress: 40, created_at: 1_700_000_000,
+		}));
+		const running = await fetchMuseImageTaskResult(buildCtx(), "u1", "job-task-1", {
+			taskKind: "text_to_image", skipAssetHosting: true,
+		});
+		const { url, init } = firstUpstreamCall();
+		expect(url).toBe(`${POOL_BASE}/v1/images/tasks/pool-img-1`);
+		expect(init.method).toBe("GET");
+		expect(running.status).toBe("running");
+		expect(running.progress).toMatchObject({ stage: "generating", progress: 40, statusText: "正在绘制" });
+
+		mockFetchWithHttpDebugLog.mockImplementation(async () => mockJsonResponse({
+			id: "pool-img-1", status: "completed", progress: 100,
+			data: [{ url: "/v1/media/cat.png", kind: "png", bytes: 1024 }],
+		}));
+		const done = await fetchMuseImageTaskResult(buildCtx(), "u1", "job-task-1", {
+			taskKind: "text_to_image", skipAssetHosting: true,
+		});
+		expect(done.status).toBe("succeeded");
+		expect(done.assets).toEqual([{ type: "image", url: `${POOL_BASE}/v1/media/cat.png`, thumbnailUrl: null }]);
+	});
+
+	it("号池重启导致生图任务 404 时保留 404 状态供上层失败结算", async () => {
+		mockFetchWithHttpDebugLog.mockImplementation(async () => ({
+			ok: false,
+			status: 404,
+			headers: { get: () => "application/json" },
+			json: async () => ({ detail: "image task 不存在" }),
+			text: async () => JSON.stringify({ detail: "image task 不存在" }),
+		}));
+
+		await expect(fetchMuseImageTaskResult(buildCtx(), "u1", "job-task-1", {
+			taskKind: "text_to_image", skipAssetHosting: true,
+		})).rejects.toMatchObject({ status: 404 });
 	});
 
 	it("参考图编辑把参考图作为 images 提交", async () => {

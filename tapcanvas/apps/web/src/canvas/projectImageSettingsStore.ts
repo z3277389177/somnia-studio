@@ -62,20 +62,6 @@ export function deriveStyleBibleFromLockedStyle(
   }
 }
 
-/**
- * Chapter creative settings override only the image style. Camera settings remain
- * project-scoped until a chapter-level camera contract is introduced.
- */
-export function getEffectiveProjectImageSettings(
-  projectId: string,
-  chapterOverride: ChapterCreativeOverride | null,
-): ProjectImageSettings {
-  return mergeChapterCreativeOverrideIntoProjectImageSettings(
-    getProjectImageSettings(projectId),
-    chapterOverride,
-  )
-}
-
 export function mergeChapterCreativeOverrideIntoProjectImageSettings(
   projectSettings: ProjectImageSettings,
   chapterOverride: ChapterCreativeOverride | null,

@@ -1,7 +1,7 @@
 .canvas-hub-page {
   min-height: 100vh;
   background: transparent;
-  color: #f5f5f5;
+  color: var(--tc-color-text-primary);
   font-family: "SF Pro Text", "Helvetica Neue", Helvetica, Arial, sans-serif;
 }
 
@@ -91,9 +91,17 @@
 .canvas-hub-main {
   width: 100%;
   max-width: none;
-  min-height: calc(100vh - 62px);
   margin: 0 auto;
   padding: 20px 20px 40px;
+}
+
+.canvas-hub-title {
+  margin: 0 0 18px;
+  color: #fff;
+  font-size: 22px;
+  font-weight: 680;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
 }
 
 .canvas-hub-templates {
@@ -124,8 +132,8 @@
 }
 
 .canvas-hub-template-tab.is-active {
-  background: rgba(255, 255, 255, 0.1);
-  color: #fff;
+  background: color-mix(in srgb, var(--tc-color-indigo) 17%, var(--tc-color-surface));
+  color: var(--tc-color-gold);
 }
 
 .canvas-hub-template-rail {
@@ -284,8 +292,8 @@
   padding: 0 16px;
   border: 0;
   border-radius: 8px;
-  background: #fff;
-  color: #111;
+  background: var(--tc-gold-fill);
+  color: var(--tc-color-on-gold);
   font-size: 13px;
   font-weight: 650;
   cursor: pointer;
@@ -293,7 +301,7 @@
 }
 
 .canvas-hub-heading__create:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.88);
+  background: var(--tc-color-gold-hover);
 }
 
 .canvas-hub-heading__create:active:not(:disabled) {
@@ -350,8 +358,8 @@
 }
 
 .canvas-hub-tab.is-active {
-  color: #fff;
-  background: rgba(255, 255, 255, 0.1);
+  color: var(--tc-color-gold);
+  background: color-mix(in srgb, var(--tc-color-indigo) 17%, var(--tc-color-surface));
 }
 
 .canvas-hub-tab__icon {
@@ -370,12 +378,13 @@
   padding: 0 12px;
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.06);
-  color: rgba(255, 255, 255, 0.7);
+  background: var(--tc-gold-fill);
+  color: var(--tc-color-on-gold);
   font-size: 13px;
-  font-weight: 400;
+  font-weight: 640;
   cursor: pointer;
   transition: background 160ms ease, transform 140ms ease;
+  border-color: transparent;
 }
 
 .canvas-hub-toolbar__create-label {
@@ -383,8 +392,8 @@
 }
 
 .canvas-hub-toolbar__create:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.1);
-  color: #fff;
+  background: var(--tc-color-gold-hover);
+  color: var(--tc-color-on-gold);
 }
 
 .canvas-hub-toolbar__create:active:not(:disabled) {
@@ -476,7 +485,8 @@
 
 .canvas-hub-size__button:hover,
 .canvas-hub-size__button.is-active {
-  background: rgba(255, 255, 255, 0.1);
+  background: color-mix(in srgb, var(--tc-color-indigo) 17%, var(--tc-color-surface));
+  color: var(--tc-color-lavender);
 }
 
 .canvas-hub-size__glyph {
@@ -514,11 +524,12 @@
   overflow: hidden;
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 12px;
-  background: rgba(25, 25, 27, 0.4);
-  color: #fff;
+  background: var(--tc-glass);
+  color: var(--tc-color-text-primary);
   text-align: left;
   cursor: pointer;
   transition: border-color 240ms ease, background 240ms ease, box-shadow 240ms ease, transform 240ms ease;
+  border-color: var(--tc-color-border-subtle);
 }
 
 .canvas-hub-card:hover:not(:disabled),
@@ -656,14 +667,14 @@
   align-items: center;
   justify-content: center;
   gap: 12px;
-  border-color: rgba(255, 255, 255, 0.15);
+  border-color: #e6b86a5c;
   border-style: dashed;
-  background: transparent;
+  background: linear-gradient(150deg, #e6b86a0f, var(--tc-color-surface));
   text-align: center;
 }
 
 .canvas-hub-card--create:hover:not(:disabled) {
-  border-color: rgba(255, 255, 255, 0.8);
+  border-color: var(--tc-color-gold);
 }
 
 .canvas-hub-card__create-icon {
@@ -672,8 +683,8 @@
   display: grid;
   place-items: center;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.1);
-  color: rgba(255, 255, 255, 0.8);
+  background: #e6b86a21;
+  color: var(--tc-color-gold);
   transition: transform 220ms ease;
 }
 

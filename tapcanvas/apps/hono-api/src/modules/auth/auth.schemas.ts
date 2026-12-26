@@ -35,24 +35,33 @@ export const GuestLoginRequestSchema = z.object({
 	nickname: z.string().optional(),
 });
 
-export const EmailLoginRequestSchema = z.object({
-	email: z
-		.string()
-		.trim()
-		.toLowerCase()
-		.email("邮箱格式不正确"),
+const normalizedEmail = z
+	.string()
+	.trim()
+	.toLowerCase()
+	.email("邮箱格式不正确")
+	.max(254, "邮箱过长");
+
+const emailCode = z
+	.string()
+	.trim()
+	.regex(/^\d{6}$/, "验证码需为 6 位数字");
+
+const password = z
+	.string()
+	.min(6, "密码至少 6 位")
+	.max(128, "密码最多 128 位");
+
+export const EmailCodePurposeSchema = z.enum(["register", "login", "reset_password"]);
+
+export const EmailCodeRequestSchema = z.object({
+	email: normalizedEmail,
+	purpose: EmailCodePurposeSchema.default("login"),
 });
 
-export const EmailVerifyRequestSchema = z.object({
-	email: z
-		.string()
-		.trim()
-		.toLowerCase()
-		.email("邮箱格式不正确"),
-	code: z
-		.string()
-		.trim()
-		.regex(/^\d{6}$/, "验证码需为 6 位数字"),
+export const EmailCodeVerifySchema = z.object({
+	email: normalizedEmail,
+	code: emailCode,
 });
 
 export const CredentialLoginRequestSchema = z.object({
@@ -60,14 +69,23 @@ export const CredentialLoginRequestSchema = z.object({
 		.string()
 		.trim()
 		.min(1, "请输入账号")
-		.max(64, "账号过长"),
-	password: z
-		.string()
-		.min(6, "密码至少 6 位")
-		.max(128, "密码过长"),
+		.max(254, "账号过长"),
+	password,
 });
 
-export const CredentialRegistrationRequestSchema = z.object({
-	username: z.string().trim().regex(/^[a-zA-Z0-9_.-]{3,64}$/, "账号需为 3–64 位字母、数字、点、下划线或短横线"),
-	password: z.string().min(12, "密码至少 12 位").max(128, "密码最多 128 位"),
+export const EmailRegistrationRequestSchema = z.object({
+	email: normalizedEmail,
+	code: emailCode,
+	password,
+	username: z
+		.string()
+		.trim()
+		.regex(/^[a-zA-Z0-9_.-]{3,64}$/, "账号需为 3–64 位字母、数字、点、下划线或短横线")
+		.optional(),
+});
+
+export const PasswordResetRequestSchema = z.object({
+	email: normalizedEmail,
+	code: emailCode,
+	newPassword: password,
 });

@@ -1,12 +1,5 @@
 import type { Edge, Node } from '@xyflow/react'
-import {
-  isAdminWorkflowGraphNode,
-  projectWorkflowGraphForViewer,
-} from '@tapcanvas/workflow-kernel-protocol'
-
-export function isAdminWorkflowCanvasNode(node: Node): boolean {
-  return isAdminWorkflowGraphNode(node)
-}
+import { projectWorkflowGraphForViewer } from '@tapcanvas/workflow-kernel-protocol';
 
 export function filterAdminWorkflowCanvasGraph(
   nodes: readonly Node[],

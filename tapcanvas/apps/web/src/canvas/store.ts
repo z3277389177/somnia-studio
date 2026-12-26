@@ -32,7 +32,7 @@ import { isValidConnectionType } from './utils/validation'
 import { normalizeWorkflowEdgeMeta, normalizeWorkflowNodeMeta } from './workflowMeta'
 import { normalizeProductionNodeMeta, normalizeProductionNodeMetaRecord } from './productionMeta'
 import { sanitizeFlowValueForPersistence } from './utils/persistenceSanitizer'
-import { useUIStore } from '../ui/uiStore'
+
 import { extractCanvasGraph, type CanvasImportData, type SerializedCanvas } from './utils/serialization'
 import { normalizeStoryboardNodeData } from './nodes/taskNode/storyboardEditor'
 import { buildVideoDurationPatch, readVideoDurationSeconds } from '../utils/videoDuration'
@@ -4042,26 +4042,6 @@ export function persistToLocalStorage(key = 'tapcanvas-flow') {
   localStorage.setItem(key, payload)
 }
 
-export function restoreFromLocalStorage(key = 'tapcanvas-flow') {
-  try {
-    const raw = localStorage.getItem(key)
-    if (!raw) return null
-    const parsed = JSON.parse(raw) as { nodes: Node[]; edges: Edge[] }
-    // Backward-compat: older saves may contain `dragHandle` which restricts dragging to a selector.
-    // Strip it so "dragging a node" always drags the node.
-    const nodes = (parsed.nodes || []).map((n: any) => {
-      if (!n || typeof n !== 'object') return n
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      const { dragHandle: _dragHandle, ...rest } = n
-      return rest
-    }) as Node[]
-    const sanitized = sanitizeGraphForCanvas({ nodes, edges: parsed.edges || [] })
-    return { ...parsed, nodes: sanitized.nodes, edges: sanitized.edges }
-  } catch {
-    return null
-  }
-}
-
 // Fine-grained selectors — use these in node components to avoid re-rendering on
 // every unrelated node change.
 //
@@ -4076,9 +4056,3 @@ export function selectNodesById(state: RFState): ReadonlyMap<string, Node> {
   }
   return _cachedNodesById
 }
-
-export const selectNodeById = (nodeId: string) =>
-  (state: RFState): Node | undefined => selectNodesById(state).get(nodeId)
-
-export const selectNodeData = (nodeId: string) =>
-  (state: RFState): Node['data'] | undefined => selectNodesById(state).get(nodeId)?.data

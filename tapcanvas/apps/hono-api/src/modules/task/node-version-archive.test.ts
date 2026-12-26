@@ -4,7 +4,6 @@ import {
 	buildMediaVersionArchiveNode,
 	isMediaVersionReplacement,
 } from "./node-version-archive";
-import { buildShotArchiveNode, renderClipArchiveText } from "./video-orchestrator.shot-archive";
 
 // 【重写留痕·2026-07-07 用户拍板】重写/重画/重生成不许无痕替换——
 // 覆盖前旧版快照成存档节点；存档节点必须剥掉一切会被系统解析的绑定字段。
@@ -99,53 +98,5 @@ describe("buildMediaVersionArchiveNode（存档节点绑定字段剥离）", () 
 		expect(built.nodeData.kind).toBe("image");
 		expect(built.nodeData.imageUrl).toBe("https://a/old.png");
 		expect(built.nodeData.archivedRoleName).toBe("孟川");
-	});
-});
-
-describe("镜头表存档（replace/reset 留痕）", () => {
-	const clip = {
-		durationSeconds: 15,
-		logline: "断枪易手",
-		characterRoleNames: ["孟川", "后土"],
-		shots: [
-			{ shotNo: 1, framing: "中景", cameraMove: "缓推", action: "后土抛出断枪", dialogue: "@后土（平淡）：「接著。」" },
-			{ shotNo: 2, framing: "特写", cameraMove: "固定", action: "孟川伸手接住，指节泛白" },
-		],
-	};
-
-	it("渲染包含段号/时长/logline/逐镜行", () => {
-		const text = renderClipArchiveText(clip, 0);
-		expect(text).toContain("段1（15s）");
-		expect(text).toContain("logline：断枪易手");
-		expect(text).toContain("镜1｜中景/缓推｜后土抛出断枪");
-		expect(text).toContain("镜2｜特写/固定");
-	});
-
-	it("replace 存档节点：label 带段号，data 无绑定字段", () => {
-		const built = buildShotArchiveNode({
-			runId: "ch5-v2",
-			reason: "replace",
-			entries: [[3, clip]],
-			nowMs: 3,
-		});
-		expect(String(built.nodeData.label)).toContain("段4·替换前");
-		expect(built.nodeData.kind).toBe("text");
-		expect(built.nodeData).not.toHaveProperty("clipRunId");
-		expect(built.nodeData).not.toHaveProperty("clipIndex");
-	});
-
-	it("reset 存档节点：多段合并一个存档", () => {
-		const built = buildShotArchiveNode({
-			runId: "ch5-v2",
-			reason: "reset",
-			entries: [
-				[0, clip],
-				[1, clip],
-			],
-			nowMs: 4,
-		});
-		expect(String(built.nodeData.label)).toContain("reset前2段");
-		expect(String(built.nodeData.prompt)).toContain("## 段1");
-		expect(String(built.nodeData.prompt)).toContain("## 段2");
 	});
 });

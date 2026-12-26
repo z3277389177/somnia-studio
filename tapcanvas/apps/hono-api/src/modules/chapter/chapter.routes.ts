@@ -5,18 +5,13 @@ import {
 	CreateChapterShotSchema,
 	ChapterSchema,
 	ChapterWorkbenchSchema,
-	MoveChapterShotSchema,
-	UpdateChapterShotSchema,
 	UpdateChapterSchema,
 } from "./chapter.schemas";
 import {
 	createChapterShotForUser,
 	deleteChapterForUser,
-	deleteChapterShotForUser,
 	getChapterForUser,
 	getChapterWorkbenchForUser,
-	moveChapterShotForUser,
-	updateChapterShotForUser,
 	updateChapterForUser,
 } from "./chapter.service";
 const CANVAS_CONN_ID_HEADER = "X-Canvas-Conn-Id";
@@ -96,60 +91,6 @@ authed.post("/:id/shots", async (c) => {
 	}
 	const shot = await createChapterShotForUser(c, userId, c.req.param("id"));
 	return c.json(shot);
-});
-
-authed.patch("/:id/shots/:shotId", async (c) => {
-	const userId = c.get("userId");
-	if (!userId) return c.json({ error: "Unauthorized" }, 401);
-	const body = (await c.req.json().catch(() => ({}))) ?? {};
-	const parsed = UpdateChapterShotSchema.safeParse(body);
-	if (!parsed.success) {
-		return c.json(
-			{ error: "Invalid request body", issues: parsed.error.issues },
-			400,
-		);
-	}
-	const shot = await updateChapterShotForUser(
-		c,
-		userId,
-		c.req.param("id"),
-		c.req.param("shotId"),
-		parsed.data,
-	);
-	return c.json(shot);
-});
-
-authed.post("/:id/shots/:shotId/move", async (c) => {
-	const userId = c.get("userId");
-	if (!userId) return c.json({ error: "Unauthorized" }, 401);
-	const body = (await c.req.json().catch(() => ({}))) ?? {};
-	const parsed = MoveChapterShotSchema.safeParse(body);
-	if (!parsed.success) {
-		return c.json(
-			{ error: "Invalid request body", issues: parsed.error.issues },
-			400,
-		);
-	}
-	const shot = await moveChapterShotForUser(
-		c,
-		userId,
-		c.req.param("id"),
-		c.req.param("shotId"),
-		parsed.data.direction,
-	);
-	return c.json(shot);
-});
-
-authed.delete("/:id/shots/:shotId", async (c) => {
-	const userId = c.get("userId");
-	if (!userId) return c.json({ error: "Unauthorized" }, 401);
-	const result = await deleteChapterShotForUser(
-		c,
-		userId,
-		c.req.param("id"),
-		c.req.param("shotId"),
-	);
-	return c.json(result);
 });
 
 authed.get("/:id/canvas-flow", async (c) => {

@@ -59,7 +59,7 @@ function validateVideoFiles(files: readonly File[]): string {
 
 function buildSkillGenerationPrompt(videos: readonly UploadedVideo[]): string {
   return [
-    '请创建一个可复用的 TapCanvas Skill。你必须先逐个分析下列真实参考视频，再综合它们共同的内容模式和表现方式。',
+    '请创建一个可复用的 Somnia Studio Skill。你必须先逐个分析下列真实参考视频，再综合它们共同的内容模式和表现方式。',
     '',
     ...videos.map((video, index) => `${index + 1}. ${video.name}: ${video.url}`),
     '',

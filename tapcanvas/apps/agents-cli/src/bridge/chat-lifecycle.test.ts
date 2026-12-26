@@ -140,7 +140,8 @@ test('persists upstream failure details in the user-visible status summary', asy
     }, lease.turnId);
     const status = await new HarnessChatLifecycleStore(root).status('user-1', lease.sessionId);
     assert.equal(status.turn?.state, 'failed');
-    assert.match(String(status.turn?.lastConfirmedSummary), /403: token quota is not enough/);
+    // 用户可见的摘要只以「小 T」开头，不外露底层 SDK 名称。
+    assert.equal(status.turn?.lastConfirmedSummary, '小 T 当前回合失败：403: token quota is not enough');
   } finally {
     await rm(root, { recursive: true, force: true });
   }

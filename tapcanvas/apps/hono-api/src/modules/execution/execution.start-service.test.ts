@@ -1,6 +1,6 @@
 import { workflowAuthorRepairAttempt, workflowAuthorDeliveryHash } from "./execution.author-repair";
 import { workflowConsumerReplaySelectionAttempt } from "./execution.consumer-replay-selection";
-import { boundedReplayFixture } from "./execution.bounded-replay-fixture";
+import { boundedReplayFixture } from "../../test-utils/execution.bounded-replay-fixture";
 import { createWorkflowProjectContext } from "./execution.project-context";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Prisma } from "@prisma/client";

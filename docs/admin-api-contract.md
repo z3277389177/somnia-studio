@@ -2,7 +2,7 @@
 
 ## 连接与鉴权
 
-路径按 Hono 直连地址编写，开发环境默认使用 `http://localhost:8788`。沿用 Web 部署的同源反代时，由网关将浏览器侧的 `/api/*` 去掉前缀后转给 Hono。号池同时接受 Hono 直连的 `/api/admin/muse-pool/*` 和网关改写后的 `/admin/muse-pool/*`。前端在添加统一前缀时，号池相对路径使用 `/admin/muse-pool/*`，避免重复拼接 `/api`。
+路径按 Hono 直连地址编写，开发环境默认使用 `http://localhost:8788`。沿用 Web 部署的同源反代时，由网关将浏览器侧的 `/api/*` 去掉前缀后转给 Hono。号池只挂载在 `/admin/muse-pool/*`，Hono 直连别名 `/api/admin/muse-pool/*` 已删除。前端在添加统一前缀时，号池相对路径使用 `/admin/muse-pool/*`，避免重复拼接 `/api`。
 
 - 浏览器向 `POST /auth/login` 提交 JSON，并使用 `fetch(..., { credentials: "include" })` 登录和访问后台。服务端设置 HttpOnly 的 `tap_token` 和 `tap_refresh_token`，以及供界面识别会话的 `tap_session_present`。登录响应和会话响应返回用户资料，令牌由 Cookie 承载。
 - 已持有有效访问令牌的客户端也可发送 `Authorization: Bearer <access_token>`。号池要求有效的站内登录会话，按数据库当前角色确认 `admin`。未认证或会话过期为 401，已认证但无管理员权限为 403。
@@ -17,11 +17,11 @@
 | `POST /account/logout` | 当前登录会话 | `{revoked:boolean}` 并清除 Cookie |
 | `POST /auth/github/exchange` | `{code}`，使用 GitHub 登录时调用 | `{authenticated:true,user:AuthUser}` 并设置 Cookie |
 
-`AuthUser` 含 `sub, login, guest, hasPassword`，可含 `name, role, avatarUrl, email, phone`。管理端入口可用 `role === "admin"` 做界面分流，服务端独立校验实际操作权限。游客和邮箱验证码入口当前返回 410。
+`AuthUser` 含 `sub, login, guest, hasPassword`，可含 `name, role, avatarUrl, email, phone`。管理端入口可用 `role === "admin"` 做界面分流，服务端独立校验实际操作权限。
 
 ## Muse 号池
 
-管理端基址为 `/api/admin/muse-pool`。Hono 根据 `MUSE2API_BASE_URL` 选取服务端节点，默认 `http://127.0.0.1:18610`。在后端 `.env` 将 `MUSE2API_API_KEY` 设为节点的 `MUSE2API_KEY`，代理以 `X-API-Key` 发送该值。当前使用一个服务端配置节点。响应可通过 `Cache-Control: no-store` 识别为不可缓存。导号、代理配置与 Cookie 更新请求的完整报文跳过 HTTP 调试日志。
+管理端基址在浏览器侧为 `/api/admin/muse-pool`，由反代去掉 `/api` 后转给 Hono 的 `/admin/muse-pool`。Hono 根据 `MUSE2API_BASE_URL` 选取服务端节点，默认 `http://127.0.0.1:18610`。在后端 `.env` 将 `MUSE2API_API_KEY` 设为节点的 `MUSE2API_KEY`，代理以 `X-API-Key` 发送该值。当前使用一个服务端配置节点。响应可通过 `Cache-Control: no-store` 识别为不可缓存。导号、代理配置与 Cookie 更新请求的完整报文跳过 HTTP 调试日志。
 
 | 方法与相对路径 | 请求 | 成功响应 |
 | --- | --- | --- |
@@ -139,19 +139,12 @@
 | `GET /commerce/subscriptions/active` | 当前用户 | `Subscription[]` |
 | `GET /commerce/subscriptions/:id/quotas` | 订阅 ID，当前用户 | `SubscriptionDailyQuota[]` |
 | `POST /commerce/subscriptions/:id/consume` | `{amount:number,idempotencyKey:string,reason?:string}`，`amount` 为正整数 | `SubscriptionDailyQuota` |
-| `GET /commerce/detail-page-samples` | Query `category?,limit?` | `DetailPageSample[]` |
-| `POST /commerce/detail-page-samples` | `{title,category,id?,tags?,source?,imageUrl?,summary?,modulesJson?,copyJson?,styleJson?,scoreQuality?,scoreVisual?,scoreConversion?}` | `DetailPageSample` |
-| `DELETE /commerce/detail-page-samples/:id` | 样例 ID | 204 |
-| `POST /commerce/detail-page-samples/retrieve` | `{query?,category?,limit?}`，limit 1–20 | `{items:[{sample:DetailPageSample,score}],contextSnippet}` |
-| `POST /commerce/detail-page-feedback` | `{generationId?,sampleIds,scoreOverall,scoreStructure?,scoreVisual?,scoreConversion?,editRatio?,note?}` | `{inserted:number}` |
-| `GET /commerce/detail-page-evolution/summary` | 无 | `{sampleCount,retrievalCount7d,feedbackCount7d,avgOverallScore,avgEditRatio}` |
-| `POST /commerce/detail-page-evolution/run` | `{minFeedbacks?:number}` | `{runId,action,metrics,createdAt}`，`action` 为 `ready_for_optimizer` 或 `skip` |
 
 - `ProductInput` 需要 `title,priceCents,stock`，可传 `id,subtitle,description,currency,status,coverImageUrl,images,skus`，`currency` 默认 `CNY`。`skus[]` 的输入含 `name,priceCents,stock`，可传 `id,spec,status,isDefault`。金额和库存用非负整数。返回的 `Product` 另含 `entitlementType,entitlementConfigJson,createdAt,updatedAt`，SKU 另含 `productId,createdAt,updatedAt`。
 - 会员权益 `config` 需要 `billingCycle:"monthly" | "annual",durationDays,monthlyCredits,dailyGiftCredits,concurrencyLimit,capacityLabel,timezone`，可传按 SKU ID 索引的 `skuConfigs` 与展示设置 `presentation`。SKU 配置使用同一组基础字段并可带 `compareAtPriceCents`。
 - `DictionaryItem` 含 `id,ownerId,dictType,code,name,valueJson,enabled,sortOrder,createdAt,updatedAt`。`valueJson` 和 `configJson` 为 JSON 字符串或 `null`。
 - `Subscription` 含 `id,ownerId,planCode,status,startAt,endAt,billingCycle,durationDays,monthlyCredits,dailyGiftCredits,concurrencyLimit,capacityLabel,creditGrantCount,creditGrantsIssued,nextCreditGrantAt,timezone,createdAt,updatedAt,canceledAt`。`SubscriptionDailyQuota` 含 `id,subscriptionId,ownerId,quotaDate,dailyLimit,usedCount,remaining,createdAt,updatedAt`。
-- `DetailPageSample` 在输入字段外包含 `ownerId,usageCount,lastUsedAt,createdAt,updatedAt`。样例、权益和字典的完整字段验证见 `commerce/commerce.schemas.ts`，商品见 `product/product.schemas.ts`。
+- 权益和字典的完整字段验证见 `commerce/commerce.schemas.ts`，商品见 `product/product.schemas.ts`。
 
 ## 团队、席位及并发套餐
 
@@ -194,26 +187,11 @@
 | `GET /billing/model-costs` | 无 | `ModelCost[]` |
 | `POST /billing/model-costs` | `{modelKey,specKey?,cost:number,enabled?}` | `ModelCost` |
 | `DELETE /billing/model-costs/:modelKey` | Query `specKey?` | 204 |
-| `GET /model-catalog/vendors` | 无 | `CatalogVendor[]` |
-| `POST /model-catalog/vendors` | `{key,name,enabled?,baseUrlHint?,authType?,authHeader?,authQueryParam?,meta?}` | `CatalogVendor` |
-| `DELETE /model-catalog/vendors/:key` | 供应商 Key | 204 |
-| `POST /model-catalog/vendors/:key/api-key` | `{apiKey,enabled?}` | `{vendorKey,hasApiKey,enabled,createdAt,updatedAt}` |
-| `DELETE /model-catalog/vendors/:key/api-key` | 供应商 Key | 同上，`hasApiKey:false,enabled:false` |
-| `GET /model-catalog/models` | Query `vendorKey?,kind?,enabled?:true\|false` | `CatalogModel[]` |
-| `POST /model-catalog/models` | `{modelKey,vendorKey,labelZh,kind,modelAlias?,enabled?,meta?,pricing?}` | `CatalogModel` |
-| `DELETE /model-catalog/models/:modelKey` | Query `vendorKey?` | 204 |
-| `GET /model-catalog/mappings` | Query `vendorKey?,taskKind?,enabled?:true\|false` | `CatalogMapping[]` |
-| `POST /model-catalog/mappings` | `{id?,vendorKey,taskKind,name,enabled?,requestMapping?,responseMapping?}` | `CatalogMapping` |
-| `DELETE /model-catalog/mappings/:id` | 映射 ID | 204 |
-| `GET /model-catalog/export` | Query `includeApiKeys?:true\|1`，常规后台列表无需此选项 | `CatalogPackage` |
-| `POST /model-catalog/import` | `CatalogPackage` | `{imported:{vendors,models,mappings},errors:string[]}` |
 
 - 生成模型由 Muse 号池发布（`muse2api` 的 `/v1/models`），类型、协议与规格由 hono-api 的号池模型注册表维护；`/muse-models` 的列表与就绪状态使用通用登录鉴权。
 - `MuseModel` 含 `modelName,requestModelKey,routingAliases,displayLabel,description,tags,endpoints,runtimeEndpoints,kind,enabled,meta`，可含 `pricing:{cost,enabled,specCosts:[{specKey,cost,enabled}]}` 及 `videoAnalysisPricing`。启停写入 hono 自有的定价行（与 `/billing/model-costs` 同源），未定价模型按默认 1 积分/次建行。
 - `MusePoolReadiness.reasons` 取 `pool_unconfigured | pool_unreachable | pool_auth_failed | no_account | no_enabled_models | no_executable_models`；`accountCount` 在号池未配置或不可达时为 `null`。
 - `ModelCost = {modelKey,specKey?,cost,enabled,createdAt,updatedAt}`。定价单位为积分，`specKey` 最长 120 字符，允许字母、数字、冒号、下划线与短横线。
-- `CatalogVendor` 在输入字段之外含 `hasApiKey?,createdAt,updatedAt`。`authType` 为 `none | bearer | x-api-key | query`。`CatalogModel` 和 `CatalogMapping` 在输入字段之外含 `createdAt,updatedAt`。模型种类为 `text | image | video`，模型 `pricing` 设基础积分和可选规格价格 `specCosts`。
-- `CatalogPackage = {version,exportedAt?,vendors:[{vendor,apiKey?,models?,mappings?}]}`，以 `model-catalog/model-catalog.schemas.ts` 为准。模型列表和模型定价分别读取对应接口，便于展示来源。
 
 ## 统计与运营配置
 
@@ -245,28 +223,18 @@
 | `GET /admin/projects` | Query `q?,ownerId?,isPublic?,limit?`，`limit` 1–1000 | `AdminProject[]` |
 | `PATCH /admin/projects/:projectId` | `{name?,isPublic?,templateTitle?,templateDescription?,templateCoverUrl?,sortWeight?}` | `AdminProject` |
 | `DELETE /admin/projects/:projectId` | 项目 ID | 204 |
-| `GET /admin/prompt-library/summary` | 无 | `{entryCount,mediaCount,sourceCount,modelCount}` |
-| `GET /admin/prompt-library/crawls` | 无，最近 20 条 | `PromptCrawl[]` |
-| `GET /admin/prompt-library/crawls/:id` | 采集任务 ID | `PromptCrawl` |
-| `POST /admin/prompt-library/crawls` | 无 | 202，`PromptCrawl` |
-| `POST /admin/prompt-library/crawls/:id/resume` | 采集任务 ID | 202，`PromptCrawl` |
 | `GET /admin/ai/node-presets` | Query `type?` | `NodePreset[]` |
 | `POST /admin/ai/node-presets` | `{id?,title,type,prompt,description?,referenceImageUrl?,styleReference?,enabled?,sortOrder?}` | `NodePreset` |
 | `DELETE /admin/ai/node-presets/:id` | 预设 ID | 204 |
-| `GET /admin/knowledge` | Query `collection=all,page=1,pageSize=24,query?,domain?,facet?,roleScope?` | `{embeddingModel,cards:KnowledgeCard[],pagination:{page,pageSize,total,totalPages},filters:{collections,domains,facets,roles}}` |
-| `GET /admin/knowledge/:cardId` | 知识卡 ID | `KnowledgeCard` |
-| `POST /admin/knowledge` | `{id,domain,facet,title,roleScope,keywords,sourceUrls,body}` | `{card:KnowledgeCard,sync}` |
-| `POST /admin/knowledge/sync` | 无 | `{status:"synced",scope,indexedCards,totalCards,embeddingModel}` |
 
-知识库列表和同步要求 Agents Bridge 实现知识库管理端点。当前仓库的 DeepSeek Harness Bridge 缺少这部分实现，Hono 返回 `501 knowledge_admin_bridge_unsupported`。
 | `GET /admin/agents/skills` | 无 | `AgentSkill[]` |
 | `POST /admin/agents/skills` | `{id?,key?,name?,description?,content?,logoUrl?,category?,enabled?,visible?,sortOrder?}` | `AgentSkill` |
 | `DELETE /admin/agents/skills/:id` | 技能 ID | 204 |
 | `GET /admin/agents/built-ins` | 无 | `AdminBuiltInCapability[]` |
 | `PUT /admin/agents/built-ins/:capabilityKey` | `{enabled:boolean}` | `AdminBuiltInCapability` |
 
-- `AdminProject` 含 `id,name,isPublic,ownerId,owner,ownerName,cloneCount,sortWeight,flowCount,createdAt,updatedAt,templateTitle,templateDescription,templateCoverUrl`。`PromptCrawl` 含 `id,targetSite,status,discoveredCount,processedCount,importedCount,deduplicatedCount,skippedCount,failedCount,currentUrl,errorMessage,startedAt,finishedAt,createdAt,updatedAt`。
-- `NodePreset` 在编辑字段外含 `scope,createdAt,updatedAt`。类型和引用图约束见 `ai/ai.schemas.ts`。`KnowledgeCard` 在编辑字段外含 `path,sourceRoot,sourceKind,contentSha256,embeddingModel,updatedAt,collectionId,collectionLabel,editable`，完整对象见 `knowledge-admin/knowledge-admin.schemas.ts`。
+- `AdminProject` 含 `id,name,isPublic,ownerId,owner,ownerName,cloneCount,sortWeight,flowCount,createdAt,updatedAt,templateTitle,templateDescription,templateCoverUrl`。
+- `NodePreset` 在编辑字段外含 `scope,createdAt,updatedAt`。类型和引用图约束见 `ai/ai.schemas.ts`。
 - `AgentSkill` 含 `id,key,name,description,content,logoUrl,category,enabled,visible,sortOrder,createdAt,updatedAt`。创建与更新使用同一路由，编辑时传现有技能 ID。`AdminBuiltInCapability` 含 `id,key,name,description,requiredTools,sideEffects,replaceable,enabled,updatedAt,updatedByUserId`。
 
 ### Agent 诊断和上下文

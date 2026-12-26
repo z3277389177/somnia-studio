@@ -1,0 +1,187 @@
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Hono } from "hono";
+
+import type { AppContext, AppEnv, WorkerEnv } from "../../types";
+
+const TEST_USER_ID = "upload-local-user";
+
+const { authMiddleware, resolveProjectDataRepoRoot, createAssetRow } = vi.hoisted(() => ({
+	authMiddleware: vi.fn(async (context: AppContext, next: () => Promise<void>) => {
+		context.set("userId", TEST_USER_ID);
+		await next();
+	}),
+	resolveProjectDataRepoRoot: vi.fn(() => ""),
+	createAssetRow: vi.fn(async (_db: unknown, _userId: string, input: { name: string; data: unknown }) => ({
+		id: "upload-local-asset",
+		name: input.name,
+		data: JSON.stringify(input.data),
+		created_at: "2026-12-23T00:00:00.000Z",
+		updated_at: "2026-12-23T00:00:00.000Z",
+		owner_id: TEST_USER_ID,
+		project_id: null,
+	})),
+}));
+
+vi.mock("../../middleware/auth", () => ({
+	authMiddleware,
+	resolveAuth: vi.fn(),
+	tryGetUserDbAuthState: vi.fn(),
+}));
+
+vi.mock("../project/project.repo", () => ({
+	getProjectForOwner: vi.fn(),
+}));
+
+vi.mock("./project-data-root", () => ({
+	resolveProjectDataRepoRoot,
+}));
+
+vi.mock("./asset.repo", () => ({
+	createAssetRow,
+	deleteAssetRow: vi.fn(),
+	deleteBookPointerAssetsForUser: vi.fn(),
+	getAssetByIdForUser: vi.fn(),
+	getGlobalAssetByName: vi.fn(),
+	listAssetsForUser: vi.fn(),
+	listAssetsForUserByKind: vi.fn(),
+	listPublicAssets: vi.fn(),
+	listPublishRecordAssets: vi.fn(),
+	listProjectsTvInfo: vi.fn(),
+	renameAssetRow: vi.fn(),
+	updateAssetDataRow: vi.fn(),
+}));
+
+import { assetRouter } from "./asset.routes";
+
+// 8×8 纯红 PNG。
+const PNG_BYTES = new Uint8Array(
+	Buffer.from(
+		"iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR42mP4z8CAFTEMLQkAKP8/wc53yE8AAAAASUVORK5CYII=",
+		"base64",
+	),
+);
+
+const TEST_ENV: WorkerEnv = {
+	DB: Object.create(null) as WorkerEnv["DB"],
+	JWT_SECRET: "upload-local-test-secret",
+};
+
+type UploadedAsset = {
+	data: {
+		kind: string;
+		type: string;
+		url: string;
+		key: string;
+		contentType: string;
+		size: number | null;
+		originalName: string | null;
+		taskKind: string | null;
+	};
+};
+
+function createApp(): Hono<AppEnv> {
+	const app = new Hono<AppEnv>();
+	app.route("/assets", assetRouter);
+	return app;
+}
+
+function toRequestBody(bytes: Uint8Array): ArrayBuffer {
+	return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+}
+
+describe("assetRouter POST /assets/upload without object storage", () => {
+	let repoRoot = "";
+
+	beforeEach(async () => {
+		vi.clearAllMocks();
+		repoRoot = await fs.mkdtemp(path.join(os.tmpdir(), "tapcanvas-upload-local-"));
+		resolveProjectDataRepoRoot.mockReturnValue(repoRoot);
+	});
+
+	afterEach(async () => {
+		await fs.rm(repoRoot, { recursive: true, force: true });
+	});
+
+	it("stores a multipart image upload on local disk and serves it back via GET /assets/local/*", async () => {
+		const app = createApp();
+		const form = new FormData();
+		form.set("file", new File([PNG_BYTES], "clipboard.png", { type: "image/png" }));
+		form.set("name", "首页参考图-clipboard.png");
+		form.set("taskKind", "home_reference_image");
+
+		const response = await app.request("/assets/upload", { method: "POST", body: form }, TEST_ENV);
+		const payload = (await response.json()) as UploadedAsset;
+
+		expect(response.status, JSON.stringify(payload)).toBe(200);
+		expect(payload.data).toMatchObject({
+			kind: "upload",
+			type: "image",
+			contentType: "image/png",
+			size: PNG_BYTES.byteLength,
+			originalName: "clipboard.png",
+			taskKind: "home_reference_image",
+		});
+		expect(payload.data.key).toMatch(/^uploads\/user\/upload-local-user\/\d{8}\/[0-9a-f-]+\.png$/);
+		expect(payload.data.url).toBe(`http://localhost/assets/local/${payload.data.key}`);
+		expect(createAssetRow).toHaveBeenCalledTimes(1);
+
+		const storedPath = path.join(repoRoot, "assets", "public", ...payload.data.key.split("/"));
+		expect(new Uint8Array(await fs.readFile(storedPath))).toEqual(PNG_BYTES);
+
+		const served = await app.request(`/assets/local/${payload.data.key}`, {}, TEST_ENV);
+		expect(served.status).toBe(200);
+		expect(served.headers.get("content-type")).toBe("image/png");
+		expect(served.headers.get("access-control-allow-origin")).toBe("*");
+		expect(new Uint8Array(await served.arrayBuffer())).toEqual(PNG_BYTES);
+
+		const partial = await app.request(
+			`/assets/local/${payload.data.key}`,
+			{ headers: { range: "bytes=0-7" } },
+			TEST_ENV,
+		);
+		expect(partial.status).toBe(206);
+		expect(partial.headers.get("content-range")).toBe(`bytes 0-7/${PNG_BYTES.byteLength}`);
+		expect(new Uint8Array(await partial.arrayBuffer())).toEqual(PNG_BYTES.slice(0, 8));
+	});
+
+	it("stores a raw-body upload the same way", async () => {
+		const app = createApp();
+		const response = await app.request(
+			"/assets/upload?name=reference.png",
+			{
+				method: "POST",
+				headers: { "content-type": "image/png", "x-file-name": "reference.png" },
+				body: toRequestBody(PNG_BYTES),
+			},
+			TEST_ENV,
+		);
+		const payload = (await response.json()) as UploadedAsset;
+
+		expect(response.status, JSON.stringify(payload)).toBe(200);
+		expect(payload.data.url).toBe(`http://localhost/assets/local/${payload.data.key}`);
+
+		const served = await app.request(`/assets/local/${payload.data.key}`, {}, TEST_ENV);
+		expect(served.status).toBe(200);
+		expect(new Uint8Array(await served.arrayBuffer())).toEqual(PNG_BYTES);
+	});
+
+	it("builds URLs on the configured local public base when present", async () => {
+		const app = createApp();
+		const response = await app.request(
+			"/assets/upload",
+			{
+				method: "POST",
+				headers: { "content-type": "image/png" },
+				body: toRequestBody(PNG_BYTES),
+			},
+			{ ...TEST_ENV, LOCAL_ASSET_PUBLIC_BASE_URL: "http://127.0.0.1:8788/assets/local" },
+		);
+		const payload = (await response.json()) as UploadedAsset;
+
+		expect(response.status, JSON.stringify(payload)).toBe(200);
+		expect(payload.data.url).toBe(`http://127.0.0.1:8788/assets/local/${payload.data.key}`);
+	});
+});

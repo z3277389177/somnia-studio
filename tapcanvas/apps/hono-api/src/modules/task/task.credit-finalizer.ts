@@ -41,6 +41,15 @@ function parseVendorFromNote(note: string | null): string | null {
 	return found ? found : null;
 }
 
+// 轮询上游拿回的结果不带模型名，结算价格以预留账本备注里的 model:<key> 为准。
+function parseModelFromNote(note: string | null): string | null {
+	const raw = typeof note === "string" ? note : "";
+	if (!raw) return null;
+	const m = raw.match(/(?:^|\s)model:([^\s]+)/i);
+	const found = m && m[1] ? m[1].trim() : "";
+	return found ? found : null;
+}
+
 function mapTaskKindToRefKind(taskKind: string | null): "video" | "image" | null {
 	const k = (taskKind || "").trim();
 	if (k === "text_to_video" || k === "image_to_video" || k === "video_edit") return "video";
@@ -341,61 +350,6 @@ export async function runCreditTaskFinalizer(
 
 		try {
 			let result: any;
-			if (refKind === "image") {
-				// Image tasks complete synchronously — no async polling needed.
-				// If a reservation is still pending after timeout, the sync settle failed
-				// (e.g. duplicate task-id rebind conflict). Release as orphan.
-				if (ageMs >= orphanReleaseMs) {
-					try {
-						const released = await tryReleaseTeamCreditsOnce(env.DB, {
-							teamId: row.teamId,
-							amount: pendingAmount,
-							taskId,
-							taskKind,
-							actorUserId: userId,
-							note: "finalizer:image_orphan_release",
-							nowIso,
-						});
-						if (released.released) {
-							orphanReleased += 1;
-							await upsertTaskStatus(env.DB, {
-								taskId,
-								provider: FINALIZER_PROVIDER,
-								userId,
-								status: "failed",
-								data: {
-									reason: "image_orphan_release",
-									vendor: vendorRef,
-									taskKind,
-									teamId: row.teamId,
-									credits: { reserved: row.reserved, pending: pendingAmount },
-								},
-								completedAt: nowIso,
-								nowIso,
-							});
-						}
-					} catch (err: any) {
-						errors += 1;
-					}
-				} else {
-					await upsertTaskStatus(env.DB, {
-						taskId,
-						provider: FINALIZER_PROVIDER,
-						userId,
-						status: "running",
-						data: {
-							reason: "image_pending_sync_settle",
-							vendor: vendorRef,
-							pid,
-							taskKind,
-							teamId: row.teamId,
-							credits: { reserved: row.reserved, pending: pendingAmount },
-						},
-						nowIso,
-					});
-				}
-				continue;
-			}
 			// 单次 poll 最多 25s：号池慢响应不得把整个 finalizer tick 挂死。
 			const polling = await fetchTaskResultForPolling(c, userId, {
 				taskId,
@@ -464,6 +418,7 @@ export async function runCreditTaskFinalizer(
 							rawResult?.response?.model,
 							rawResult?.response?.modelKey,
 							rawResult?.response?.model_key,
+							parseModelFromNote(row.note),
 						];
 						for (const v of candidates) {
 							if (typeof v === "string" && v.trim()) return v.trim();

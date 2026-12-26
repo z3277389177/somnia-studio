@@ -6,6 +6,7 @@ import {
   type Edge,
   type EdgeProps,
 } from '@xyflow/react'
+import { EdgeStardust } from './EdgeStardust'
 import { useEdgeVisuals } from './useEdgeVisuals'
 import { CanvasLODContext } from '../CanvasLODContext'
 import {
@@ -203,6 +204,7 @@ const OrthTypedEdge = React.memo(function OrthTypedEdge(props: EdgeProps<OrthTyp
         markerStart={isReferenceEdge ? undefined : props.markerStart}
         interactionWidth={props.interactionWidth}
       />
+      {!degraded && !isLight && !isWorkflowEdge && !isReferenceEdge ? <EdgeStardust kind={t} path={edgePath} /> : null}
       {Boolean(props.selected) && !degraded && !isReferenceEdge ? (
         <SelectedEdgeDeleteAction
           edgeId={props.id}

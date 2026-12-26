@@ -2,7 +2,6 @@ import { create } from 'zustand'
 import type { ChapterCreativeOverride } from '../api/server'
 
 const PUBLIC_API_KEY_STORAGE_KEY = 'tapcanvas_public_api_key'
-const PUBLIC_VENDOR_CANDIDATES_STORAGE_KEY = 'tapcanvas_public_vendor_candidates'
 const STORYBOARD_GENERATE_MODE_STORAGE_KEY = 'tapcanvas_storyboard_generate_mode'
 const STORYBOARD_GENERATE_GRID_STORAGE_KEY = 'tapcanvas_storyboard_generate_grid'
 const STORYBOARD_OUTPUT_ASPECT_RATIO_STORAGE_KEY = 'tapcanvas_storyboard_output_aspect_ratio'
@@ -33,34 +32,6 @@ function writeStoredPublicApiKey(next: string) {
   try {
     if (next) window.localStorage.setItem(PUBLIC_API_KEY_STORAGE_KEY, next)
     else window.localStorage.removeItem(PUBLIC_API_KEY_STORAGE_KEY)
-  } catch {
-    // ignore
-  }
-}
-
-function readStoredPublicVendorCandidates(): string[] {
-  if (typeof window === 'undefined') return []
-  try {
-    const raw = window.localStorage.getItem(PUBLIC_VENDOR_CANDIDATES_STORAGE_KEY) || ''
-    if (!raw.trim()) return []
-    const parsed = JSON.parse(raw)
-    if (!Array.isArray(parsed)) return []
-    return parsed
-      .map((v) => (typeof v === 'string' ? v.trim() : ''))
-      .filter(Boolean)
-  } catch {
-    return []
-  }
-}
-
-function writeStoredPublicVendorCandidates(next: string[]) {
-  if (typeof window === 'undefined') return
-  try {
-    if (next.length) {
-      window.localStorage.setItem(PUBLIC_VENDOR_CANDIDATES_STORAGE_KEY, JSON.stringify(next))
-    } else {
-      window.localStorage.removeItem(PUBLIC_VENDOR_CANDIDATES_STORAGE_KEY)
-    }
   } catch {
     // ignore
   }
@@ -210,7 +181,6 @@ export type ActivePanel =
   | 'generation-history'
   | 'task-inbox'
   | 'runs'
-  | 'feishu'
   | 'project-materials'
   | null
 
@@ -351,8 +321,6 @@ type UIState = {
   setAssetPersistenceEnabled: (v: boolean) => void
   publicApiKey: string
   setPublicApiKey: (v: string) => void
-  publicVendorCandidates: string[]
-  setPublicVendorCandidates: (v: string[]) => void
   storyboardGenerateMode: 'single' | 'full'
   setStoryboardGenerateMode: (v: 'single' | 'full') => void
   storyboardGenerateGrid: 4 | 9
@@ -598,14 +566,6 @@ export const useUIStore = create<UIState>((set, get) => ({
     const next = String(v || '').trim()
     set({ publicApiKey: next })
     writeStoredPublicApiKey(next)
-  },
-  publicVendorCandidates: readStoredPublicVendorCandidates(),
-  setPublicVendorCandidates: (v) => {
-    const next = Array.from(
-      new Set((Array.isArray(v) ? v : []).map((x) => (typeof x === 'string' ? x.trim() : '')).filter(Boolean)),
-    )
-    set({ publicVendorCandidates: next })
-    writeStoredPublicVendorCandidates(next)
   },
   storyboardGenerateMode: readStoredStoryboardGenerateMode(),
   setStoryboardGenerateMode: (v) => {

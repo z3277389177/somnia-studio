@@ -1,132 +1,7 @@
-export const API_DOCS_ZH_MD = `# TapCanvas Hono API 接口文档（可复制）
+export const API_DOCS_ZH_MD = `# Somnia Studio（织梦工坊）Hono API 接口文档（可复制）
 
 - OpenAPI JSON：\`GET /openapi.json\`
 - Markdown 原文：\`GET /docs.md\`
-
-## 数据结构
-
-### DemoTask
-
-\`\`\`ts
-type DemoTask = {
-  name: string
-  slug: string
-  description?: string
-  completed: boolean
-  due_date: string // ISO 8601 datetime
-}
-\`\`\`
-
-## Demo Tasks（示例任务）
-
-### 1) 列出任务
-
-- \`GET /api/tasks\`
-- Query
-  - \`page\`：number，默认 \`0\`
-  - \`isCompleted\`：\`true\` | \`false\`（可选）
-
-参考响应（200）：
-
-\`\`\`json
-{
-  "success": true,
-  "tasks": [
-    {
-      "name": "lorem",
-      "slug": "lorem-1",
-      "description": "任务描述（可选）",
-      "completed": false,
-      "due_date": "2026-01-01T00:00:00.000Z"
-    }
-  ]
-}
-\`\`\`
-
-### 2) 创建任务
-
-- \`POST /api/tasks\`
-- Body（\`application/json\`）：DemoTask
-
-参考响应（200）：
-
-\`\`\`json
-{
-  "success": true,
-  "task": {
-    "name": "lorem",
-    "slug": "lorem-1",
-    "description": "任务描述（可选）",
-    "completed": false,
-    "due_date": "2026-01-01T00:00:00.000Z"
-  }
-}
-\`\`\`
-
-参考响应（409）：
-
-\`\`\`json
-{
-  "success": false,
-  "error": "Task slug already exists"
-}
-\`\`\`
-
-### 3) 获取单个任务
-
-- \`GET /api/tasks/{taskSlug}\`
-
-参考响应（200）：
-
-\`\`\`json
-{
-  "success": true,
-  "task": {
-    "name": "lorem",
-    "slug": "lorem-1",
-    "description": "任务描述（可选）",
-    "completed": false,
-    "due_date": "2026-01-01T00:00:00.000Z"
-  }
-}
-\`\`\`
-
-参考响应（404）：
-
-\`\`\`json
-{
-  "success": false,
-  "error": "Task not found"
-}
-\`\`\`
-
-### 4) 删除任务
-
-- \`DELETE /api/tasks/{taskSlug}\`
-
-参考响应（200）：
-
-\`\`\`json
-{
-  "success": true,
-  "task": {
-    "name": "lorem",
-    "slug": "lorem-1",
-    "description": "任务描述（可选）",
-    "completed": false,
-    "due_date": "2026-01-01T00:00:00.000Z"
-  }
-}
-\`\`\`
-
-参考响应（404）：
-
-\`\`\`json
-{
-  "success": false,
-  "error": "Task not found"
-}
-\`\`\`
 
 ## 通用校验错误（OpenAPI 路由）
 
@@ -218,7 +93,7 @@ type DemoTask = {
 \`\`\`json
 {
   "kind": "text_to_image",
-  "prompt": "一张电影感海报，中文“TapCanvas”，高细节，干净背景",
+  "prompt": "一张电影感海报，中文“Somnia Studio”，高细节，干净背景",
   "width": 1328,
   "height": 1328,
   "extras": { "modelAlias": "qwen-image-plus" }
@@ -230,7 +105,7 @@ type DemoTask = {
 \`\`\`json
 {
   "kind": "text_to_image",
-  "prompt": "一张电影感海报，中文“TapCanvas”，高细节，干净背景",
+  "prompt": "一张电影感海报，中文“Somnia Studio”，高细节，干净背景",
   "extras": { "modelAlias": "nano-banana-pro", "aspectRatio": "16:9" }
 }
 \`\`\`

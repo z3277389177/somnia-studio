@@ -1,39 +1,39 @@
 :root[data-mantine-color-scheme="dark"] {
   /* 统一「科技灰」中性暗色：所有底色 / 文字 / 强调去蓝（R≈G≈B），仅保留红/绿/黄语义色 */
-  --mantine-color-body: #0c0c0d;
-  --mantine-color-text: #ededef;
-  --mantine-color-dimmed: #aaabae;
-  --mantine-color-default: #16161a;
-  --mantine-color-default-hover: #1b1b20;
+  --mantine-color-body: var(--tc-color-app-bg);
+  --mantine-color-text: var(--tc-color-text-primary);
+  --mantine-color-dimmed: var(--tc-color-text-secondary);
+  --mantine-color-default: var(--tc-color-surface);
+  --mantine-color-default-hover: var(--tc-color-surface-raised);
   --mantine-color-gray-6: #8a8b8f;
   --mantine-color-gray-7: #5e5f63;
-  --mantine-color-anchor: #d4d5d8;
+  --mantine-color-anchor: var(--tc-color-lavender);
 
-  --canvas-node-bg: rgba(22, 22, 24, 0.98);
-  --canvas-node-border: rgba(232, 232, 236, 0.08);
-  --canvas-node-border-selected: rgba(228, 228, 232, 0.5);
+  --canvas-node-bg: var(--tc-color-surface);
+  --canvas-node-border: var(--tc-color-border-subtle);
+  --canvas-node-border-selected: var(--tc-color-lavender);
   --canvas-node-shadow: 0 18px 40px rgba(0, 0, 0, 0.46);
-  --canvas-node-text: #ededef;
-  --canvas-node-subtext: #aaabae;
-  --canvas-node-header-bg: rgba(16, 16, 18, 0.96);
-  --canvas-node-header-border: rgba(232, 232, 236, 0.08);
+  --canvas-node-text: var(--tc-color-text-primary);
+  --canvas-node-subtext: var(--tc-color-text-secondary);
+  --canvas-node-header-bg: var(--tc-color-rail);
+  --canvas-node-header-border: var(--tc-color-border-subtle);
   --canvas-node-chip-bg: rgba(255, 255, 255, 0.04);
   --canvas-node-chip-text: #e4e5e8;
   --canvas-node-action-bg: rgba(255, 255, 255, 0.035);
   --canvas-node-action-border: rgba(255, 255, 255, 0.08);
-  --canvas-node-action-text: #ededef;
+  --canvas-node-action-text: var(--tc-color-text-primary);
   --canvas-node-action-hover-bg: rgba(255, 255, 255, 0.1);
-  --canvas-node-action-primary-bg: #3a3a40;
-  --canvas-node-action-primary-hover-bg: #45454c;
-  --canvas-node-action-primary-text: #ffffff;
+  --canvas-node-action-primary-bg: var(--tc-color-gold);
+  --canvas-node-action-primary-hover-bg: var(--tc-color-gold-hover);
+  --canvas-node-action-primary-text: var(--tc-color-on-gold);
   --canvas-node-action-muted-text: #9a9ba0;
-  --canvas-surface-bg: linear-gradient(180deg, #0c0c0d 0%, #0d0d0e 45%, #080809 100%);
+  --canvas-surface-bg: radial-gradient(ellipse at 52% 45%, #6d5ef510, transparent 66%), var(--tc-color-app-bg);
 
-  --canvas-io-bg: rgba(22, 22, 25, 0.94);
-  --canvas-io-border: rgba(168, 170, 176, 0.26);
-  --canvas-io-border-selected: rgba(228, 228, 232, 0.62);
+  --canvas-io-bg: var(--tc-glass);
+  --canvas-io-border: var(--tc-color-border-subtle);
+  --canvas-io-border-selected: var(--tc-color-lavender);
   --canvas-io-text: #e4e5e8;
-  --canvas-io-handle: #c9cace;
+  --canvas-io-handle: var(--tc-color-lavender);
 
   --canvas-group-bg: rgba(170, 172, 178, 0.14);
   --canvas-group-border: rgba(232, 232, 236, 0.68);
@@ -59,11 +59,11 @@
   --tc-run-info-border: rgba(255, 255, 255, 0.14);
 
   --tc-asset-card-bg: #262629;
-  --tc-node-toolbar-bg: rgba(20, 20, 23, 0.94);
-  --tc-node-toolbar-border: rgba(255, 255, 255, 0.08);
+  --tc-node-toolbar-bg: var(--tc-color-surface-raised);
+  --tc-node-toolbar-border: var(--tc-color-border-subtle);
   --tc-node-toolbar-shadow: 0 22px 48px rgba(0, 0, 0, 0.42);
-  --tc-node-settings-dropdown-bg: rgba(20, 20, 23, 0.96);
-  --tc-node-settings-dropdown-border: rgba(168, 170, 176, 0.16);
+  --tc-node-settings-dropdown-bg: var(--tc-color-surface-raised);
+  --tc-node-settings-dropdown-border: var(--tc-color-border-subtle);
   --tc-node-ref-card-bg: rgba(255, 255, 255, 0.04);
   --tc-node-ref-card-border: rgba(168, 170, 176, 0.18);
   --tc-node-ref-img-bg: rgba(255, 255, 255, 0.05);
@@ -83,7 +83,7 @@
 :root[data-mantine-color-scheme="dark"] .mantine-AppShell-header,
 :root[data-mantine-color-scheme="dark"] .mantine-AppShell-navbar,
 :root[data-mantine-color-scheme="dark"] .mantine-AppShell-aside {
-  background: rgba(14, 14, 16, 0.94) !important;
+  background: var(--tc-color-rail) !important;
   border: none !important;
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
@@ -116,20 +116,20 @@ button {
 }
 
 :root[data-mantine-color-scheme="dark"] .mantine-Paper-root[data-with-border]:not(.template-panel-shell):not(.template-panel-card):not(.template-space):not(.template-detail) {
-  background: linear-gradient(180deg, rgba(26, 26, 29, 0.98), rgba(18, 18, 21, 0.98)) !important;
+  background: linear-gradient(180deg, var(--tc-color-surface-raised), var(--tc-color-surface)) !important;
   box-shadow: 0 18px 40px rgba(0, 0, 0, 0.28);
 }
 
 :root[data-mantine-color-scheme="dark"] .mantine-Card-root[data-with-border] {
-  background: linear-gradient(180deg, rgba(26, 26, 29, 0.98), rgba(18, 18, 21, 0.98)) !important;
-  border-color: rgba(232, 232, 236, 0.08) !important;
+  background: linear-gradient(180deg, var(--tc-color-surface-raised), var(--tc-color-surface)) !important;
+  border-color: var(--tc-color-border-subtle) !important;
   border-radius: 10px !important;
   box-shadow: 0 18px 40px rgba(0, 0, 0, 0.28);
 }
 
 :root[data-mantine-color-scheme="dark"] .mantine-Paper-root[data-with-border],
 :root[data-mantine-color-scheme="dark"] .mantine-Card-root[data-with-border] {
-  border-color: rgba(232, 232, 236, 0.08) !important;
+  border-color: var(--tc-color-border-subtle) !important;
   border-radius: 10px !important;
 }
 
@@ -165,7 +165,7 @@ button {
 }
 
 :root[data-mantine-color-scheme="dark"] .mantine-Paper-root[data-with-border].workflow-history-panel-shell.glass {
-  background: linear-gradient(180deg, rgba(26, 26, 29, 0.98), rgba(18, 18, 21, 0.98)) !important;
+  background: linear-gradient(180deg, var(--tc-color-surface-raised), var(--tc-color-surface)) !important;
 }
 
 :root[data-mantine-color-scheme="dark"] .panel-arrow {

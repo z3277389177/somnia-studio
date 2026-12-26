@@ -21,7 +21,7 @@
 
 | # | 补丁 | 来源 | 内容 | 涉及面 |
 |---|---|---|---|---|
-| 1 | **headless 剥离** | EXP-68 | 删管理 UI 与配套端点：`admin.html`/`login.html`/`web/**`/`extension/**`、页面与静态路由、`/login`(GET/POST)/`/admin/logout`/`/admin/session`、`/admin/media*`、`/admin/extension*`、`/admin/cookie-helper`、`/admin/update/*`、`/admin/repo/*`；`admin_auth.py` 收窄为纯 header 通道（763→182 行，`f7103c2` 基线实查，删 SQLite 会话/CSRF/登录限流/open-redirect/`verify_password`）；`MUSE2API_MEDIA_RETENTION_DAYS` 默认 7 天；Dockerfile COPY 主行与 `.dockerignore` 同步 | 59 文件（+926/−15235） |
+| 1 | **headless 剥离** | EXP-68 | 删管理 UI 与配套端点：`admin.html`/`login.html`/`web/**`/`extension/**`、页面与静态路由、`/login`(GET/POST)/`/admin/logout`/`/admin/session`、`/admin/media*`、`/admin/extension*`、`/admin/cookie-helper`、`/admin/update/*`、`/admin/repo/*`；`admin_auth.py` 收窄为纯 header 通道（683→182 行，`1cf7ff8` 基线实查修订，删 SQLite 会话/CSRF/登录限流/open-redirect/`verify_password`）；`MUSE2API_MEDIA_RETENTION_DAYS` 默认 7 天；Dockerfile COPY 主行与 `.dockerignore` 同步 | 59 文件（+926/−15235） |
 | 2 | **双 Key 分离** | EXP-66 | 独立管理凭证 `MUSE2API_ADMIN_KEY`（header 通道唯一管理凭证，`adm_` 前缀，恒时比较，必须 ≠ 生成 Key）；回退语义（未配置时管理面回落校验生成 Key + WARN）；config.py 会话字段退役 | `admin_auth.py`、`config.py`、`tests/test_admin_key.py` |
 | 3 | **rotate 409 六容器文案** | EXP-67 | 部署（env+Docker）形态 rotate 契约化为 409 `muse_pool_rotate_env_managed`，文案含「六容器一次重建」口径（与 hono 侧同一字符串） | `app.py`（409 文案段）、`tests/test_admin_key.py` |
 | 4 | **admin_auth header 通道本体** | EXP-61（经 66/68 演化为现状） | header Key 校验通道为现状 `admin_auth.py` 的前身 | — |

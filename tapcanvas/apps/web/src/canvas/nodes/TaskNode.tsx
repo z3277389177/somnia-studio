@@ -120,7 +120,6 @@ import { hasAuthSession } from '../../auth/store'
 import { dedupeLocalFiles } from '../../utils/localUploadDedup'
 import { normalizeOrientation, type Orientation } from '../../utils/orientation'
 import { buildVideoBillingSpecKey, normalizeVideoResolution } from '../../utils/videoBillingSpec'
-import { isKlingV3OmniVideoModel, normalizeKlingVideoReferType } from '../../utils/klingV3'
 import { buildVideoDurationPatch, readVideoDurationSeconds } from '../../utils/videoDuration'
 import { withCanvasGenerationContext } from '../../runner/generationAssetContext'
 import { useImageViewEditor, type ImageViewEditorApplyPayload } from './taskNode/ImageViewEditor'
@@ -235,9 +234,6 @@ import type { WorkflowMediaAttempt } from '../workflowMediaAttemptProjection'
 import { isModerationFailure } from '../../runner/taskErrorClassifier'
 import { collectUpstreamComposeAudioTracks, collectUpstreamComposeSources } from '../../runner/collectUpstreamComposeSources'
 import {
-  AUDIO_EMOTION_OPTIONS,
-  AUDIO_LYRICS_MODE_OPTIONS,
-  AUDIO_VOICE_OPTIONS,
   DOUBAO_LOUDNESS_RATE_OPTIONS,
   DOUBAO_PITCH_RATE_OPTIONS,
   DOUBAO_SPEECH_RATE_OPTIONS,
@@ -752,8 +748,7 @@ type MediaNaturalSize = {
 
 type ToolbarMappedControl = {
   key: string
-  // 'videoReferType' 是节点级自定义控件（kling-v3-omni 动作迁移开关），不走 params_def 绑定。
-  binding: VideoModelControlBinding | ImageModelControlBinding | 'videoReferType'
+  binding: VideoModelControlBinding | ImageModelControlBinding
   title: string
   summary: string
   options: ReadonlyArray<{ value: string; label: string; disabled?: boolean }>
@@ -3084,44 +3079,19 @@ function TaskNodeInner({ id, data, selected, dragging }: NodeProps<TaskNodeType>
   }, [imageResolution, imageSize, isCharacterReferenceNode, selectedActiveModelOption])
   const requiredCreditsLabel = React.useMemo(() => {
     if (isAudioNode) {
-      if ((data as any)?.audioType === 'music') {
-        const fixedCredits = resolveModelGenerationCredits({
-          kind: 'audio',
-          modelOption: selectedActiveModelOption,
-          quantity: 1,
-        })
-        return fixedCredits > 0 ? `${fixedCredits}积分` : null
-      }
       const billingUnit = readCatalogTagValue(selectedActiveModelOption, 'tapcanvas:billing-unit')
       const configuredRate = Number(readCatalogTagValue(selectedActiveModelOption, 'tapcanvas:billing-credits'))
       if (billingUnit === 'second' && Number.isFinite(configuredRate) && configuredRate > 0) {
         return `${configuredRate}积分/秒`
       }
-      if (billingUnit !== '10k_chars' || !Number.isFinite(configuredRate) || configuredRate <= 0) {
-        return null
-      }
-      const text = (prompt || '').trim()
-      if (!text) return null
-      let chars = 0
-      for (const ch of text) {
-        const code = ch.codePointAt(0) ?? 0
-        chars +=
-          (code >= 0x2e80 && code <= 0x9fff) ||
-          (code >= 0xac00 && code <= 0xd7af) ||
-          (code >= 0xf900 && code <= 0xfaff) ||
-          (code >= 0x3000 && code <= 0x303f) ||
-          (code >= 0xff00 && code <= 0xffef)
-            ? 2
-            : 1
-      }
-      return `${Math.max(1, Math.ceil((chars * configuredRate) / 10000))}积分`
+      return null
     }
     if (!(isVideoNode || coreKind === 'image')) return null
     if (!(requiredGenerationCredits > 0)) return null
     // 批量分支：N 份 = N 次独立生成，积分按份数汇总展示
     const multiplier = runCount > 1 ? runCount : 1
     return `${requiredGenerationCredits * multiplier}积分`
-  }, [coreKind, isAudioNode, isVideoNode, requiredGenerationCredits, runCount, data, prompt, selectedActiveModelOption])
+  }, [coreKind, isAudioNode, isVideoNode, requiredGenerationCredits, runCount, selectedActiveModelOption])
   const durationOptions = React.useMemo(
     () => configuredDurationOptions,
     [configuredDurationOptions],
@@ -3330,11 +3300,6 @@ function TaskNodeInner({ id, data, selected, dragging }: NodeProps<TaskNodeType>
     }
   }, [effectiveVideoResolution, id, markGenerationPreferenceEdited, updateNodeData, videoDuration, videoModelConfig, videoSize])
 
-  // kling-v3-omni「参考视频用途」：feature=动作迁移（上游参考视频只供动作/运镜/风格，
-  // 新主体来自参考图）、base=底片重绘/续演（默认）。写入 data.videoReferType，
-  // remoteRunner / bridge 透传 → hono metadata.video_refer_type → apimart video_list[].refer_type。
-  const videoReferTypeSetting = normalizeKlingVideoReferType((data as any)?.videoReferType) ?? 'base'
-
   const mappedVideoControls = React.useMemo<ReadonlyArray<ToolbarMappedControl>>(() => {
     if (!isVideoNode || !videoModelConfig) return []
     const controls = videoModelConfig.controls.flatMap((control): ToolbarMappedControl[] => {
@@ -3405,26 +3370,9 @@ function TaskNodeInner({ id, data, selected, dragging }: NodeProps<TaskNodeType>
           onChange: handleToolbarVideoResolutionChange,
         }]
       : []
-    // kling-v3-omni 专属：参考视频用途（动作迁移/底片重绘）。仅当上游连入视频时该设置才生效，
-    // 但常驻展示便于先选模式再连线。
-    const referTypeControl: ToolbarMappedControl[] = isKlingV3OmniVideoModel(videoModel)
-      ? [{
-          key: 'video_refer_type',
-          binding: 'videoReferType' as const,
-          title: '参考视频用途',
-          summary: videoReferTypeSetting === 'feature' ? '动作迁移' : '底片重绘',
-          options: [
-            { value: 'base', label: '底片重绘（重绘/续演参考视频本身）' },
-            { value: 'feature', label: '动作迁移（动作/运镜迁移到参考图新主体）' },
-          ],
-          onChange: (value: string) => {
-            updateNodeData(id, { videoReferType: value === 'feature' ? 'feature' : 'base' })
-          },
-        }]
-      : []
     return hasSizeControl
-      ? [...controls.filter((control) => control.binding !== 'orientation'), ...autoResolutionControl, ...referTypeControl]
-      : [...controls, ...autoResolutionControl, ...referTypeControl]
+      ? [...controls.filter((control) => control.binding !== 'orientation'), ...autoResolutionControl]
+      : [...controls, ...autoResolutionControl]
   }, [
     configuredVideoResolutionOptions,
     configuredOrientationOptions,
@@ -3443,7 +3391,6 @@ function TaskNodeInner({ id, data, selected, dragging }: NodeProps<TaskNodeType>
     updateNodeData,
     videoModel,
     videoModelConfig,
-    videoReferTypeSetting,
   ])
 
   const mappedVideoControlBindings = React.useMemo(() => {
@@ -3619,7 +3566,6 @@ function TaskNodeInner({ id, data, selected, dragging }: NodeProps<TaskNodeType>
       imageResolution,
       imageSize,
       imageQuality,
-      videoReferType: videoReferTypeSetting,
       mappedControls: isVideoNode ? mappedVideoControls : mappedImageControls,
       fallbackAspectOptions: isVideoNode ? configuredSizeOptions : effectiveImageAspectOptions,
       onFallbackAspectChange: handleToolbarSizeChange,
@@ -3685,7 +3631,6 @@ function TaskNodeInner({ id, data, selected, dragging }: NodeProps<TaskNodeType>
     videoDuration,
     videoGenerateAudio,
     videoModelConfig?.supportsNativeAudio,
-    videoReferTypeSetting,
     videoSize,
   ])
   React.useEffect(() => {
@@ -6190,23 +6135,17 @@ function TaskNodeInner({ id, data, selected, dragging }: NodeProps<TaskNodeType>
     [isOrchestratedVideoClip, isVideoComposeNode, upstreamVideos, composedVideoUrl, videoSurface, mediaFallbackText, nodeHeight, handleDownloadComposed, composeDownloading, data, id, updateNodeData, openCanvasReferencePicker],
   )
 
-  const audioType: 'speech' | 'music' = (data as any)?.audioType === 'music' ? 'music' : 'speech'
-  const audioSpeechModelOptions = React.useMemo(
+  const audioModelOptions = React.useMemo(
     () => modelMenuOptions.filter((option) => isCatalogAudioType(option, 'speech')),
     [modelMenuOptions],
   )
-  const audioMusicModelOptions = React.useMemo(
-    () => modelMenuOptions.filter((option) => isCatalogAudioType(option, 'music')),
-    [modelMenuOptions],
-  )
-  const activeAudioModelOptions = audioType === 'music' ? audioMusicModelOptions : audioSpeechModelOptions
   React.useEffect(() => {
     if (!isAudioNode || viewOnly || modelListLoading || modelListError || storedAudioModel) return
-    const firstValue = String(activeAudioModelOptions[0]?.value || '').trim()
+    const firstValue = String(audioModelOptions[0]?.value || '').trim()
     if (!firstValue) return
     updateNodeData(id, { audioModel: firstValue })
   }, [
-    activeAudioModelOptions,
+    audioModelOptions,
     id,
     isAudioNode,
     modelListError,
@@ -6227,17 +6166,10 @@ function TaskNodeInner({ id, data, selected, dragging }: NodeProps<TaskNodeType>
   const mappedAudioControls = React.useMemo<ReadonlyArray<AudioControl>>(() => {
     if (!isAudioNode) return []
     const audioModel = storedAudioModel
-    const selectedAudioOption = findModelOptionByIdentifier(activeAudioModelOptions, audioModel)
+    const selectedAudioOption = findModelOptionByIdentifier(audioModelOptions, audioModel)
     const isDoubao = Boolean(
       selectedAudioOption && readCatalogTags(selectedAudioOption).includes('tapcanvas:audio-engine=doubao'),
     )
-
-    // MiniMax 音色/情绪/语速
-    const voiceId =
-      (typeof (data as any)?.voiceId === 'string' && ((data as any).voiceId as string).trim()) ||
-      'male-qn-qingse'
-    const emotion = typeof (data as any)?.emotion === 'string' ? ((data as any).emotion as string) : ''
-    const speed = typeof (data as any)?.speed === 'number' ? ((data as any).speed as number) : 1
     // 豆包语音参数
     const doubaoVoiceId =
       typeof (data as any)?.doubaoVoiceId === 'string' ? ((data as any).doubaoVoiceId as string) : ''
@@ -6245,42 +6177,15 @@ function TaskNodeInner({ id, data, selected, dragging }: NodeProps<TaskNodeType>
     const pitchRate = typeof (data as any)?.pitchRate === 'number' ? ((data as any).pitchRate as number) : 0
     const loudnessRate =
       typeof (data as any)?.loudnessRate === 'number' ? ((data as any).loudnessRate as number) : 0
-    const lyricsMode =
-      (data as any)?.lyricsMode === 'auto' || (data as any)?.lyricsMode === 'custom'
-        ? ((data as any).lyricsMode as 'auto' | 'custom')
-        : 'instrumental'
-
-    const modelOptions = activeAudioModelOptions
 
     const controls: AudioControl[] = [
-      {
-        key: 'audioType',
-        title: '类型',
-        summary: audioType === 'music' ? '音乐' : '语音',
-        options: [
-          { value: 'speech', label: '语音' },
-          { value: 'music', label: '音乐' },
-        ],
-        onChange: (value) => {
-          const nextType = value === 'music' ? 'music' : 'speech'
-          const nextOptions = nextType === 'music' ? audioMusicModelOptions : audioSpeechModelOptions
-          const nextModel = String(nextOptions[0]?.value || '').trim()
-          if (!nextModel) {
-            toast(`${nextType === 'music' ? '音乐' : '语音'}模型目录为空，请先在系统模型管理中配置渠道、协议与价格`, 'error')
-          }
-          updateNodeData(id, {
-            audioType: nextType,
-            audioModel: nextModel || null,
-          })
-        },
-      },
       {
         key: 'audioModel',
         title: '模型',
         summary: selectedAudioOption?.label || (audioModel ? `不可用：${audioModel}` : '未选择模型'),
-        options: modelOptions,
+        options: audioModelOptions,
         onChange: (value) => {
-          if (!findModelOptionByIdentifier(modelOptions, value)) {
+          if (!findModelOptionByIdentifier(audioModelOptions, value)) {
             toast(`音频模型 ${value} 不在当前系统模型目录中`, 'error')
             return
           }
@@ -6288,129 +6193,77 @@ function TaskNodeInner({ id, data, selected, dragging }: NodeProps<TaskNodeType>
         },
       },
     ]
-    if (audioType === 'speech') {
-      if (isDoubao) {
-        // 豆包语音：富音色选择器（render）+ 语速/音调/响度
-        controls.push(
-          {
-            key: 'doubaoVoiceId',
-            title: '音色',
-            summary: '',
-            options: [],
-            onChange: () => {},
-            render: (
-              <LazyDoubaoVoicePicker
-                key="doubaoVoiceId"
-                compact
-                value={doubaoVoiceId}
-                onChange={(vid, vname) => {
-                  // 配音卡三字段同步（2026-07-17 根治）：改音色必须连带 voiceLabel 与
-                  // 「配音卡｜角色·音色名」label 后缀一起更新，否则卡面标签与真实音色脱钩。
-                  const patch: Record<string, unknown> = { doubaoVoiceId: vid }
-                  const isVoiceCard =
-                    String((data as any)?.audioType ?? '').toLowerCase() === 'voice_card'
-                  if (isVoiceCard) {
-                    patch.voiceLabel = vname || ''
-                    const role =
-                      (typeof (data as any)?.voiceCharacter === 'string' &&
-                        ((data as any).voiceCharacter as string).trim()) ||
-                      (typeof (data as any)?.roleName === 'string' &&
-                        ((data as any).roleName as string).trim()) ||
-                      ''
-                    if (role) patch.label = vname ? `配音卡｜${role}·${vname}` : `配音卡｜${role}`
-                  }
-                  updateNodeData(id, patch)
-                }}
-                stopNodeDrag={(e) => e.stopPropagation()}
-              />
-            ),
-          },
-          {
-            key: 'speechRate',
-            title: '语速',
-            summary:
-              (DOUBAO_SPEECH_RATE_OPTIONS as readonly { value: string; label: string }[]).find(
-                (o) => Number(o.value) === speechRate,
-              )?.label || `${speechRate}`,
-            options: DOUBAO_SPEECH_RATE_OPTIONS as unknown as { value: string; label: string }[],
-            onChange: (value) => updateNodeData(id, { speechRate: Number(value) || 0 }),
-          },
-          {
-            key: 'pitchRate',
-            title: '音调',
-            summary:
-              (DOUBAO_PITCH_RATE_OPTIONS as readonly { value: string; label: string }[]).find(
-                (o) => Number(o.value) === pitchRate,
-              )?.label || `${pitchRate}`,
-            options: DOUBAO_PITCH_RATE_OPTIONS as unknown as { value: string; label: string }[],
-            onChange: (value) => updateNodeData(id, { pitchRate: Number(value) || 0 }),
-          },
-          {
-            key: 'loudnessRate',
-            title: '响度',
-            summary:
-              (DOUBAO_LOUDNESS_RATE_OPTIONS as readonly { value: string; label: string }[]).find(
-                (o) => Number(o.value) === loudnessRate,
-              )?.label || `${loudnessRate}`,
-            options: DOUBAO_LOUDNESS_RATE_OPTIONS as unknown as { value: string; label: string }[],
-            onChange: (value) => updateNodeData(id, { loudnessRate: Number(value) || 0 }),
-          },
-        )
-      } else {
-        controls.push(
-          {
-            key: 'voiceId',
-            title: '音色',
-            summary:
-              (AUDIO_VOICE_OPTIONS as readonly { value: string; label: string }[]).find(
-                (o) => o.value === voiceId,
-              )?.label || voiceId,
-            options: AUDIO_VOICE_OPTIONS as unknown as { value: string; label: string }[],
-            onChange: (value) => updateNodeData(id, { voiceId: value }),
-          },
-          {
-            key: 'emotion',
-            title: '情绪',
-            summary:
-              (AUDIO_EMOTION_OPTIONS as readonly { value: string; label: string }[]).find(
-                (o) => o.value === emotion,
-              )?.label || '默认',
-            options: [
-              { value: '', label: '默认' },
-              ...(AUDIO_EMOTION_OPTIONS as unknown as { value: string; label: string }[]),
-            ],
-            onChange: (value) => updateNodeData(id, { emotion: value }),
-          },
-          {
-            key: 'speed',
-            title: '语速',
-            summary: `${speed.toFixed(1)}x`,
-            options: ['0.5', '0.8', '1', '1.2', '1.5', '2'].map((v) => ({
-              value: v,
-              label: `${Number(v).toFixed(1)}x`,
-            })),
-            onChange: (value) => updateNodeData(id, { speed: Number(value) || 1 }),
-          },
-        )
-      }
-    } else {
-      controls.push({
-        key: 'lyricsMode',
-        title: '歌词',
-        summary:
-          (AUDIO_LYRICS_MODE_OPTIONS as readonly { value: string; label: string }[]).find(
-            (o) => o.value === lyricsMode,
-          )?.label || '纯音乐',
-        options: AUDIO_LYRICS_MODE_OPTIONS as unknown as { value: string; label: string }[],
-        onChange: (value) => updateNodeData(id, { lyricsMode: value }),
-      })
+    if (isDoubao) {
+      // 豆包语音：富音色选择器（render）+ 语速/音调/响度
+      controls.push(
+        {
+          key: 'doubaoVoiceId',
+          title: '音色',
+          summary: '',
+          options: [],
+          onChange: () => {},
+          render: (
+            <LazyDoubaoVoicePicker
+              key="doubaoVoiceId"
+              compact
+              value={doubaoVoiceId}
+              onChange={(vid, vname) => {
+                // 配音卡三字段同步（2026-07-17 根治）：改音色必须连带 voiceLabel 与
+                // 「配音卡｜角色·音色名」label 后缀一起更新，否则卡面标签与真实音色脱钩。
+                const patch: Record<string, unknown> = { doubaoVoiceId: vid }
+                const isVoiceCard =
+                  String((data as any)?.audioType ?? '').toLowerCase() === 'voice_card'
+                if (isVoiceCard) {
+                  patch.voiceLabel = vname || ''
+                  const role =
+                    (typeof (data as any)?.voiceCharacter === 'string' &&
+                      ((data as any).voiceCharacter as string).trim()) ||
+                    (typeof (data as any)?.roleName === 'string' &&
+                      ((data as any).roleName as string).trim()) ||
+                    ''
+                  if (role) patch.label = vname ? `配音卡｜${role}·${vname}` : `配音卡｜${role}`
+                }
+                updateNodeData(id, patch)
+              }}
+              stopNodeDrag={(e) => e.stopPropagation()}
+            />
+          ),
+        },
+        {
+          key: 'speechRate',
+          title: '语速',
+          summary:
+            (DOUBAO_SPEECH_RATE_OPTIONS as readonly { value: string; label: string }[]).find(
+              (o) => Number(o.value) === speechRate,
+            )?.label || `${speechRate}`,
+          options: DOUBAO_SPEECH_RATE_OPTIONS as unknown as { value: string; label: string }[],
+          onChange: (value) => updateNodeData(id, { speechRate: Number(value) || 0 }),
+        },
+        {
+          key: 'pitchRate',
+          title: '音调',
+          summary:
+            (DOUBAO_PITCH_RATE_OPTIONS as readonly { value: string; label: string }[]).find(
+              (o) => Number(o.value) === pitchRate,
+            )?.label || `${pitchRate}`,
+          options: DOUBAO_PITCH_RATE_OPTIONS as unknown as { value: string; label: string }[],
+          onChange: (value) => updateNodeData(id, { pitchRate: Number(value) || 0 }),
+        },
+        {
+          key: 'loudnessRate',
+          title: '响度',
+          summary:
+            (DOUBAO_LOUDNESS_RATE_OPTIONS as readonly { value: string; label: string }[]).find(
+              (o) => Number(o.value) === loudnessRate,
+            )?.label || `${loudnessRate}`,
+          options: DOUBAO_LOUDNESS_RATE_OPTIONS as unknown as { value: string; label: string }[],
+          onChange: (value) => updateNodeData(id, { loudnessRate: Number(value) || 0 }),
+        },
+      )
     }
     return controls
   }, [
-    activeAudioModelOptions,
-    audioMusicModelOptions,
-    audioSpeechModelOptions,
-    audioType,
+    audioModelOptions,
     data,
     id,
     isAudioNode,
@@ -6731,7 +6584,7 @@ function TaskNodeInner({ id, data, selected, dragging }: NodeProps<TaskNodeType>
       .join(' ')
 
     const systemPrompt = [
-      '你是 TapCanvas 的视频提示词生成助手。',
+      '你是 Somnia Studio 的视频提示词生成助手。',
       '你的唯一任务是根据上游文本上下文，输出当前视频节点唯一的最终执行 prompt。',
       '只输出最终 prompt 正文，不要解释、不要标题、不要 Markdown、不要 JSON。',
       '若上游文本冲突严重或信息不足以生成稳定 prompt，必须只输出一行：ERROR: 具体原因。',
@@ -6760,11 +6613,9 @@ function TaskNodeInner({ id, data, selected, dragging }: NodeProps<TaskNodeType>
         toast('请先登录后再试', 'error')
         return
       }
-      const vendorCandidates = Array.isArray(ui.publicVendorCandidates) ? ui.publicVendorCandidates : []
       const promptRefineModelKey = resolvePromptRefineModelKey()
       const taskRes = await runPublicTaskWithAuth({
         vendor: 'auto',
-        ...(vendorCandidates.length ? { vendorCandidates } : {}),
         request: {
           kind: 'prompt_refine',
           prompt: promptText,
@@ -6848,11 +6699,9 @@ const rewritePromptWithCharacters = React.useCallback(
     if (!hasAuthSession()) {
       throw new Error('未登录：请先登录后再试')
     }
-    const vendorCandidates = Array.isArray(ui.publicVendorCandidates) ? ui.publicVendorCandidates : []
     const persist = ui.assetPersistenceEnabled
     const taskRes = await runPublicTaskWithAuth({
       vendor: 'auto',
-      ...(vendorCandidates.length ? { vendorCandidates } : {}),
       request: {
         kind: 'prompt_refine',
         prompt: instructions,
@@ -9696,12 +9545,11 @@ const rewritePromptWithCharacters = React.useCallback(
   const visibleDefs = resolveToolbarReadOnlyActions(uniqueDefs, nodeReadOnly)
   const visibleToolbarMetaActions = resolveToolbarReadOnlyActions(toolbarMetaActions, nodeReadOnly)
 
-  // 暗色主题用科技灰，与左侧资产抽屉（.asset-manager-drawer）背景渐变完全一致，
-  // 让节点卡片从近黑画布背景中区分出来。
+  // 暗色节点与轻量预览壳共用玻璃材质。
   const shellBackground = isDarkUi
-    ? 'linear-gradient(180deg, rgba(24,24,27,0.98), rgba(18,18,21,0.98))'
+    ? 'var(--tc-glass)'
     : 'rgba(255,255,255,0.98)'
-  const shellBorder = isDarkUi ? '1px solid rgba(255,255,255,0.07)' : nodeShellBorder
+  const shellBorder = isDarkUi ? '1px solid var(--tc-color-border-subtle)' : nodeShellBorder
   const resolvedShellBorder = isStructuredWorkflowNode && selected
     ? '1px solid var(--tc-color-border-strong, rgba(198, 203, 211, 0.42))'
     : shellBorder

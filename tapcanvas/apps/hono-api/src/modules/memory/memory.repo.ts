@@ -6,13 +6,16 @@ import {
 	buildPublicChatTurnEntityId,
 	ensurePublicChatSessionSchema,
 	findPublicChatSessionByKey,
+	isPublicChatHomeSessionKey,
 	listPublicChatMessages,
 	listPublicChatSessionsByPrefix,
 	listPublicChatTurnRuns,
 	resolveOrCreatePublicChatSession,
 } from "../apiKey/public-chat-session.repo";
+import { PUBLIC_CHAT_HOME_SESSION_KEY_PATTERN } from "../apiKey/public-chat-session.constants";
 import type {
 	ExecutionTraceWriteRequest,
+	HomeChatSessionTurnWriteRequest,
 	MemoryContextRequest,
 	MemoryEntryType,
 	MemorySearchRequest,
@@ -156,6 +159,8 @@ type PublicChatMessageRow = {
 	content: string;
 	assets_json: string | null;
 	created_at: string;
+	turn_status?: string | null;
+	turn_task_id?: string | null;
 };
 
 type ConversationReferenceTraceRow = {
@@ -668,6 +673,7 @@ export async function persistConversationTurn(
 		turnId: string;
 		userText: string;
 		assistantText: string;
+		userAssets?: unknown[];
 		assistantAssets?: unknown[];
 	},
 ): Promise<PersistConversationTurnResult | null> {
@@ -702,6 +708,10 @@ export async function persistConversationTurn(
 			sessionId: session.id,
 			role: "user",
 			content: input.userText.trim(),
+			assetsJson:
+				Array.isArray(input.userAssets) && input.userAssets.length
+					? serializeJson(input.userAssets)
+					: null,
 			nowIso,
 		});
 	}
@@ -969,9 +979,19 @@ export type PublicProjectConversationSession = {
 	messages: PublicProjectConversationMessage[];
 };
 
-// 旧版首页直接使用 UUID，新版用 home: 标明入口。项目与章节有各自的作用域。
-const HOME_SESSION_KEY_PATTERN = "^(home:)?[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$";
-const homeSessionKeyPattern = new RegExp(HOME_SESSION_KEY_PATTERN);
+export type HomeChatGenerationKind = "image" | "video";
+export type HomeChatTurnStatus = "pending" | "succeeded" | "failed";
+
+export type HomeConversationMessage = PublicProjectConversationMessage & {
+	generationKind?: HomeChatGenerationKind;
+	clientTurnId?: string;
+	status?: HomeChatTurnStatus;
+	taskId?: string;
+};
+
+export type HomeConversationSession = Omit<PublicProjectConversationSession, "messages"> & {
+	messages: HomeConversationMessage[];
+};
 
 function toConversationMessage(row: PublicChatMessageRow): PublicProjectConversationMessage {
 	return {
@@ -983,37 +1003,224 @@ function toConversationMessage(row: PublicChatMessageRow): PublicProjectConversa
 	};
 }
 
-export async function listHomeChatSessions(db: PrismaClient, userId: string) {
+// 首页生成回合的消息 id：home-turn:<kind>:<sha256(userId, sessionKey, clientTurnId)>:<clientTurnId>:<role>。
+// 摘要保证跨用户、跨会话唯一；保留 clientTurnId 是为了历史恢复后重试仍能替换同一条记录。
+const HOME_TURN_MESSAGE_ID_PATTERN = /^home-turn:(image|video):[0-9a-f]{64}:([A-Za-z0-9_-]{1,64}):(?:user|assistant)$/;
+
+function readHomeTurnIdentity(messageId: string): { kind: HomeChatGenerationKind; clientTurnId: string } | null {
+	const match = HOME_TURN_MESSAGE_ID_PATTERN.exec(messageId);
+	return match ? { kind: match[1] as HomeChatGenerationKind, clientTurnId: match[2] } : null;
+}
+
+export function buildHomeTurnMessageIds(input: {
+	userId: string;
+	sessionKey: string;
+	clientTurnId: string;
+	kind: HomeChatGenerationKind;
+}): { userMessageId: string; assistantMessageId: string } {
+	const digest = createHash("sha256")
+		.update(JSON.stringify([input.userId, input.sessionKey, input.clientTurnId]))
+		.digest("hex");
+	const base = `home-turn:${input.kind}:${digest}:${input.clientTurnId}`;
+	return {
+		userMessageId: `${base}:user`,
+		assistantMessageId: `${base}:assistant`,
+	};
+}
+
+function toHomeConversationMessage(row: PublicChatMessageRow): HomeConversationMessage {
+	const turn = readHomeTurnIdentity(row.id);
+	const status: HomeChatTurnStatus = row.turn_status === "pending"
+		? "pending"
+		: row.turn_status === "failed"
+			? "failed"
+			: "succeeded";
+	const taskId = typeof row.turn_task_id === "string" && row.turn_task_id.trim() ? row.turn_task_id.trim() : "";
+	return {
+		...toConversationMessage(row),
+		...(turn ? { generationKind: turn.kind, clientTurnId: turn.clientTurnId } : {}),
+		status,
+		...(taskId ? { taskId } : {}),
+	};
+}
+
+const HOME_CHAT_SESSION_SUMMARY_SELECT = `SELECT session.id AS "sessionId", session.session_key AS "sessionKey",
+			        session.title AS "title", session.updated_at AS "updatedAt", left(first_message.content, 160) AS "firstUserMessage"
+			 FROM public_chat_sessions session
+			 JOIN LATERAL (
+			   SELECT content FROM public_chat_messages
+			   WHERE user_id = session.user_id AND session_id = session.id AND role = 'user'
+			   ORDER BY created_at, id LIMIT 1
+			 ) first_message ON true`;
+
+export async function listHomeChatSessions(db: PrismaClient, userId: string): Promise<HomeChatSessionSummary[]> {
 	await ensurePublicChatSessionSchema(db);
-	return queryAll<ChatSessionSummary>(db,
-		`SELECT session.id AS "sessionId", session.session_key AS "sessionKey",
-		        session.updated_at AS "updatedAt", left(first_message.content, 160) AS "firstUserMessage"
-		 FROM public_chat_sessions session
-		 JOIN LATERAL (
-		   SELECT content FROM public_chat_messages
-		   WHERE user_id = session.user_id AND session_id = session.id AND role = 'user'
-		   ORDER BY created_at, id LIMIT 1
-		 ) first_message ON true
+	return queryAll<HomeChatSessionSummary>(db,
+		`${HOME_CHAT_SESSION_SUMMARY_SELECT}
 		 WHERE session.user_id = ? AND session.session_key ~ ?
-		 ORDER BY session.updated_at DESC, session.id DESC LIMIT 20`,
-		[userId, HOME_SESSION_KEY_PATTERN],
+		 ORDER BY session.updated_at DESC, session.id DESC LIMIT 30`,
+		[userId, PUBLIC_CHAT_HOME_SESSION_KEY_PATTERN],
 	);
+}
+
+// 只接受首页会话键；其他作用域（项目 / 章节）的会话对首页接口而言等同于不存在。
+async function findHomeChatSession(
+	db: PrismaClient,
+	userId: string,
+	sessionKey: string,
+) {
+	if (!isPublicChatHomeSessionKey(sessionKey)) return null;
+	return findPublicChatSessionByKey(db, { userId, sessionKey });
+}
+
+export async function renameHomeChatSession(
+	db: PrismaClient,
+	input: { userId: string; sessionKey: string; title: string },
+): Promise<HomeChatSessionSummary | null> {
+	const session = await findHomeChatSession(db, input.userId, input.sessionKey);
+	if (!session) return null;
+	await execute(
+		db,
+		`UPDATE public_chat_sessions SET title = ?, updated_at = ? WHERE user_id = ? AND id = ?`,
+		[input.title, new Date().toISOString(), input.userId, session.id],
+	);
+	return queryOne<HomeChatSessionSummary>(
+		db,
+		`${HOME_CHAT_SESSION_SUMMARY_SELECT} WHERE session.user_id = ? AND session.id = ?`,
+		[input.userId, session.id],
+	);
+}
+
+export async function deleteHomeChatSession(
+	db: PrismaClient,
+	input: { userId: string; sessionKey: string },
+): Promise<boolean> {
+	const session = await findHomeChatSession(db, input.userId, input.sessionKey);
+	if (!session) return false;
+	const scope = [input.userId, session.id];
+	await db.$transaction(async (tx) => {
+		await execute(tx, `DELETE FROM public_chat_turn_runs WHERE user_id = ? AND session_id = ?`, scope);
+		await execute(tx, `DELETE FROM public_chat_messages WHERE user_id = ? AND session_id = ?`, scope);
+		await execute(tx, `DELETE FROM public_chat_sessions WHERE user_id = ? AND id = ?`, scope);
+	});
+	return true;
+}
+
+function toHomeTurnMessages(turn: HomeChatSessionTurnWriteRequest): {
+	userAssets: ProjectChatArtifactAsset[];
+	assistantText: string;
+	assistantAssets: ProjectChatArtifactAsset[];
+} {
+	const userAssets: ProjectChatArtifactAsset[] = (turn.referenceImages ?? []).map((url) => ({
+		type: "image",
+		title: null,
+		url,
+		thumbnailUrl: null,
+		vendor: null,
+		modelKey: null,
+		taskId: null,
+	}));
+	if (turn.status === "pending") {
+		return {
+			userAssets,
+			assistantText: `正在生成${turn.kind === "image" ? "图片" : "视频"}…`,
+			assistantAssets: [],
+		};
+	}
+	if (turn.status === "failed") return { userAssets, assistantText: turn.message, assistantAssets: [] };
+	return {
+		userAssets,
+		assistantText: `已生成 ${turn.assets.length} ${turn.kind === "image" ? "张图片" : "个视频"}`,
+		assistantAssets: turn.assets.map((asset) => ({
+			type: asset.type,
+			title: asset.title || null,
+			url: asset.url,
+			thumbnailUrl: asset.thumbnailUrl || null,
+			vendor: null,
+			modelKey: turn.modelKey || null,
+			taskId: turn.taskId || null,
+		})),
+	};
+}
+
+export async function appendHomeChatSessionTurn(
+	db: PrismaClient,
+	input: { userId: string; sessionKey: string; turn: HomeChatSessionTurnWriteRequest },
+): Promise<{ sessionId: string; userMessageId: string; assistantMessageId: string } | null> {
+	// 首页在发起生成时就会生成会话键，此刻服务端还没有这行会话，所以这里允许创建。
+	if (!isPublicChatHomeSessionKey(input.sessionKey)) return null;
+	const { turn } = input;
+	const nowIso = new Date().toISOString();
+	const session = await resolveOrCreatePublicChatSession(db, {
+		id: randomUUID(),
+		userId: input.userId,
+		sessionKey: input.sessionKey,
+		nowIso,
+	});
+	if (!session) return null;
+	const messageIds = buildHomeTurnMessageIds({
+		userId: input.userId,
+		sessionKey: session.session_key,
+		clientTurnId: turn.clientTurnId,
+		kind: turn.kind,
+	});
+	const messages = toHomeTurnMessages(turn);
+	// 重试替换旧结果时沿用首次提交的时间，回合在对话里的位置不变。
+	const previous = await queryOne<{ created_at: string }>(
+		db,
+		`SELECT created_at FROM public_chat_messages WHERE user_id = ? AND id = ?`,
+		[input.userId, messageIds.userMessageId],
+	);
+	const createdAt = previous?.created_at || nowIso;
+	await db.$transaction(async (tx) => {
+		await execute(
+			tx,
+			`DELETE FROM public_chat_messages WHERE user_id = ? AND session_id = ? AND id IN (?, ?)`,
+			[input.userId, session.id, messageIds.userMessageId, messageIds.assistantMessageId],
+		);
+		await appendPublicChatMessage(tx, {
+			id: messageIds.userMessageId,
+			userId: input.userId,
+			sessionId: session.id,
+			role: "user",
+			content: turn.prompt,
+			assetsJson: messages.userAssets.length ? serializeJson(messages.userAssets) : null,
+			nowIso: createdAt,
+		});
+		await appendPublicChatMessage(tx, {
+			id: messageIds.assistantMessageId,
+			userId: input.userId,
+			sessionId: session.id,
+			role: "assistant",
+			content: messages.assistantText,
+			assetsJson: messages.assistantAssets.length ? serializeJson(messages.assistantAssets) : null,
+			nowIso: createdAt,
+			turnStatus: turn.status,
+			turnTaskId: turn.taskId ?? null,
+		});
+		// 消息沿用旧时间，但会话的最近活动时间必须是现在。
+		await execute(
+			tx,
+			`UPDATE public_chat_sessions SET updated_at = ? WHERE user_id = ? AND id = ?`,
+			[nowIso, input.userId, session.id],
+		);
+	});
+	return { sessionId: session.id, ...messageIds };
 }
 
 export async function getHomeChatSession(
 	db: PrismaClient,
 	userId: string,
 	sessionKey: string,
-): Promise<PublicProjectConversationSession | null> {
-	if (!homeSessionKeyPattern.test(sessionKey)) return null;
-	const session = await findPublicChatSessionByKey(db, { userId, sessionKey });
+): Promise<HomeConversationSession | null> {
+	const session = await findHomeChatSession(db, userId, sessionKey);
 	if (!session) return null;
 	const rows = await listPublicChatMessages(db, { userId, sessionId: session.id, limit: 80 });
 	return {
 		sessionId: session.id,
 		sessionKey: session.session_key,
 		updatedAt: session.updated_at,
-		messages: rows.map(toConversationMessage),
+		messages: (rows as PublicChatMessageRow[]).map(toHomeConversationMessage),
 	};
 }
 
@@ -1068,6 +1275,10 @@ export type ChatSessionSummary = {
 	sessionKey: string;
 	updatedAt: string;
 	firstUserMessage: string | null;
+};
+
+export type HomeChatSessionSummary = ChatSessionSummary & {
+	title: string | null;
 };
 
 export async function listProjectChatSessionSummaries(

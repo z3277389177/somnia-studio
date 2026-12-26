@@ -22,12 +22,12 @@ const program = new Command();
 
 program
   .name("tapcanvas-harness")
-  .description("TapCanvas DeepSeek Harness bridge")
+  .description("Somnia Studio 创作引擎 bridge（小 T 执行内核）")
   .version("1.0.0");
 
 program
   .command("serve")
-  .description("启动 DeepSeek Harness HTTP/SSE bridge")
+  .description("启动 Somnia 创作引擎 HTTP/SSE bridge")
   .option("--host <host>", "监听地址", "127.0.0.1")
   .option("--port <port>", "监听端口", "8799")
   .option("--token <token>", "Bridge 鉴权 Token")

@@ -5,6 +5,7 @@ import {
   buildHomeGenerationTaskPayload,
   extractUploadedAssetUrl,
   isHttpAssetUrl,
+  resolveHomeVideoDurations,
   sanitizeReferenceImageUrls,
   selectPreferredModelOption,
 } from './homeComposerModel'
@@ -94,6 +95,43 @@ describe('homeComposerModel', () => {
       aspectRatio: '16:9',
       referenceImageUrls: ['data:image/png;base64,abc123'],
     })).toThrow(/Base64/)
+  })
+
+  it('resolves the home video durations from the selected model catalog and pricing', () => {
+    const durations = [4, 5, 6, 8, 10, 12, 15, 20, 30]
+    const catalogOption: ModelOption = {
+      value: 'muse-video-2.0',
+      label: 'Muse Video 2.0',
+      modelKey: 'muse-video-2.0',
+      meta: {
+        videoOptions: {
+          durationOptions: durations.map((value) => ({ value, label: `${value}s` })),
+          resolutionOptions: [{ value: '720p', label: '720P' }],
+        },
+      },
+      pricing: {
+        cost: 1,
+        enabled: true,
+        specCosts: durations.map((value) => ({ specKey: `video:720p:${value}s`, cost: 1, enabled: true })),
+      },
+    }
+
+    expect(resolveHomeVideoDurations([catalogOption], 'muse-video-2.0')).toEqual(durations)
+
+    const pricedOnly: ModelOption = {
+      ...catalogOption,
+      pricing: {
+        cost: 1,
+        enabled: true,
+        specCosts: [
+          { specKey: 'video:720p:6s', cost: 1, enabled: true },
+          { specKey: 'video:720p:15s', cost: 2, enabled: true },
+        ],
+      },
+    }
+    expect(resolveHomeVideoDurations([pricedOnly], 'muse-video-2.0')).toEqual([6, 15])
+    expect(resolveHomeVideoDurations([], 'muse-video-2.0')).toEqual([6, 10, 15])
+    expect(resolveHomeVideoDurations([{ value: 'muse-video-2.0', label: 'Muse Video 2.0' }], 'muse-video-2.0')).toEqual([6, 10, 15])
   })
 
   it('appends hosted reference URLs when forwarding prompts into canvas', () => {

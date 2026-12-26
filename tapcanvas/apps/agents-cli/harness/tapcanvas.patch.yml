@@ -4,6 +4,9 @@
 
 - id: system-prompt
   config:
+    # 不下发 SDK 自带的身份开场白（You are an AI agent powered by DeepSeek Harness.），
+    # 模型看到的身份只来自 persona 里的 Somnia 小 T 设定。
+    includeHarnessIdentity: false
     persona: !!js process.env.TAPCANVAS_DSH_SYSTEM_PROMPT
 
 - id: llm-pi-ai

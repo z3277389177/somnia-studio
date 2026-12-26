@@ -6,14 +6,9 @@ import { AppError } from "../../middleware/error";
 import type { AppContext } from "../../types";
 import { putResponseToStorage } from "../asset/asset.hosting.stream-upload";
 import {
-	isPixelVaultCdnUrl,
-	resolvePublicMediaTarget,
-	uploadToPixelVault,
-	type PixelVaultConfig,
-} from "../asset/pixelvault.client";
-import {
 	createObjectStorageClientFromConfig,
 	extractObjectStorageObjectKey,
+	resolveObjectStorageConfig,
 	type ObjectStorageConfig,
 } from "../asset/rustfs.client";
 
@@ -29,7 +24,6 @@ type ImageReferenceHostingDependencies = {
 	fetch: typeof fetch;
 	createClient: (config: ObjectStorageConfig) => S3Client;
 	upload: typeof putResponseToStorage;
-	uploadToPixelVault: typeof uploadToPixelVault;
 	randomId: () => string;
 };
 
@@ -37,7 +31,6 @@ const defaultDependencies: ImageReferenceHostingDependencies = {
 	fetch,
 	createClient: createObjectStorageClientFromConfig,
 	upload: putResponseToStorage,
-	uploadToPixelVault,
 	randomId: randomUUID,
 };
 
@@ -201,24 +194,6 @@ function objectStorageReferenceHost(input: {
 	};
 }
 
-function pixelVaultReferenceHost(input: {
-	config: PixelVaultConfig;
-	dependencies: ImageReferenceHostingDependencies;
-}): ReferenceHost {
-	return {
-		canonicalUrl: (sourceUrl) => (isPixelVaultCdnUrl(sourceUrl) ? sourceUrl : null),
-		store: async ({ bytes, contentType }) => {
-			const uploaded = await input.dependencies.uploadToPixelVault({
-				config: input.config,
-				bytes,
-				contentType,
-				filename: `${input.dependencies.randomId()}.${extensionForContentType(contentType)}`,
-			});
-			return uploaded.url;
-		},
-	};
-}
-
 async function hostExternalReference(input: {
 	host: ReferenceHost;
 	sourceUrl: string;
@@ -243,7 +218,7 @@ async function hostExternalReference(input: {
 
 /**
  * Normalizes every image reference before a paid upstream submission. References
- * already on the active public media host (object storage or PixelVault) keep
+ * already on the object storage host keep
  * their bytes and canonical public URL; all other images are downloaded,
  * validated and copied to a new immutable public URL.
  */
@@ -255,9 +230,9 @@ export async function prepareImageReferenceTransport(input: {
 }): Promise<ImageReferenceTransportMapping[]> {
 	const urls = [...new Set(input.urls.map((url) => url.trim()).filter(Boolean))];
 	if (urls.length === 0) return [];
-	const target = resolvePublicMediaTarget(input.c.env);
-	if (!target) {
-		throw new AppError("图片参考资产传输需要对象存储或 PixelVault 配置", {
+	const config = resolveObjectStorageConfig(input.c.env);
+	if (!config) {
+		throw new AppError("图片参考资产传输需要对象存储配置", {
 			status: 500,
 			code: "image_reference_transport_storage_unavailable",
 		});
@@ -266,10 +241,7 @@ export async function prepareImageReferenceTransport(input: {
 		...defaultDependencies,
 		...input.dependencies,
 	};
-	const host =
-		target.kind === "object_storage"
-			? objectStorageReferenceHost({ config: target.config, userId: input.userId, dependencies })
-			: pixelVaultReferenceHost({ config: target.config, dependencies });
+	const host = objectStorageReferenceHost({ config, userId: input.userId, dependencies });
 	const cache = new Map<string, ImageReferenceTransportMapping>();
 	const mappings: ImageReferenceTransportMapping[] = [];
 	for (const rawUrl of urls) {
@@ -291,7 +263,7 @@ export async function prepareImageReferenceTransport(input: {
 				sourceUrl: redactUrlForLog(mapping.sourceUrl),
 				transportUrl: redactUrlForLog(mapping.transportUrl),
 				hosted: mapping.hosted,
-				host: target.kind,
+				host: "object_storage",
 			}),
 		);
 	}

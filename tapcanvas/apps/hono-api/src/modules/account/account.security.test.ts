@@ -3,7 +3,7 @@ import { Prisma } from "@prisma/client";
 import type { AppContext } from "../../types";
 import { AdminNotificationCreateSchema } from "./account.schemas";
 
-const { prisma, getMyTeam, listLikedProjectRows, listOwnedPublishedWorkRows, readAccountSettings } = vi.hoisted(() => ({
+const { prisma, getMyTeam, listLikedProjectRows, listOwnedPublishedWorkRows, readAccountSettings, grantTeamCreditsInTransaction } = vi.hoisted(() => ({
 	prisma: {
 		user_notifications: {
 			updateMany: vi.fn(),
@@ -24,10 +24,12 @@ const { prisma, getMyTeam, listLikedProjectRows, listOwnedPublishedWorkRows, rea
 	listLikedProjectRows: vi.fn(),
 	listOwnedPublishedWorkRows: vi.fn(),
 	readAccountSettings: vi.fn(),
+	grantTeamCreditsInTransaction: vi.fn(),
 }));
 
 vi.mock("../../platform/node/prisma", () => ({ getPrismaClient: () => prisma }));
 vi.mock("../team/team.service", () => ({ getMyTeam }));
+vi.mock("../team/team-credit-batch.service", () => ({ grantTeamCreditsInTransaction }));
 vi.mock("../product/product.service", () => ({ listProductsForCatalog: vi.fn() }));
 vi.mock("./account.settings", () => ({
 	readAccountSettings,
@@ -39,6 +41,7 @@ vi.mock("./account.repo", async (importOriginal) => {
 });
 
 import {
+	getCheckIn,
 	listLikes,
 	listWorks,
 	markNotificationRead,
@@ -265,5 +268,80 @@ describe("account security contracts", () => {
 			checkedInToday: true,
 			balance: 15,
 		});
+	});
+});
+
+describe("daily check-in", () => {
+	const enabledSettings = {
+		configured: true,
+		settings: {
+			checkInEnabled: true,
+			checkInRewardCredits: 20,
+			membershipEnabled: true,
+			sessionTtlDays: 7,
+			maxActiveSessions: 10,
+		},
+	};
+
+	beforeEach(() => {
+		vi.clearAllMocks();
+		prisma.$transaction.mockImplementation(async (run: (tx: unknown) => unknown) => run({}));
+	});
+
+	it("awards the configured 20 credits once and reports an already checked-in day on repeat", async () => {
+		readAccountSettings.mockResolvedValue(enabledSettings);
+		const team = (credits: number) => ({ team: { id: "personal_user-1", credits }, role: "owner", memberCount: 1 });
+		getMyTeam
+			.mockResolvedValueOnce(team(0))
+			.mockResolvedValueOnce(team(20))
+			.mockResolvedValueOnce(team(20))
+			.mockResolvedValueOnce(team(20));
+		const ledger = { id: "ledger-1", created_at: "2026-12-24T02:00:00.000Z" };
+		prisma.team_credit_ledger.findFirst
+			.mockResolvedValueOnce(null)
+			.mockResolvedValueOnce(null)
+			.mockResolvedValue(ledger);
+		prisma.team_credit_ledger.count.mockResolvedValueOnce(0).mockResolvedValue(1);
+
+		await expect(performCheckIn(createContext(), "user-1", { guest: false })).resolves.toMatchObject({
+			awarded: true,
+			checkedInToday: true,
+			rewardCredits: 20,
+			balance: 20,
+			cumulativeDays: 1,
+		});
+		await expect(performCheckIn(createContext(), "user-1", { guest: false })).resolves.toMatchObject({
+			awarded: false,
+			checkedInToday: true,
+			balance: 20,
+		});
+
+		expect(grantTeamCreditsInTransaction).toHaveBeenCalledTimes(1);
+		expect(grantTeamCreditsInTransaction.mock.calls[0][1]).toMatchObject({
+			teamId: "personal_user-1",
+			entryType: "checkin",
+			amount: 20,
+			taskKind: "account_checkin",
+			sourceType: "checkin",
+			sourceKey: expect.stringMatching(/^account-check-in:user-1:\d{4}-\d{2}-\d{2}$/),
+		});
+	});
+
+	it("keeps reporting the feature as unconfigured when no rule has been saved", async () => {
+		readAccountSettings.mockResolvedValue({ configured: false, settings: null, effectiveSessionTtlDays: 7, effectiveMaxActiveSessions: 10 });
+		getMyTeam.mockResolvedValue({ team: { id: "personal_user-1", credits: 0 }, role: "owner", memberCount: 1 });
+		prisma.team_credit_ledger.findFirst.mockResolvedValue(null);
+		prisma.team_credit_ledger.count.mockResolvedValue(0);
+
+		await expect(getCheckIn(createContext(), "user-1", { guest: false })).resolves.toMatchObject({
+			configured: false,
+			enabled: false,
+			checkedInToday: false,
+		});
+		await expect(performCheckIn(createContext(), "user-1", { guest: false })).rejects.toMatchObject({
+			status: 409,
+			code: "check_in_not_configured",
+		});
+		expect(grantTeamCreditsInTransaction).not.toHaveBeenCalled();
 	});
 });

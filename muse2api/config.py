@@ -127,6 +127,19 @@ class Config:
     video_timeout: int = field(default_factory=lambda: int(_env("MUSE2API_VIDEO_TIMEOUT", "600")))
     chat_timeout: int = field(default_factory=lambda: int(_env("MUSE2API_CHAT_TIMEOUT", "300")))
     max_concurrency: int = field(default_factory=lambda: max(1, int(_env("MUSE2API_CONCURRENCY", "8"))))
+    # 账号级连续失败熔断开关（默认开；关掉即恢复旧行为）
+    account_breaker: bool = field(
+        default_factory=lambda: _env("MUSE2API_ACCOUNT_BREAKER", "1").strip() != "0")
+    # 热页面复用（默认开）与空闲回收
+    page_reuse: bool = field(
+        default_factory=lambda: _env("MUSE2API_PAGE_REUSE", "1").strip() != "0")
+    page_idle_ttl: int = field(
+        default_factory=lambda: _env_int("MUSE2API_PAGE_IDLE_TTL", 600, 1))
+    max_hot_pages: int = field(
+        default_factory=lambda: _env_int("MUSE2API_MAX_HOT_PAGES", 4, 1))
+    # 对话独立并发额度，避免媒体任务占满 GEN_LOCK 时对话被堵死
+    chat_concurrency: int = field(
+        default_factory=lambda: _env_int("MUSE2API_CHAT_CONCURRENCY", 1, 1))
 
     # 参考图输入默认只允许调用方直接提供数据和公网 URL。
     # 仅可信单用户部署可显式设为 1 恢复服务器本地文件或私网抓取。

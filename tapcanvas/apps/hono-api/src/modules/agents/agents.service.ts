@@ -250,7 +250,7 @@ const BUILTIN_REPLICATE_SKILL_KEY = "tapcanvas-replicate";
 const BUILTIN_REPLICATE_SKILL_ID = "builtin_tapcanvas_replicate";
 const BUILTIN_REPLICATE_SKILL_SORT_ORDER = -100;
 const BUILTIN_REPLICATE_SKILL_CONTENT = [
-	"你是 TapCanvas 的“复刻/替换”基础能力。",
+	"你是 Somnia Studio 的“复刻/替换”基础能力。",
 	"",
 	"目标：把用户提供的多资产输入（assetInputs）用于图像复刻与主体替换。",
 	"",

@@ -9,6 +9,9 @@ import {
 } from '@tabler/icons-react'
 import type { ProjectFsFolderNode } from '../projects/projectFs'
 
+// 画布分组的根节点在数据里叫「项目」，界面上统一显示为「我的画布」。
+export const CANVAS_ROOT_LABEL = '我的画布'
+
 export type CanvasHubDirectoryBarProps = {
   path: ProjectFsFolderNode[]
   saving: boolean
@@ -98,7 +101,7 @@ export function CanvasHubDirectoryBar({
                     if (dragNodeId && canDrop) void onMoveNode(dragNodeId, folder.id)
                   }}
                 >
-                  {folder.name}
+                  {folder.parentId === null ? CANVAS_ROOT_LABEL : folder.name}
                 </button>
               </React.Fragment>
             )

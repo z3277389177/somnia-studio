@@ -196,8 +196,8 @@ describe('canvas workbench projection', () => {
   it('exposes text results without treating a generation instruction as an agent result', () => {
     const items = projectWorkbench([
       task('plain', { kind: 'text', prompt: '手写剧本' }),
-      task('generated', { kind: 'codex', prompt: '生成剧本', textResults: [{ text: '第一稿' }, { text: '最终稿' }] }),
-      task('pending', { kind: 'codex', prompt: '生成剧本' }),
+      task('generated', { kind: 'text', prompt: '生成剧本', textResults: [{ text: '第一稿' }, { text: '最终稿' }] }),
+      task('pending', { kind: 'videoAnalysis', prompt: '分析剧本' }),
       task('structured', { kind: 'scriptDoc', scriptDoc: { scenes: [{ action: '开门' }] } }),
     ], [])
     expect(items.map((item) => item.hasResult)).toEqual([true, true, false, true])

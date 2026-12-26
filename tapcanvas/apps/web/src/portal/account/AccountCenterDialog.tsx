@@ -604,8 +604,8 @@ export default function AccountCenterDialog({
                 <>
                   <div className="account-works-link">
                     <span>发布作品</span>
-                    <Button variant="subtle" onClick={() => { onClose(); spaNavigate('/home?activity=generations') }}>
-                      查看生成记录 <IconExternalLink size={14} />
+                    <Button variant="subtle" onClick={() => { onClose(); spaNavigate('/assets') }}>
+                      我的资产库 <IconExternalLink size={14} />
                     </Button>
                   </div>
                   <WorksGrid />

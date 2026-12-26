@@ -37,6 +37,7 @@ import {
 } from "../billing/chat-billing";
 import { resetUserConversation } from "../memory/memory.service";
 import {
+	CHAT_TURN_USER_INTERRUPT_REASON,
 	ChatTurnInflightError,
 	anyAbortSignal,
 	buildInflightChatTurnKey,
@@ -2894,7 +2895,8 @@ export async function runAsyncAgentContinuation(
 				),
 			});
 		}
-		await settleChatBilling(c, continuation.userId, billing);
+		if (isBillableChatTurn(response)) await settleChatBilling(c, continuation.userId, billing);
+		else await releaseChatBilling(c, continuation.userId, billing);
 	} catch (error) {
 		if (!bridgeResultReceived) await executionRecorder?.finishFailed(error);
 		let retryScheduled = false;
@@ -2997,6 +2999,22 @@ export function shouldPersistTurn(result: TaskResultDto | null | undefined): boo
 	return result != null;
 }
 
+/**
+ * 回合是否产出有效回复（计费依据，S2 纯函数）：判定失败或逻辑任务失败/取消一律不扣费；
+ * 挂起与待用户输入属于仍在推进的有效回合。
+ */
+export function isBillableChatTurn(response: AgentsChatResponseDto): boolean {
+	const logicalStatus = response.trace?.logicalTaskState?.status;
+	return response.trace?.turnVerdict?.status !== "failed"
+		&& logicalStatus !== "failed"
+		&& logicalStatus !== "cancelled";
+}
+
+/** 在飞登记表的 abort 是否由用户显式中断触发（区别于上游流中断后的系统恢复）。 */
+function isUserChatTurnInterrupt(signal: AbortSignal | undefined): boolean {
+	return signal?.reason instanceof Error && signal.reason.message === CHAT_TURN_USER_INTERRUPT_REASON;
+}
+
 export async function handlePublicAgentsChatRoute(c: AppContext): Promise<Response> {
 	const userId = String(c.get("userId") || "").trim();
 	if (!userId) {
@@ -3085,7 +3103,7 @@ export async function handlePublicAgentsChatRoute(c: AppContext): Promise<Respon
 			);
 		} catch (error) {
 			if (!(error instanceof ChatTurnInflightError)) throw error;
-			await settleChatBilling(c, userId, billing);
+			await releaseChatBilling(c, userId, billing);
 			throw new AppError(error.message, {
 				status: 409,
 				code: error.code,
@@ -3108,7 +3126,7 @@ export async function handlePublicAgentsChatRoute(c: AppContext): Promise<Respon
 			});
 		} catch (error: unknown) {
 			inflight?.release();
-			await settleChatBilling(c, userId, billing);
+			await releaseChatBilling(c, userId, billing);
 			if (isExecutionTraceIdentityAlreadyUsed(error)) {
 				throw publicChatTurnAlreadyExistsError(requestId);
 			}
@@ -3123,7 +3141,7 @@ export async function handlePublicAgentsChatRoute(c: AppContext): Promise<Respon
 		} catch (error: unknown) {
 			await executionRecorder?.finishFailed(error, false);
 			inflight?.release();
-			await settleChatBilling(c, userId, billing);
+			await releaseChatBilling(c, userId, billing);
 			throw error;
 		}
 		// 流响应头必须携带 durable publicTurnId（public-chat-turn:<hash>）而非请求级
@@ -3149,6 +3167,7 @@ export async function handlePublicAgentsChatRoute(c: AppContext): Promise<Respon
 			let activityMarked = false;
 			let lifecycleOwnsCleanup = false;
 			let durableContinuationOwnsActivity = false;
+			let billableTurn = false;
 			// The durable agent turn must outlive an SSE consumer. Once a browser
 			// closes its readable stream, forwarding later progress events is no
 			// longer possible, but that transport fact must not abort the agent,
@@ -3367,6 +3386,7 @@ export async function handlePublicAgentsChatRoute(c: AppContext): Promise<Respon
 					await recordAndWriteClientEvent("done", {
 						reason: resolvePublicChatDoneReason(response.trace?.logicalTaskState?.status),
 					});
+					billableTurn = isBillableChatTurn(response);
 					let publicationContract: AgentsChatPublicationContractV1 | null = null;
 					try {
 						publicationContract = await registerAgentsChatPublication({
@@ -3497,8 +3517,13 @@ export async function handlePublicAgentsChatRoute(c: AppContext): Promise<Respon
 				// 回合结束（正常/异常/断连）：状态栏转为"已结束"。注意 autonomous 子代理可能在本
 				// 前台回合结束后继续跑——它们无独立心跳，故以前台回合生命周期为准；如需覆盖纯后台
 				// 续跑，后续可加 agents-cli→hono 的 agent 生命周期心跳。
-				// 计费结算（回合结束，正常/异常/断连统一处理）：按模型积分单价扣实际、释放多冻。
-				await settleChatBilling(c, userId, billing);
+				// 计费：产出有效回复才按模型单价结算；上游失败、超时、异常与判定失败全额解冻。
+				// 用户主动中断照常结算——模型已按其请求真实执行过。
+				if (billableTurn || isUserChatTurnInterrupt(inflight?.signal)) {
+					await settleChatBilling(c, userId, billing);
+				} else {
+					await releaseChatBilling(c, userId, billing);
+				}
 				if (!durableContinuationOwnsActivity) markChatTurnEnded(activityProjectId);
 			}
 			} finally {
@@ -3507,7 +3532,7 @@ export async function handlePublicAgentsChatRoute(c: AppContext): Promise<Respon
 				if (!lifecycleOwnsCleanup) {
 					inflight?.release();
 					clearHeartbeat();
-					await settleChatBilling(c, userId, billing);
+					await releaseChatBilling(c, userId, billing);
 					if (activityMarked) markChatTurnEnded(activityProjectId);
 				}
 			}
@@ -3527,7 +3552,7 @@ export async function handlePublicAgentsChatRoute(c: AppContext): Promise<Respon
 		);
 	} catch (error) {
 		if (!(error instanceof ChatTurnInflightError)) throw error;
-		await settleChatBilling(c, userId, billing);
+		await releaseChatBilling(c, userId, billing);
 		throw new AppError(error.message, {
 			status: 409,
 			code: error.code,
@@ -3539,6 +3564,7 @@ export async function handlePublicAgentsChatRoute(c: AppContext): Promise<Respon
 			},
 		});
 	}
+	let billableTurn = false;
 	try {
 		const { result, response } = await runPersistedAgentsChatTask({
 			c,
@@ -3548,6 +3574,7 @@ export async function handlePublicAgentsChatRoute(c: AppContext): Promise<Respon
 			taskRequest,
 			abortSignal: anyAbortSignal([c.req.raw.signal, inflight?.signal]),
 		});
+		billableTurn = isBillableChatTurn(response);
 		let publicationContract: AgentsChatPublicationContractV1 | null = null;
 		try {
 			publicationContract = await registerAgentsChatPublication({
@@ -3603,8 +3630,9 @@ export async function handlePublicAgentsChatRoute(c: AppContext): Promise<Respon
 		return c.json(response);
 	} finally {
 		inflight?.release();
-		// 计费结算（含异常路径）：按真实消耗扣实际、释放多冻；零消耗结算 0=全额解冻。
-		await settleChatBilling(c, userId, billing);
+		// 计费：产出有效回复才按模型单价结算；上游失败、超时、异常与判定失败全额解冻。
+		if (billableTurn) await settleChatBilling(c, userId, billing);
+		else await releaseChatBilling(c, userId, billing);
 	}
 }
 

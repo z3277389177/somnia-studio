@@ -14,7 +14,7 @@ const mocks = vi.hoisted(() => ({
 }))
 vi.mock('../../ui/uiStore', () => ({ useUIStore: { getState: () => mocks.ui } }))
 vi.mock('../store', () => ({ useRFStore: { getState: () => mocks.graph, setState: mocks.setGraph } }))
-vi.mock('../../ui/chat/codex/codexCanvasPersistence', () => ({ persistCodexCanvasBeforeDispatch: mocks.persist }))
+vi.mock('../persistence/canvasDispatchSaveBarrier', () => ({ persistCanvasBeforeDispatch: mocks.persist }))
 vi.mock('../../runner/dag', () => ({ runNodeDagToTarget: mocks.run }))
 
 beforeEach(() => {

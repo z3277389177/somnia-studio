@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { StoryboardJobStatusSchema } from "../storyboard/storyboard.schemas";
 
 export const ChapterStatusSchema = z.enum([
 	"draft",
@@ -111,22 +110,6 @@ export const CreateChapterShotSchema = z
 	})
 	.strict();
 
-export const UpdateChapterShotSchema = z
-	.object({
-		title: z.string().trim().max(200).optional(),
-		summary: z.string().trim().max(5000).optional(),
-		status: StoryboardJobStatusSchema.optional(),
-	})
-	.strict()
-	.refine((value) => Object.keys(value).length > 0, {
-		message: "At least one field must be provided",
-	});
-
-export const MoveChapterShotSchema = z
-	.object({
-		direction: z.enum(["up", "down"]),
-	})
-	.strict();
 
 export const ChapterWorkbenchSchema = z
 	.object({

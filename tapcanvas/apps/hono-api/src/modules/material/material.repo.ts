@@ -4,13 +4,10 @@ import { execute, queryAll, queryOne } from "../../db/db";
 import { resolveProjectDataRepoRoot } from "../asset/project-data-root";
 import type { PrismaClient } from "../../types";
 import { computeIdentityKeyBackfill } from "./identity-key";
-import { analyzeMaterialMigration, type MigrationGroup } from "./material-migration-analyzer";
 import type {
 	MaterialAssetDto,
 	MaterialAssetVersionDto,
 	MaterialFolderDto,
-	MaterialImpactResponseDto,
-	MaterialShotRefDto,
 } from "./material.schemas";
 import { MaterialKindSchema } from "./material.schemas";
 
@@ -405,16 +402,6 @@ type MaterialVersionRow = {
 	created_at: string;
 };
 
-type ShotMaterialRefRow = {
-	id: string;
-	owner_id: string;
-	project_id: string;
-	shot_id: string;
-	asset_id: string;
-	asset_version: number;
-	created_at: string;
-	updated_at: string;
-};
 
 type D1Database = PrismaClient;
 
@@ -488,17 +475,6 @@ function toVersionDto(row: MaterialVersionRow): MaterialAssetVersionDto {
 	};
 }
 
-function toShotRefDto(row: ShotMaterialRefRow): MaterialShotRefDto {
-	return {
-		id: row.id,
-		projectId: row.project_id,
-		shotId: row.shot_id,
-		assetId: row.asset_id,
-		assetVersion: Math.max(1, Math.trunc(Number(row.asset_version || 1))),
-		createdAt: row.created_at,
-		updatedAt: row.updated_at,
-	};
-}
 
 export async function ensureMaterialSchema(db: PrismaClient): Promise<void> {
 	if (materialSchemaEnsured) return;
@@ -984,129 +960,6 @@ export async function getMaterialVersionForOwner(
 	return row ? toVersionDto(row) : null;
 }
 
-export async function upsertShotMaterialRef(
-	db: D1Database,
-	input: {
-		id: string;
-		ownerId: string;
-		projectId: string;
-		shotId: string;
-		assetId: string;
-		assetVersion: number;
-		nowIso: string;
-	},
-): Promise<MaterialShotRefDto> {
-	await execute(
-		db,
-		`INSERT INTO shot_material_refs (
-			id, owner_id, project_id, shot_id, asset_id, asset_version, created_at, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT(project_id, shot_id, asset_id) DO UPDATE SET
-			asset_version = excluded.asset_version,
-			updated_at = excluded.updated_at`,
-		[
-			input.id,
-			input.ownerId,
-			input.projectId,
-			input.shotId,
-			input.assetId,
-			input.assetVersion,
-			input.nowIso,
-			input.nowIso,
-		],
-	);
-	const row = await queryOne<ShotMaterialRefRow>(
-		db,
-		`SELECT * FROM shot_material_refs
-		 WHERE owner_id = ? AND project_id = ? AND shot_id = ? AND asset_id = ?
-		 LIMIT 1`,
-		[input.ownerId, input.projectId, input.shotId, input.assetId],
-	);
-	if (!row) throw new Error("Failed to load shot material ref");
-	return toShotRefDto(row);
-}
-
-export async function listImpactedShots(
-	db: D1Database,
-	input: {
-		ownerId: string;
-		projectId: string;
-		assetId?: string;
-	},
-): Promise<MaterialImpactResponseDto> {
-	const rows = input.assetId
-		? await queryAll<{
-				shot_id: string;
-				asset_id: string;
-				asset_version: number;
-				current_version: number;
-			}>(
-				db,
-				`SELECT
-					r.shot_id,
-					r.asset_id,
-					r.asset_version,
-					a.current_version
-				 FROM shot_material_refs r
-				 INNER JOIN material_assets a ON a.id = r.asset_id
-				 WHERE r.owner_id = ? AND r.project_id = ? AND r.asset_id = ?
-				 ORDER BY r.updated_at DESC`,
-				[input.ownerId, input.projectId, input.assetId],
-			)
-		: await queryAll<{
-				shot_id: string;
-				asset_id: string;
-				asset_version: number;
-				current_version: number;
-			}>(
-				db,
-				`SELECT
-					r.shot_id,
-					r.asset_id,
-					r.asset_version,
-					a.current_version
-				 FROM shot_material_refs r
-				 INNER JOIN material_assets a ON a.id = r.asset_id
-				 WHERE r.owner_id = ? AND r.project_id = ?
-				 ORDER BY r.updated_at DESC`,
-				[input.ownerId, input.projectId],
-			);
-	return {
-		projectId: input.projectId,
-		items: rows.map((row) => {
-			const boundVersion = Math.max(1, Math.trunc(Number(row.asset_version || 1)));
-			const currentVersion = Math.max(
-				1,
-				Math.trunc(Number(row.current_version || 1)),
-			);
-			return {
-				shotId: row.shot_id,
-				assetId: row.asset_id,
-				boundVersion,
-				currentVersion,
-				isOutdated: boundVersion < currentVersion,
-			};
-		}),
-	};
-}
-
-export async function listShotMaterialRefs(
-	db: D1Database,
-	input: {
-		ownerId: string;
-		projectId: string;
-		shotId: string;
-	},
-): Promise<MaterialShotRefDto[]> {
-	const rows = await queryAll<ShotMaterialRefRow>(
-		db,
-		`SELECT * FROM shot_material_refs
-		 WHERE owner_id = ? AND project_id = ? AND shot_id = ?
-		 ORDER BY updated_at DESC`,
-		[input.ownerId, input.projectId, input.shotId],
-	);
-	return rows.map(toShotRefDto);
-}
 
 export async function updateMaterialAsset(
 	db: D1Database,
@@ -1242,32 +1095,6 @@ export async function createTeamMaterialAsset(
 	return toMaterialAssetDto(row);
 }
 
-export async function deleteTeamMaterialAsset(
-	db: D1Database,
-	input: {
-		assetId: string;
-		teamId: string;
-	},
-): Promise<void> {
-	const row = await queryOne<MaterialAssetRow>(
-		db,
-		`SELECT * FROM material_assets WHERE id = ? AND team_id = ? LIMIT 1`,
-		[input.assetId, input.teamId],
-	);
-	if (!row) return;
-	await execute(
-		db,
-		`DELETE FROM material_asset_versions WHERE asset_id = ?`,
-		[input.assetId],
-	);
-	await execute(
-		db,
-		`DELETE FROM material_assets WHERE id = ? AND team_id = ?`,
-		[input.assetId, input.teamId],
-	);
-}
-
-// ── Material folders ─────────────────────────────────────────────────────────
 
 export async function createMaterialFolder(
 	db: D1Database,
@@ -1357,29 +1184,6 @@ export async function getMaterialFolderById(
 
 // ── 迁移 dry-run（只读，不变更任何数据）────────────────────────────────────────
 
-export async function dryRunMaterialMigration(
-	db: D1Database,
-	input: { ownerId: string; projectId: string; currentStyleLockId: string | null },
-): Promise<MigrationGroup[]> {
-	const assets = await listMaterialAssets(db, { ownerId: input.ownerId, projectId: input.projectId });
-	return analyzeMaterialMigration({
-		currentStyleLockId: input.currentStyleLockId,
-		assets: assets.map((a) => ({
-			id: a.id,
-			kind: a.kind,
-			name: a.name,
-			updatedAt: a.updatedAt,
-			styleLockId:
-				a.latestVersion && typeof a.latestVersion.data === "object"
-					? (typeof (a.latestVersion.data as Record<string, unknown>).styleLockId === "string"
-						? ((a.latestVersion.data as Record<string, unknown>).styleLockId as string)
-						: null)
-					: null,
-		})),
-	});
-}
-
-// ── 精确 identity_key 回填 ────────────────────────────────────────────────────
 
 export async function backfillIdentityKeys(
 	db: D1Database,

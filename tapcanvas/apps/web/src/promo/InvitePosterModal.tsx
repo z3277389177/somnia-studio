@@ -77,8 +77,8 @@ function buildDefaultPrompt(projects: ProjectDto[], campaign: ReferralCampaignDt
     ? `赠送 ${rewardCredits} 积分`
     : '创作即奖励'
   const subText = firstName
-    ? `我正在用 TapCanvas 制作《${firstName}》，邀您共创`
-    : '邀请好友，一起用 TapCanvas 创作'
+    ? `我正在用 Somnia Studio 制作《${firstName}》，邀您共创`
+    : '邀请好友，一起用 Somnia Studio 创作'
 
   const infoLine = [
     firstName ? `「${firstName}」` : null,
@@ -89,7 +89,7 @@ function buildDefaultPrompt(projects: ProjectDto[], campaign: ReferralCampaignDt
     'Vertical artistic promotional poster, 9:16 ratio, 4K cinematic quality.',
     'VISUAL: Full-bleed breathtaking hero scene — a lone creator standing before an enormous glowing canvas portal in a vast dreamlike cosmos. Swirling galaxies, volumetric light shafts, floating illustrated story panels drifting like stars. Rich deep purples, midnight blues, warm gold highlights. Painterly realism, ultra-detailed, ethereal atmosphere.',
     'TEXT — all text is small, refined, and secondary to the visual. Use elegant thin serif or light-weight sans font throughout:',
-    '  · Top-center: "TapCanvas" in small tasteful lettering.',
+    '  · Top-center: "Somnia Studio" in small tasteful lettering.',
     `  · Lower-middle: one line of small elegant Chinese text — 「${infoLine}」`,
     '  · Do NOT use large bold text anywhere. Let the image speak.',
     'BOTTOM 15%: pure solid black, no illustration — reserved for QR code.',
@@ -158,7 +158,7 @@ async function compositePosterWithQr(posterUrl: string, inviteUrl: string): Prom
   ctx.font = `${labelFontSize}px -apple-system, "PingFang SC", sans-serif`
   ctx.fillStyle = 'rgba(255,255,255,0.6)'
   ctx.textAlign = 'center'
-  ctx.fillText('扫码加入 TapCanvas', canvas.width / 2, by + boxH + labelFontSize + Math.round(canvas.height * 0.008))
+  ctx.fillText('扫码加入 Somnia Studio', canvas.width / 2, by + boxH + labelFontSize + Math.round(canvas.height * 0.008))
 
   return await new Promise<Blob>((resolve, reject) =>
     canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('toBlob failed'))), 'image/png'),

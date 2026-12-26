@@ -18,6 +18,13 @@ setGlobalDispatcher(new Agent({ headersTimeout: 0, bodyTimeout: 0, connectTimeou
 
 const ASYNC_IMAGE_DISPATCH_SWEEP_INTERVAL_MS = 10_000;
 
+// 异步中转后单个任务只做短轮询，可提高并发；环境变量可覆盖。
+function readWorkerConcurrency(): number {
+	const raw = Number(process.env.ASYNC_IMAGE_WORKER_CONCURRENCY);
+	if (!Number.isFinite(raw) || raw <= 0) return 4;
+	return Math.max(1, Math.min(16, Math.floor(raw)));
+}
+
 function createAsyncImageWorkerEnv(): WorkerEnv {
 	if (!String(process.env.DATABASE_URL ?? "").trim()) {
 		throw new Error("DATABASE_URL is required for the async image worker");
@@ -46,7 +53,7 @@ async function main(): Promise<void> {
 			await processAsyncImageTask(env, job.data);
 			console.log("[async-image-worker] job completed", JSON.stringify({ taskId: job.data.taskId }));
 		},
-		{ connection, concurrency: 2, maxStalledCount: 0 },
+		{ connection, concurrency: readWorkerConcurrency(), maxStalledCount: 0 },
 	);
 
 	worker.on("failed", (job, error) => {

@@ -19,12 +19,11 @@ export const CHANGELOG_ENTRIES: readonly [ChangelogEntry, ...ChangelogEntry[]] =
     ],
   },
   {
-    id: '2026-12-08-canvas-perf-and-pixelvault',
+    id: '2026-12-08-canvas-perf',
     date: '2026-12-08',
-    title: '画布渲染性能优化与 PixelVault 媒体托管',
+    title: '画布渲染性能优化',
     changes: [
       '同步画布渲染、连线路由与媒体运行时优化，显著降低大画布拖拽缩放与多视频预览卡顿。',
-      '未配置 S3 对象存储时支持通过 PIXELVAULT_API_KEY 托管 TTS 音频与参考图供上游模型拉取。',
     ],
   },
   {

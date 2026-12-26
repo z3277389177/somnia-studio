@@ -90,16 +90,6 @@ export function buildWorkflowDescriptionContext(input: {
   }
 }
 
-export function buildWorkflowDescriptionPrompt(context: WorkflowDescriptionContext): string {
-  return [
-    '请根据下方真实工作流结构，生成一段供小T进行能力选择的中文 description。',
-    'description 必须简洁、具体地说明：适用场景、需要的本次输入、主要处理过程、最终交付物；不得虚构节点、工具、模型或产物，不要写操作教程。',
-    '当输入契约是 inline_text 时明确说明由小T传入本次源文本；当输入契约是 canvas_group 时明确说明绑定当前画布项目内的源组；当输入契约是 project_context 时明确说明每次运行动态读取当前项目选择与唯一文本来源，不要求小T编造来源组。',
-    '只返回一个 JSON 对象，唯一字段为 description；不要添加 Markdown 围栏、解释或其它字段。',
-    `WorkflowFacts=${JSON.stringify(context)}`,
-  ].join('\n')
-}
-
 export function parseWorkflowDescriptionResponse(value: string): string {
   let parsed: unknown
   try {

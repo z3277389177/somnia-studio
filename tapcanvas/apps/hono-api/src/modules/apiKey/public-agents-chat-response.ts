@@ -12,6 +12,7 @@ import {
 import {
 	appendPublicChatTurnRun,
 	buildPublicChatTurnEntityId,
+	isPublicChatHomeSessionKey,
 	resolveOrCreatePublicChatSession,
 	type PublicChatRunOutcome,
 } from "./public-chat-session.repo";
@@ -392,6 +393,33 @@ function derivePublicChatLedgerScope(input: {
 	};
 }
 
+function normalizeHttpImageUrl(raw: unknown): string {
+	return typeof raw === "string" && /^https?:\/\//i.test(raw.trim()) ? raw.trim() : "";
+}
+
+type HomeChatReferenceAsset = {
+	type: "image";
+	title: null;
+	url: string;
+	thumbnailUrl: null;
+	vendor: null;
+	modelKey: null;
+	taskId: null;
+};
+
+// 首页对话的用户消息保留本轮参考图，刷新后气泡上的缩略图才能恢复。其他作用域不写入：
+// 公开的「制作过程」会把每条消息的 assets 渲染成产物。
+function homeChatReferenceAssets(
+	sessionKey: string,
+	request: AgentsChatRequestDto,
+): HomeChatReferenceAsset[] | undefined {
+	if (!isPublicChatHomeSessionKey(sessionKey) || !Array.isArray(request.referenceImages)) return undefined;
+	const urls = Array.from(new Set(request.referenceImages.map(normalizeHttpImageUrl).filter(Boolean)));
+	return urls.length
+		? urls.map((url) => ({ type: "image", title: null, url, thumbnailUrl: null, vendor: null, modelKey: null, taskId: null }))
+		: undefined;
+}
+
 export async function persistAgentsChatConversationTurn(input: {
 	c: AppContext;
 	userId: string;
@@ -438,6 +466,7 @@ export async function persistAgentsChatConversationTurn(input: {
 			sessionKey,
 			turnId: publicationId,
 			userText,
+			userAssets: userText ? homeChatReferenceAssets(sessionKey, input.requestInput) : undefined,
 			assistantText,
 			assistantAssets: input.response.assets ?? [],
 			assistantExecutionProvenance: input.response.trace?.executionProvenance,

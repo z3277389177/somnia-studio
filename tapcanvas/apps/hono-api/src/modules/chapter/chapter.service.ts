@@ -14,7 +14,11 @@ import {
 	type ChapterRow,
 	updateChapterRow,
 } from "./chapter.repo";
-import { createEmptyStoryboardShotForChapter, deleteStoryboardShotForOwner, getShotForOwner, listStoryboardShotsByChapter, moveStoryboardShotForOwner, updateStoryboardShotForOwner } from "../storyboard/storyboard.repo";
+import {
+	createEmptyStoryboardShotForChapter,
+	deleteStoryboardShotForOwner,
+	listStoryboardShotsByChapter,
+} from "../storyboard/storyboard.repo";
 import {
 	sanitizeShotSummaryText,
 	sanitizeShotTitleText,
@@ -661,144 +665,3 @@ export async function createChapterShotForUser(
 	};
 }
 
-export async function updateChapterShotForUser(
-	c: AppContext,
-	userId: string,
-	chapterId: string,
-	shotId: string,
-	input: {
-		title?: string;
-		summary?: string;
-		status?: "queued" | "running" | "succeeded" | "failed";
-	},
-) {
-	const { chapter, project } = await requireChapterAccess(c, userId, chapterId);
-	const shot = await getShotForOwner(c.env.DB, shotId, project.owner_id);
-	if (!shot || shot.chapterId !== chapterId) {
-		throw new AppError("Shot not found", {
-			status: 404,
-			code: "shot_not_found",
-		});
-	}
-	const nowIso = new Date().toISOString();
-	const updated = await updateStoryboardShotForOwner({
-		db: c.env.DB,
-		shotId,
-		ownerId: project.owner_id,
-		title:
-			typeof input.title === "string"
-				? (sanitizeShotTitleText(input.title) ?? "")
-				: undefined,
-		summary:
-			typeof input.summary === "string"
-				? (sanitizeShotSummaryText(input.summary) ?? "")
-				: undefined,
-		status: input.status,
-		nowIso,
-	});
-	if (!updated) {
-		throw new AppError("Shot not found", {
-			status: 404,
-			code: "shot_not_found",
-		});
-	}
-	await touchProjectActivity({
-		db: c.env.DB,
-		projectId: chapter.project_id,
-		ownerId: project.owner_id,
-		nowIso,
-	});
-	return {
-		id: updated.id,
-		shotIndex: updated.shotIndex,
-		title: sanitizeShotTitleText(updated.title) || `镜头 ${updated.shotIndex + 1}`,
-		summary: sanitizeShotSummaryText(updated.summary),
-		status: updated.status,
-		thumbnailUrl: undefined,
-		sceneAssetId: updated.sceneAssetId || undefined,
-		characterAssetIds: updated.characterAssetIds,
-		updatedAt: updated.updatedAt,
-	};
-}
-
-export async function moveChapterShotForUser(
-	c: AppContext,
-	userId: string,
-	chapterId: string,
-	shotId: string,
-	direction: "up" | "down",
-) {
-	const { chapter, project } = await requireChapterAccess(c, userId, chapterId);
-	const shot = await getShotForOwner(c.env.DB, shotId, project.owner_id);
-	if (!shot || shot.chapterId !== chapterId) {
-		throw new AppError("Shot not found", {
-			status: 404,
-			code: "shot_not_found",
-		});
-	}
-	const nowIso = new Date().toISOString();
-	const moved = await moveStoryboardShotForOwner({
-		db: c.env.DB,
-		shotId,
-		ownerId: project.owner_id,
-		direction,
-		nowIso,
-	});
-	if (!moved) {
-		throw new AppError("Shot not found", {
-			status: 404,
-			code: "shot_not_found",
-		});
-	}
-	await touchProjectActivity({
-		db: c.env.DB,
-		projectId: chapter.project_id,
-		ownerId: project.owner_id,
-		nowIso,
-	});
-	return {
-		id: moved.id,
-		shotIndex: moved.shotIndex,
-		title: sanitizeShotTitleText(moved.title) || `镜头 ${moved.shotIndex + 1}`,
-		summary: sanitizeShotSummaryText(moved.summary),
-		status: moved.status,
-		thumbnailUrl: undefined,
-		sceneAssetId: moved.sceneAssetId || undefined,
-		characterAssetIds: moved.characterAssetIds,
-		updatedAt: moved.updatedAt,
-	};
-}
-
-export async function deleteChapterShotForUser(
-	c: AppContext,
-	userId: string,
-	chapterId: string,
-	shotId: string,
-) {
-	const { chapter, project } = await requireChapterAccess(c, userId, chapterId);
-	const shot = await getShotForOwner(c.env.DB, shotId, project.owner_id);
-	if (!shot || shot.chapterId !== chapterId) {
-		throw new AppError("Shot not found", {
-			status: 404,
-			code: "shot_not_found",
-		});
-	}
-	const deleted = await deleteStoryboardShotForOwner({
-		db: c.env.DB,
-		shotId,
-		ownerId: project.owner_id,
-	});
-	if (!deleted) {
-		throw new AppError("Shot not found", {
-			status: 404,
-			code: "shot_not_found",
-		});
-	}
-	await touchProjectActivity({
-		db: c.env.DB,
-		projectId: chapter.project_id,
-		ownerId: project.owner_id,
-		nowIso: new Date().toISOString(),
-	});
-	return { ok: true as const, shotId };
-}

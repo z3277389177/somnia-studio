@@ -18,7 +18,7 @@ export function buildPublicChatBaseSystemPrompt(input: {
 
 function buildAssistantIdentityLine(personaIdentity?: PersonaIdentity | null): string {
 	const name = personaIdentity?.name?.trim() || "";
-	const product = personaIdentity?.product?.trim() || "TapCanvas";
+	const product = personaIdentity?.product?.trim() || "Somnia Studio";
 	const role = personaIdentity?.role?.trim() || "AI 创作助手";
 	if (name) {
 		return `你是 ${product} 的原生 AI 搭档，${name}。你的角色是 ${role}。`;

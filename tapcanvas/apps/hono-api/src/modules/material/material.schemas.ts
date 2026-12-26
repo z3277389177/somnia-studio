@@ -58,17 +58,6 @@ export const MaterialAssetVersionSchema = z
 	})
 	.strict();
 
-export const MaterialShotRefSchema = z
-	.object({
-		id: z.string(),
-		projectId: z.string(),
-		shotId: z.string(),
-		assetId: z.string(),
-		assetVersion: z.number().int().min(1),
-		createdAt: z.string(),
-		updatedAt: z.string(),
-	})
-	.strict();
 
 export const MaterialFolderSchema = z
 	.object({
@@ -111,12 +100,6 @@ export const CreateMaterialFolderRequestSchema = z
 	})
 	.strict();
 
-export const CreateMaterialVersionRequestSchema = z
-	.object({
-		data: z.record(z.unknown()),
-		note: z.string().max(500).optional(),
-	})
-	.strict();
 
 export const UpdateMaterialAssetRequestSchema = z
 	.object({
@@ -126,44 +109,10 @@ export const UpdateMaterialAssetRequestSchema = z
 	})
 	.strict();
 
-export const UpsertShotMaterialRefsRequestSchema = z
-	.object({
-		projectId: z.string().min(1),
-		shotId: z.string().min(1),
-		refs: z
-			.array(
-				z
-					.object({
-						assetId: z.string().min(1),
-						assetVersion: z.number().int().min(1),
-					})
-					.strict(),
-			)
-			.max(128),
-	})
-	.strict();
-
-export const MaterialImpactItemSchema = z
-	.object({
-		shotId: z.string(),
-		assetId: z.string(),
-		boundVersion: z.number().int().min(1),
-		currentVersion: z.number().int().min(1),
-		isOutdated: z.boolean(),
-	})
-	.strict();
-
-export const MaterialImpactResponseSchema = z
-	.object({
-		projectId: z.string(),
-		items: z.array(MaterialImpactItemSchema),
-	})
-	.strict();
 
 export type MaterialAssetDto = z.infer<typeof MaterialAssetSchema>;
 export type MaterialKind = z.infer<typeof MaterialKindSchema>;
 export type MaterialAssetVersionDto = z.infer<typeof MaterialAssetVersionSchema>;
-export type MaterialShotRefDto = z.infer<typeof MaterialShotRefSchema>;
 export type MaterialFolderDto = z.infer<typeof MaterialFolderSchema>;
 export type CreateMaterialAssetRequest = z.infer<
 	typeof CreateMaterialAssetRequestSchema
@@ -174,11 +123,13 @@ export type CreateTeamMaterialAssetRequest = z.infer<
 export type CreateMaterialFolderRequest = z.infer<
 	typeof CreateMaterialFolderRequestSchema
 >;
+export const CreateMaterialVersionRequestSchema = z
+	.object({
+		data: z.record(z.unknown()),
+		note: z.string().max(500).optional(),
+	})
+
 export type CreateMaterialVersionRequest = z.infer<
 	typeof CreateMaterialVersionRequestSchema
 >;
-export type UpsertShotMaterialRefsRequest = z.infer<
-	typeof UpsertShotMaterialRefsRequestSchema
->;
 export type UpdateMaterialAssetRequest = z.infer<typeof UpdateMaterialAssetRequestSchema>;
-export type MaterialImpactResponseDto = z.infer<typeof MaterialImpactResponseSchema>;

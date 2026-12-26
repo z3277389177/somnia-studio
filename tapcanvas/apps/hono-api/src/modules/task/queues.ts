@@ -16,8 +16,6 @@ export const QUEUE_NAMES = {
   taskPoll: "tapcanvas-task-poll",
   /** ffmpeg/chromium/scenedetect media jobs offloaded from the api container. */
   mediaJobs: "tapcanvas-media-jobs",
-  /** Provider orchestration only; build commands execute inside Vercel Sandbox. */
-  codexRemoteBuild: "tapcanvas-codex-remote-build",
   /** Execute one accepted synchronous image provider call outside the restartable API process. */
   asyncImage: "tapcanvas-async-image",
   /** Resume one durable agents continuation under a bounded worker concurrency. */

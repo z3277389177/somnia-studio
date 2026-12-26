@@ -13,7 +13,7 @@ import { PublicFlowCreateNodeSchema } from "../flow/flow.public.schemas";
 import type { ClipSourceSegment } from "./execution.clip-segmentation";
 import { validateWorkflowToolArguments } from "./execution.json-schema-validator";
 import { clipProductionBlockingFixture } from "./test-fixtures/clip-production-blocking";
-import { globalSequenceFixture } from "./execution.chapter-sequence.fixture";
+import { globalSequenceFixture } from "../../test-utils/execution.chapter-sequence.fixture";
 import { projectChapterSequence } from "./execution.chapter-sequence";
 
 const generationSpec = {

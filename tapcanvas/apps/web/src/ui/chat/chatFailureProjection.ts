@@ -1,5 +1,3 @@
-export type ChatFailureProjectionStatus = 'failed' | 'denied' | 'blocked'
-
 export type DeferredChatToolStep<T> = {
   step: T
   reason: 'recoverable_until_terminal'

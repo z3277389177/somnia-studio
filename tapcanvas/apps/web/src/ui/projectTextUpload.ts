@@ -42,20 +42,6 @@ function readFileExtension(fileName: string): string {
   return lastDot >= 0 ? normalized.slice(lastDot) : ''
 }
 
-function getProjectMaterialAssetContent(asset: ServerAssetDto): string {
-  const data = asset.data
-  if (typeof data !== 'object' || data === null || Array.isArray(data)) return ''
-  const record = data as Record<string, unknown>
-  if (typeof record.content === 'string') return record.content
-  if (typeof record.prompt === 'string') return record.prompt
-  const textResults = record.textResults
-  if (!Array.isArray(textResults) || textResults.length === 0) return ''
-  const lastResult = textResults[textResults.length - 1]
-  if (typeof lastResult !== 'object' || lastResult === null || Array.isArray(lastResult)) return ''
-  const text = Reflect.get(lastResult, 'text')
-  return typeof text === 'string' ? text : ''
-}
-
 function isProjectMaterialAsset(asset: ServerAssetDto): boolean {
   const data = asset.data
   if (typeof data !== 'object' || data === null || Array.isArray(data)) return false
@@ -140,9 +126,4 @@ export async function uploadProjectText(input: UploadProjectTextInput): Promise<
     kind: 'novelDoc',
     job: finished.job,
   }
-}
-
-export function isProjectTextReadyAsset(asset: ServerAssetDto | null): boolean {
-  if (!asset) return false
-  return getProjectMaterialAssetContent(asset).trim().length > 0
 }

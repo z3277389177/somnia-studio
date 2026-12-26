@@ -197,7 +197,7 @@ export function createDirectorDeskHost(deps: DirectorDeskHostDeps): DirectorDesk
     abortRun = null
     profileId = channelId
     transcript += `\n你：${prompt}\nAI：`
-    emitEvent({ type: 'status', text: '已提交给 TapCanvas AI' })
+    emitEvent({ type: 'status', text: '已提交给 Somnia Studio AI' })
     abortRun = deps.runChat({
       prompt,
       modelRequest,
@@ -330,7 +330,7 @@ export function createDirectorDeskHost(deps: DirectorDeskHostDeps): DirectorDesk
       case 'test':
         return deps.channels.length
           ? { ok: true }
-          : { ok: false, error: '系统模型目录为空，请先在 TapCanvas 配置可用模型' }
+          : { ok: false, error: '系统模型目录为空，请先在 Somnia Studio 配置可用模型' }
 
       default:
         return { ok: false, error: `宿主未实现该方法：${call.method}` }

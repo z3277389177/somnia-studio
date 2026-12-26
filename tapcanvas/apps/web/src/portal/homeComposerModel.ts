@@ -1,4 +1,8 @@
 import type { PublicRunTaskRequestDto } from '../api/server'
+import {
+  constrainVideoModelCatalogConfigByPricing,
+  parseVideoModelCatalogConfig,
+} from '../config/modelCatalogMeta'
 import type { ModelOption } from '../config/models'
 
 export type HomeCreationMode = 'chat' | 'image' | 'video' | 'canvas'
@@ -21,39 +25,33 @@ export type HomeQuickChip = Readonly<{
   highlightUpload?: boolean
 }>
 
-export type HomeUploadedReference = Readonly<{
-  id: string
-  url: string
-  name: string
-}>
-
 export const HOME_CREATION_MODES: readonly HomeModeDefinition[] = [
   {
     key: 'chat',
     label: '对话',
     placeholder: '描述你的创意、分镜构思或提问，也可添加参考图一起分析…',
-    preferredModelKeys: ['muse-spark', 'gpt-5', 'gemini', 'claude'],
+    preferredModelKeys: ['muse-spark'],
     fallbackModel: { value: 'muse-spark', label: 'muse-spark' },
   },
   {
     key: 'image',
     label: '生图',
     placeholder: '描述画面主体、光影、材质与构图，添加参考图可保持风格或角色一致…',
-    preferredModelKeys: ['muse-image-2.0', 'muse-image', 'gpt-image', 'flux'],
+    preferredModelKeys: ['muse-image-2.0', 'muse-image'],
     fallbackModel: { value: 'muse-image-2.0', label: 'muse-image-2.0' },
   },
   {
     key: 'video',
     label: '生视频',
     placeholder: '描述镜头运动、角色动作与氛围音效，添加参考图即可发起图生视频…',
-    preferredModelKeys: ['muse-video-2.0', 'muse-video', 'veo', 'kling'],
+    preferredModelKeys: ['muse-video-2.0', 'muse-video'],
     fallbackModel: { value: 'muse-video-2.0', label: 'muse-video-2.0' },
   },
   {
     key: 'canvas',
     label: '进画布',
     placeholder: '输入故事梗概或视觉目标，直接创建无限画布并启动 Agent 协作…',
-    preferredModelKeys: ['muse-spark', 'gpt-5', 'gemini'],
+    preferredModelKeys: ['muse-spark'],
     fallbackModel: { value: 'muse-spark', label: 'muse-spark' },
   },
 ] as const
@@ -93,7 +91,35 @@ export const HOME_QUICK_CHIPS: readonly HomeQuickChip[] = [
 
 export const HOME_IMAGE_ASPECT_RATIOS = ['16:9', '1:1', '9:16', '4:3', '3:4'] as const
 export const HOME_VIDEO_ASPECT_RATIOS = ['16:9', '9:16', '1:1', '4:3', '3:4', '21:9'] as const
-export const HOME_VIDEO_DURATIONS = [6, 10, 15] as const
+// 目录不可用时的兜底时长，与首页兜底视频模型的能力一致。
+export const FALLBACK_HOME_VIDEO_DURATIONS = [6, 10, 15] as const
+
+function findHomeModelOption(options: readonly ModelOption[], selectedValue: string | null | undefined): ModelOption | null {
+  const target = typeof selectedValue === 'string' ? selectedValue.trim().toLowerCase() : ''
+  if (!target) return null
+  return options.find((option) => (
+    [option.value, option.modelKey, option.modelAlias]
+      .some((candidate) => typeof candidate === 'string' && candidate.trim().toLowerCase() === target)
+  )) ?? null
+}
+
+// 首页视频时长以模型目录为唯一事实源；目录不可用时回落到兜底档位。
+export function resolveHomeVideoDurations(
+  options: readonly ModelOption[],
+  selectedValue?: string | null,
+): number[] {
+  const selected = findHomeModelOption(options, selectedValue)
+  const config = selected
+    ? constrainVideoModelCatalogConfigByPricing(parseVideoModelCatalogConfig(selected.meta), selected.pricing)
+    : null
+  const durations = Array.from(new Set(
+    (config?.durationOptions ?? [])
+      .map((option) => Number(option.value))
+      .filter((value) => Number.isFinite(value) && value > 0)
+      .map((value) => Math.trunc(value)),
+  )).sort((a, b) => a - b)
+  return durations.length ? durations : [...FALLBACK_HOME_VIDEO_DURATIONS]
+}
 
 export function getHomeModeDefinition(mode: HomeCreationMode): HomeModeDefinition {
   return HOME_CREATION_MODES.find((item) => item.key === mode) ?? HOME_CREATION_MODES[0]

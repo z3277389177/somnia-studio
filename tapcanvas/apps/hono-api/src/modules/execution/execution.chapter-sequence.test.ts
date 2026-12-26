@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { globalSequenceFixture } from "./execution.chapter-sequence.fixture";
+import { globalSequenceFixture } from "../../test-utils/execution.chapter-sequence.fixture";
 import { bindChapterScriptAuthoringContract, projectChapterSequence } from "./execution.chapter-sequence";
 import { validateWorkflowToolArguments } from "./execution.json-schema-validator";
 

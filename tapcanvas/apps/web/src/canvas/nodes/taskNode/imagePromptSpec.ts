@@ -346,7 +346,3 @@ export function normalizeImagePromptExecutionConfig(config: UnknownRecord): Unkn
         : null),
   }
 }
-
-export function reconcileImagePromptExecutionConfig(config: UnknownRecord): UnknownRecord {
-  return normalizeImagePromptExecutionConfig(config)
-}

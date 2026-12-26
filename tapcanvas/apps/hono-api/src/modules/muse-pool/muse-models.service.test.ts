@@ -142,7 +142,7 @@ describe("muse pool model catalog", () => {
 			supportsReferenceImages: true,
 			supportsImageToImage: true,
 		});
-		expect(result[0]?.meta?.imageOptions?.resolutionOptions).toEqual([{ value: "1K", label: "默认原图" }]);
+		expect(result[0]?.meta?.imageOptions?.resolutionOptions).toEqual([{ value: "1K", label: "原图直出 · 约 250 万像素" }]);
 		expect(result[0]?.meta?.useCases).toEqual(["image_generation", "image_edit", "reference_guided"]);
 	});
 

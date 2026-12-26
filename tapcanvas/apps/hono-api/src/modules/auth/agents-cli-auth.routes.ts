@@ -195,7 +195,7 @@ agentsCliAuthRouter.get("/approve", async (c) => {
 <body>
   <div class="card">
     <h1>授权本机 agents-cli</h1>
-    <p class="muted">当前浏览器已登录 TapCanvas。确认后，该 CLI 会话将获得短期授权，可继续通过 agents-cli 调用画布/生图/视频能力。</p>
+    <p class="muted">当前浏览器已登录 Somnia Studio。确认后，该 CLI 会话将获得短期授权，可继续通过 agents-cli 调用画布/生图/视频能力。</p>
     <p><strong>设备：</strong>${escapeHtml(session.clientName)}</p>
     <p><strong>账号：</strong>${escapeHtml(String(resolved.payload.login || resolved.payload.sub || ""))}</p>
     <p><strong>权限：</strong>${session.scopes.map((scope) => `<span class="scope">${escapeHtml(scope)}</span>`).join("") || "<span class=\"scope\">agents:chat</span>"}</p>
