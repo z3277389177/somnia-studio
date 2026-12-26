@@ -226,7 +226,7 @@ function redactResponse(value: unknown, apiKey: string): unknown {
 	}));
 }
 
-function upstreamError(status: number): AppError {
+function upstreamError(status: number, upstreamDetail?: string): AppError {
 	const known: Record<number, [string, string]> = {
 		400: ["muse_pool_upstream_invalid_request", "Muse 节点拒绝该操作，请检查参数或账号状态"],
 		404: ["muse_pool_upstream_not_found", "Muse 节点未找到该资源"],
@@ -234,19 +234,69 @@ function upstreamError(status: number): AppError {
 		422: ["muse_pool_upstream_validation", "Muse 节点未通过参数校验，请检查提交内容"],
 		429: ["muse_pool_upstream_rate_limited", "Muse 节点请求过于频繁"],
 	};
+	const details = {
+		upstreamStatus: status,
+		...(upstreamDetail ? { upstreamDetail } : {}),
+	};
 	const mapped = known[status];
 	if (mapped) {
-		return new AppError(mapped[1], { status, code: mapped[0] });
+		return new AppError(mapped[1], { status, code: mapped[0], details });
 	}
+	// 401/403 按真实状态码透传（EXP-67，AC-1/RISK-3）：管理面依赖 401 识别
+	// 「转发凭证失效」（如 rotate 后未同步 .env），折算 502 会掩盖根因。
 	const authError = status === 401 || status === 403;
-	return new AppError(authError ? "Muse 节点鉴权或账号会话校验失败" : "Muse 节点操作失败", {
-		status: 502,
-		code: authError ? "muse_pool_upstream_auth" : "muse_pool_upstream_error",
-		details: { upstreamStatus: status },
-	});
+	return new AppError(
+		authError
+			? status === 401
+				? "Muse 节点鉴权失败：转发凭证无效或已轮换，请检查管理 Key 配置"
+				: "Muse 节点拒绝访问：转发凭证无此操作权限"
+			: "Muse 节点操作失败",
+		{
+			status: authError ? status : 502,
+			code: authError ? "muse_pool_upstream_auth" : "muse_pool_upstream_error",
+			details,
+		},
+	);
 }
 
-export async function requestMusePool(node: MusePoolNode, request: MusePoolRequest): Promise<unknown> {
+/** 上游非 2xx 时尽量带回一条脱敏后的原因文本（管理面排障用），读不到就省略。 */
+async function readUpstreamDetail(response: Response, node: MusePoolNode): Promise<string | undefined> {
+	try {
+		const text = (await response.text()).trim();
+		if (!text) return undefined;
+		let detail: unknown = text;
+		try {
+			const body = JSON.parse(text) as { detail?: unknown; message?: unknown };
+			detail = typeof body.detail === "string" && body.detail.trim()
+				? body.detail
+				: typeof body.message === "string" && body.message.trim()
+				? body.message
+				: undefined;
+		} catch {
+			// 非 JSON 响应体保留原始文本（仍会过脱敏）。
+		}
+		if (typeof detail !== "string" || !detail.trim()) return undefined;
+		const redacted = redactResponse(redactResponse(detail, node.adminApiKey), node.apiKey);
+		return typeof redacted === "string" && redacted.trim()
+			? redacted.length > 300 ? `${redacted.slice(0, 300)}…` : redacted
+			: undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+/** 掩码口径（EXP-67 契约）：前 4 + **** + 后 4；不足 8 位整体掩码；空值表示未配置。 */
+export function maskSecretKey(key: string): string {
+	const trimmed = key.trim();
+	if (!trimmed) return "";
+	return trimmed.length >= 8 ? `${trimmed.slice(0, 4)}****${trimmed.slice(-4)}` : "****";
+}
+
+export async function requestMusePool(
+	node: MusePoolNode,
+	request: MusePoolRequest,
+	options?: { beforeRedact?: (payload: Record<string, unknown>) => Record<string, unknown> },
+): Promise<unknown> {
 	const url = new URL(node.baseUrl);
 	url.pathname = `${url.pathname.replace(/\/+$/, "")}/admin${request.path}`;
 	url.search = request.query?.toString() ?? "";
@@ -273,8 +323,7 @@ export async function requestMusePool(node: MusePoolNode, request: MusePoolReque
 	}
 
 	if (!response.ok) {
-		await response.body?.cancel().catch(() => undefined);
-		throw upstreamError(response.status);
+		throw upstreamError(response.status, await readUpstreamDetail(response, node));
 	}
 
 	let payload: unknown;
@@ -288,9 +337,61 @@ export async function requestMusePool(node: MusePoolNode, request: MusePoolReque
 			status: 502, code: "muse_pool_upstream_response",
 		});
 	}
+	// Key 管理面（EXP-67）：beforeRedact 先把上游原始凭证替换为掩码形态——
+	// redactResponse 对 apikey 字段是无条件剔除，事后无法补写。
+	const record = payload as Record<string, unknown>;
+	const prepared = options?.beforeRedact ? options.beforeRedact(record) : record;
 	// 双凭证脱敏：管理响应可能同时含生成 Key（/admin/apikey 接入信息）与转发
 	// 凭证字面值，两把都掩掉。
-	return redactResponse(redactResponse(payload, node.adminApiKey), node.apiKey);
+	return redactResponse(redactResponse(prepared, node.adminApiKey), node.apiKey);
+}
+
+/** GET /admin/apikey 掩码视图：上游返回原始生成 Key，转发层只输出 api_key_masked（契约 §端点 A）。 */
+export async function fetchMusePoolApiKey(node: MusePoolNode): Promise<unknown> {
+	return requestMusePool(node, { method: "GET", path: "/apikey" }, {
+		beforeRedact: (payload) => {
+			const raw = typeof payload.api_key === "string" ? payload.api_key : "";
+			const { api_key: _rawKey, ...rest } = payload;
+			return { ...rest, api_key_masked: maskSecretKey(raw) };
+		},
+	});
+}
+
+/** POST /admin/apikey/rotate：env 管理模式下上游固定 409，这里换成可操作口径（契约 §端点 B）。 */
+export async function rotateMusePoolApiKey(node: MusePoolNode): Promise<unknown> {
+	try {
+		return await requestMusePool(node, { method: "POST", path: "/apikey/rotate" }, {
+			// 成功响应含新旧两把原始 Key（api_key / previous），转发层只保留掩码形态；
+			// 上游 message 属代码内静态文案，复制为 notice（message 键会被脱敏策略折叠）。
+			beforeRedact: (payload) => {
+				const raw = typeof payload.api_key === "string" ? payload.api_key : "";
+				const previous = typeof payload.previous === "string" ? payload.previous : "";
+				const message = typeof payload.message === "string" ? payload.message : "";
+				const { api_key: _rawKey, previous: _prev, message: _msg, ...rest } = payload;
+				return {
+					...rest,
+					api_key_masked: maskSecretKey(raw),
+					previous_masked: maskSecretKey(previous),
+					notice: message ||
+						"新 Key 已在 muse2api 生效；hono 与 worker 侧仍持旧凭证，须更新部署 .env 并按 muse2api/api/3 worker/agents-bridge 六容器一次重建口径重启后恢复",
+				};
+			},
+		});
+	} catch (error) {
+		const details = error instanceof AppError && error.details && typeof error.details === "object"
+			? error.details as { upstreamStatus?: unknown }
+			: undefined;
+		if (error instanceof AppError && details?.upstreamStatus === 409) {
+			// 改造版 rotate 的 409 只有「密钥由部署环境管理」一种语义；通用映射文案
+			// （资源忙）不适用，替换为可操作口径（生成 Key 消费面 = 六容器，契约 §5.3），
+			// 原始原因保留在 details.upstreamDetail。
+			throw new AppError(
+				"密钥由部署环境 .env 统一管理，无法在线轮换：请更新部署 .env 中生成 Key 后，按 muse2api/api/3 worker/agents-bridge 六容器一次重建口径重启生效",
+				{ status: 409, code: "muse_pool_rotate_env_managed", details: error.details },
+			);
+		}
+		throw error;
+	}
 }
 
 function transportError(timeout: AbortSignal): AppError {

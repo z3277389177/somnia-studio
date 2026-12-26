@@ -333,5 +333,71 @@ class BootstrapTests(AdminKeyTestBase):
             shutil.rmtree(base, ignore_errors=True)
 
 
+class RotateApiKeyTests(AdminKeyTestBase):
+    """POST /admin/apikey/rotate 行为（EXP-67 契约：env 管理模式 409 / key-file 模式成功）。
+
+    hono 转发层负责掩码；本文件验证的是 muse2api 自身契约（上游直连形态，
+    响应含原始 Key——掩码断言在 tapcanvas hono 侧测试）。
+    """
+
+    def setUp(self):
+        super().setUp()
+        self._orig_api_key_from_env = app.API_KEY_FROM_ENV
+
+    def tearDown(self):
+        app.API_KEY_FROM_ENV = self._orig_api_key_from_env
+        os.environ.pop("MUSE2API_DOCKER", None)
+        super().tearDown()
+
+    async def test_rotate_requires_admin_credentials(self):
+        res = await self.client.request("POST", "/admin/apikey/rotate",
+                                        headers={"X-API-Key": API_KEY})
+        self.assertEqual(res.status_code, 401)
+        old = app.CFG.api_key
+        self.assertEqual(app.CFG.api_key, old)
+
+    async def test_rotate_returns_409_with_docker_env_guidance(self):
+        # 生产形态：env 注入 + MUSE2API_DOCKER=1（改造版 app.py 的 409 条件）。
+        app.API_KEY_FROM_ENV = True
+        old = app.CFG.api_key
+        with patch.dict(os.environ, {"MUSE2API_DOCKER": "1"}):
+            res = await self.client.request("POST", "/admin/apikey/rotate",
+                                            headers={"X-API-Key": ADMIN_KEY})
+        self.assertEqual(res.status_code, 409)
+        detail = res.json().get("detail", "")
+        self.assertIn(".env", detail)
+        # 六容器口径（EXP-67 契约 §5.3）：生成 Key 消费面 = muse2api/api/3 worker/agents-bridge。
+        self.assertIn("六容器", detail)
+        self.assertIn("agents-bridge", detail)
+        self.assertEqual(app.CFG.api_key, old)  # 运行时 Key 不变
+
+    async def test_rotate_succeeds_and_persists_outside_docker(self):
+        # 非 Docker 形态（裸进程 env 模式）：rotate 可用，写回 <home>/.env 并立即生效。
+        app.API_KEY_FROM_ENV = True
+        old = app.CFG.api_key
+        res = await self.client.request("POST", "/admin/apikey/rotate",
+                                        headers={"X-API-Key": ADMIN_KEY})
+        self.assertEqual(res.status_code, 200)
+        body = res.json()
+        self.assertTrue(body.get("ok"))
+        new_key = body.get("api_key", "")
+        self.assertTrue(new_key.startswith("m2a_"))
+        self.assertNotEqual(new_key, old)
+        self.assertEqual(body.get("previous"), old)
+        self.assertEqual(app.CFG.api_key, new_key)
+        # 非容器形态持久化目标 = <base_dir>/.env（旋转后重启仍生效的依据）。
+        with open(os.path.join(app.CFG.base_dir, ".env"), encoding="utf-8") as f:
+            self.assertIn(f"MUSE2API_KEY={new_key}", f.read())
+
+    async def test_get_apikey_returns_raw_key_for_masking_upstream(self):
+        # 上游直连返回原始 Key（接入信息端点）；hono 转发层负责掩码（api_key_masked）。
+        res = await self.client.request("GET", "/admin/apikey",
+                                        headers={"X-API-Key": ADMIN_KEY})
+        self.assertEqual(res.status_code, 200)
+        body = res.json()
+        self.assertEqual(body.get("api_key"), app.CFG.api_key)
+        self.assertIn("models_url", body)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
