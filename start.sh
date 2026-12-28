@@ -138,13 +138,13 @@ else
   echo "[redis] already running on 127.0.0.1:6379"
 fi
 
-# 3. muse2api (CDP headless browser gateway)
-spawn_detached \
+# 3. muse2api（Hades 纯协议号池引擎：Rust Noise worker 自动拉起，热路径零 Chromium）
+MUSE2API_HOME="$ROOT/muse2api" PYTHONPATH="$ROOT/muse2api/src" spawn_detached \
   muse2api \
   "$ROOT/muse2api" \
   "$ROOT/logs/muse2api.log" \
   "$ROOT/pids/muse2api.pid" \
-  "$ROOT/muse2api/.venv/bin/python" -m uvicorn app:app --host 127.0.0.1 --port 18610
+  "$ROOT/muse2api/.venv/bin/python" -m uvicorn muse2api.app:app --host 127.0.0.1 --port 18610
 wait_http muse2api http://127.0.0.1:18610/healthz 40
 
 # Load TapCanvas env for hono-api / workers

@@ -212,3 +212,16 @@
 - [x] 受影响前后端单测、三端类型检查与构建验证
 - [ ] 合入本地 `dev` 并重启服务做浏览器端到端验收
 - [ ] 发布到公开仓库
+
+
+## 本地主线 muse2api 切换纯协议（CESH-64）
+
+规格见 `spec.md`「本地主线 muse2api 切换纯协议引擎（CESH-64）」。仅提交本地 `dev` 与任务分支，未 `git push`。
+
+- [x] 本地 `dev` 对齐 `origin/main`（旧历史保留为 `dev-legacy-backup`）
+- [x] 备份运行时 `.env` / `accounts.json` 并替换 `muse2api/` 为 Hades 纯协议版（含 `.venv` 与 Rust worker 构建）
+- [x] 同步 `start.sh` / `docker-compose.yml` / `muse2api/Dockerfile` / README / QUICKSTART / `.env.example`
+- [x] 自动配置纯协议 `.env`，迁移 2 个 Muse 账号并完成纯 HTTP 健康验证
+- [x] 管理端 `mail` / `auth` 设置加密写入并发布（含 `/mail/test` 路由顺序修复）
+- [x] 全套服务以用户级 `TMPDIR` 重启，Rust/Python 核心测试与端到端对话冒烟通过
+- [ ] 推送 `origin/main`（按指示暂不推送）

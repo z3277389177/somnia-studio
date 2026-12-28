@@ -10,13 +10,14 @@ import tempfile
 from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT))
 
 
 def import_app(home):
     os.environ.update(MUSE2API_HOME=home, MUSE2API_PROFILE_ROOT=home,
                       MUSE2API_KEY="test-only")
-    spec = importlib.util.spec_from_file_location("muse_media_candidate", ROOT / "app.py")
+    spec = importlib.util.spec_from_file_location("muse_media_candidate", ROOT / "src" / "muse2api" / "app.py")
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
@@ -74,8 +75,8 @@ with tempfile.TemporaryDirectory() as home:
     assert norm(data_url("audio/mp3", MP3))[1] == "audio/mpeg"
     assert norm(data_url("", PDF))[1] == "application/pdf"
     assert norm(base64.b64encode(mp4(3)).decode())[1] == "video/mp4"
-    expect_error(lambda: norm(data_url("text/plain", b"x")), app.MuseGenerationError, "不受支持")
-    expect_error(lambda: norm(data_url("video/mp4", mp4(130))), app.MuseGenerationError, "120 秒")
+    expect_error(lambda: norm(data_url("text/plain", b"x")), app.MuseGenerationError, "Unsupported reference file type")
+    expect_error(lambda: norm(data_url("video/mp4", mp4(130))), app.MuseGenerationError, "120s")
     print("PASS: sniffing, MIME aliases, unsupported types and video duration limit")
 
     req = app.VideoRequest(prompt="x", images=["img"], videos=[{"video_url": "vid"}],
@@ -84,37 +85,32 @@ with tempfile.TemporaryDirectory() as home:
     expect_error(lambda: app._video_references(app.VideoRequest(prompt="x", videos=[{}])),
                  app.HTTPException, "videos[0]")
     expect_error(lambda: app._video_references(app.VideoRequest(
-        prompt="x", images=["a"] * 6, videos=["b"] * 5)), app.HTTPException, "最多 10 个")
+        prompt="x", images=["a"] * 6, videos=["b"] * 5)), app.HTTPException, "Maximum 10 reference files")
 
     prepared = app._prepare_reference_images([
         data_url("image/png", b"png"), data_url("video/mp4", mp4(4)), data_url("audio/wav", WAV)])
     kinds = app._reference_kinds(prepared)
     assert kinds == ["image", "video", "audio"]
     prompt = app.build_video_prompt(req, kinds)
-    assert "1 张图片、1 段视频、1 段音频" in prompt and "第一张" not in prompt
-    assert "附件对照：[图1] / @Image1 是第 1 个附件（图片），[视频1] / @Video1 是第 2 个附件（视频），[音频1] / @Audio1 是第 3 个附件（音频）" in prompt
+    assert "1 image, 1 video, 1 audio clip" in prompt and "first image" not in prompt
+    assert "Attachment map: @Image1 is attachment 1 (image), @Video1 is attachment 2 (video), @Audio1 is attachment 3 (audio clip)" in prompt
     tokens = app.build_video_prompt(app.VideoRequest(prompt="[图2] 走进 [图1]", images=["a", "b"]), ["image", "image"])
-    assert "[图2] / @Image2 是第 2 个附件（图片）" in tokens and "未说明时以第一张" in tokens
+    assert "[图2] / @Image2 is attachment 2 (image)" in tokens and "using the first image as the main starting frame if unspecified" in tokens
     plain = app.build_video_prompt(app.VideoRequest(prompt="x", images=["a", "b"]), ["image", "image"])
-    assert "附件对照" not in plain and "以第一张作为主要起始画面" in plain
+    assert "Attachment map" not in plain and "use the first image as the main starting frame" in plain
     two_videos = app.build_video_prompt(app.VideoRequest(prompt="x", videos=["a", "b"]), ["video", "video"])
-    assert "[视频2] / @Video2 是第 2 个附件（视频）" in two_videos
-    assert "图生视频" not in app.build_video_prompt(app.VideoRequest(prompt="x", videos=["v"], size="16:9"), ["video"])
-    assert "图生视频" in app.build_video_prompt(app.VideoRequest(prompt="x", image="i", size="16:9"))
+    assert "@Video2 is attachment 2 (video)" in two_videos
+    assert "image-to-video" not in app.build_video_prompt(app.VideoRequest(prompt="x", videos=["v"], size="16:9"), ["video"])
+    assert "image-to-video" in app.build_video_prompt(app.VideoRequest(prompt="x", image="i", size="16:9"))
     video_only = app.build_video_prompt(app.VideoRequest(prompt="x", videos=["v"]), ["video"])
-    assert "1 段视频" in video_only and "第一张图片" not in video_only
+    assert "1 video" in video_only and "first image" not in video_only
     image_prompt = app.build_image_prompt(app.ImageRequest(prompt="x", videos=["v"]), ["video"])
-    assert "1 段视频" in image_prompt and "纯净画面" not in image_prompt
-    assert "[视频1] / @Video1 是第 1 个附件（视频）" in image_prompt
+    assert "1 video" in image_prompt and "Clean image requirement" not in image_prompt
+    assert "@Video1 is attachment 1 (video)" in image_prompt
     image_tokens = app.build_image_prompt(app.ImageRequest(prompt="[图1] 穿上 [图2] 的衣服", images=["a", "b"]), ["image", "image"])
-    assert "附件对照：[图1] / @Image1 是第 1 个附件（图片），[图2] / @Image2 是第 2 个附件（图片）" in image_tokens
-    single_token_vid = app.build_video_prompt(app.VideoRequest(prompt="镜头4展示[图1]", images=["a"]), ["image"])
-    assert "[图1] / @Image1 是第 1 个附件（图片）" in single_token_vid and "第一帧参考图" not in single_token_vid
-    assert "直出执行铁律" in single_token_vid
-    single_token_img = app.build_image_prompt(app.ImageRequest(prompt="将 [图1] 置于展台", images=["a"]), ["image"])
-    assert "[图1] / @Image1 是第 1 个附件（图片）" in single_token_img and "【直出要求】" in single_token_img
+    assert "Attachment map: [图1] / @Image1 is attachment 1 (image), [图2] / @Image2 is attachment 2 (image)" in image_tokens
     legacy = app.build_video_prompt(app.VideoRequest(prompt="x", image="i"))
-    assert "第一帧参考图" in legacy
+    assert "strictly as the first frame" in legacy
     print("PASS: ordered media fields, count limit and media-aware prompts")
 
     class FakeForm(dict):
@@ -152,7 +148,7 @@ with tempfile.TemporaryDirectory() as home:
                         prompt="x", **{"async": True})
         assert asyncio.run(app.images_edits(FakeMultipart(form), None)) == {"ok": True}
         assert app._reference_kinds(captured["refs"]) == ["image", "video", "audio"]
-        assert "1 段视频" in captured["prompt"]
+        assert "1 video" in captured["prompt"]
 
         bad = FakeForm({"audio": [FakeUpload(b"x", "text/html")]}, prompt="x", **{"async": True})
         try:

@@ -10,7 +10,7 @@ AI 无限画布、对话、生图与生视频创作中转平台。本仓库为�
 | --- | --- |
 | `tapcanvas/` | 无限画布用户端（`apps/web`，React + TS + Vite）、主后端（`apps/hono-api`，Hono + Prisma + PostgreSQL，直连 Muse 号池）、Agents Bridge（`apps/agents-cli`）、媒体 Worker 与 3D 导演台 |
 | `admin-web/` | 独立管理端（Vue 3 + TS + Element Plus） |
-| `muse2api/` | 基于无头浏览器 CDP 的 Muse 号池反代（headless 形态），提供 OpenAI 兼容接口；管理面由管理端经 header 管理 Key 转发 |
+| `muse2api/` | HadesDev99/muse2api 纯协议版号池反代（Python FastAPI + Rust Noise worker，热路径零 Chromium），提供 OpenAI 兼容接口；管理面由管理端经 header 管理 Key 转发 |
 | `docs/` | 项目级文档（安全审计与清理报告等） |
 | `start.sh` / `status.sh` / `stop.sh` | 本地一键启动、状态查看、停止 |
 
@@ -38,7 +38,7 @@ scripts/docker-deploy.sh down        # 停止（保留数据卷）
 启动前在 `admin-web/` 执行 `pnpm install --frozen-lockfile`。在本地 `tapcanvas/apps/hono-api/.env` 中配置 `MUSE2API_BASE_URL` 和 `MUSE2API_API_KEY`，密钥使用 Muse 服务端 `MUSE2API_KEY` 的配置值；管理面另配 `MUSE2API_ADMIN_KEY`（见下文「muse2api 双 Key 管理面」）。管理端默认通过 Vite 的同源 `/api` 代理访问 Hono。管理端直连 Hono 时，用 `CORS_ALLOWED_ORIGINS` 列出实际启用的管理端来源。
 
 用户端为 `http://localhost:5175`，独立管理端为 `http://localhost:5176`。hono-api 的对话、生图、生视频与模型目录均直连号池，模型启停与积分定价在管理端「模型与定价」中维护，号池账号与接入 Key 在管理端「号池与告警」「服务接入 / Key 管理」中维护。
-管理端「Muse 号池」已适配 HadesDev99/muse2api 纯协议节点（CESH-54）：状态标签按节点 `transport` 显示 `Noise 纯协议` 或 `CDP 浏览器`，账号表兼容熔断列与扩展额度字段；引擎改造保留在独立目录分支 `feat/somnia-hades-upgrade`，当前默认生产 `muse2api/` 未替换。
+管理端「Muse 号池」已适配 HadesDev99/muse2api 纯协议节点（CESH-54）：状态标签按节点 `transport` 显示 `Noise 纯协议` 或 `CDP 浏览器`，账号表兼容熔断列与扩展额度字段。默认生产 `muse2api/` 已于 CESH-64 切换为纯协议引擎（HadesDev99/muse2api v2.1.3 + 双 Key 严格隔离 + 并行取片；`start.sh` 以 `MUSE2API_TRANSPORT=noise` 启动并自动拉起 Rust Noise worker `:18619`，热路径不再启动 Chromium）。
 
 未配置云端对象存储（`OBJECT_STORAGE_PROVIDER`）时，hono-api 在 Node 运行时把上传文件写入本地 `tapcanvas/assets/public/`，由 `GET /assets/local/*` 提供访问；`LOCAL_ASSET_PUBLIC_BASE_URL` 指定写进资产记录的访问前缀。Muse 生图、生视频结果不再尝试上传对象存储，直接由 hono-api 的同源流式代理 `GET /assets/muse/*` 转发号池媒体（支持 Range 拖动播放视频与 `?download=1` 附件下载，绝不向前端暴露 `MUSE2API_API_KEY`）；用户端开发代理与 nginx 都把 `/assets/local`、`/assets/muse` 同源反代到 API。媒体链接有时效，用户端生成结果卡片提供一键下载并提示尽快保存。画布上传音视频与大图走的直传接口（`/assets/upload/presign`、`/commit`）仍要求对象存储。
 
@@ -52,7 +52,7 @@ Agents Bridge 自身的兜底模型网关由 `AGENTS_API_BASE_URL` / `AGENTS_API
 
 ### muse2api 双 Key 管理面
 
-`muse2api` 采用 headless 形态：不再内置管理台页面，管理面由管理端「服务接入 / Key 管理」经 hono-api 转发 `/admin/*`，使用 header 管理 Key 鉴权。
+`muse2api` 在 Somnia 中作为号池服务运行（不依赖其内置管理台页面）：管理面由管理端「服务接入 / Key 管理」经 hono-api 转发 `/admin/*`，使用 header 管理 Key 鉴权。纯协议引擎要求先编译 Rust worker：`(cd muse2api/rust-worker && cargo build --release)`（未编译时自动回退到 Python Noise 层）。
 
 - `MUSE2API_API_KEY`（`m2a_` 前缀）：`/v1/*` 生成接口凭证，hono-api、Agents Bridge 与脚本都走这条路。
 - `MUSE2API_ADMIN_KEY`（`adm_` 前缀）：`/admin/*` 管理面专用凭证，必须与 `MUSE2API_API_KEY` 不同值；`muse2api/.env` 与 `tapcanvas/apps/hono-api/.env` 需配置为同值。未配置时回退校验生成 Key（仅开发/回滚形态，生产请显式配置）。根目录 `.env.example` 已留位，`scripts/docker-deploy.sh init` 会自动生成随机管理 Key。

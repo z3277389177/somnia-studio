@@ -8,10 +8,11 @@ parser=argparse.ArgumentParser()
 parser.add_argument('--source',type=Path,default=Path(__file__).resolve().parents[1])
 parser.add_argument('--probe-only',action='store_true')
 args=parser.parse_args()
+sys.path.insert(0,str(args.source / 'src'))
 sys.path.insert(0,str(args.source))
 with tempfile.TemporaryDirectory(prefix='muse-proxy-status-') as home:
  os.environ.update(MUSE2API_HOME=home,MUSE2API_PROFILE_ROOT=home,MUSE2API_KEY='fixture-only')
- import app
+ from muse2api import app
  original={'server':'socks5://127.0.0.1:1080','username':'fixture','password':'fixture-secret'}
  candidate={'server':'socks5://127.0.0.1:1081','username':'draft','password':'draft-secret'}
  @contextmanager
@@ -39,10 +40,10 @@ with tempfile.TemporaryDirectory(prefix='muse-proxy-status-') as home:
  assert result['tested_saved_proxy'] is True
  assert stored['proxy']==before['proxy'] and stored['ok']==before['ok']
  if args.probe_only:raise SystemExit(0)
- aid=account();before=copy.deepcopy(app.store.get_account(aid));before_bytes=Path(app.CFG.accounts_file).read_bytes()
+ aid=account();before=copy.deepcopy(app.store.get_account(aid));before_rows=app.store._db.execute("SELECT id, payload FROM accounts ORDER BY seq").fetchall()
  result=test(aid,candidate)
  assert not result['tested_saved_proxy'] and app.store.get_account(aid)==before
- assert Path(app.CFG.accounts_file).read_bytes()==before_bytes
+ assert app.store._db.execute("SELECT id, payload FROM accounts ORDER BY seq").fetchall()==before_rows
  record=save(aid,candidate)
  assert record['proxy_status']['proxy_reachable'] and record['proxy_status']['checked_at']
  assert app.store.get_account(aid)['ok'] is None  # transport proof never marks browser health good
@@ -69,8 +70,34 @@ with tempfile.TemporaryDirectory(prefix='muse-proxy-status-') as home:
  assert aid not in app._PROXY_TEST_RECEIPTS
  print('PASS: retesting same route and repeated saves retain status; remove/delete clear receipts')
  aid=account()
+ failed_candidate={'server':'socks5://127.0.0.1:1083','username':'draft','password':'draft-secret'}
  response.status_code=502
- result=test(aid,candidate);record=save(aid,candidate)
+ result=test(aid,failed_candidate);record=save(aid,failed_candidate)
  assert result['proxy_reachable'] is False and record['proxy_status']['proxy_reachable'] is False
  response.status_code=200
  print('PASS: failed tests remain failed after saving; never manufacture a green result')
+
+# Exercise the actual account-row proxy status helper, including empty and failed records.
+import subprocess
+pool_tab=(args.source/'web'/'src'/'components'/'tabs'/'PoolTab.tsx').read_text()
+start=pool_tab.index('export function getProxyStatusMeta(');end=pool_tab.index('\nexport function PoolTab(',start)
+renderer=pool_tab[start:end].replace('export function getProxyStatusMeta(','function getProxyStatusMeta(')
+# Strip TypeScript parameter/return annotations for direct Node execution
+import re
+renderer=re.sub(r'account:\s*Account,\s*tr:\s*\(key:\s*TextKey\)\s*=>\s*string\s*\):\s*\{[^}]+\}\s*\|\s*null','account, tr)',renderer)
+script="const vm=require('node:vm');const renderer="+json.dumps(renderer)+";"+"""
+const cases=[
+ [{}, 'proxy_untested'],
+ [{checked_at:1,proxy_reachable:true}, 'proxy_reachable'],
+ [{checked_at:1,proxy_reachable:false}, 'proxy_failed'],
+ [{checked_at:1,proxy_reachable:null}, 'proxy_unconfirmed']
+];
+for(const [status,key] of cases){
+ const ctx={account:{proxy:{server:'socks5://fixture:1080'},proxy_status:status},tr:k=>k};
+ const value=vm.runInNewContext(renderer+';getProxyStatusMeta(account, tr)',ctx);
+ if(!value || value.label!==key)throw Error('Wrong label: '+key+' got '+JSON.stringify(value));
+}
+console.log('PASS: empty, successful, failed and inconclusive proxy status rendering');
+"""
+done=subprocess.run(['node','-e',script],capture_output=True,text=True)
+print(done.stdout,end='');assert done.returncode==0,done.stderr

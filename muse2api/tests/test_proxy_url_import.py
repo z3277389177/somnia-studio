@@ -3,11 +3,12 @@ import asyncio,copy,hashlib,json,os,sys,tempfile
 from pathlib import Path
 from unittest.mock import patch,Mock
 from contextlib import contextmanager
+sys.path.insert(0,str(Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 with tempfile.TemporaryDirectory() as home:
  os.environ.update(MUSE2API_HOME=home,MUSE2API_PROFILE_ROOT=home,MUSE2API_KEY='fixture-only')
- import app
+ from muse2api import app
  from test_async_images import Client
  examples=[
  ('socks5://fixture:example-password@127.0.0.1:1080','socks5://127.0.0.1:1080','fixture','example-password'),
@@ -25,7 +26,7 @@ with tempfile.TemporaryDirectory() as home:
  a=app.store.add_account({'hatch_sess':'synthetic-cookie'},'fixture')
  app.store.update_account(a['id'],proxy=saved,ok=True,proxy_status={'ok':True,'checked_at':1})
  before=copy.deepcopy(app.store.get_account(a['id']))
- before_bytes=Path(app.CFG.accounts_file).read_bytes()
+ before_rows=app.store._db.execute("SELECT id, payload FROM accounts ORDER BY seq").fetchall()
  @contextmanager
  def fake_proxy(proxy):
   assert proxy['server']=='socks5://127.0.0.1:1081'
@@ -44,7 +45,7 @@ with tempfile.TemporaryDirectory() as home:
    assert session.call_args.kwargs['proxy']=={'server':'socks5://127.0.0.1:1081','username':'draft','password':'draft-secret'}
    assert 'draft-secret' not in json.dumps(result)
    assert app.store.get_account(a['id'])==before
-   assert Path(app.CFG.accounts_file).read_bytes()==before_bytes
+   assert app.store._db.execute("SELECT id, payload FROM accounts ORDER BY seq").fetchall()==before_rows
    print('PASS: unsaved draft test uses entered route, redacts credentials and changes no account bytes')
    r=await client.request('PATCH','/admin/accounts/'+a['id'],json_data=payload)
    assert r.status_code==200,r.body

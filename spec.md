@@ -617,3 +617,18 @@ git revert <模块提交 SHA>
 - web 新增/相关单测：`billing/presentation.test.ts`（4）、`billing/BillingOrdersView.test.tsx`（2）、`portal/HomeThread.test.tsx`（10）、`portal/PortalAccountMenu.test.tsx`（3）、`portal/account/AccountCreditsView.test.ts`（3）全部通过；web `tsc --noEmit` 0 错误；`vite build --mode production` 通过（因 worktree 未装导演台依赖，按既有方式绕过 `prebuild` 导演台构建）。
 - admin-web `vue-tsc --noEmit` 0 错误、`vite build` 通过；hono-api `tsc --noEmit` 与基线一致（存量 130 条，无新增）、`pnpm build` 通过。
 - 未重启本机服务、未做真实支付联调与浏览器端到端验收（按任务边界）。
+
+
+---
+
+## 本地主线 muse2api 切换纯协议引擎（CESH-64）
+
+在本地 `dev`（已对齐 `origin/main` `5f56ba2`）把 `muse2api/` 从旧 CDP 版切换为 HadesDev99/muse2api 纯协议版（`feat/somnia-hades-upgrade @3ff5ff1`），并完成本机配置同步、服务重启与真机冒烟；未推送到公开仓库。
+
+- **分支对齐**：本地旧历史保留为 `dev-legacy-backup`（`3c0a6f1`），`dev` 重置到 `origin/main`（`5f56ba2`）后提交。
+- **引擎替换**：`muse2api/` 同步 bench 全部 214 个跟踪文件（不含 `.git`/`_bench`/`.venv`/`.env`/`data/muse2api.db`/`rust-worker/target`），移除 28 个旧 CDP 文件；重建 `.venv` 依赖并编译 `rust-worker`（`muse-noise-worker`）。`.gitignore` 补齐 `.env*`、`.venv/`、`data/*.db*`、`data/accounts.json*`、`data/profiles/`、`rust-worker/target/` 等忽略项。
+- **启动与部署**：`start.sh` 改为 `PYTHONPATH=src python -m uvicorn muse2api.app:app --host 127.0.0.1 --port 18610`（`MUSE2API_HOME` 指向 `muse2api/`），Rust worker 由应用启动钩子自动拉起（`:18619`）；`muse2api/Dockerfile` 改为 Rust 构建阶段 + Python 运行阶段的多阶段镜像；根 `docker-compose.yml`、`.env.example`、README、QUICKSTART 与 Docker 部署说明同步为纯协议配置（`MUSE2API_TRANSPORT=noise`、`MUSE2API_CONCURRENCY=64`、`MUSE2API_MANAGED_DEPLOYMENT=1`、`MUSE2API_MCP_ENABLED=0`、`MUSE2API_RUST_DOWNLOAD_STREAMS=4` 等）。
+- **存量保护与账号**：备份 `muse2api/.env`、`muse2api/data/accounts.json` 为 `.cdp-backup`（600、未入库）；新 SQLite 号池从旧 `accounts.json` 自动迁移 2 个账号（13 / 12 个 Cookie），纯 HTTP `/test` 验证 `Session valid`。
+- **发信配置同步**：本机 `.env` 的 Resend 通道通过管理员 API 加密写入管理端 `mail` 设置，试发 `ACCEPTED` 后发布；`auth` 的注册/邮箱验证码开关同步发布。修复 `settings.routes.ts` 中 `/mail/test` 被 `/:scope/test` 通配路由吞掉的顺序问题（移到通配路由之前）。
+- **验证**：Rust `cargo test --release` 11 passed；Python `test_admin_key` / `test_account_breaker` / `test_progress_stage` 11 passed；`:18610/readyz` 返回 `transport: noise` / `rust_worker: true` / `browser_running: false` / `accounts: 2`；生成 Key 访问 `/admin/status` 401、管理 Key 200；`:8788/health/ready` 200；管理员登录后 `/admin/muse-pool/status`、`/admin/settings/mail`、`/admin/settings/auth`、`/admin/billing/products` 均 200；经 `:8788` 首页轻量对话 SSE 出字正常（自然提问回复「你好，很高兴见到你！」无重复，单条 assistant 消息）；muse2api 进程 RSS ≈ 88 MB、Rust worker ≈ 11 MB。
+- **边界**：仅提交本地 `dev` 与任务分支，未 `git push`；敏感凭据、Cookie 与 `.env` 均未入库/未输出原文；`ZPAY_CONTROLLED_ACCEPTANCE` 保持关闭。

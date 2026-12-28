@@ -10,11 +10,12 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT))
 HOME = tempfile.TemporaryDirectory(prefix="muse-proxy-routing-")
 os.environ.update(MUSE2API_HOME=HOME.name, MUSE2API_PROFILE_ROOT=HOME.name,
                   MUSE2API_KEY="test-only")
-import app
+from muse2api import app
 import requests
 
 PROXY = {"server": "http://proxy.example:8080", "username": "fixture",
@@ -53,7 +54,7 @@ protected = {k: copy.deepcopy(acc.get(k)) for k in
 seen = []
 def exit_request(session, url, **kwargs):
     assert session.trust_env is False
-    assert url == "https://api.ipify.org?format=json"
+    assert url == "https://api64.ipify.org?format=json"
     assert kwargs["allow_redirects"] is False
     assert "headers" not in kwargs and "cookies" not in kwargs
     assert kwargs["proxies"]["https"].startswith("http://fixture:")
@@ -105,12 +106,18 @@ assert aid not in app.ACCOUNT_POOL.busy_accounts
 assert not hasattr(app.engine._ensure_local(), "proxy_snapshot")
 
 # Quota and account tests use the selected account's exact proxy lease.
+def http_quota_miss(*args, **kwargs):
+    assert aid in app.ACCOUNT_POOL.busy_accounts
+    assert kwargs["proxy"] == PROXY
+    raise app.MuseGenerationError("fallback to browser")
+
 def quota(*args, **kwargs):
     assert aid in app.ACCOUNT_POOL.busy_accounts
     assert app._account_proxy(app.store.get_account(aid)) == PROXY
     assert kwargs["account_id"] == aid
     return {"found": True, "extra_left": "1B tokens left"}
-with patch.object(app.engine, "start"), patch.object(app.engine, "quota", side_effect=quota):
+with patch.object(app.engine, "fetch_quota_http", side_effect=http_quota_miss), \
+     patch.object(app.engine, "start"), patch.object(app.engine, "quota", side_effect=quota):
     assert asyncio.run(app.query_quota(aid))["found"]
 assert aid not in app.ACCOUNT_POOL.busy_accounts
 assert not hasattr(app.engine._ensure_local(), "proxy_snapshot")

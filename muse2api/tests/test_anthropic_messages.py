@@ -12,11 +12,12 @@ import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT))
 HOME = tempfile.TemporaryDirectory(prefix="muse-anthropic-test-")
 os.environ.update(MUSE2API_HOME=HOME.name, MUSE2API_PROFILE_ROOT=HOME.name,
                   MUSE2API_KEY="anthropic-test-key", MUSE2API_AUTO_UPDATE="0")
-import app  # noqa: E402
+from muse2api import app  # noqa: E402
 
 PROMPT = "Say hello"
 REPLY = ["Hello ", "world, ", "你好"]
@@ -204,8 +205,8 @@ class AnthropicMessagesTests(unittest.TestCase):
         self.assertEqual(res["status"], 200)
         prompt = self.captured_prompts[0]
         self.assertIn("Be concise.", prompt)
-        self.assertIn("【调用工具 weather】", prompt)
-        self.assertIn("【工具结果】", prompt)
+        self.assertIn("[Tool Call weather]", prompt)
+        self.assertIn("[Tool Result]", prompt)
         self.assertIn("Sunny 22C", prompt)
         body = json.loads(res["body"])
         self.assertEqual(body["stop_reason"], "end_turn")
@@ -241,7 +242,7 @@ class AnthropicMessagesTests(unittest.TestCase):
         with patch.object(app.store, "pick_account", wraps=app.store.pick_account) as mock_pick:
             res = asyncio.run(asgi_post("/v1/messages", self._payload(), {"x-api-key": "anthropic-test-key"}))
         self.assertEqual(res["status"], 200)
-        mock_pick.assert_called_once_with(rotate=True)
+        mock_pick.assert_called_once_with(rotate=True, record_use=False)
 
     # ---- Streaming tests ----
 
@@ -286,7 +287,7 @@ class AnthropicMessagesTests(unittest.TestCase):
             asgi_post("/v1/messages", self._payload(messages=[]), {"x-api-key": "anthropic-test-key"})
         )
         self.assertEqual(res["status"], 400)
-        self.assertIn("messages 为空", json.loads(res["body"])["error"]["message"])
+        self.assertIn("messages is empty", json.loads(res["body"])["error"]["message"])
 
         res_with_sys = asyncio.run(
             asgi_post(
@@ -296,13 +297,13 @@ class AnthropicMessagesTests(unittest.TestCase):
             )
         )
         self.assertEqual(res_with_sys["status"], 400)
-        self.assertIn("messages 为空", json.loads(res_with_sys["body"])["error"]["message"])
+        self.assertIn("messages is empty", json.loads(res_with_sys["body"])["error"]["message"])
 
     def test_no_available_account_returns_400(self):
         app.store.accounts = []
         res = asyncio.run(asgi_post("/v1/messages", self._payload(), {"x-api-key": "anthropic-test-key"}))
         self.assertEqual(res["status"], 400)
-        self.assertIn("没有可用账号", json.loads(res["body"])["error"]["message"])
+        self.assertIn("No available accounts", json.loads(res["body"])["error"]["message"])
 
     def test_non_stream_upstream_errors(self):
         with patch.object(app, "safe_chat_stream", side_effect=app.MuseAuthError("cookie expired")):

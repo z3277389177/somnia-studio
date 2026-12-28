@@ -21,15 +21,16 @@ import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT))
 HOME = tempfile.TemporaryDirectory(prefix="muse-proxy-test-")
 os.environ.update(MUSE2API_HOME=HOME.name, MUSE2API_PROFILE_ROOT=HOME.name,
                   MUSE2API_KEY="test-only")
-import app
-from config import Config
-from engine import MuseEngine, MuseGenerationError
-from proxy import HTTPProxyRelay, normalize_server, request_proxies
-from store import Store
+from muse2api import app
+from muse2api.config import Config
+from muse2api.engine import MuseEngine, MuseGenerationError
+from muse2api.proxy import HTTPProxyRelay, normalize_server, request_proxies
+from muse2api.store import Store
 
 
 async def request(method, path, body=None):
@@ -286,11 +287,71 @@ def browser_checks():
             assert any(row[0] == "CONNECT" and row[1] == "fixture.invalid:443" for row in fixture.server.seen)
         assert not engine._proxy_relays, "Proxy relays leaked after closing contexts"
         print("PASS: actual Chrome used distinct authenticated HTTP proxies and HTTPS tunnels concurrently")
-        # EXP-68：admin.html UI 已剥离，原 ui_checks（登录会话 + dashboard 表单）随之退役
+        ui_checks(engine)
     finally:
         engine.stop()
         for fixture in fixtures:
             fixture.close()
+
+
+def ui_checks(engine):
+    """Test the actual dashboard form without touching the running installation."""
+    env = dict(os.environ, MUSE2API_CDP_PORT="19312")
+    server = subprocess.Popen([sys.executable, "-m", "uvicorn", "app:app", "--host", "127.0.0.1",
+                               "--port", "18611", "--lifespan", "off"], cwd=ROOT, env=env,
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    page = None
+    try:
+        import urllib.request
+        for _ in range(50):
+            try:
+                urllib.request.urlopen("http://127.0.0.1:18611/healthz", timeout=1).close()
+                break
+            except OSError:
+                time.sleep(0.1)
+        else:
+            raise AssertionError("Temporary UI server did not start")
+        page = engine._open_page()
+        engine.page = page
+        page.send("Page.addScriptToEvaluateOnNewDocument", {"source":
+                  "window.__errors=[];window.addEventListener('error',e=>__errors.push(e.message));"})
+        page.send("Page.navigate", {"url": "http://127.0.0.1:18611/admin?key=test-only"})
+
+        def wait(expression):
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline:
+                if page.js(expression):
+                    return
+                time.sleep(0.1)
+            raise AssertionError("UI condition failed: " + expression)
+
+        wait("typeof accounts !== 'undefined' && accounts.length > 0")
+        page.js("window.testId=accounts.find(a=>!a.proxy).id;openProxy(testId)")
+        for width in (320, 768, 1440):
+            page.send("Emulation.setDeviceMetricsOverride", {"width": width, "height": 900,
+                      "deviceScaleFactor": 1, "mobile": width == 320})
+            assert page.js("$('proxyDialog').open && $('proxyDialog').getBoundingClientRect().width <= innerWidth-30")
+        # Screenshot contains fixture fields only, never real account credentials.
+        screenshot = page.send("Page.captureScreenshot", {"format": "png"})
+        Path("/tmp/muse2api-proxy-dialog.png").write_bytes(base64.b64decode(screenshot["result"]["data"]))
+        page.js("$('proxyMode').value='proxy';updateProxyMode();$('proxyServer').value='http://proxy.example:8080';$('proxyUsername').value='user';"
+                "$('proxyPassword').value='ui-secret-marker';$('proxySave').click()")
+        wait("!$('proxyDialog').open && accounts.find(a=>a.id===testId)?.proxy?.has_password")
+        page.js("openProxy(testId)")
+        assert page.js("$('proxyPassword').value === '' && $('proxyUsername').value === 'user'")
+        page.js("$('proxySave').click()")
+        wait("!$('proxyDialog').open")
+        page.js("openProxy(testId);$('proxyServer').value='https://bad:1080';$('proxySave').click()")
+        wait("$('proxyError').textContent.includes('http://host:port')")
+        page.js("$('proxyDialog').close();openProxy(testId);$('proxyRemove').click()")
+        wait("!$('proxyDialog').open && !accounts.find(a=>a.id===testId).proxy")
+        assert page.js("window.__errors.length === 0"), page.js("window.__errors")
+        print("PASS: dashboard save, password preservation, validation, removal, and modal widths 320/768/1440")
+    finally:
+        if page:
+            engine.close_current_page()
+        server.terminate()
+        server.wait(timeout=10)
 
 
 if __name__ == "__main__":

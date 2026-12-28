@@ -7,4 +7,11 @@ __pycache__
 .env.*
 !.env.example
 tests
+.pytest_cache
+rust-worker/target
+web/node_modules
+web/dist
+desktop
+_bench
 .DS_Store
+.git

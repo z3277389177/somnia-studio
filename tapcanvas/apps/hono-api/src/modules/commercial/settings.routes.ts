@@ -86,6 +86,30 @@ settingsRouter.get("/:scope/runtime", async c => {
 	const { runtimeObservation } = await import("./settings-runtime");
 	return c.json(await runtimeObservation(c, scope));
 });
+// 必须注册在 /:scope/test 之前，否则 /mail/test 会被通配路由吞掉并返回 TEST_ROUTE_INVALID。
+settingsRouter.post("/mail/test", async c => {
+	assertWrite(c); const input = await c.req.json(); const v = await version(c.env.DB, "mail", input.version);
+	const ch = z.enum(["aliyun", "smtp", "resend"]).parse(input.channelId);
+	const user = await queryOne<{ email: string }>(c.env.DB, `SELECT email FROM users u WHERE id=? AND EXISTS (SELECT 1 FROM email_login_codes e WHERE e.email=u.email AND e.used_at IS NOT NULL)`, [c.get("userId")]);
+	if (!user?.email || input.verifiedRecipientId !== c.get("userId")) fail("VERIFIED_RECIPIENT_REQUIRED", "仅可向管理员已验证邮箱试发");
+	await throttleTest(c, "mail");
+	// 草稿试发只选指定通道，恢复现场由请求独立环境保证。
+	const testEnv = { ...c.env };
+	const m = schemas.mail.parse(v.values_json); m.priority = [ch, ...m.priority.filter(id => id !== ch)];
+	for (const id of m.priority) m[id].enabled = id === ch;
+	const { secret } = await import("./settings.service");
+	const values = m[ch];
+	for (const field of ["RESEND_API_KEY", "RESEND_FROM", "SMTP_HOST", "SMTP_FROM", "ALIYUN_EMAIL_ACCESS_KEY_ID", "ALIYUN_EMAIL_FROM"]) testEnv[field] = "";
+	const get = async (field: string) => secret(c.env.DB, c, v.secret_refs[field] || "", "mail", field);
+	if (ch === "resend") { testEnv.RESEND_API_KEY = await get("resend.apiKey"); testEnv.RESEND_FROM = `${values.alias} <${values.from}>`; }
+	if (ch === "smtp") { testEnv.SMTP_HOST = values.host; testEnv.SMTP_PORT = String(values.port); testEnv.SMTP_SECURE = values.secure ? "1" : "0"; testEnv.SMTP_USER = values.user; testEnv.SMTP_PASS = await get("smtp.password"); testEnv.SMTP_FROM = `${values.alias} <${values.from}>`; }
+	if (ch === "aliyun") { testEnv.ALIYUN_EMAIL_ACCESS_KEY_ID = await get("aliyun.accessKeyId"); testEnv.ALIYUN_EMAIL_ACCESS_KEY_SECRET = await get("aliyun.accessKeySecret"); testEnv.ALIYUN_EMAIL_FROM = values.from; testEnv.ALIYUN_EMAIL_FROM_ALIAS = values.alias; }
+	const started = Date.now(); let outcome = "ACCEPTED";
+	try { c.env = testEnv; await sendAuthEmail(c, { to: user.email, subject: "织梦工坊通道测试", text: "这是一封通道测试邮件，不包含验证码。" }); } catch { outcome = "FAILED"; }
+	const id = crypto.randomUUID(); const result = { testId: id, status: outcome, stage: "provider_acceptance", latencyMs: Date.now() - started, checkedAt: new Date().toISOString(), delivered: "UNKNOWN" };
+	await execute(c.env.DB, `INSERT INTO setting_tests(id,scope,version,kind,outcome,safe_result,checked_at) VALUES(?,'mail',?,?,?,?::jsonb,now())`, [id, v.version, ch, outcome, JSON.stringify(result)]);
+	return c.json(result);
+});
 settingsRouter.post("/:scope/test", async c => {
 	assertWrite(c);
 	const scope = scopeOf(c.req.param("scope"));
@@ -156,29 +180,6 @@ settingsRouter.post("/:scope/publish", async c => {
 for (const action of ["rollback", "reset-defaults"] as const) settingsRouter.post(`/:scope/${action}`, async c => {
 	const scope = scopeOf(c.req.param("scope")); const input = await c.req.json();
 	return c.json(await c.env.DB.$transaction(tx => rollbackDraft(tx, c, scope, { baseRevision: input.baseRevision, ...(action === "rollback" ? { sourceVersion: input.sourceVersion } : {}) })), 201);
-});
-settingsRouter.post("/mail/test", async c => {
-	assertWrite(c); const input = await c.req.json(); const v = await version(c.env.DB, "mail", input.version);
-	const ch = z.enum(["aliyun", "smtp", "resend"]).parse(input.channelId);
-	const user = await queryOne<{ email: string }>(c.env.DB, `SELECT email FROM users u WHERE id=? AND EXISTS (SELECT 1 FROM email_login_codes e WHERE e.email=u.email AND e.used_at IS NOT NULL)`, [c.get("userId")]);
-	if (!user?.email || input.verifiedRecipientId !== c.get("userId")) fail("VERIFIED_RECIPIENT_REQUIRED", "仅可向管理员已验证邮箱试发");
-	await throttleTest(c, "mail");
-	// 草稿试发只选指定通道，恢复现场由请求独立环境保证。
-	const testEnv = { ...c.env };
-	const m = schemas.mail.parse(v.values_json); m.priority = [ch, ...m.priority.filter(id => id !== ch)];
-	for (const id of m.priority) m[id].enabled = id === ch;
-	const { secret } = await import("./settings.service");
-	const values = m[ch];
-	for (const field of ["RESEND_API_KEY", "RESEND_FROM", "SMTP_HOST", "SMTP_FROM", "ALIYUN_EMAIL_ACCESS_KEY_ID", "ALIYUN_EMAIL_FROM"]) testEnv[field] = "";
-	const get = async (field: string) => secret(c.env.DB, c, v.secret_refs[field] || "", "mail", field);
-	if (ch === "resend") { testEnv.RESEND_API_KEY = await get("resend.apiKey"); testEnv.RESEND_FROM = `${values.alias} <${values.from}>`; }
-	if (ch === "smtp") { testEnv.SMTP_HOST = values.host; testEnv.SMTP_PORT = String(values.port); testEnv.SMTP_SECURE = values.secure ? "1" : "0"; testEnv.SMTP_USER = values.user; testEnv.SMTP_PASS = await get("smtp.password"); testEnv.SMTP_FROM = `${values.alias} <${values.from}>`; }
-	if (ch === "aliyun") { testEnv.ALIYUN_EMAIL_ACCESS_KEY_ID = await get("aliyun.accessKeyId"); testEnv.ALIYUN_EMAIL_ACCESS_KEY_SECRET = await get("aliyun.accessKeySecret"); testEnv.ALIYUN_EMAIL_FROM = values.from; testEnv.ALIYUN_EMAIL_FROM_ALIAS = values.alias; }
-	const started = Date.now(); let outcome = "ACCEPTED";
-	try { c.env = testEnv; await sendAuthEmail(c, { to: user.email, subject: "织梦工坊通道测试", text: "这是一封通道测试邮件，不包含验证码。" }); } catch { outcome = "FAILED"; }
-	const id = crypto.randomUUID(); const result = { testId: id, status: outcome, stage: "provider_acceptance", latencyMs: Date.now() - started, checkedAt: new Date().toISOString(), delivered: "UNKNOWN" };
-	await execute(c.env.DB, `INSERT INTO setting_tests(id,scope,version,kind,outcome,safe_result,checked_at) VALUES(?,'mail',?,?,?,?::jsonb,now())`, [id, v.version, ch, outcome, JSON.stringify(result)]);
-	return c.json(result);
 });
 export async function throttleTest(c: AppContext, kind: string) {
 	const id = await queryOne<{ n: number }>(c.env.DB, `SELECT count(*) AS n FROM setting_tests WHERE scope=? AND checked_at>now()-interval '1 minute'`, [kind]);

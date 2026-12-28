@@ -14,12 +14,13 @@ import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT))
 HOME = tempfile.TemporaryDirectory(prefix="muse-chat-vision-test-")
 os.environ.update(MUSE2API_HOME=HOME.name, MUSE2API_PROFILE_ROOT=HOME.name,
                   MUSE2API_KEY="vision-test-key", MUSE2API_AUTO_UPDATE="0")
-import app  # noqa: E402
-import engine as engine_module  # noqa: E402
+from muse2api import app  # noqa: E402
+from muse2api import engine as engine_module  # noqa: E402
 
 PNG = base64.b64encode(b"\x89PNG\r\n\x1a\nfixture").decode()
 DATA_URL = "data:image/png;base64," + PNG
@@ -99,7 +100,7 @@ class ChatImageExtractionTests(unittest.TestCase):
         messages = app._responses_messages(req)
         self.assertEqual(app.chat_images(messages), [DATA_URL, HTTP_URL])
         # Placeholders keep the text history coherent for images not re-sent.
-        self.assertIn("[图片]", app._content_text(messages[0].content))
+        self.assertIn("[Image]", app._content_text(messages[0].content))
 
     def test_ignores_non_user_and_malformed_items(self):
         messages = [
@@ -176,7 +177,7 @@ class ChatVisionEndpointTests(unittest.TestCase):
         res = self._post("/v1/chat/completions", self._payload(content))
         self.assertEqual(res["status"], 200, res["body"])
         self.assertEqual(self.calls[0]["images"], [DATA_URL])
-        self.assertIn("[图片]", self.calls[0]["prompt"])
+        self.assertIn("[Image]", self.calls[0]["prompt"])
         self.assertIn("这张图里有什么？", self.calls[0]["prompt"])
 
     def test_http_url_is_downloaded_and_normalized(self):
@@ -216,7 +217,7 @@ class ChatVisionEndpointTests(unittest.TestCase):
         res = self._post("/v1/chat/completions", self._payload(
             [{"type": "image_url", "image_url": {"url": "data:text/plain;base64,aGVsbG8="}}]))
         self.assertEqual(res["status"], 400)
-        self.assertIn("不受支持", json.loads(res["body"])["error"]["message"])
+        self.assertIn("Unsupported reference file type", json.loads(res["body"])["error"]["message"])
         self.assertEqual(self.calls, [])
 
     def test_oversized_image_is_rejected(self):
@@ -225,7 +226,7 @@ class ChatVisionEndpointTests(unittest.TestCase):
             res = self._post("/v1/chat/completions", self._payload(
                 [{"type": "image_url", "image_url": {"url": payload}}]))
         self.assertEqual(res["status"], 400)
-        self.assertIn("单个参考素材超过", json.loads(res["body"])["error"]["message"])
+        self.assertIn("Reference file exceeds", json.loads(res["body"])["error"]["message"])
         self.assertEqual(self.calls, [])
 
 

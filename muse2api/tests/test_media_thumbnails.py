@@ -1,10 +1,4 @@
-"""Offline HTTP and FFmpeg regression: previews must never download originals.
-
-EXP-68: the /admin/media* management endpoints were removed with the UI;
-this suite now covers only the kept /v1/media/{name}(+thumbnail) surface —
-lazy JPEG generation, cache reuse, mtime invalidation, failure modes and
-Range requests.
-"""
+"""Offline HTTP and FFmpeg regression: previews must never download originals."""
 import asyncio
 import importlib
 import os
@@ -16,8 +10,9 @@ import tempfile
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT))
-from _asgi_client import Client
+from test_media_delete import Client
 
 
 async def main():
@@ -25,8 +20,8 @@ async def main():
     with tempfile.TemporaryDirectory(prefix="muse-thumbnails-") as tmp:
         os.environ["MUSE2API_HOME"] = tmp
         os.environ["MUSE2API_KEY"] = "fixture-only"
-        module = importlib.import_module("app")
-        import thumbnails
+        module = importlib.import_module("muse2api.app")
+        from muse2api import thumbnails
         media = Path(module.CFG.media_dir)
         cache = Path(tmp) / "data" / "thumbnails"
         name = "preview #1.mp4"
@@ -39,6 +34,14 @@ async def main():
         original = source.read_bytes()
         path = f"/v1/media/{name}/thumbnail"
         async with Client(module.app, {"Authorization": "Bearer fixture-only"}) as client:
+            # Listing only stats files, and never starts a decoder.
+            with patch.object(thumbnails.subprocess, "run", side_effect=AssertionError("eager decode")):
+                listed = (await client.get("/admin/media")).json()
+            item = listed["media"][0]
+            assert listed["count"] == 1 and item["kind"] == "video"
+            assert "preview%20%231.mp4/thumbnail?v=" in item["thumbnail_url"]
+            assert not cache.exists()
+
             # Concurrent requests share one generation; repeats reuse the JPEG.
             with patch.object(thumbnails.subprocess, "run", wraps=subprocess.run) as run:
                 responses = await asyncio.gather(*(client.get(path) for _ in range(5)))
@@ -49,10 +52,13 @@ async def main():
                 assert run.call_count == 1
                 # Replacing an existing video must invalidate both URL and cache.
                 source.write_bytes(original)
+                changed = (await client.get("/admin/media")).json()["media"][0]
+                assert changed["thumbnail_url"] != item["thumbnail_url"]
                 assert (await client.get(path)).status_code == 200
                 assert run.call_count == 2
             assert len(list(cache.glob("*.jpg"))) == 1
             assert source.read_bytes() == original
+            assert (await client.get("/admin/media")).json()["count"] == 1
 
             # Unsupported/missing/broken files never fall back to video bytes.
             (media / "broken.mp4").write_bytes(b"not a video")
@@ -72,18 +78,14 @@ async def main():
             # The original endpoint still supports ranges, only requested on play.
             result = await client.get(f"/v1/media/{name}", headers={"Range": "bytes=0-31"})
             assert result.status_code == 206 and result.body == original[:32]
-
-            # EXP-68：管理端点已退役（404）；源文件删除后缓存缩略图随 retention
-            # 清理路径回收（test_media_retention.py 覆盖），HTTP 侧只验证 404。
-            assert (await client.get("/admin/media")).status_code == 404
-            assert (await client.post("/admin/media/delete", json_data={"names": [name]})).status_code == 404
-            assert (await client.delete(f"/admin/media/{name}")).status_code == 404
-            source.unlink()
-            from thumbnails import clear_thumbnail
-            clear_thumbnail(str(cache), name)
+            result = await client.post("/admin/media/delete", json_data={"names": [name]})
+            assert result.json()["removed"] == 1 and not list(cache.glob("*.jpg"))
             assert (await client.get(path)).status_code == 404
+            source.write_bytes(original)
+            assert (await client.get(path)).status_code == 200
+            assert (await client.delete(f"/admin/media/{name}")).status_code == 200
             assert not list(cache.glob("*.jpg"))
-    print("PASS: lazy JPEG/cache/concurrency/invalidation, failures, ranges, removed admin surface 404")
+    print("PASS: lazy list, JPEG/cache/concurrency/invalidation, failures, ranges and deletion")
 
 
 if __name__ == "__main__":

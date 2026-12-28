@@ -9,11 +9,12 @@ from unittest.mock import patch
 
 # 确保导入当前目录下的 muse2api
 root = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(root / "src"))
 sys.path.insert(0, str(root))
 
-import app
-from config import Config
-from store import Store
+from muse2api import app
+from muse2api.config import Config
+from muse2api.store import Store
 
 
 def test_concurrency_lock():
@@ -118,7 +119,7 @@ def test_parallel_generation_simulation():
         return {"filename": f"{account_id}.png", "size": 1234, "kind": expect}
 
     try:
-        with patch("store._write", lambda *a, **k: None), \
+        with patch("muse2api.store._write", lambda *a, **k: None), \
              patch.object(app.store, "mark", lambda *a, **k: None), \
              patch.object(app.engine, "start", return_value=None), \
              patch.object(app.engine, "generate", side_effect=fake_generate), \
@@ -148,8 +149,49 @@ def test_parallel_generation_simulation():
     print("PASS: test_parallel_generation_simulation")
 
 
+def test_concurrency_lock_dynamic_limit():
+    lock = app.ConcurrencyLock(limit=1)
+    assert lock.acquire(timeout=0.1)
+    assert not lock.acquire(blocking=False)
+
+    woke = threading.Event()
+    def waiter():
+        if lock.acquire(timeout=2.0):
+            woke.set()
+            time.sleep(0.05)
+            lock.release()
+
+    t = threading.Thread(target=waiter, daemon=True)
+    t.start()
+    time.sleep(0.05)
+    assert not woke.is_set()
+
+    # Raising limit wakes blocked waiters immediately
+    lock.set_limit(3)
+    assert woke.wait(timeout=1.0)
+    t.join(timeout=1.0)
+
+    # Acquire 2 more slots while 1 is held, then shrink limit below active count
+    assert lock.acquire(blocking=False)
+    assert lock.acquire(blocking=False)
+    assert not lock.acquire(blocking=False)
+
+    lock.set_limit(1)
+    assert not lock.acquire(blocking=False)
+    lock.release()
+    assert not lock.acquire(blocking=False)
+    lock.release()
+    assert not lock.acquire(blocking=False)
+    lock.release()
+    assert not lock.locked()
+    assert lock.acquire(blocking=False)
+    lock.release()
+    print("PASS: test_concurrency_lock_dynamic_limit")
+
+
 if __name__ == "__main__":
     test_concurrency_lock()
+    test_concurrency_lock_dynamic_limit()
     test_account_pool_manager()
     test_parallel_generation_simulation()
     print("ALL CONCURRENCY TESTS PASSED!")

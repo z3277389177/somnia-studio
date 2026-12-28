@@ -1,0 +1,916 @@
+import { useCallback, useEffect, useState, type ReactNode } from "react"
+import {
+  Bot,
+  ChevronDown,
+  ChevronRight,
+  Copy,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Lock,
+  RefreshCw,
+  SlidersHorizontal,
+} from "lucide-react"
+import { toast } from "sonner"
+import type { ConfirmState } from "@/components/ConfirmDialog"
+import { InfoHint } from "@/components/InfoHint"
+import { TunnelCard } from "@/components/TunnelCard"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Switch } from "@/components/ui/switch"
+import type { ApiFn } from "@/lib/api"
+import type { TextKey } from "@/lib/i18n"
+import { usePersistedState } from "@/lib/storage"
+import type {
+  GenerationQueueSettings,
+  Lang,
+  RuntimeSettings,
+  StatusConfig,
+  TunnelStatus,
+} from "@/lib/types"
+import { cn, copyToClipboard, maskApiKey } from "@/lib/utils"
+
+interface SettingsTabProps {
+  baseUrl: string
+  realApiKey: string
+  passwordConfigured: boolean
+  queueSettings: GenerationQueueSettings | null
+  runtimeSettings: RuntimeSettings | null
+  statusConfig: StatusConfig | null
+  maxConcurrency?: number
+  tunnel: TunnelStatus | null
+  lang: Lang
+  api: ApiFn
+  tr: (key: TextKey, vars?: Record<string, string | number>) => string
+  onKeyRotated: (newKey: string) => void
+  onPasswordChanged: () => void
+  onRuntimeSaved: (next: RuntimeSettings, nextBaseUrl?: string) => void
+  onQueueSaved: () => Promise<void> | void
+  onTunnelChange: (next: TunnelStatus) => void
+  onConfirm: (cfg: ConfirmState) => void
+  onCopyDiagnostics?: () => Promise<void> | void
+}
+
+type SectionId = "tunnel" | "chat" | "conn" | "auth" | "runtime"
+
+interface CollapsibleCardProps {
+  id: SectionId
+  open: boolean
+  onToggle: () => void
+  icon: ReactNode
+  title: string
+  hint?: string
+  badges?: ReactNode
+  className?: string
+  children: ReactNode
+}
+
+function CollapsibleCard({
+  id,
+  open,
+  onToggle,
+  icon,
+  title,
+  hint,
+  badges,
+  className,
+  children,
+}: CollapsibleCardProps) {
+  return (
+    <Card
+      className={cn(!open && "gap-0 py-3.5", className)}
+      data-testid={`settings-card-${id}`}
+    >
+      <CardHeader
+        role="button"
+        tabIndex={0}
+        aria-expanded={open}
+        data-testid={`collapse-toggle-${id}`}
+        onClick={(e) => {
+          if ((e.target as HTMLElement).closest("button, a, input")) return
+          onToggle()
+        }}
+        onKeyDown={(e) => {
+          if (e.target !== e.currentTarget) return
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault()
+            onToggle()
+          }
+        }}
+        className="group flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between cursor-pointer select-none"
+      >
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
+          <div className="inline-flex items-center gap-2 text-left">
+            {open ? (
+              <ChevronDown className="size-4 text-muted-foreground transition-colors group-hover:text-foreground shrink-0" />
+            ) : (
+              <ChevronRight className="size-4 text-muted-foreground transition-colors group-hover:text-foreground shrink-0" />
+            )}
+            <CardTitle className="flex items-center gap-2">
+              {icon}
+              <span>{title}</span>
+            </CardTitle>
+          </div>
+          {hint && <InfoHint text={hint} />}
+        </div>
+
+        {badges && <div className="flex flex-wrap items-center gap-1.5">{badges}</div>}
+      </CardHeader>
+
+      {open && <CardContent>{children}</CardContent>}
+    </Card>
+  )
+}
+
+function isCollapseRecord(val: unknown): val is Record<string, boolean> {
+  if (!val || typeof val !== "object" || Array.isArray(val)) return false
+  return Object.values(val as Record<string, unknown>).every((v) => typeof v === "boolean")
+}
+
+export function SettingsTab({
+  baseUrl,
+  realApiKey,
+  passwordConfigured,
+  queueSettings,
+  runtimeSettings,
+  statusConfig,
+  maxConcurrency,
+  tunnel,
+  lang,
+  api,
+  tr,
+  onKeyRotated,
+  onPasswordChanged,
+  onRuntimeSaved,
+  onQueueSaved,
+  onTunnelChange,
+  onConfirm,
+  onCopyDiagnostics,
+}: SettingsTabProps) {
+  const [collapseMap, setCollapseMap] = usePersistedState<Record<string, boolean>>(
+    "muse2api_settings_collapse",
+    {},
+    isCollapseRecord
+  )
+  const [showKey, setShowKey] = useState(false)
+  const [savingSwitches, setSavingSwitches] = useState<Record<string, boolean>>({})
+  const [savingRuntimeForm, setSavingRuntimeForm] = useState(false)
+  const [savingPublicBase, setSavingPublicBase] = useState(false)
+
+  const eff: RuntimeSettings & { max_concurrency: number } = {
+    tool_protocol: runtimeSettings?.tool_protocol ?? false,
+    stream_reasoning: runtimeSettings?.stream_reasoning ?? true,
+    thread_cache_enabled: runtimeSettings?.thread_cache_enabled ?? true,
+    auto_delete_threads: runtimeSettings?.auto_delete_threads ?? true,
+    mcp_enabled: runtimeSettings?.mcp_enabled ?? true,
+    rtk_compress_enabled: runtimeSettings?.rtk_compress_enabled ?? true,
+    estimate_usage: runtimeSettings?.estimate_usage ?? false,
+    queue_timeout: runtimeSettings?.queue_timeout ?? queueSettings?.queue_timeout ?? 3600,
+    max_concurrency: runtimeSettings?.max_concurrency ?? maxConcurrency ?? 8,
+    image_timeout: runtimeSettings?.image_timeout ?? statusConfig?.image_timeout ?? 240,
+    video_timeout: runtimeSettings?.video_timeout ?? statusConfig?.video_timeout ?? 600,
+    chat_timeout: runtimeSettings?.chat_timeout ?? statusConfig?.chat_timeout ?? 300,
+    video_hedge: runtimeSettings?.video_hedge ?? false,
+    busy_retries: runtimeSettings?.busy_retries ?? 3,
+    keepalive_disabled_accounts: runtimeSettings?.keepalive_disabled_accounts ?? false,
+    media_retention_days: runtimeSettings?.media_retention_days ?? 0,
+    max_tasks: runtimeSettings?.max_tasks ?? 500,
+    public_base: runtimeSettings?.public_base ?? "",
+  }
+
+  const [publicBaseInput, setPublicBaseInput] = useState(eff.public_base)
+  const [queueTimeout, setQueueTimeout] = useState(String(eff.queue_timeout))
+  const [maxConcurrencyInput, setMaxConcurrencyInput] = useState(String(eff.max_concurrency))
+  const [imageTimeout, setImageTimeout] = useState(String(eff.image_timeout))
+  const [videoTimeout, setVideoTimeout] = useState(String(eff.video_timeout))
+  const [chatTimeout, setChatTimeout] = useState(String(eff.chat_timeout))
+  const [mediaRetention, setMediaRetention] = useState(String(eff.media_retention_days))
+  const [maxTasksInput, setMaxTasksInput] = useState(String(eff.max_tasks))
+  const [busyRetriesInput, setBusyRetriesInput] = useState(String(eff.busy_retries))
+
+  const [currentPw, setCurrentPw] = useState("")
+  const [newPw, setNewPw] = useState("")
+  const [confirmPw, setConfirmPw] = useState("")
+  const [savingPw, setSavingPw] = useState(false)
+
+  useEffect(() => {
+    setPublicBaseInput(eff.public_base)
+  }, [eff.public_base])
+
+  useEffect(() => {
+    setQueueTimeout(String(eff.queue_timeout))
+  }, [eff.queue_timeout])
+
+  useEffect(() => {
+    setMaxConcurrencyInput(String(eff.max_concurrency))
+    setImageTimeout(String(eff.image_timeout))
+    setVideoTimeout(String(eff.video_timeout))
+    setChatTimeout(String(eff.chat_timeout))
+    setMediaRetention(String(eff.media_retention_days))
+    setMaxTasksInput(String(eff.max_tasks))
+    setBusyRetriesInput(String(eff.busy_retries))
+  }, [
+    eff.max_concurrency,
+    eff.image_timeout,
+    eff.video_timeout,
+    eff.chat_timeout,
+    eff.media_retention_days,
+    eff.max_tasks,
+    eff.busy_retries,
+  ])
+
+  const tunnelActiveOrError = Boolean(
+    tunnel &&
+      ((tunnel.status && tunnel.status !== "stopped") ||
+        tunnel.cf_login_status === "waiting" ||
+        tunnel.cf_login_status === "downloading")
+  )
+
+  const isSectionOpen = (id: SectionId, smartDefault: boolean): boolean => {
+    if (typeof collapseMap[id] === "boolean") return collapseMap[id]
+    return smartDefault
+  }
+
+  const setSectionOpen = useCallback(
+    (id: SectionId, nextOpen: boolean) => {
+      setCollapseMap((prev) => ({ ...prev, [id]: nextOpen }))
+    },
+    [setCollapseMap]
+  )
+
+  const handleTunnelOpenChange = useCallback(
+    (nextOpen: boolean) => setSectionOpen("tunnel", nextOpen),
+    [setSectionOpen]
+  )
+
+  const effectiveBase = baseUrl || `${window.location.origin}/v1`
+
+  const copy = (val: string) => {
+    void copyToClipboard(val)
+      .then(() => toast.success(tr("toast_copied")))
+      .catch(() => toast.error(tr("toast_copy_fail")))
+  }
+
+  const patchRuntimeSetting = async (
+    patch: Partial<RuntimeSettings>,
+    keyName?: string
+  ): Promise<RuntimeSettings | null> => {
+    if (keyName) setSavingSwitches((prev) => ({ ...prev, [keyName]: true }))
+    try {
+      const r = await api<{ ok?: boolean; settings?: RuntimeSettings; base_url?: string }>(
+        "/admin/runtime-settings",
+        {
+          method: "PUT",
+          body: patch,
+        }
+      )
+      const resolved = r.settings ?? { ...eff, ...patch }
+      onRuntimeSaved(resolved, r.base_url)
+      toast.success(tr("toast_settings_saved"))
+      return resolved
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Error")
+      return null
+    } finally {
+      if (keyName) {
+        setSavingSwitches((prev) => {
+          const next = { ...prev }
+          delete next[keyName]
+          return next
+        })
+      }
+    }
+  }
+
+  const handleSavePublicBase = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setSavingPublicBase(true)
+    try {
+      const saved = await patchRuntimeSetting({ public_base: publicBaseInput.trim() })
+      if (saved) setPublicBaseInput(saved.public_base)
+    } finally {
+      setSavingPublicBase(false)
+    }
+  }
+
+  const handleSaveRuntimeNumbers = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setSavingRuntimeForm(true)
+    try {
+      const nextQueue = Number(queueTimeout)
+      if (runtimeSettings) {
+        const body: Partial<RuntimeSettings> = {}
+        if (nextQueue !== eff.queue_timeout) body.queue_timeout = nextQueue
+        if (Number(maxConcurrencyInput) !== eff.max_concurrency) {
+          body.max_concurrency = Number(maxConcurrencyInput)
+        }
+        if (Number(imageTimeout) !== eff.image_timeout) body.image_timeout = Number(imageTimeout)
+        if (Number(videoTimeout) !== eff.video_timeout) body.video_timeout = Number(videoTimeout)
+        if (Number(chatTimeout) !== eff.chat_timeout) body.chat_timeout = Number(chatTimeout)
+        if (Number(mediaRetention) !== eff.media_retention_days) {
+          body.media_retention_days = Number(mediaRetention)
+        }
+        if (Number(maxTasksInput) !== eff.max_tasks) body.max_tasks = Number(maxTasksInput)
+        if (Number(busyRetriesInput) !== eff.busy_retries) {
+          body.busy_retries = Number(busyRetriesInput)
+        }
+        if (Object.keys(body).length === 0) return
+        const r = await api<{ settings?: RuntimeSettings; base_url?: string }>(
+          "/admin/runtime-settings",
+          {
+            method: "PUT",
+            body,
+          }
+        )
+        if (r.settings) onRuntimeSaved(r.settings, r.base_url)
+        toast.success(tr("toast_settings_saved"))
+      } else {
+        await api("/admin/generation-queue", {
+          method: "PUT",
+          body: { queue_timeout: nextQueue },
+        })
+        toast.success(tr("toast_queue_saved"))
+        await onQueueSaved()
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Error")
+    } finally {
+      setSavingRuntimeForm(false)
+    }
+  }
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault()
+    const cleanNew = newPw.trim()
+    if (cleanNew.length < 4) {
+      toast.error(tr("auth_pw_too_short"))
+      return
+    }
+    if (cleanNew !== confirmPw.trim()) {
+      toast.error(tr("auth_pw_mismatch"))
+      return
+    }
+    setSavingPw(true)
+    try {
+      await api("/admin/auth/password", {
+        method: "POST",
+        body: {
+          current_password: currentPw.trim(),
+          new_password: cleanNew,
+        },
+      })
+      setCurrentPw("")
+      setNewPw("")
+      setConfirmPw("")
+      onPasswordChanged()
+      toast.success(tr("auth_pw_saved"))
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Error")
+    } finally {
+      setSavingPw(false)
+    }
+  }
+
+  const publicBaseDirty = publicBaseInput.trim().replace(/\/+$/, "") !== eff.public_base
+  const runtimeNumbersDirty =
+    Number(queueTimeout) !== eff.queue_timeout ||
+    Number(maxConcurrencyInput) !== eff.max_concurrency ||
+    Number(imageTimeout) !== eff.image_timeout ||
+    Number(videoTimeout) !== eff.video_timeout ||
+    Number(chatTimeout) !== eff.chat_timeout ||
+    Number(mediaRetention) !== eff.media_retention_days ||
+    Number(maxTasksInput) !== eff.max_tasks ||
+    Number(busyRetriesInput) !== eff.busy_retries
+
+  const chatSwitches: Array<{
+    field: keyof Pick<
+      RuntimeSettings,
+      | "tool_protocol"
+      | "stream_reasoning"
+      | "thread_cache_enabled"
+      | "auto_delete_threads"
+      | "mcp_enabled"
+      | "rtk_compress_enabled"
+      | "estimate_usage"
+    >
+    labelKey: TextKey
+    descKey: TextKey
+    testId: string
+  }> = [
+    {
+      field: "tool_protocol",
+      labelKey: "opt_tool_protocol_label",
+      descKey: "opt_tool_protocol_desc",
+      testId: "switch-tool-protocol",
+    },
+    {
+      field: "stream_reasoning",
+      labelKey: "opt_reasoning_label",
+      descKey: "opt_reasoning_desc",
+      testId: "switch-stream-reasoning",
+    },
+    {
+      field: "thread_cache_enabled",
+      labelKey: "opt_thread_cache_label",
+      descKey: "opt_thread_cache_desc",
+      testId: "switch-thread-cache",
+    },
+    {
+      field: "auto_delete_threads",
+      labelKey: "opt_auto_delete_threads_label",
+      descKey: "opt_auto_delete_threads_desc",
+      testId: "switch-auto-delete-threads",
+    },
+    {
+      field: "mcp_enabled",
+      labelKey: "opt_mcp_label",
+      descKey: "opt_mcp_desc",
+      testId: "switch-mcp-enabled",
+    },
+    {
+      field: "rtk_compress_enabled",
+      labelKey: "opt_rtk_label",
+      descKey: "opt_rtk_desc",
+      testId: "switch-rtk-compress",
+    },
+    {
+      field: "estimate_usage",
+      labelKey: "opt_estimate_usage_label",
+      descKey: "opt_estimate_usage_desc",
+      testId: "switch-estimate-usage",
+    },
+  ]
+
+  const tunnelOpen = isSectionOpen("tunnel", tunnelActiveOrError)
+  const chatOpen = isSectionOpen("chat", true)
+  const connOpen = isSectionOpen("conn", true)
+  const authOpen = isSectionOpen("auth", !passwordConfigured)
+  const runtimeOpen = isSectionOpen("runtime", true)
+
+  return (
+    <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+      <TunnelCard
+        tunnel={tunnel}
+        passwordConfigured={passwordConfigured}
+        open={tunnelOpen}
+        onOpenChange={handleTunnelOpenChange}
+        lang={lang}
+        api={api}
+        tr={tr}
+        onTunnelChange={onTunnelChange}
+      />
+
+      <CollapsibleCard
+        id="chat"
+        open={chatOpen}
+        onToggle={() => setSectionOpen("chat", !chatOpen)}
+        icon={<Bot className="size-4 text-muted-foreground" />}
+        title={tr("settings_chat_title")}
+        hint={tr("settings_chat_hint")}
+        className="lg:col-span-2"
+        badges={
+          <>
+            <Badge
+              variant={eff.tool_protocol ? "success" : "secondary"}
+              data-testid="badge-tool-protocol"
+            >
+              {`Tool Call: ${eff.tool_protocol ? tr("badge_on") : tr("badge_off")}`}
+            </Badge>
+            <Badge variant={eff.mcp_enabled ? "info" : "secondary"}>
+              {`MCP: ${eff.mcp_enabled ? tr("badge_on") : tr("badge_off")}`}
+            </Badge>
+          </>
+        }
+      >
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          {chatSwitches.map((item) => (
+            <div
+              key={item.field}
+              className="flex items-start justify-between gap-3 rounded-lg border bg-muted/20 p-3"
+            >
+              <div className="flex flex-col gap-1 min-w-0">
+                <div className="text-xs font-medium">{tr(item.labelKey)}</div>
+                <p className="text-[11px] text-muted-foreground leading-relaxed">
+                  {tr(item.descKey)}
+                </p>
+              </div>
+              <Switch
+                checked={Boolean(eff[item.field])}
+                disabled={Boolean(savingSwitches[item.field])}
+                onCheckedChange={(checked) =>
+                  void patchRuntimeSetting({ [item.field]: checked }, item.field)
+                }
+                aria-label={tr(item.labelKey)}
+                data-testid={item.testId}
+              />
+            </div>
+          ))}
+        </div>
+      </CollapsibleCard>
+
+      <CollapsibleCard
+        id="conn"
+        open={connOpen}
+        onToggle={() => setSectionOpen("conn", !connOpen)}
+        icon={<KeyRound className="size-4 text-muted-foreground" />}
+        title={tr("settings_conn")}
+        badges={
+          !connOpen ? (
+            <Badge variant="outline" className="font-mono font-normal max-w-[200px] truncate">
+              {effectiveBase}
+            </Badge>
+          ) : null
+        }
+      >
+        <div className="flex flex-col gap-4">
+          <div className="grid gap-1.5">
+            <Label htmlFor="settings-base-url">{tr("label_base_url")}</Label>
+            <div className="flex items-center gap-1.5">
+              <Input
+                id="settings-base-url"
+                value={effectiveBase}
+                readOnly
+                className="font-mono text-xs"
+              />
+              <Button type="button" variant="outline" size="sm" onClick={() => copy(effectiveBase)}>
+                <Copy className="size-3.5" />
+                {tr("btn_copy")}
+              </Button>
+            </div>
+          </div>
+
+          <div className="grid gap-1.5">
+            <Label htmlFor="settings-api-key">{tr("label_api_key")}</Label>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Input
+                id="settings-api-key"
+                value={showKey ? realApiKey : maskApiKey(realApiKey)}
+                placeholder={tr("auth_placeholder")}
+                readOnly
+                className="font-mono text-xs flex-1 min-w-[180px]"
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setShowKey((v) => !v)}
+                title={showKey ? tr("btn_hide") : tr("btn_show")}
+              >
+                {showKey ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
+              </Button>
+              <Button type="button" variant="outline" size="sm" onClick={() => copy(realApiKey)}>
+                <Copy className="size-3.5" />
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                onClick={() =>
+                  onConfirm({
+                    title: tr("confirm_title"),
+                    message: tr("confirm_rotate_key"),
+                    confirmLabel: tr("btn_rotate"),
+                    cancelLabel: tr("btn_cancel"),
+                    destructive: true,
+                    onConfirm: async () => {
+                      const r = await api<{ api_key: string }>("/admin/apikey/rotate", {
+                        method: "POST",
+                      })
+                      setShowKey(true)
+                      onKeyRotated(r.api_key)
+                      toast.success(tr("toast_key_rotated"))
+                    },
+                  })
+                }
+              >
+                <RefreshCw className="size-3.5" />
+                {tr("btn_rotate")}
+              </Button>
+            </div>
+          </div>
+
+          <form onSubmit={(e) => void handleSavePublicBase(e)} className="grid gap-1.5">
+            <Label htmlFor="settings-public-base">{tr("label_public_base")}</Label>
+            <div className="flex items-center gap-1.5">
+              <Input
+                id="settings-public-base"
+                value={publicBaseInput}
+                onChange={(e) => setPublicBaseInput(e.target.value)}
+                placeholder={tr("placeholder_public_base")}
+                className="font-mono text-xs"
+              />
+              <Button
+                type="submit"
+                variant="outline"
+                size="sm"
+                disabled={savingPublicBase || !publicBaseDirty}
+              >
+                {tr("btn_save")}
+              </Button>
+            </div>
+          </form>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Badge variant="secondary" className="font-mono font-normal">muse-spark</Badge>
+              <Badge variant="secondary" className="font-mono font-normal">muse-image</Badge>
+              <Badge variant="secondary" className="font-mono font-normal">muse-video</Badge>
+            </div>
+            {onCopyDiagnostics && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                data-testid="btn-copy-diagnostics"
+                onClick={() => void onCopyDiagnostics()}
+                title={tr("settings_diag_desc")}
+              >
+                <Copy className="size-3.5" />
+                {tr("btn_copy_diagnostics")}
+              </Button>
+            )}
+          </div>
+        </div>
+      </CollapsibleCard>
+
+      <CollapsibleCard
+        id="auth"
+        open={authOpen}
+        onToggle={() => setSectionOpen("auth", !authOpen)}
+        icon={<Lock className="size-4 text-muted-foreground" />}
+        title={tr("auth_change_pw_title")}
+        hint={tr("auth_setup_hint")}
+        badges={
+          <Badge variant={passwordConfigured ? "success" : "warning"}>
+            {passwordConfigured ? tr("auth_pw_configured") : tr("auth_pw_unset")}
+          </Badge>
+        }
+      >
+        <form onSubmit={(e) => void handleChangePassword(e)} className="flex flex-col gap-3">
+          {passwordConfigured && (
+            <div className="grid gap-1.5">
+              <Label htmlFor="settings-cur-pw">{tr("auth_current_pin_label")}</Label>
+              <Input
+                id="settings-cur-pw"
+                type="password"
+                value={currentPw}
+                onChange={(e) => setCurrentPw(e.target.value)}
+                placeholder={tr("auth_pin_placeholder")}
+                autoComplete="current-password"
+              />
+            </div>
+          )}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="grid gap-1.5">
+              <Label htmlFor="settings-new-pw">{tr("auth_new_pin_label")}</Label>
+              <Input
+                id="settings-new-pw"
+                type="password"
+                value={newPw}
+                onChange={(e) => setNewPw(e.target.value)}
+                placeholder={tr("auth_pin_placeholder")}
+                autoComplete="new-password"
+              />
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="settings-confirm-pw">{tr("auth_confirm_pin_label")}</Label>
+              <Input
+                id="settings-confirm-pw"
+                type="password"
+                value={confirmPw}
+                onChange={(e) => setConfirmPw(e.target.value)}
+                placeholder={tr("auth_pin_placeholder")}
+                autoComplete="new-password"
+              />
+            </div>
+          </div>
+          <div>
+            <Button
+              type="submit"
+              size="sm"
+              disabled={
+                savingPw ||
+                !newPw.trim() ||
+                !confirmPw.trim() ||
+                (passwordConfigured && !currentPw.trim())
+              }
+            >
+              {tr("auth_change_pw_btn")}
+            </Button>
+          </div>
+        </form>
+      </CollapsibleCard>
+
+      <CollapsibleCard
+        id="runtime"
+        open={runtimeOpen}
+        onToggle={() => setSectionOpen("runtime", !runtimeOpen)}
+        icon={<SlidersHorizontal className="size-4 text-muted-foreground" />}
+        title={tr("settings_queue")}
+        className="lg:col-span-2"
+        badges={
+          <>
+            <Badge variant="info" className="font-mono font-normal">
+              {tr("summary_concurrency", { n: eff.max_concurrency })}
+            </Badge>
+            <Badge variant="secondary" className="font-mono font-normal">
+              {tr("summary_timeouts", {
+                i: eff.image_timeout,
+                v: eff.video_timeout,
+                c: eff.chat_timeout,
+              })}
+            </Badge>
+            <Badge variant="outline" className="font-normal">
+              {eff.media_retention_days > 0
+                ? tr("summary_retention_days", { n: eff.media_retention_days })
+                : tr("summary_retention_forever")}
+            </Badge>
+          </>
+        }
+      >
+        <div className="flex flex-col gap-4">
+          <form onSubmit={(e) => void handleSaveRuntimeNumbers(e)} className="flex flex-col gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="grid gap-1.5">
+                <div className="flex items-center gap-1.5">
+                  <Label htmlFor="settings-max-concurrency">{tr("label_max_concurrency")}</Label>
+                  <InfoHint text={tr("max_concurrency_hint")} />
+                </div>
+                <Input
+                  id="settings-max-concurrency"
+                  data-testid="input-max-concurrency"
+                  type="number"
+                  min={1}
+                  max={Math.max(1000, eff.max_concurrency)}
+                  required
+                  value={maxConcurrencyInput}
+                  onChange={(e) => setMaxConcurrencyInput(e.target.value)}
+                  className="font-mono"
+                />
+              </div>
+
+              <div className="grid gap-1.5">
+                <div className="flex items-center gap-1.5">
+                  <Label htmlFor="settings-queue-timeout">{tr("label_queue_timeout")}</Label>
+                  <InfoHint text={tr("queue_timeout_hint")} />
+                </div>
+                <Input
+                  id="settings-queue-timeout"
+                  type="number"
+                  min={0}
+                  max={86400}
+                  required
+                  value={queueTimeout}
+                  onChange={(e) => setQueueTimeout(e.target.value)}
+                  className="font-mono"
+                />
+              </div>
+
+              <div className="grid gap-1.5">
+                <Label htmlFor="settings-image-timeout">{tr("label_image_timeout")}</Label>
+                <Input
+                  id="settings-image-timeout"
+                  type="number"
+                  min={10}
+                  max={600}
+                  required
+                  value={imageTimeout}
+                  onChange={(e) => setImageTimeout(e.target.value)}
+                  className="font-mono"
+                />
+              </div>
+
+              <div className="grid gap-1.5">
+                <Label htmlFor="settings-video-timeout">{tr("label_video_timeout")}</Label>
+                <Input
+                  id="settings-video-timeout"
+                  type="number"
+                  min={10}
+                  max={1800}
+                  required
+                  value={videoTimeout}
+                  onChange={(e) => setVideoTimeout(e.target.value)}
+                  className="font-mono"
+                />
+              </div>
+
+              <div className="grid gap-1.5">
+                <Label htmlFor="settings-chat-timeout">{tr("label_chat_timeout")}</Label>
+                <Input
+                  id="settings-chat-timeout"
+                  type="number"
+                  min={10}
+                  max={900}
+                  required
+                  value={chatTimeout}
+                  onChange={(e) => setChatTimeout(e.target.value)}
+                  className="font-mono"
+                />
+              </div>
+
+              <div className="grid gap-1.5">
+                <div className="flex items-center gap-1.5">
+                  <Label htmlFor="settings-media-retention">{tr("label_media_retention")}</Label>
+                  <InfoHint text={tr("media_retention_hint")} />
+                </div>
+                <Input
+                  id="settings-media-retention"
+                  type="number"
+                  min={0}
+                  max={365}
+                  required
+                  value={mediaRetention}
+                  onChange={(e) => setMediaRetention(e.target.value)}
+                  className="font-mono"
+                />
+              </div>
+
+              <div className="grid gap-1.5">
+                <Label htmlFor="settings-max-tasks">{tr("label_max_tasks")}</Label>
+                <Input
+                  id="settings-max-tasks"
+                  type="number"
+                  min={50}
+                  max={20000}
+                  required
+                  value={maxTasksInput}
+                  onChange={(e) => setMaxTasksInput(e.target.value)}
+                  className="font-mono"
+                />
+              </div>
+
+              <div className="grid gap-1.5">
+                <Label htmlFor="settings-busy-retries">{tr("label_busy_retries")}</Label>
+                <Input
+                  id="settings-busy-retries"
+                  type="number"
+                  min={0}
+                  max={10}
+                  required
+                  value={busyRetriesInput}
+                  onChange={(e) => setBusyRetriesInput(e.target.value)}
+                  className="font-mono"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end">
+              <Button
+                type="submit"
+                size="sm"
+                disabled={savingRuntimeForm || (Boolean(runtimeSettings) && !runtimeNumbersDirty)}
+                data-testid="runtime-numbers-save"
+              >
+                {tr("btn_save")}
+              </Button>
+            </div>
+          </form>
+
+          <div className="grid grid-cols-1 gap-3 border-t pt-3 md:grid-cols-2">
+            <div className="flex items-start justify-between gap-3 rounded-lg border bg-muted/20 p-3">
+              <div className="flex flex-col gap-1 min-w-0">
+                <div className="text-xs font-medium">{tr("opt_video_hedge_label")}</div>
+                <p className="text-[11px] text-muted-foreground leading-relaxed">
+                  {tr("opt_video_hedge_desc")}
+                </p>
+              </div>
+              <Switch
+                checked={eff.video_hedge}
+                disabled={Boolean(savingSwitches.video_hedge)}
+                onCheckedChange={(checked) =>
+                  void patchRuntimeSetting({ video_hedge: checked }, "video_hedge")
+                }
+                aria-label={tr("opt_video_hedge_label")}
+                data-testid="switch-video-hedge"
+              />
+            </div>
+
+            <div className="flex items-start justify-between gap-3 rounded-lg border bg-muted/20 p-3">
+              <div className="flex flex-col gap-1 min-w-0">
+                <div className="text-xs font-medium">{tr("opt_keepalive_disabled_label")}</div>
+                <p className="text-[11px] text-muted-foreground leading-relaxed">
+                  {tr("opt_keepalive_disabled_desc")}
+                </p>
+              </div>
+              <Switch
+                checked={eff.keepalive_disabled_accounts}
+                disabled={Boolean(savingSwitches.keepalive_disabled_accounts)}
+                onCheckedChange={(checked) =>
+                  void patchRuntimeSetting(
+                    { keepalive_disabled_accounts: checked },
+                    "keepalive_disabled_accounts"
+                  )
+                }
+                aria-label={tr("opt_keepalive_disabled_label")}
+                data-testid="switch-keepalive-disabled"
+              />
+            </div>
+          </div>
+        </div>
+      </CollapsibleCard>
+    </div>
+  )
+}

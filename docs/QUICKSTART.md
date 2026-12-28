@@ -15,12 +15,12 @@
 | 主后端 API | `tapcanvas/apps/hono-api` | Node.js + Hono（Express 承载）+ Prisma |
 | 后台 Worker | 同目录 `scripts/` 与 `dist/*-worker.js` | BullMQ + Redis（workflow / async-image / inprocess 三个独立进程） |
 | Agents Bridge | `tapcanvas/apps/agents-cli` | 本地 HTTP 桥接（DeepSeek Harness，默认 `:8799`） |
-| Muse 号池反代 | `muse2api/` | Python 3 + FastAPI + 无头 Chromium（CDP 协议） |
+| Muse 号池反代 | `muse2api/` | Python 3 + FastAPI + Rust Noise worker（纯协议，热路径零 Chromium） |
 | 数据库 | 本机/远程 PostgreSQL 15+（需 `pgvector` 扩展） | Prisma 迁移 + `schema.sql` |
 | 缓存/队列 | Redis | BullMQ |
 | 依赖安装 | `pnpm`（仓库锁定 10.8.1） | 通过 `corepack pnpm@10.8.1` 调用 |
 
-本机需要准备：Node.js 22、corepack / pnpm、PostgreSQL 15（含 pgvector）、Redis、Python 3.11+ 与可用的 Chromium/Chrome，以及 ffmpeg（视频缩略图/转码用）。
+本机需要准备：Node.js 22、corepack / pnpm、PostgreSQL 15（含 pgvector）、Redis、Python 3.11+、Rust（编译 `muse2api/rust-worker` 用）以及 ffmpeg（视频缩略图/转码用）；Chromium/Chrome 仅在登录引导或显式浏览器回退时需要。
 
 ---
 
@@ -32,7 +32,8 @@
 | 管理端 Web | `http://localhost:5176` | 独立 Vue 管理端（`/api` 同源代理到 8788） |
 | 主后端 API | `http://127.0.0.1:8788` | hono-api（健康检查 `/health/version`） |
 | Agents Bridge | `http://127.0.0.1:8799` | 画布 Agent Harness 桥接 |
-| muse2api | `http://127.0.0.1:18610` | Muse 号池反代（headless，管理面走管理端） |
+| muse2api | `http://127.0.0.1:18610` | Muse 号池反代（纯协议 Noise 引擎，管理面走管理端） |
+| Rust Noise worker | `127.0.0.1:18619` | 由 muse2api 自动拉起的内部并发引擎（无需手动访问） |
 | PostgreSQL | `127.0.0.1:5432` | 默认库名 `tapcanvas` |
 | Redis | `127.0.0.1:6379` | BullMQ 队列与缓存 |
 | Workflow Runtime 内部控制端口 | `127.0.0.1:8790` | workflow-runtime-worker 内部 RPC（一般无需直连） |
@@ -110,10 +111,12 @@
 cd tapcanvas && corepack pnpm@10.8.1 install --frozen-lockfile && cd ..
 cd admin-web && corepack pnpm@10.8.1 install --frozen-lockfile && cd ..
 
-# muse2api 虚拟环境（首次需要）
+# muse2api 虚拟环境与 Rust Noise worker（首次需要）
 python3 -m venv muse2api/.venv
 muse2api/.venv/bin/pip install -r muse2api/requirements.txt
-cp muse2api/.env.example muse2api/.env      # 至少填入 MUSE2API_KEY；按系统改 MUSE2API_CHROMIUM 路径
+(cd muse2api/rust-worker && cargo build --release)
+cp muse2api/.env.example muse2api/.env      # 填入 MUSE2API_KEY 与独立 MUSE2API_ADMIN_KEY（必须不同值）
+# 本机纯协议运行：MUSE2API_TRANSPORT=noise、MUSE2API_RUST_WORKER=1、MUSE2API_CONCURRENCY=64
 ```
 
 ### 5.2 建库与迁移
@@ -150,7 +153,7 @@ cd ../../..
 
 首次启动 `start.sh` 会：
 - 检查 `.env`，缺少 `JWT_SECRET` 或 `SETTINGS_ENCRYPTION_KEY` 时自动生成 32 字节随机值写回本机未追踪的 `.env`（权限 `600`，不打印密钥原文）；
-- 启动后访问用户端 `http://localhost:5175`、管理端 `http://localhost:5176`（号池与接入 Key 在管理端「号池与告警」「服务接入 / Key 管理」维护，`muse2api` 为 headless 形态，无独立管理台页面）。
+- 启动后访问用户端 `http://localhost:5175`、管理端 `http://localhost:5176`（号池与接入 Key 在管理端「号池与告警」「服务接入 / Key 管理」维护，`muse2api` 的号池管理面由管理端转发）；`/readyz` 返回 `transport: "noise"`、`rust_worker: true`、`browser_running: false` 即为纯协议就绪。
 
 > 生产环境反向代理需要把 `/api`、`/public`、`/assets/local`、`/assets/muse` 同源转发到 8788，并保留 Host / 来源校验所需的头。
 
@@ -168,7 +171,7 @@ cd ../../..
 | 发码返回 `503 邮件服务未配置` / `email_send_failed` | 管理端 G03 尚未发布可用邮件通道且 `.env` 也没有邮件配置；按第 4.1 节配置并测试 |
 | `/auth/*` 或登录返回 503 `MAIL_NOT_PUBLISHED` | 旧版本问题，现已修复：未发布邮件通道只影响实际发码请求，不再拦截密码登录；更新后重启 API |
 | 生成请求报 `muse_pool_not_configured` / 号池鉴权失败 | 管理端 G07 或 `.env` 配置 `MUSE2API_BASE_URL` 与 `MUSE2API_API_KEY`，并确认 `:18610` 健康（`/healthz`） |
-| `muse2api` 没起来 / 浏览器启动失败 | 检查 `muse2api/.env` 的 `MUSE2API_CHROMIUM` 指向本机 Chrome/Chromium；安装 `muse2api/.venv` 依赖；看 `logs/muse2api.log` |
+| `muse2api` 没起来 / 纯协议引擎异常 | 看 `logs/muse2api.log` 是否有 `muse-noise-worker ready`；确认 `muse2api/.venv` 依赖与 `muse2api/rust-worker/target/release/muse-noise-worker` 已编译，`muse2api/.env` 为 `MUSE2API_TRANSPORT=noise` 且双 Key 不同值；`/readyz` 可看 `rust_worker` 与 `transport` |
 | 首页生图返回 `async_image_worker_unavailable` | `async-image-worker` 未运行：`./status.sh` 查看，必要时 `./start.sh` 补起并查 `logs/async-image-worker.log` |
 | 媒体图片/视频打不开、`/assets/muse/*` 404/502 | 确认 `muse2api` 在线；`LOCAL_ASSET_PUBLIC_BASE_URL` 指向浏览器可达的 API 源站（默认 `http://127.0.0.1:8788/assets/local`）；nginx 需转发 `/assets/muse`；媒体链接有时效，请尽快下载保存 |
 | 端口撞车（5432/6379/8788/8799/18610/5175/5176 被占） | `lsof -nP -iTCP:<端口> -sTCP:LISTEN` 找到占用进程；停掉冲突进程或修改 `.env` 对应端口/启动参数 |

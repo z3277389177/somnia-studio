@@ -16,8 +16,9 @@ parser = argparse.ArgumentParser()
 parser.add_argument('--root', type=Path, default=Path(__file__).resolve().parents[1])
 args = parser.parse_args()
 root = args.root.resolve()
+sys.path.insert(0, str(root / "src"))
 sys.path.insert(0, str(root))
-spec = importlib.util.spec_from_file_location('composer_send_candidate', root / 'engine.py')
+spec = importlib.util.spec_from_file_location('composer_send_candidate', root / "src" / "muse2api" / 'engine.py')
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 
@@ -108,21 +109,5 @@ with tempfile.TemporaryDirectory(prefix='muse-send-test-', dir=Path.home()) as h
             assert engine._click_send() == expected
             assert page.js('window.wrongClicks===0 && window.accepted.length===0')
         print('PASS: missing, disabled and aria-disabled send controls never fall back to an outside button')
-        # A file preview must not shadow the new video placeholder. Exercise the actual DOM query.
-        page.js("""document.body.innerHTML =
-            '<div class="hatch-agent-bubble-bg hatch-chat-groupable-bubble">正在生成视频</div>' +
-            '<div class="hatch-agent-bubble-bg hatch-chat-groupable-bubble">' +
-            '<div data-testid="hatch-chat-attachment-presentation-file"><img src="data:,brief"></div>' +
-            '<div id="card" data-testid="hatch-chat-attachment-presentation-video"></div></div>'""")
-        cards = engine.attachments()
-        assert len(cards) == 1 and not cards[0]["src"] and cards[0]["tid"].endswith("-video"), cards
-        page.js("""setTimeout(() => {
-            const v = document.createElement("video");
-            v.preload = "none"; v.src = "blob:fixture-video";
-            document.querySelector("#card").append(v);
-        }, 1300)""")
-        result = engine._wait_attachment("", 8, "video")
-        assert result and result["vSrc"] == "blob:fixture-video", result
-        print("PASS: a file preview and blank video card are not delivered before the video source")
     finally:
         engine.stop()

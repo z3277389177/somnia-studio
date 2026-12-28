@@ -79,7 +79,8 @@ class Client:
 async def check(source, home):
     os.environ.update(MUSE2API_HOME=home, MUSE2API_PROFILE_ROOT=home,
                       MUSE2API_KEY="test-only", MUSE2API_PUBLIC_BASE="")
-    sys.path.insert(0, str(source.parent))
+    src_dir = source.parents[1] if source.parent.name == "muse2api" else source.parent
+    sys.path.insert(0, str(src_dir))
     spec = importlib.util.spec_from_file_location("image_api_test_target", source)
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
@@ -206,7 +207,7 @@ async def check(source, home):
         assert calls[-1][1] == "video"
         assert calls[-1][3] == [
             "data:image/png;base64,c3RhcnQ=", "data:image/png;base64,c3R5bGU="]
-        assert "2 张参考图片" in calls[-1][0]
+        assert "2 reference images" in calls[-1][0]
         print("multi_reference_video_forwarding=PASS")
 
         for bad in [
@@ -259,10 +260,19 @@ async def check(source, home):
                                  headers={"Authorization": "Bearer wrong"})).status_code == 401
         print("failure_terminal=PASS authentication=PASS missing_task=PASS")
 
-        for _ in range(8):
+        cap = module.CFG.max_concurrency
+        for _ in range(cap):
             module.store.create_task("image", "queued fixture")
         full = await client.post("/v1/images/tasks", json={"prompt": "queue full"})
         assert full.status_code == 429
+        module.CFG.max_concurrency = cap + 1
+        extra = await client.post("/v1/images/tasks", json={"prompt": "fits raised cap"})
+        assert extra.status_code == 202
+        await finish(extra.json()["id"])
+        module.store.create_task("image", "queued fixture extra")
+        full2 = await client.post("/v1/images/tasks", json={"prompt": "queue full again"})
+        assert full2.status_code == 429
+        module.CFG.max_concurrency = cap
         print("bounded_queue=PASS")
         pending = module.store.create_task("image", "interrupted fixture")
         await module._startup()
@@ -272,6 +282,6 @@ async def check(source, home):
 
 
 if __name__ == "__main__":
-    source = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else Path(__file__).resolve().parents[1] / "app.py"
+    source = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else Path(__file__).resolve().parents[1] / "src" / "muse2api" / "app.py"
     with tempfile.TemporaryDirectory(prefix="muse-image-api-test-") as home:
         asyncio.run(check(source, home))

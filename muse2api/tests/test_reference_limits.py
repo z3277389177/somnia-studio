@@ -10,13 +10,14 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT))
 
 
 def import_app(home):
     os.environ.update(MUSE2API_HOME=home, MUSE2API_PROFILE_ROOT=home,
                       MUSE2API_KEY="test-only")
-    spec = importlib.util.spec_from_file_location("muse_reference_candidate", ROOT / "app.py")
+    spec = importlib.util.spec_from_file_location("muse_reference_candidate", ROOT / "src" / "muse2api" / "app.py")
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
@@ -77,7 +78,7 @@ with tempfile.TemporaryDirectory() as home:
     try:
         engine._attach_images([valid] * (app.MAX_REFERENCE_IMAGES + 1))
     except app.MuseGenerationError as exc:
-        assert f"最多 {app.MAX_REFERENCE_IMAGES} 个" in str(exc)
+        assert f"Maximum {app.MAX_REFERENCE_IMAGES} reference files" in str(exc)
     else:
         raise AssertionError("more references than the limit were accepted")
 
@@ -140,8 +141,8 @@ async def expect_endpoint_400(request, text):
 # Exercise the real endpoint path, not only its helper.
 for body, text in [
     ({"prompt": "x", "async": True, "images": [None]}, "images[0]"),
-    ({"prompt": "x", "async": True, "images": ["new"], "image": "old"}, "不能"),
-    ({"prompt": "x", "async": True, "images": "not-an-array"}, "必须是数组"),
+    ({"prompt": "x", "async": True, "images": ["new"], "image": "old"}, "cannot be used together"),
+    ({"prompt": "x", "async": True, "images": "not-an-array"}, "must be an array"),
 ]:
     asyncio.run(expect_endpoint_400(FakeJSONRequest(body), text))
 
@@ -174,6 +175,6 @@ asyncio.run(expect_endpoint_400(total_request, f"{app.MAX_REFERENCE_TOTAL_BYTES 
 
 count_request = FakeMultipartRequest(FakeForm(
     ["x"] * (app.MAX_REFERENCE_IMAGES + 1), prompt="x"))
-asyncio.run(expect_endpoint_400(count_request, f"最多 {app.MAX_REFERENCE_IMAGES} 个"))
+asyncio.run(expect_endpoint_400(count_request, f"Maximum {app.MAX_REFERENCE_IMAGES} reference files"))
 
 print("PASS: endpoint JSON conflicts plus multipart count, per-file and total byte limits")

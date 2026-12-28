@@ -10,12 +10,13 @@ from unittest.mock import patch
 from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT))
-spec = importlib.util.spec_from_file_location("muse_engine_candidate", ROOT / "engine.py")
+spec = importlib.util.spec_from_file_location("muse_engine_candidate", ROOT / "src" / "muse2api" / "engine.py")
 engine_module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(engine_module)
 
-tree = ast.parse((ROOT / "engine.py").read_text(encoding="utf-8"))
+tree = ast.parse((ROOT / "src" / "muse2api" / "engine.py").read_text(encoding="utf-8"))
 method = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == "_wait_ws_ready")
 expression = next(n.args[0].value for n in ast.walk(method)
                   if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "js")
@@ -40,7 +41,7 @@ with tempfile.TemporaryDirectory() as profile:
     try:
         engine._wait_attachment("", 60, "video")
     except engine_module.MuseGenerationError as exc:
-        assert "未成功送达" in str(exc)
+        assert "Prompt delivery not confirmed" in str(exc)
         assert clock[0] < 32, clock[0]
     else:
         raise AssertionError("undelivered video request waited for the full timeout")
@@ -86,7 +87,7 @@ try:
         {"stop": False, "tail": refusal, "path": "/thread/new"},
     ])
 except engine_module.MuseModelRefusalError as exc:
-    assert refusal in str(exc), str(exc)
+    assert "Region or IP not supported" in str(exc), str(exc)
 else:
     raise AssertionError("explicit region refusal was not returned promptly")
 
@@ -102,7 +103,7 @@ try:
         {"stop": False, "tail": "", "path": "/thread/new"},
     ])
 except engine_module.MuseGenerationError as exc:
-    assert "未建立视频任务线程" in str(exc), str(exc)
+    assert "did not start video thread" in str(exc), str(exc)
 else:
     raise AssertionError("idle /thread/new task waited for full timeout")
 

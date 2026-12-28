@@ -1,12 +1,10 @@
-"""MUSE2API_ADMIN_KEY management-key separation tests (EXP-66 阶段 1).
+"""MUSE2API_ADMIN_KEY 双 Key 隔离与 /admin/apikey 契约单测（离线，无需真实账号/网络）。
 
-Run: python tests/test_admin_key.py
-Covers the design §四.2 behaviour matrix (strict two-key mode, /v1 reverse
-401, admin 401 with the generation key, fallback mode) plus the config
-resolution paths (explicit env / persisted data/admin.key / .env value,
-never silently generated — see admin_auth._ensure_admin_key_locked), all
-in-process against a temporary MUSE2API_HOME; no live accounts, network or
-browser are required.
+覆盖：生成 Key 调 /admin/* 返回 401、管理 Key 调 /v1 返回 401、管理 Key 调 /admin 200、
+同值误配 fail-closed、未配置管理 Key 的旧行为回退、托管部署 rotate 409 与非托管 rotate 落盘。
+
+直接运行：`python tests/test_admin_key.py`
+pytest：通过子进程隔离执行（避免模块级 MUSE2API_* 环境变量污染同进程其他用例）。
 """
 from __future__ import annotations
 
@@ -14,38 +12,40 @@ import json
 import logging
 import os
 from pathlib import Path
-import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
-from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
-
-HOME = tempfile.TemporaryDirectory(prefix="muse-admin-key-test-")
-os.environ.update(
-    MUSE2API_HOME=HOME.name,
-    MUSE2API_PROFILE_ROOT=HOME.name,
-    MUSE2API_KEY="test-m2a-generation-key",
-    MUSE2API_ADMIN_KEY="test-adm-management-key",
-    MUSE2API_PUBLIC_BASE="",
-    MUSE2API_SESSION_TTL_SECONDS="",
-    MUSE2API_LOGIN_MAX_FAILURES="",
-    MUSE2API_LOGIN_COOLDOWN="",
-    MUSE2API_COOKIE_SECURE="",
-    MUSE2API_TRUST_PROXY="",
-)
-os.environ.pop("MUSE2API_DOCKER", None)
-
-import app  # noqa: E402
-import admin_auth  # noqa: E402
-import config as app_config  # noqa: E402
-from admin_auth import ADMIN_AUTH  # noqa: E402
-
+SOURCE = ROOT / "src" / "muse2api" / "app.py"
 API_KEY = "test-m2a-generation-key"
 ADMIN_KEY = "test-adm-management-key"
+
+app = None
+HOME = None
+
+
+def _load_app():
+    global app, HOME
+    HOME = tempfile.TemporaryDirectory(prefix="muse-admin-key-test-")
+    os.environ.update(
+        MUSE2API_HOME=HOME.name,
+        MUSE2API_PROFILE_ROOT=HOME.name,
+        MUSE2API_KEY=API_KEY,
+        MUSE2API_ADMIN_KEY=ADMIN_KEY,
+        MUSE2API_PUBLIC_BASE="",
+        MUSE2API_MANAGED_DEPLOYMENT="0",
+    )
+    os.environ.pop("MUSE2API_ADMIN_PASSWORD", None)
+    os.environ.pop("MUSE2API_DOCKER", None)
+    if str(ROOT / "src") not in sys.path:
+        sys.path.insert(0, str(ROOT / "src"))
+    for mod_name in ("muse2api.config", "muse2api.store", "muse2api.engine",
+                     "muse2api.cdp", "muse2api.app"):
+        sys.modules.pop(mod_name, None)
+    from muse2api import app as loaded  # noqa: E402
+    app = loaded
 
 
 class Response:
@@ -57,33 +57,30 @@ class Response:
     def json(self):
         return json.loads(self.body.decode("utf-8", "replace"))
 
-    @property
-    def text(self):
-        return self.body.decode("utf-8", "replace")
-
 
 class ASGIClient:
-    """Minimal async ASGI client (no httpx dependency)."""
-
     def __init__(self, application):
         self.application = application
 
-    async def request(self, method, path, headers=None):
-        split = urlsplit(path)
+    async def request(self, method, path, headers=None, body=b""):
+        raw_headers = {"host": "testserver", **(headers or {})}
+        if body:
+            raw_headers.setdefault("content-type", "application/json")
+            raw_headers["content-length"] = str(len(body))
         scope = {
             "type": "http",
             "asgi": {"version": "3.0"},
             "http_version": "1.1",
             "method": method.upper(),
             "scheme": "http",
-            "path": split.path,
-            "raw_path": split.path.encode("utf-8"),
-            "query_string": split.query.encode("utf-8"),
+            "path": path.split("?", 1)[0],
+            "raw_path": path.split("?", 1)[0].encode("utf-8"),
+            "query_string": path.split("?", 1)[1].encode("utf-8") if "?" in path else b"",
             "root_path": "",
             "headers": [(k.lower().encode("latin-1"), str(v).encode("latin-1"))
-                        for k, v in {"host": "testserver", **(headers or {})}.items()],
+                        for k, v in raw_headers.items()],
             "server": ("testserver", 80),
-            "client": ("testclient", 12345),
+            "client": ("127.0.0.1", 12345),
         }
         messages = []
         sent = False
@@ -92,7 +89,7 @@ class ASGIClient:
             nonlocal sent
             if not sent:
                 sent = True
-                return {"type": "http.request", "body": b"", "more_body": False}
+                return {"type": "http.request", "body": body, "more_body": False}
             await __import__("asyncio").Event().wait()
 
         async def send(message):
@@ -105,299 +102,154 @@ class ASGIClient:
         return Response(start["status"], start.get("headers", []), payload)
 
 
-class _ListHandler(logging.Handler):
+class _WarningHandler(logging.Handler):
     def __init__(self):
         super().__init__()
-        self.records: list[logging.LogRecord] = []
+        self.messages: list[str] = []
 
     def emit(self, record):
-        self.records.append(record)
+        if record.levelno >= logging.WARNING:
+            self.messages.append(record.getMessage())
 
 
-class AdminKeyTestBase(unittest.IsolatedAsyncioTestCase):
+class AdminKeyTests(unittest.IsolatedAsyncioTestCase):
+    __test__ = False  # 仅由 _run_in_process / pytest 子进程入口执行
+
     async def asyncSetUp(self):
-        ADMIN_AUTH.reset_for_tests()
-        self._orig_cfg = {
+        self.client = ASGIClient(app.app)
+        self._saved = {
             "api_key": app.CFG.api_key,
             "admin_key": getattr(app.CFG, "admin_key", ""),
-            "public_base": app.CFG.public_base,
             "base_dir": app.CFG.base_dir,
+            "public_base": app.CFG.public_base,
         }
-        self._orig_admin_key_from_env = app_config.ADMIN_KEY_FROM_ENV
-        self.client = ASGIClient(app.app)
-        self.log_handler = _ListHandler()
-        logging.getLogger("muse2api").addHandler(self.log_handler)
+        self._saved_managed = app.MANAGED_DEPLOYMENT
+        app.CFG.api_key = API_KEY
+        app.CFG.admin_key = ADMIN_KEY
+        app.CFG.public_base = ""
+        app.CFG.base_dir = HOME.name
+        app.MANAGED_DEPLOYMENT = False
+        app._ADMIN_KEY_WARNED.clear()
+        self.warnings = _WarningHandler()
+        logging.getLogger("muse2api").addHandler(self.warnings)
 
     async def asyncTearDown(self):
-        logging.getLogger("muse2api").removeHandler(self.log_handler)
-        for key, value in self._orig_cfg.items():
+        logging.getLogger("muse2api").removeHandler(self.warnings)
+        for key, value in self._saved.items():
             setattr(app.CFG, key, value)
-        app_config.ADMIN_KEY_FROM_ENV = self._orig_admin_key_from_env
-        ADMIN_AUTH.reset_for_tests()
+        app.MANAGED_DEPLOYMENT = self._saved_managed
+        app._ADMIN_KEY_WARNED.clear()
 
-    def fallback_mode(self):
-        """Simulate a deployment without MUSE2API_ADMIN_KEY configured.
+    async def test_dual_key_isolation_matrix(self):
+        r = await self.client.request("GET", "/v1/models", headers={"X-API-Key": API_KEY})
+        self.assertEqual(r.status_code, 200)
+        r = await self.client.request("GET", "/v1/models", headers={"X-API-Key": ADMIN_KEY})
+        self.assertEqual(r.status_code, 401)
+        r = await self.client.request("GET", "/v1/models",
+                                      headers={"Authorization": f"Bearer {ADMIN_KEY}"})
+        self.assertEqual(r.status_code, 401)
+        r = await self.client.request("GET", "/v1/models", headers={"Authorization": f"Bearer {API_KEY}"})
+        self.assertEqual(r.status_code, 200)
 
-        未配置时（容器忘配 / RISK-8 回滚 / 旧裸进程）管理 Key 保持为空，
-        header 通道回退校验生成 Key。
-        """
-        app_config.ADMIN_KEY_FROM_ENV = False
+        for path in ("/admin/status", "/admin/accounts", "/admin/apikey", "/admin/tasks"):
+            r = await self.client.request("GET", path, headers={"X-API-Key": ADMIN_KEY})
+            self.assertEqual(r.status_code, 200, path)
+            r = await self.client.request("GET", path, headers={"Authorization": f"Bearer {ADMIN_KEY}"})
+            self.assertEqual(r.status_code, 200, path)
+            r = await self.client.request("GET", path, headers={"X-API-Key": API_KEY})
+            self.assertEqual(r.status_code, 401, path)
+            r = await self.client.request("GET", path, headers={"Authorization": f"Bearer {API_KEY}"})
+            self.assertEqual(r.status_code, 401, path)
+            r = await self.client.request("GET", path)
+            self.assertEqual(r.status_code, 401, path)
+
+        r = await self.client.request("GET", "/admin/auth/status", headers={"X-API-Key": API_KEY})
+        self.assertEqual(r.status_code, 401)
+        r = await self.client.request("GET", "/admin/auth/status", headers={"X-API-Key": ADMIN_KEY})
+        self.assertEqual(r.status_code, 200)
+        body = r.json()
+        self.assertTrue(body["authenticated"])
+        self.assertTrue(body["admin_key_required"])
+
+        r = await self.client.request("GET", "/healthz")
+        self.assertEqual(r.status_code, 200)
+
+    async def test_same_value_admin_key_fails_closed(self):
+        app.CFG.admin_key = API_KEY
+        app._ADMIN_KEY_WARNED.clear()
+        r = await self.client.request("GET", "/admin/status", headers={"X-API-Key": API_KEY})
+        self.assertEqual(r.status_code, 401)
+        r = await self.client.request("GET", "/v1/models", headers={"X-API-Key": API_KEY})
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(any("相同" in m for m in self.warnings.messages))
+
+    async def test_fallback_when_admin_key_absent(self):
         app.CFG.admin_key = ""
-        ADMIN_AUTH.reset_for_tests()
+        app._ADMIN_KEY_WARNED.clear()
+        r = await self.client.request("GET", "/admin/status", headers={"X-API-Key": API_KEY})
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(any("MUSE2API_ADMIN_KEY 未配置" in m for m in self.warnings.messages))
+        r = await self.client.request("GET", "/admin/status", headers={"X-API-Key": "wrong"})
+        self.assertEqual(r.status_code, 401)
+        r = await self.client.request("GET", "/v1/models",
+                                      headers={"Authorization": f"Bearer {API_KEY}"})
+        self.assertEqual(r.status_code, 200)
 
-    def warning_messages(self):
-        return [record.getMessage() for record in self.log_handler.records
-                if record.levelno >= logging.WARNING]
+    async def test_apikey_contract_and_managed_rotate_409(self):
+        r = await self.client.request("GET", "/admin/apikey", headers={"X-API-Key": ADMIN_KEY})
+        self.assertEqual(r.status_code, 200)
+        body = r.json()
+        self.assertEqual(body["api_key"], API_KEY)
+        for field in ("base_url", "models_url", "media_url"):
+            self.assertIn(field, body)
 
+        app.MANAGED_DEPLOYMENT = True
+        r = await self.client.request("POST", "/admin/apikey/rotate", headers={"X-API-Key": ADMIN_KEY})
+        self.assertEqual(r.status_code, 409)
+        self.assertIn(".env", r.body.decode("utf-8", "replace"))
+        self.assertEqual(app.CFG.api_key, API_KEY)
 
-class BehaviourMatrixTests(AdminKeyTestBase):
-    """design.md §四.2 改造后行为矩阵（严格双 Key 模式）。"""
-
-    async def test_v1_accepts_generation_key(self):
-        res = await self.client.request("GET", "/v1/models",
-                                        headers={"X-API-Key": API_KEY})
-        self.assertEqual(res.status_code, 200)
-        self.assertEqual(res.json()["object"], "list")
-
-    async def test_v1_rejects_management_key(self):
-        res = await self.client.request("GET", "/v1/models",
-                                        headers={"X-API-Key": ADMIN_KEY})
-        self.assertEqual(res.status_code, 401)
-
-    async def test_v1_rejects_management_key_bearer_form(self):
-        res = await self.client.request("GET", "/v1/models",
-                                        headers={"Authorization": f"Bearer {ADMIN_KEY}"})
-        self.assertEqual(res.status_code, 401)
-
-    async def test_admin_rejects_generation_key(self):
-        res = await self.client.request("GET", "/admin/status",
-                                        headers={"X-API-Key": API_KEY})
-        self.assertEqual(res.status_code, 401)
-
-    async def test_admin_rejects_generation_key_bearer_form(self):
-        res = await self.client.request("GET", "/admin/status",
-                                        headers={"Authorization": f"Bearer {API_KEY}"})
-        self.assertEqual(res.status_code, 401)
-
-    async def test_admin_accepts_management_key(self):
-        res = await self.client.request("GET", "/admin/status",
-                                        headers={"X-API-Key": ADMIN_KEY})
-        self.assertEqual(res.status_code, 200)
-        self.assertIn("accounts", res.json())
-
-    async def test_admin_accepts_management_key_bearer_form(self):
-        res = await self.client.request("GET", "/admin/status",
-                                        headers={"Authorization": f"Bearer {ADMIN_KEY}"})
-        self.assertEqual(res.status_code, 200)
-
-    async def test_admin_requires_credentials(self):
-        res = await self.client.request("GET", "/admin/status")
-        self.assertEqual(res.status_code, 401)
-
-    async def test_healthz_stays_unauthenticated(self):
-        res = await self.client.request("GET", "/healthz")
-        self.assertEqual(res.status_code, 200)
-
-    async def test_readyz_stays_unauthenticated(self):
-        res = await self.client.request("GET", "/readyz")
-        self.assertEqual(res.status_code, 200)
-
-    async def test_same_value_admin_key_warns_once_per_config(self):
-        app_config.ADMIN_KEY_FROM_ENV = False
-        ADMIN_AUTH.reset_for_tests()
-        app.CFG.admin_key = API_KEY  # 模拟误配：管理 Key 与生成 Key 同值
-        res = await self.client.request("GET", "/admin/status",
-                                        headers={"X-API-Key": API_KEY})
-        self.assertEqual(res.status_code, 200)
-        messages = self.warning_messages()
-        self.assertTrue(any("MUSE2API_ADMIN_KEY 与 MUSE2API_KEY 相同" in m for m in messages))
-        before = len(self.log_handler.records)
-        res = await self.client.request("GET", "/admin/status",
-                                        headers={"X-API-Key": API_KEY})
-        self.assertEqual(res.status_code, 200)
-        self.assertEqual(len(self.log_handler.records), before)
-
-
-class FallbackModeTests(AdminKeyTestBase):
-    """未配置管理 Key 时回退生成 Key + 一次性 WARNING（向后兼容）。"""
-
-    async def test_generation_key_still_opens_admin_with_one_warning(self):
-        self.fallback_mode()
-        res = await self.client.request("GET", "/admin/status",
-                                        headers={"X-API-Key": API_KEY})
-        self.assertEqual(res.status_code, 200)
-        messages = self.warning_messages()
-        self.assertTrue(any("MUSE2API_ADMIN_KEY 未配置" in m for m in messages), messages)
-
-    async def test_fallback_warning_fires_once_only(self):
-        self.fallback_mode()
-        await self.client.request("GET", "/admin/status", headers={"X-API-Key": API_KEY})
-        before = len(self.log_handler.records)
-        res = await self.client.request("GET", "/admin/status",
-                                        headers={"X-API-Key": API_KEY})
-        self.assertEqual(res.status_code, 200)
-        self.assertEqual(len(self.log_handler.records), before)
-
-    async def test_wrong_key_still_rejected_in_fallback_mode(self):
-        self.fallback_mode()
-        res = await self.client.request("GET", "/admin/status",
-                                        headers={"X-API-Key": "not-the-key"})
-        self.assertEqual(res.status_code, 401)
-
-
-class BootstrapTests(AdminKeyTestBase):
-    """_ensure_admin_key_locked 三条解析路径（对齐 _init_api_key 模式）。"""
-
-    async def test_explicit_env_wins(self):
-        app_config.ADMIN_KEY_FROM_ENV = True
-        os.environ["MUSE2API_ADMIN_KEY"] = "env-explicit-adm-key"
-        try:
-            ADMIN_AUTH.reset_for_tests()
-            ADMIN_AUTH._ensure_admin_key_locked()
-            self.assertEqual(app.CFG.admin_key, "env-explicit-adm-key")
-        finally:
-            os.environ["MUSE2API_ADMIN_KEY"] = ADMIN_KEY
-
-    async def test_docker_form_reads_persisted_admin_key_file(self):
-        base = tempfile.mkdtemp(prefix="muse-admin-key-docker-")
-        try:
-            key_file = Path(base, "data", "admin.key")
-            key_file.parent.mkdir(parents=True, exist_ok=True)
-            key_file.write_text("saved-adm-key-from-volume\n", encoding="utf-8")
-            app_config.ADMIN_KEY_FROM_ENV = False
-            ADMIN_AUTH.reset_for_tests()
-            with patch.dict(os.environ, {"MUSE2API_DOCKER": "1"}):
-                with patch.object(app.CFG, "admin_key", ""), \
-                        patch.object(app.CFG, "base_dir", base):
-                    ADMIN_AUTH._ensure_admin_key_locked()
-                    self.assertEqual(app.CFG.admin_key, "saved-adm-key-from-volume")
-                    # 二次解析读取同一持久化文件，值保持稳定。
-                    ADMIN_AUTH._admin_key_ready = False
-                    ADMIN_AUTH._ensure_admin_key_locked()
-                    self.assertEqual(app.CFG.admin_key, "saved-adm-key-from-volume")
-        finally:
-            os.environ.pop("MUSE2API_DOCKER", None)
-            shutil.rmtree(base, ignore_errors=True)
-
-    async def test_docker_without_env_or_file_keeps_fallback(self):
-        """RISK-8 回滚路径：Docker 形态忘配/删除 env 时不静默生成，保持回退语义。"""
-        base = tempfile.mkdtemp(prefix="muse-admin-key-docker-empty-")
-        try:
-            app_config.ADMIN_KEY_FROM_ENV = False
-            ADMIN_AUTH.reset_for_tests()
-            with patch.dict(os.environ, {"MUSE2API_DOCKER": "1"}):
-                with patch.object(app.CFG, "admin_key", ""), \
-                        patch.object(app.CFG, "base_dir", base):
-                    ADMIN_AUTH._ensure_admin_key_locked()
-                    self.assertEqual(app.CFG.admin_key, "")
-                    self.assertFalse(Path(base, "data", "admin.key").exists())
-                    # 回退在请求期生效：生成 Key 仍可访问管理面。
-                    res = await self.client.request("GET", "/admin/status",
-                                                    headers={"X-API-Key": API_KEY})
-                    self.assertEqual(res.status_code, 200)
-        finally:
-            os.environ.pop("MUSE2API_DOCKER", None)
-            shutil.rmtree(base, ignore_errors=True)
-
-    async def test_bare_process_without_config_falls_back(self):
-        """裸进程开发场景未配置管理 Key → 保持空，回退生成 Key（向后兼容契约）。"""
-        app_config.ADMIN_KEY_FROM_ENV = False
-        ADMIN_AUTH.reset_for_tests()
-        os.environ.pop("MUSE2API_DOCKER", None)
-        with patch.object(app.CFG, "admin_key", ""):
-            ADMIN_AUTH._ensure_admin_key_locked()
-            self.assertEqual(app.CFG.admin_key, "")
-            self.assertFalse(Path(app.CFG.base_dir, ".env").exists())
-
-    async def test_existing_value_is_kept_without_env(self):
-        app_config.ADMIN_KEY_FROM_ENV = False
-        ADMIN_AUTH.reset_for_tests()
-        ADMIN_AUTH._ensure_admin_key_locked()
-        self.assertEqual(app.CFG.admin_key, ADMIN_KEY)
-
-    async def test_invalid_docker_key_file_raises(self):
-        base = tempfile.mkdtemp(prefix="muse-admin-key-bad-")
-        try:
-            key_file = Path(base, "data", "admin.key")
-            key_file.parent.mkdir(parents=True, exist_ok=True)
-            key_file.write_text("line1\nline2\n", encoding="utf-8")
-            app_config.ADMIN_KEY_FROM_ENV = False
-            ADMIN_AUTH.reset_for_tests()
-            with patch.dict(os.environ, {"MUSE2API_DOCKER": "1"}):
-                with patch.object(app.CFG, "admin_key", ""), \
-                        patch.object(app.CFG, "base_dir", base):
-                    with self.assertRaises(RuntimeError):
-                        ADMIN_AUTH._ensure_admin_key_locked()
-        finally:
-            os.environ.pop("MUSE2API_DOCKER", None)
-            shutil.rmtree(base, ignore_errors=True)
-
-
-class RotateApiKeyTests(AdminKeyTestBase):
-    """POST /admin/apikey/rotate 行为（EXP-67 契约：env 管理模式 409 / key-file 模式成功）。
-
-    hono 转发层负责掩码；本文件验证的是 muse2api 自身契约（上游直连形态，
-    响应含原始 Key——掩码断言在 tapcanvas hono 侧测试）。
-    """
-
-    def setUp(self):
-        super().setUp()
-        self._orig_api_key_from_env = app.API_KEY_FROM_ENV
-
-    def tearDown(self):
-        app.API_KEY_FROM_ENV = self._orig_api_key_from_env
-        os.environ.pop("MUSE2API_DOCKER", None)
-        super().tearDown()
-
-    async def test_rotate_requires_admin_credentials(self):
-        res = await self.client.request("POST", "/admin/apikey/rotate",
-                                        headers={"X-API-Key": API_KEY})
-        self.assertEqual(res.status_code, 401)
-        old = app.CFG.api_key
-        self.assertEqual(app.CFG.api_key, old)
-
-    async def test_rotate_returns_409_with_docker_env_guidance(self):
-        # 生产形态：env 注入 + MUSE2API_DOCKER=1（改造版 app.py 的 409 条件）。
-        app.API_KEY_FROM_ENV = True
-        old = app.CFG.api_key
-        with patch.dict(os.environ, {"MUSE2API_DOCKER": "1"}):
-            res = await self.client.request("POST", "/admin/apikey/rotate",
-                                            headers={"X-API-Key": ADMIN_KEY})
-        self.assertEqual(res.status_code, 409)
-        detail = res.json().get("detail", "")
-        self.assertIn(".env", detail)
-        # 六容器口径（EXP-67 契约 §5.3）：生成 Key 消费面 = muse2api/api/3 worker/agents-bridge。
-        self.assertIn("六容器", detail)
-        self.assertIn("agents-bridge", detail)
-        self.assertEqual(app.CFG.api_key, old)  # 运行时 Key 不变
-
-    async def test_rotate_succeeds_and_persists_outside_docker(self):
-        # 非 Docker 形态（裸进程 env 模式）：rotate 可用，写回 <home>/.env 并立即生效。
-        app.API_KEY_FROM_ENV = True
-        old = app.CFG.api_key
-        res = await self.client.request("POST", "/admin/apikey/rotate",
-                                        headers={"X-API-Key": ADMIN_KEY})
-        self.assertEqual(res.status_code, 200)
-        body = res.json()
-        self.assertTrue(body.get("ok"))
-        new_key = body.get("api_key", "")
+    async def test_rotate_success_persists_and_invalidates_old_key(self):
+        r = await self.client.request("POST", "/admin/apikey/rotate", headers={"X-API-Key": ADMIN_KEY})
+        self.assertEqual(r.status_code, 200)
+        body = r.json()
+        self.assertTrue(body["ok"])
+        new_key = body["api_key"]
         self.assertTrue(new_key.startswith("m2a_"))
-        self.assertNotEqual(new_key, old)
-        self.assertEqual(body.get("previous"), old)
+        self.assertNotEqual(new_key, API_KEY)
+        self.assertEqual(body["previous"], API_KEY)
+        self.assertIn("message", body)
         self.assertEqual(app.CFG.api_key, new_key)
-        # 非容器形态持久化目标 = <base_dir>/.env（旋转后重启仍生效的依据）。
-        with open(os.path.join(app.CFG.base_dir, ".env"), encoding="utf-8") as f:
-            self.assertIn(f"MUSE2API_KEY={new_key}", f.read())
+        env_text = (Path(HOME.name) / ".env").read_text(encoding="utf-8")
+        self.assertIn(f"MUSE2API_KEY={new_key}", env_text)
 
-    async def test_get_apikey_returns_raw_key_for_masking_upstream(self):
-        # 上游直连返回原始 Key（接入信息端点）；hono 转发层负责掩码（api_key_masked）。
-        res = await self.client.request("GET", "/admin/apikey",
-                                        headers={"X-API-Key": ADMIN_KEY})
-        self.assertEqual(res.status_code, 200)
-        body = res.json()
-        self.assertEqual(body.get("api_key"), app.CFG.api_key)
-        self.assertIn("models_url", body)
+        r = await self.client.request("GET", "/v1/models", headers={"X-API-Key": API_KEY})
+        self.assertEqual(r.status_code, 401)
+        r = await self.client.request("GET", "/v1/models", headers={"X-API-Key": new_key})
+        self.assertEqual(r.status_code, 200)
+        r = await self.client.request("GET", "/admin/apikey", headers={"X-API-Key": ADMIN_KEY})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json()["api_key"], new_key)
+
+
+def _run_in_process() -> int:
+    _load_app()
+    suite = unittest.defaultTestLoader.loadTestsFromTestCase(AdminKeyTests)
+    result = unittest.TextTestRunner(verbosity=2).run(suite)
+    return 0 if result.wasSuccessful() else 1
+
+
+def test_admin_key_suite_isolated():
+    """pytest 入口：在干净子进程内运行双 Key 套件。"""
+    env = dict(os.environ)
+    for key in [k for k in env if k.startswith("MUSE2API_")]:
+        env.pop(key, None)
+    proc = subprocess.run(
+        [sys.executable, str(Path(__file__).resolve())],
+        env=env, capture_output=True, text=True, timeout=60,
+    )
+    assert proc.returncode == 0, f"stdout:\n{proc.stdout}\nstderr:\n{proc.stderr}"
 
 
 if __name__ == "__main__":
-    unittest.main(verbosity=2)
+    raise SystemExit(_run_in_process())

@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | `tapcanvas/docker-compose.yml` | TapCanvas 子项目开发栈：PostgreSQL(pgvector pg16)、Redis、agents-bridge+HAProxy、api、workers、media-worker、web | 根级 compose 的主要来源（路径与端口适配后合并） |
 | `tapcanvas/docker-compose.prod.yml` | TapCanvas 生产栈：使用预构建镜像 + 一次性 `api-init` 迁移，不含 build 段 | 保留作生产镜像化部署参考；需要先构建/推送镜像 |
-| `muse2api/Dockerfile` | Muse 号池反代镜像（Python + Chromium + ffmpeg） | 根级 compose 以 `./muse2api` 构建 |
+| `muse2api/Dockerfile` | Muse 号池反代多阶段镜像（Rust Noise worker 构建阶段 + Python 运行阶段，热路径零 Chromium） | 根级 compose 以 `./muse2api` 构建 |
 | `muse2api/docker-compose.yml` | 仅启动 muse2api 单服务（容器名固定 `muse2api`、宿主 18610） | 保留作单独部署号池使用；统一部署使用根级 compose |
 | `admin-web/` | Vue 3 独立管理端，原先只有 Vite dev 代理 | **新增** `admin-web/Dockerfile` + `admin-web/nginx.conf`（构建 SPA + nginx 同源反代 `/api`） |
 | `start.sh` / `status.sh` / `stop.sh` | 宿主机本地直跑 10 个服务 | 保留作非 Docker 本地开发方式 |
@@ -164,7 +164,7 @@ curl -fsS http://127.0.0.1:5176/api/health/ready
 - **待确认**：对象存储（TOS/R2/PixelVault）、Embedding 服务、`CORS_ALLOWED_ORIGINS`、`MUSE2API_PUBLIC_BASE` 等生产配置。
 - **待确认**：仓库原有 `tapcanvas/docker-compose.yml`、`tapcanvas/docker-compose.prod.yml`、`muse2api/docker-compose.yml` 仍保留未删除；统一部署以根级 `docker-compose.yml` 为准，是否需要下线旧文件待负责人确认。
 - 首次启动的 `api` 会按 `pnpm-lock.yaml` 在容器卷中安装依赖并构建 dist，首次启动较慢；这是沿用 TapCanvas 开发栈（`Dockerfile` + `prepare-container-start.mjs`）的行为。生产建议改用 `tapcanvas/docker-compose.prod.yml` + 预构建镜像。
-- `muse2api` 运行无头 Chromium，已设置 2GB `shm_size`；若号池高并发/多账号，建议按宿主资源调大内存与并发。
+- `muse2api` 已切换为 Hades 纯协议引擎（Rust Noise worker 自动拉起，热路径零 Chromium）；Chromium 仅用于登录引导/显式回退，保留 2GB `shm_size` 与 2GB 内存上限。
 - 管理端与用户端均通过 nginx 同源 `/api` 反代访问 hono-api，无需 CORS；若绕过 nginx 直连 API，需配置 `CORS_ALLOWED_ORIGINS`。
 - 未在仓库中找到可用的 `muse2api` 号池账号，因此健康检查仅验证到网关层（`/healthz`、`/readyz`、`/v1/models`）；真实生图/对话生成需导入号池账号后再验证。
 - `codex-remote-builder` 需要额外的 Vercel Sandbox 等凭据，默认不启动。
