@@ -112,7 +112,8 @@ export function PortalAccountMenu({ onRequestLogin, onOpenPricing }: PortalAccou
     window.requestAnimationFrame(() => {
       const node = actionsRef.current
       if (!node) return
-      const trigger = node.querySelector<HTMLElement>('.neo-portal-header__avatar-button, .pricing-entry')
+      const trigger = node.querySelector<HTMLElement>('.neo-portal-header__avatar-button')
+        ?? node.querySelector<HTMLElement>('.pricing-entry')
       trigger?.focus({ preventScroll: true })
     })
   }, [])
