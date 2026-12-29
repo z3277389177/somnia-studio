@@ -1,6 +1,6 @@
 # Somnia Studio 安全后门审计与来源/品牌信息清理报告
 
-本文记录 CESH-7 审计时的状态。V1.0 集成阶段的修复与复测见 [V1.0 联调验收报告](v1-acceptance-report.md)。
+本文记录 CESH-7 审计时的状态。V1.0 集成阶段的修复与复测见 [V1.0 联调验收报告](history/v1-acceptance-report.md)。
 
 > 后续变更（CESH-13，2026-12-23）：本文审计的 `tapcanvas/apps/new-api` 网关已整体移除，hono-api 直连 Muse 号池，仓库不再包含 AGPL-3.0 组件。下文涉及该网关及其补丁、控制台的条目均为历史记录，引用的网关路径已不存在；3.2 节的许可评估对网关部分不再适用。
 

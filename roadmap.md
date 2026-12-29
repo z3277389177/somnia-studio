@@ -136,7 +136,7 @@
 
 ## 商业化 Phase A · 单管理员、系统设置与 ZPAY 支付闭环（CESH-48）
 
-规格见 `spec.md`「商业化 Phase A」，设计基线为 `somnia-commercial-admin-redesign-spec-v3.md`。当前仅在任务分支落地与验证，未合入本地 `dev`、未 push、未重启本机服务。
+规格见 `spec.md`「商业化 Phase A」；原始设计基线文档未入库。当前仅在任务分支落地与验证，未合入本地 `dev`、未 push、未重启本机服务。
 
 - [x] A1 单管理员底座、会话与踢下线、幂等/CSRF、高危操作确认与操作日志
 - [x] A2 版本化设置与 AES-256-GCM 密钥托管、邮箱三通道试发、ZPAY 全字段、停收与连通性测试
@@ -154,7 +154,7 @@
 
 ## 商业化 Phase B · 运营与风控治理（CESH-49）
 
-规格见 `spec.md`「商业化 Phase B」，设计基线为 `somnia-commercial-admin-redesign-spec-v3.md` 第 4、5、6.10、7、8.2、9.4、10.5、12.2 章。已合入本地 `dev`（未 push），迁移已应用并重启本机服务。
+规格见 `spec.md`「商业化 Phase B」；原始设计基线文档未入库（第 4、5、6.10、7、8.2、9.4、10.5、12.2 章）。已合入本地 `dev`（未 push），迁移已应用并重启本机服务。
 
 - [x] B1 十组系统设置补齐（G01–G10）、敏感字段托管、交叉校验、运行时快照与通道测试、旧字典写入收口
 - [x] B2 全站公告（列表/编辑/预览/发布排期/下线、游客与登录受众、关闭策略、三个展示面与事件统计）
@@ -361,4 +361,14 @@
 - [x] 管理端 `/api` 代理自动指向同组 API 端口，API 号池地址自动指向同组托管号池；托管号池使用独立数据目录与只读账号快照
 - [x] 补充 PG/Redis 连通性自检、hono 本地密钥默认值补齐、admin-web `.env` 兜底与 muse2api 前置检查
 - [x] 停止旧 `app` 环境，`multica env start stack` 全栈重启并保持在线
+- [ ] 发布到公开仓库
+
+## 全站文档、根目录配置、muse2api 死文件与本机历史垃圾 P0 清理（CESH-93）
+
+- [x] A1/A2：删除 `tapcanvas/docs/tapcanvas-high-level-architecture.html`、`.visual-check.json` 与 `tapcanvas/scripts/guards/` 两个守卫脚本
+- [x] A7：删除 `muse2api/.github/`、`muse2api/tools/verify_engine_selectors.py`、`muse2api/deploy/muse2api.service` 与 `nginx.example.conf`
+- [x] A8：`docs/v1-acceptance-report.md` 移入 `docs/history/`；清理 `docs/docker-deploy.md` 悬空引用与过时品牌/CDP 措辞；移除 `docker-compose.yml` 的 `codex-remote-builder` 服务与 `victoria_logs_data` 卷；清理 `.gitignore` 失效规则与 `.env.example` 零引用变量；`spec.md` 更新纯协议描述、旧 CDP 章节归档至 `docs/history/muse2api-cdp-spec.md` 并清理悬空文档链接与已移除开关
+- [x] A9：主仓未跟踪历史垃圾（CDP 日志/备份与旧 `.env` 备份）已按要求删除，未触碰在用 `.env`、账号、数据库与运行态目录
+- [x] `docker-compose.yml` YAML 语法校验通过；`git status --short` 干净
+- [x] 合入本地 `dev`（未 push）
 - [ ] 发布到公开仓库

@@ -59,10 +59,6 @@ services:
       # [EXP-66 阶段1] 非消费容器显式置空，防止 env_file 透传管理 Key（回落链不变）。
       MUSE2API_ADMIN_KEY: ""
       AGENTS_API_STYLE: ${AGENTS_API_STYLE:-chat}
-      AGENTS_EMBEDDING_BASE_URL: ${AGENTS_EMBEDDING_BASE_URL:-}
-      AGENTS_EMBEDDING_MODEL: ${AGENTS_EMBEDDING_MODEL:-doubao-embedding-vision-251215}
-      AGENTS_EMBEDDING_DIMENSIONS: ${AGENTS_EMBEDDING_DIMENSIONS:-2048}
-      AGENTS_EMBEDDING_API_KEY: ${AGENTS_EMBEDDING_API_KEY:-}
       AGENTS_BRIDGE_BODY_LIMIT_BYTES: "8000000"
       AGENTS_REQUEST_TIMEOUT_MS: "600000"
       AGENTS_WORKSPACE_ROOT: /runtime/workspace
@@ -181,7 +177,6 @@ services:
         DOCKERHUB_REGISTRY: ${DOCKERHUB_REGISTRY:-docker.io}
         NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmmirror.com}
         APT_MIRROR: ${APT_MIRROR:-mirrors.aliyun.com}
-        PGDG_APT_BASE: ${PGDG_APT_BASE:-http://apt.postgresql.org/pub/repos/apt}
         PREINSTALL_APP_DEPS: "0"
         # 本地默认跳过 hyperframes（onnxruntime-node 拉原生二进制耗时数分钟，本地迭代不碰该工具）。
         # 需要在本地验证 tapcanvas_hyperframes_render 时：SKIP_HYPERFRAMES=0 docker-compose build api
@@ -341,57 +336,6 @@ services:
       resources:
         limits:
           memory: 4g
-
-  # Codex 任务的远程构建控制面。此进程只消费 Redis 队列、把私有源码 tarball
-  # 交给 Vercel Sandbox 并记录事实证据；不会在 TapCanvas 容器内运行用户命令，
-  # 也不挂载用户 workspace。普通本地开发无需本服务及其远程凭据；如需远程构建，
-  # 完整配置 .env 后使用
-  # `docker-compose --profile codex-remote-build up -d codex-remote-builder` 显式启用；
-  # 配置不完整或 worker 没有有效 heartbeat 时，API 会分别显式失败，禁止盲目排队。
-  # concurrency=1 + limiter=1/s 在 worker 内硬限制。
-  codex-remote-builder:
-    profiles: ["codex-remote-build"]
-    image: ${TAPCANVAS_API_IMAGE:-tapcanvas/api:local}
-    restart: unless-stopped
-    init: true
-    depends_on:
-      api:
-        condition: service_healthy
-      redis:
-        condition: service_started
-    env_file:
-      - ${TAPCANVAS_ENV_FILE:-./.env}
-    environment:
-      NODE_ENV: development
-      # .env 的 DATABASE_URL 面向宿主机，容器内必须显式使用 Compose 服务名。
-      DATABASE_URL: ${DATABASE_URL_DOCKER:-postgresql://${POSTGRES_USER:-tapcanvas}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/${POSTGRES_DB:-tapcanvas}?schema=public}
-      REDIS_URL: ${REDIS_URL_DOCKER:-redis://redis:6379}
-      NODE_OPTIONS: "--max-old-space-size=768"
-      HTTP_PROXY: ""
-      HTTPS_PROXY: ""
-      NO_PROXY: ""
-      http_proxy: ""
-      https_proxy: ""
-      no_proxy: ""
-      npm_config_proxy: ""
-      npm_config_https_proxy: ""
-    command: ["pnpm", "codex-remote-builder"]
-    healthcheck:
-      test: ["CMD", "node", "dist/codex-remote-builder.js", "--healthcheck"]
-      interval: 10s
-      timeout: 5s
-      retries: 3
-      start_period: 20s
-    volumes:
-      - ./tapcanvas/apps/hono-api:/app
-      - ${TAPCANVAS_ENV_FILE:-./.env}:/app/.env:ro
-      - ./tapcanvas/packages:/packages:ro
-      - pnpm_store:/app/.pnpm-store
-      - api_node_modules:/app/node_modules
-    deploy:
-      resources:
-        limits:
-          memory: 1g
 
   # Default local Web entrypoint. The image builds the SPA from tracked source;
   # no host node_modules, .env, or dist directory is used as an image input.
@@ -800,6 +744,4 @@ volumes:
   hono_api_redis:
     driver: local
   api_startup_state:
-    driver: local
-  victoria_logs_data:
     driver: local

@@ -6,8 +6,6 @@
 
 | 资产 | 作用 | 在本仓库中的定位 |
 | --- | --- | --- |
-| `tapcanvas/docker-compose.yml` | TapCanvas 子项目开发栈：PostgreSQL(pgvector pg16)、Redis、agents-bridge+HAProxy、api、workers、media-worker、web | 根级 compose 的主要来源（路径与端口适配后合并） |
-| `tapcanvas/docker-compose.prod.yml` | TapCanvas 生产栈：使用预构建镜像 + 一次性 `api-init` 迁移，不含 build 段 | 保留作生产镜像化部署参考；需要先构建/推送镜像 |
 | `muse2api/Dockerfile` | Muse 号池反代多阶段镜像（Rust Noise worker 构建阶段 + Python 运行阶段，热路径零 Chromium） | 根级 compose 以 `./muse2api` 构建 |
 | `muse2api/docker-compose.yml` | 仅启动 muse2api 单服务（容器名固定 `muse2api`、宿主 18610） | 保留作单独部署号池使用；统一部署使用根级 compose |
 | `admin-web/` | Vue 3 独立管理端，原先只有 Vite dev 代理 | **新增** `admin-web/Dockerfile` + `admin-web/nginx.conf`（构建 SPA + nginx 同源反代 `/api`） |
@@ -19,7 +17,7 @@
 | --- | --- | --- | --- |
 | postgres | `postgres` | `5432` | `pgvector/pgvector:pg16`，命名卷持久化 |
 | redis | `redis` | `6379` | `redis:7-alpine`，AOF 持久化 |
-| muse2api | `muse2api` | `18610` | 号池反代（headless），数据持久化到 `data/muse2api` |
+| muse2api | `muse2api` | `18610` | 纯协议号池（Noise 引擎，Rust worker `:18619`，热路径零 Chromium），数据持久化到 `data/muse2api` |
 | agents-bridge | `agents-bridge` + `agents-bridge-lb` | `8799` | HAProxy 统一宿主入口，内部仍走服务名 |
 | tapcanvas-api | `api` | `8788` | hono-api，容器启动时自动完成依赖安装、DB schema/migrate/seed、构建 |
 | workflow-runtime-worker | `workflow-runtime-worker` | 仅内网 `8790` | 工作流执行器 |
@@ -28,7 +26,6 @@
 | tapcanvas-web | `web` | `5175` | 用户端（React SPA，nginx 反代 `/api`） |
 | admin-web | `admin-web` | `5176` | 管理端（Vue SPA，nginx 反代 `/api`） |
 | （start.sh 不含） | `media-worker` | 仅内网 `9090` | Go 媒体处理 gRPC 服务，随统一栈一并启动 |
-| （可选 profile） | `codex-remote-builder` | 无 | `--profile codex-remote-build` 时才启用 |
 
 ## 2. 前置条件
 
@@ -62,7 +59,7 @@ scripts/docker-deploy.sh init
 | `SOMNIA_DATA_DIR` | 否 | 宿主机数据目录，默认 `./data`（已 gitignore） |
 | `DOCKERHUB_REGISTRY` | 否 | 基础镜像源，模板默认 `docker.m.daocloud.io`（可直连 Docker Hub 时改 `docker.io`） |
 | `POSTGRES_IMAGE` | 否 | 单独覆盖 pgvector 镜像（模板默认 `docker.1ms.run/pgvector/pgvector:pg16`；可用 `docker.io/pgvector/pgvector:pg16`） |
-| `APT_MIRROR` / `PGDG_APT_BASE` / `NPM_REGISTRY` / `PIP_INDEX_URL` | 否 | 容器内 apt / PostgreSQL apt / npm / pip 镜像源，按网络环境调整 |
+| `APT_MIRROR` / `NPM_REGISTRY` / `PIP_INDEX_URL` | 否 | 容器内 apt / npm / pip 镜像源，按网络环境调整 |
 | `*_PORT`（`POSTGRES_PORT`/`REDIS_HOST_PORT`/`API_HOST_PORT` 等） | 否 | 宿主机端口映射；若本机已有服务占用（例如本地 Redis 占用 6379），改为空闲端口，如 `REDIS_HOST_PORT=16379` |
 
 > 号池账号凭据（muse.ai 登录态/Cookie）无法从仓库确定，也不应写入 `.env`：启动后通过管理端「号池与告警」导入并持久化到 `data/muse2api`。
@@ -121,7 +118,7 @@ curl -fsS http://127.0.0.1:5176/api/health/ready
 
 | 入口 | 地址 |
 | --- | --- |
-| 用户端（TapCanvas Web） | http://localhost:5175 |
+| 用户端（Somnia Studio） | http://localhost:5175 |
 | 独立管理端（Somnia Admin） | http://localhost:5176 |
 | hono-api | http://localhost:8788 |
 | Agents Bridge（HAProxy） | http://localhost:8799 |
@@ -151,7 +148,7 @@ curl -fsS http://127.0.0.1:5176/api/health/ready
 - `muse2api` 纳入同一 Compose 网络：`api` / workers 通过 `${MUSE2API_BASE_URL_DOCKER:-http://muse2api:18610}` 访问号池；agents-bridge 默认 `AGENTS_API_BASE_URL=http://muse2api:18610/v1`。
 - 移除了上游 compose 中不存在的 `./sql` 挂载（schema/sql 已在 `tapcanvas/apps/hono-api/sql` 内，由 `./tapcanvas/apps/hono-api:/app` 挂载提供）。
 - `muse2api` 的 `MUSE2API_KEY` 统一取 `MUSE2API_API_KEY`，避免两处不一致。
-- 为适配镜像源与构建环境做了最小改动：`tapcanvas/apps/hono-api/Dockerfile` 在 `FROM` 后重新声明 `APT_MIRROR` 并支持 `PGDG_APT_BASE`；`tapcanvas/apps/hono-api/Dockerfile.agents-bridge` 支持 `APT_MIRROR`；`tapcanvas/apps/web/Dockerfile` 的 syntax 镜像与仓库其他 Dockerfile 统一为 daocloud；`muse2api/Dockerfile` 支持 `DOCKERHUB_REGISTRY`/`APT_MIRROR`/`PIP_INDEX_URL`，并新增 `muse2api/.dockerignore`。
+- `muse2api/Dockerfile` 支持 `DOCKERHUB_REGISTRY`/`APT_MIRROR`/`PIP_INDEX_URL`，并配套 `muse2api/.dockerignore`。
 - `agents-bridge` 运行时 bootstrap 复制 `tapcanvas/packages` 到 `/runtime/bootstrap/packages`，修复其引用共享 JSON Schema 包（`../../../../packages/schemas/...`）时的模块缺失。
 - 修复全新数据库首次启动阻塞：`20260715090000_repair_baselined_schema_drift` 原先直接 `ALTER COLUMN` 两列，但全新库由 `schema.sql` 建出的 `referral_config` 尚无这两列；现改为在 `tapcanvas/apps/hono-api/schema.sql` 的 `referral_config` 定义后幂等 `ADD COLUMN IF NOT EXISTS` 补齐两列（bootstrap 先于迁移执行），不改动任何已发布迁移文件，存量库 checksum 不受影响，全新库与存量库均幂等。
 - `.env` 占位密钥加固：`scripts/docker-deploy.sh init` 对已存在 `.env` 中的空值或 `change-me*`/`*change_me*` 示例占位密钥自动生成随机值，补齐缺失必填 key，并统一 `chmod 600`。
@@ -161,10 +158,9 @@ curl -fsS http://127.0.0.1:5176/api/health/ready
 - **待确认**：生产环境域名、TLS 终止方式、反向代理/网关限流，以及 `.env` 中各真实密钥的保管与轮换方式。
 - **待确认**：`muse.ai` 号池账号凭据与导入策略（数量、代理、保活、并发 `MUSE2API_CONCURRENCY`）无法从仓库确定，需运维/业务方提供。
 - **待确认**：端口映射是否需要对外开放（当前只绑定 127.0.0.1）、生产数据卷是否使用命名卷还是外部持久化存储、备份保留策略。
-- **待确认**：对象存储（TOS/R2/PixelVault）、Embedding 服务、`CORS_ALLOWED_ORIGINS`、`MUSE2API_PUBLIC_BASE` 等生产配置。
-- **待确认**：仓库原有 `tapcanvas/docker-compose.yml`、`tapcanvas/docker-compose.prod.yml`、`muse2api/docker-compose.yml` 仍保留未删除；统一部署以根级 `docker-compose.yml` 为准，是否需要下线旧文件待负责人确认。
-- 首次启动的 `api` 会按 `pnpm-lock.yaml` 在容器卷中安装依赖并构建 dist，首次启动较慢；这是沿用 TapCanvas 开发栈（`Dockerfile` + `prepare-container-start.mjs`）的行为。生产建议改用 `tapcanvas/docker-compose.prod.yml` + 预构建镜像。
+- **待确认**：对象存储（TOS/R2，暂不启用）、`CORS_ALLOWED_ORIGINS`、`MUSE2API_PUBLIC_BASE` 等生产配置。
+- **待确认**：`muse2api/docker-compose.yml` 仍保留未删除；统一部署以根级 `docker-compose.yml` 为准，是否需要下线旧文件待负责人确认。
+- 首次启动的 `api` 会按 `pnpm-lock.yaml` 在容器卷中安装依赖并构建 dist，首次启动较慢。
 - `muse2api` 已切换为 Hades 纯协议引擎（Rust Noise worker 自动拉起，热路径零 Chromium）；Chromium 仅用于登录引导/显式回退，保留 2GB `shm_size` 与 2GB 内存上限。
 - 管理端与用户端均通过 nginx 同源 `/api` 反代访问 hono-api，无需 CORS；若绕过 nginx 直连 API，需配置 `CORS_ALLOWED_ORIGINS`。
 - 未在仓库中找到可用的 `muse2api` 号池账号，因此健康检查仅验证到网关层（`/healthz`、`/readyz`、`/v1/models`）；真实生图/对话生成需导入号池账号后再验证。
-- `codex-remote-builder` 需要额外的 Vercel Sandbox 等凭据，默认不启动。

@@ -22,7 +22,6 @@
 /data/
 /logs/
 /pids/
-/bin/
 muse2api/data/*
 !muse2api/data/accounts.example.json
 !muse2api/data/media/
@@ -38,12 +37,9 @@ tapcanvas/assets/public/
 *.log
 
 # Browser Profiles, Cookies & Account Files
-chrome-profile/
-muse2api-profiles/
 **/profiles/
 **/accounts.json
 **/tasks.json
-**/mail_accounts.txt
 *.cookies
 cookies.txt
 cookies.json
@@ -91,6 +87,3 @@ Thumbs.db
 *.zip
 *.tar.gz
 *.tar
-
-# 本地任务附件与隔离测试数据
-.agent_context/
