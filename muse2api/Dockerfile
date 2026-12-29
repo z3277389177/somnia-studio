@@ -55,11 +55,9 @@ RUN pip install --no-cache-dir -i "${PIP_INDEX_URL}" -r requirements.txt
 # 复制代码与必要目录
 COPY pyproject.toml version.json ./
 COPY src/ ./src/
-COPY deploy/ ./deploy/
-COPY tools/ ./tools/
 
 # 创建持久化数据目录
-RUN mkdir -p /app/data/media /app/data/downloads /root/muse2api-profiles
+RUN mkdir -p /app/data/media /app/data/downloads
 
 ENV MUSE2API_DOCKER=1
 VOLUME ["/app/data"]

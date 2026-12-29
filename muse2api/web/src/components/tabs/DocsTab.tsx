@@ -31,10 +31,10 @@ export function DocsTab({ baseUrl, toolProtocolEnabled = false, tr }: DocsTabPro
   )
   const effectiveBase = (baseUrl || `${window.location.origin}/v1`).replace(/\/v1\/?$/, "")
 
-  const slug = "HadesDev99/muse2api"
+  const repo = "z3277389177/somnia-studio"
   const ref = "main"
-  const rawSkillUrl = `https://raw.githubusercontent.com/${slug}/${ref}/skills/muse2api/SKILL.md`
-  const githubSkillUrl = `https://github.com/${slug}/blob/${ref}/skills/muse2api/SKILL.md`
+  const rawSkillUrl = `https://raw.githubusercontent.com/${repo}/${ref}/muse2api/skills/muse2api/SKILL.md`
+  const githubSkillUrl = `https://github.com/${repo}/blob/${ref}/muse2api/skills/muse2api/SKILL.md`
   const curlInstallCmd = `mkdir -p ~/.claude/skills/muse2api && curl -fsSL ${rawSkillUrl} -o ~/.claude/skills/muse2api/SKILL.md`
   const curlRawCmd = `curl -fsSL ${rawSkillUrl}`
 

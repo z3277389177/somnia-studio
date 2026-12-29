@@ -20,9 +20,12 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/HadesDev99/muse2api"
-Repository = "https://github.com/HadesDev99/muse2api"
-Issues = "https://github.com/HadesDev99/muse2api/issues"
+Homepage = "https://github.com/z3277389177/somnia-studio"
+Repository = "https://github.com/z3277389177/somnia-studio"
+Issues = "https://github.com/z3277389177/somnia-studio/issues"
+
+[project.optional-dependencies]
+dev = ["pytest", "httpx"]
 
 [project.scripts]
 muse2api-server = "muse2api.__main__:main"
