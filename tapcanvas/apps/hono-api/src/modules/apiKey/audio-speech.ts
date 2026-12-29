@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 
 import { PutObjectCommand } from "@aws-sdk/client-s3";
+import { muse2apiFetch } from "../../muse2apiRequest"; // EXP-84 P0-3.4
 
 import { AppError } from "../../middleware/error";
 import type { AppContext } from "../../types";
@@ -242,7 +243,8 @@ export async function synthesizeDoubaoSpeechToStorage(
 		if (voiceId) body.voice = voiceId;
 		if (speechRate !== null) body.speed = speechRate;
 
-		const upstreamRes = await fetch(`${relay.baseUrl}/v1/audio/speech`, {
+		// EXP-84 P0-3.4：muse2api 出站统一收口（注入 X-Request-ID + http_debug 日志）
+		const upstreamRes = await muse2apiFetch(c, `${relay.baseUrl}/v1/audio/speech`, {
 			method: "POST",
 			headers: {
 				"Content-Type": "application/json",

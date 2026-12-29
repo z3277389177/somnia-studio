@@ -3,11 +3,16 @@ from __future__ import annotations
 
 import json
 import time
+import logging
+import urllib.parse
 
 import threading
 
 import requests
 import websocket
+
+# EXP-84 P0-3.3：与 app/engine/admin_auth 共用 muse2api logger（formatter 自动携带 rid）
+log = logging.getLogger("muse2api")
 
 
 class CDPError(RuntimeError):
@@ -70,4 +75,13 @@ class CDP:
 
 
 def http_json(url: str, timeout: float = 5.0):
-    return requests.get(url, timeout=timeout).json()
+    # EXP-84 P0-3.3（出站关联 6 组之 1）：出站前/异常各一行日志；URL 记 host+path
+    # 脱敏（不记 query——可能含凭证段）。rid 由 formatter 自动携带。
+    parsed = urllib.parse.urlsplit(url)
+    host_path = f"{parsed.netloc}{parsed.path}"
+    log.info("outbound GET %s", host_path)
+    try:
+        return requests.get(url, timeout=timeout).json()
+    except Exception:
+        log.warning("outbound GET %s 失败", host_path, exc_info=True)
+        raise

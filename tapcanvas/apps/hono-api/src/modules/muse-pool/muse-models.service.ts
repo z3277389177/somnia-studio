@@ -1,4 +1,4 @@
-import { fetchWithHttpDebugLog } from "../../httpDebugLog";
+import { muse2apiFetch } from "../../muse2apiRequest"; // EXP-84 P0-3.4
 import type { WorkerEnv } from "../../types";
 import { AppError } from "../../middleware/error";
 import { normalizeBillingModelKey } from "../billing/billing.models";
@@ -463,7 +463,7 @@ export type MusePoolReadinessDto = {
 };
 
 async function readPoolAccountCount(env: WorkerEnv, relay: MusePoolRelay): Promise<number> {
-	const response = await fetchWithHttpDebugLog(
+	const response = await muse2apiFetch(
 		{ env } as never,
 		`${relay.baseUrl}/readyz`,
 		{

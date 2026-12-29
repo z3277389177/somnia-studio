@@ -78,6 +78,10 @@ from proxy import normalize_server, request_proxy_context, split_proxy_url
 from thumbnails import (VIDEO_FORMATS, ThumbnailUnavailable, clear_thumbnail,
                         source_version, video_thumbnail)
 
+# EXP-84 P0-3.1：请求级 ID 承载（纯 ASGI 中间件 + contextvars + Formatter + 线程助手）
+from request_context import (MuseRequestIdFormatter, RequestIdMiddleware,
+                             spawn_with_request_id)
+
 import sys
 log = logging.getLogger("muse2api")
 
@@ -133,8 +137,11 @@ class MuseCancelledError(MuseGenerationError):
     """The parallel attempt was stopped because the other one already delivered."""
 log.setLevel(logging.INFO)
 if not log.handlers:
+    # EXP-84 L-01：日志格式加 [%(request_id)s] 段（无请求上下文落 -）。
+    # 消费方提示（契约 C-5）：按旧格式解析 muse2api stdout 的脚本/采集规则需同步。
     _h = logging.StreamHandler(sys.stdout)
-    _h.setFormatter(logging.Formatter("%(asctime)s [%(levelname)s] %(name)s: %(message)s"))
+    _h.setFormatter(MuseRequestIdFormatter(
+        "%(asctime)s [%(levelname)s] [%(request_id)s] %(name)s: %(message)s"))
     log.addHandler(_h)
 
 CFG.ensure_dirs()
@@ -155,6 +162,17 @@ app.add_middleware(CORSMiddleware,
                    allow_headers=["*"],
                    expose_headers=["*"],
                    max_age=600)
+
+# EXP-84 P0-3.1（B-2 目标）：RequestIdMiddleware 必须居 CORS 外层，CORS 层自身
+# 产生的响应（preflight OPTIONS、CORS 拒绝）流经同一 send_wrapper 同样带
+# X-Request-ID（契约 C-4 三来源之②）。
+# 【实现纪律注记】design.md v3 §3.1 写「先于 CORS 注册、先添加者居外层」——
+# 该断言基于 Starlette append 语义；requirements.txt（fastapi>=0.115）解析到的
+# 现行 Starlette（含 1.x）为 user_middleware.insert(0)：后添加者居外层。本仓库
+# tests/test_request_context.py 用例 6（preflight OPTIONS 带头）即位次证据，
+# T3 实跑为准：本注册行在 CORS 之后（insert(0) 语义下居外层），达成同一设计
+# 目标；若回滚旧版 Starlette（append 语义）须同步调回注册顺序。
+app.add_middleware(RequestIdMiddleware)
 
 store = Store(CFG)
 engine = MuseEngine(CFG)
@@ -392,6 +410,13 @@ def _err_type(status: int) -> str:
 
 @app.exception_handler(HTTPException)
 async def _http_exc(request: Request, exc: HTTPException):
+    # EXP-84 P0-3.2：异常可见性补口（响应体形态不变）。内层 ExceptionMiddleware
+    # 路径，contextvar 未 reset——rid 由 Formatter 自动携带（契约 C-4 三来源之①）。
+    if exc.status_code >= 500:
+        log.error("/v1 exc %s %s: %s", request.method, request.url.path, exc.detail,
+                  exc_info=True)
+    else:
+        log.warning("/v1 exc %s %s: %s", request.method, request.url.path, exc.detail)
     if request.url.path.startswith("/v1/"):
         return JSONResponse(
             status_code=exc.status_code,
@@ -409,11 +434,38 @@ async def _validation_exc(request: Request, exc: RequestValidationError):
     # Never echo user-supplied proxy credentials in validation errors.
     errors = [{k: v for k, v in error.items() if k not in ("input", "ctx")}
               for error in exc.errors()]
+    # EXP-84 P0-3.2：校验失败可见性补口（错误摘要截断，沿用既有脱敏口径——不回显 input/ctx）
+    log.warning("validation failed %s %s: %s", request.method, request.url.path,
+                str(errors)[:400])
     if request.url.path.startswith("/v1/"):
         return JSONResponse(status_code=422, content={"error": {
             "message": "请求参数校验失败：" + str(errors)[:400],
             "type": "invalid_request_error", "param": None, "code": 422}})
     return JSONResponse(status_code=422, content={"detail": errors})
+
+
+@app.exception_handler(Exception)
+async def _unhandled_exc(request: Request, exc: Exception):
+    # EXP-84 P0-3.2 / B-3：本兜底 handler 由 FastAPI 挂在最外层 ServerErrorMiddleware
+    # ——执行时异常已穿过 RequestIdMiddleware、contextvar 已被 finally reset
+    # （Formatter 落 "-"），且响应经 ServerError 自身 send 发出、不流经
+    # send_wrapper。因此两件事必须显式做：
+    # ① 日志显式携带请求态 rid（rid 进消息文本，按 ID grep stdout 可命中——
+    #    GAP-1 主补口在「未捕获异常」这一最需还原的场景不失效）；
+    # ② 500 响应显式 append X-Request-ID 头（契约 C-4 三来源之③）。
+    rid = getattr(getattr(request, "state", None), "request_id", "") or "-"
+    log.error("unhandled exc rid=%s %s %s", rid, request.method, request.url.path,
+              exc_info=exc)
+    rid = getattr(getattr(request, "state", None), "request_id", "") or "-"
+    headers = {"X-Request-ID": rid} if rid and rid != "-" else None
+    if request.url.path.startswith("/v1/"):
+        return JSONResponse(status_code=500,
+                            content={"error": {"message": f"内部错误: {exc}",
+                                               "type": _err_type(500),
+                                               "param": None, "code": 500}},
+                            headers=headers)
+    return JSONResponse(status_code=500, content={"detail": "Internal Server Error"},
+                        headers=headers)
 
 MODELS = [
     {"id": "muse-spark", "object": "model", "owned_by": "muse",
@@ -686,7 +738,7 @@ def safe_chat_stream(cookies: dict, prompt: str, expires: dict | None,
                         CHAT_LOCK.release()
                     q.put(("done", None))
 
-    threading.Thread(target=worker, daemon=True).start()
+    threading.Thread(target=spawn_with_request_id(worker), daemon=True).start()
 
     try:
         while True:
@@ -1615,7 +1667,7 @@ def _run_generation_hedged(prompt, kind, timeout, on_progress, reference_image, 
     log.warning("【并行生成】muse.ai 近 %.0f 分钟内出现过载，本次视频同时在 2 个账号上生成，先出片者为准",
                 VIDEO_HEDGE_WINDOW / 60)
     for index in range(2):
-        threading.Thread(target=branch, args=(index,), daemon=True,
+        threading.Thread(target=spawn_with_request_id(branch), args=(index,), daemon=True,
                          name=f"muse-hedge-{index}").start()
     errors: list[BaseException] = []
     for _ in range(2):
@@ -1978,7 +2030,7 @@ def _queue_image(req: ImageRequest, prompt: str, reference_images: list[str],
             store.update_task(tid, status="failed", stage="failed", error=str(exc),
                               **timing.finish())
 
-    threading.Thread(target=worker, daemon=True).start()
+    threading.Thread(target=spawn_with_request_id(worker), daemon=True).start()
     return JSONResponse(status_code=202, content={
         "id": tid, "task_id": tid, "object": "image.task", "status": "queued",
         "progress": 0, "stage": "queued", "status_text": "", "created_at": task["created_at"]})
@@ -2191,7 +2243,7 @@ async def create_video(req: VideoRequest, _=Depends(auth)):
             store.update_task(task["id"], status="failed", stage="failed",
                               **timing.finish(), error=str(exc))
 
-    threading.Thread(target=worker, daemon=True).start()
+    threading.Thread(target=spawn_with_request_id(worker), daemon=True).start()
     return {"id": task["id"], "task_id": task["id"], "object": "video.task", "status": "queued",
             "progress": 10, "stage": "preparing", "status_text": "",
             "created_at": task["created_at"]}

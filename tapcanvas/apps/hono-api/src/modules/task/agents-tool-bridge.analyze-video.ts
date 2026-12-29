@@ -1,7 +1,7 @@
 import type { AppContext } from "../../types";
 import { projectCanvasMembership } from "@tapcanvas/workflow-kernel-protocol";
 import { AppError } from "../../middleware/error";
-import { fetchWithHttpDebugLog } from "../../httpDebugLog";
+import { muse2apiFetch } from "../../muse2apiRequest"; // EXP-84 P0-3.4
 import { readMusePoolRelay } from "../agents/agents-llm-proxy";
 import { mapFlowRowToDto, type FlowRow } from "../flow/flow.repo";
 import { sanitizeFlowDataForStorage } from "../flow/flow.service";
@@ -312,7 +312,7 @@ export async function analyzeOneVideoUrl(input: {
   let lastErr: unknown = null;
   for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
-      const res = await fetchWithHttpDebugLog(
+      const res = await muse2apiFetch(
         input.c,
         targetUrl,
         {

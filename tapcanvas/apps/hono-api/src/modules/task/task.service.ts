@@ -7,7 +7,7 @@ import {
 	type ImageOperationSpec,
 } from "@tapcanvas/image-operation-protocol";
 import type { AppContext } from "../../types";
-import { fetchWithHttpDebugLog } from "../../httpDebugLog";
+import { muse2apiFetch } from "../../muse2apiRequest";
 import {
 	verifyVideoPromptDeliveryContract,
 } from "./video-prompt-delivery-contract";
@@ -1494,7 +1494,9 @@ async function callOpenAIResponsesStreamApi(
 
 	let res: Response;
 	try {
-		res = await fetchWithHttpDebugLog(c, url, init, {
+		// EXP-84 P0-3.4：muse2api 出站统一收口（注入 X-Request-ID，
+		// 经 muse2apiFetch 委托保留 http_debug 日志行为）。
+		res = await muse2apiFetch(c, url, init, {
 			tag: `${errorContext.provider}:responsesStream`,
 		});
 	} catch (error: unknown) {
@@ -1627,7 +1629,10 @@ async function callJsonApi(
 
 	let res: Response;
 	try {
-		res = await fetchWithHttpDebugLog(c, url, requestInit, {
+		// EXP-84 P0-3.4：muse2api 出站统一收口（注入 X-Request-ID，
+		// 经 muse2apiFetch 委托保留 http_debug 日志行为）。对话 / 生图 /
+		// 视频创建 / 两处轮询共 5 个语义点均经本包装器出口。
+		res = await muse2apiFetch(c, url, requestInit, {
 			tag: `${errorContext.provider}:jsonApi`,
 		});
 	} catch (error: any) {

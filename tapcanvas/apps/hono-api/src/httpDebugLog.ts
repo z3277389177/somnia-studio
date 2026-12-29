@@ -274,7 +274,9 @@ export async function readBodySnippetForLog(
 	};
 }
 
-function getOrCreateRequestId(c: AppContext): string {
+// EXP-84 P0-3.4：导出供 muse2apiRequest.ts 复用同一 requestId 取用源
+// （design.md v3 §3.4「不复制实现」口径）。合成 context（无 .get/.set）安全。
+export function getOrCreateRequestId(c: AppContext): string {
 	// Some callers pass a synthetic context ({ env } as never) that lacks .get/.set
 	try {
 		const existing = typeof c.get === "function"

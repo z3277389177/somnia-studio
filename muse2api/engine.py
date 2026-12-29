@@ -407,6 +407,12 @@ class _NoRefImageRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+def _outbound_host_path(url: str) -> str:
+    """EXP-84 P0-3.3：出站日志脱敏——仅记 host+path，不记 query（可能含凭证段）。"""
+    parsed = urllib.parse.urlsplit(url)
+    return f"{parsed.netloc}{parsed.path}"
+
+
 def _open_public_ref_image(url: str):
     """Open one public HTTP(S) URL with DNS rebinding and redirect checks."""
     for _ in range(11):
@@ -432,13 +438,25 @@ def _open_public_ref_image(url: str):
             _RefImageHTTPHandler(checked[0]))
         req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
         try:
-            return opener.open(req, timeout=20)
+            resp = opener.open(req, timeout=20)
         except urllib.error.HTTPError as exc:
             location = exc.headers.get("Location")
             if exc.code not in (301, 302, 303, 307, 308) or not location:
+                # EXP-84 P0-3.3（出站关联 6 组之 2）：终态失败一行
+                log.warning("outbound GET %s 失败: HTTP %s（参考图公开分支）",
+                            _outbound_host_path(url), exc.code, exc_info=True)
                 raise
             exc.close()
             url = urllib.parse.urljoin(url, location)
+        except urllib.error.URLError as exc:
+            log.warning("outbound GET %s 失败: %s（参考图公开分支）",
+                        _outbound_host_path(url), type(exc).__name__, exc_info=True)
+            raise
+        else:
+            # EXP-84 P0-3.3（出站关联 6 组之 2）：下载成功一行（重定向循环仅在最终成功时到达）
+            log.info("outbound GET %s -> HTTP %s（参考图公开分支）",
+                     _outbound_host_path(url), getattr(resp, "status", "?"))
+            return resp
     raise urllib.error.URLError("参考图重定向次数过多")
 
 
@@ -956,11 +974,16 @@ class MuseEngine:
                     **proxy_options,
                 )
             except requests.RequestException as exc:
+                # EXP-84 P0-3.3（出站关联 6 组之 3）：失败一行（rid 由 formatter 自动携带）
+                log.warning("outbound POST muse.ai/api/auth/native/%s 失败: %s",
+                            endpoint, type(exc).__name__, exc_info=True)
                 if proxy:
                     raise MuseProxyError(
                         f"账号代理请求 One-Tap /{endpoint} 失败 ({type(exc).__name__})；未回退直连") from None
                 raise MuseGenerationError(
                     f"One-Tap /{endpoint} 网络请求失败 ({type(exc).__name__})") from None
+            log.info("outbound POST muse.ai/api/auth/native/%s -> HTTP %s",
+                     endpoint, resp.status_code)
             if proxy and resp.status_code == 407:
                 raise MuseProxyError("账号代理认证失败 (HTTP 407)，One-Tap 免密续签中止")
             MuseEngine._harvest_response_cookies(resp, flow_jar, flow_exp)
@@ -1101,15 +1124,21 @@ class MuseEngine:
                                         if v and k not in EPHEMERAL_AUTH_COOKIES),
                 }
                 try:
-                    return hdrs, requests.get("https://muse.ai/api/session", headers=hdrs,
-                                              timeout=12, allow_redirects=False, **proxy_options)
+                    session_resp = requests.get("https://muse.ai/api/session", headers=hdrs,
+                                                timeout=12, allow_redirects=False, **proxy_options)
                 except requests.RequestException as exc:
                     # 不回显请求内容：异常可能包含带凭据的代理 URL。
+                    # EXP-84 P0-3.3（出站关联 6 组之 4，AC-4 关键补口）：会话获取是
+                    # muse2api 侧最常见报错场景，此前无任何出站证据，失败时补一行。
+                    log.warning("outbound GET muse.ai/api/session 失败: %s",
+                                type(exc).__name__, exc_info=True)
                     if proxy:
                         raise MuseProxyError(
                             f"账号代理请求失败 ({type(exc).__name__})；请检查代理连接或认证，未回退直连") from None
                     raise MuseGenerationError(
                         f"/api/session 网络请求失败 ({type(exc).__name__})；请检查服务器网络/代理后重试") from None
+                log.info("outbound GET muse.ai/api/session -> HTTP %s", session_resp.status_code)
+                return hdrs, session_resp
 
             headers, r = _fetch_session()
             if proxy and r.status_code == 407:
@@ -1169,6 +1198,8 @@ class MuseEngine:
                         "retry_count": 0,
                         "connect_attempt_id": str(uuid.uuid4()),
                     }, timeout=8, allow_redirects=False, **proxy_options)
+                    # EXP-84 P0-3.3（出站关联 6 组之 5）：唤醒出站成功一行
+                    log.info("outbound POST muse.ai/api/hatch/vm/wake -> HTTP %s", rw.status_code)
                     if proxy and rw.status_code == 407:
                         raise MuseProxyError("账号代理认证失败 (HTTP 407)，未完成 VM 唤醒")
                     wake_requested = rw.status_code == 200
@@ -1179,6 +1210,9 @@ class MuseEngine:
                         # HTTP 200 acknowledges the request; only session state confirms the VM woke.
                         verify = requests.get("https://muse.ai/api/session", headers=headers,
                                               timeout=12, allow_redirects=False, **proxy_options)
+                        # EXP-84 P0-3.3（出站关联 6 组之 5）：wake 确认出站成功一行
+                        log.info("outbound GET muse.ai/api/session -> HTTP %s（VM wake 确认）",
+                                 verify.status_code)
                         if proxy and verify.status_code == 407:
                             raise MuseProxyError("账号代理认证失败 (HTTP 407)，未完成 VM 状态确认")
                         MuseEngine._harvest_response_cookies(
@@ -1191,6 +1225,10 @@ class MuseEngine:
                 except MuseProxyError:
                     raise
                 except requests.RequestException as exc:
+                    # EXP-84 P0-3.3（出站关联 6 组之 5）：唤醒/确认出站失败一行——
+                    # 本块 except Exception: pass 会静默吞异常，无此行则完全无出站证据。
+                    log.warning("outbound VM wake/verify 失败: %s", type(exc).__name__,
+                                exc_info=True)
                     if proxy:
                         raise MuseProxyError(
                             f"经账号代理唤醒或确认 VM 失败 ({type(exc).__name__})；未回退直连") from None
@@ -3228,9 +3266,19 @@ class MuseEngine:
         if img.startswith(("http://", "https://")):
             try:
                 req = urllib.request.Request(img, headers={"User-Agent": "Mozilla/5.0"})
-                response = (urllib.request.urlopen(req, timeout=20)
-                            if self.cfg.ref_image_private_fetch
-                            else _open_public_ref_image(img))
+                if self.cfg.ref_image_private_fetch:
+                    # EXP-84 P0-3.3（出站关联 6 组之 6）：私有直连分支出站日志
+                    # （公开分支由 _open_public_ref_image 内部落，此处不重复记）
+                    try:
+                        response = urllib.request.urlopen(req, timeout=20)
+                    except Exception:
+                        log.warning("outbound GET %s 失败（参考图私有直连）",
+                                    _outbound_host_path(img), exc_info=True)
+                        raise
+                    log.info("outbound GET %s -> HTTP %s（参考图私有直连）",
+                             _outbound_host_path(img), getattr(response, "status", "?"))
+                else:
+                    response = _open_public_ref_image(img)
                 with response as resp:
                     declared = resp.headers.get("Content-Type")
                     mime = resp.headers.get_content_type() if declared else ""

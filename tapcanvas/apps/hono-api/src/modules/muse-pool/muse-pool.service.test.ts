@@ -7,6 +7,8 @@ const { fetchWithHttpDebugLog } = vi.hoisted(() => ({
 
 vi.mock("../../httpDebugLog", () => ({
 	fetchWithHttpDebugLog,
+	// EXP-84 P0-3.4：muse2apiFetch 委托需同源取 ID——补最小桩（仓库既有同款口径）
+	getOrCreateRequestId: () => "req-test",
 }));
 
 import {

@@ -28,6 +28,7 @@ import { projectDirectoryRouter } from "./modules/project-directory/project-dire
 import { resolveRouter } from "./modules/asset/resolve.routes";
 import { taskRouter } from "./modules/task/task.routes";
 import { statsRouter } from "./modules/stats/stats.routes";
+import { requestLogsAdminRouter } from "./modules/observability/request-logs.routes";
 import { executionRouter, workflowTriggerRouter } from "./modules/execution/execution.routes";
 import { apiKeyRouter, publicApiRouter } from "./modules/apiKey/apiKey.routes";
 import { teamRouter } from "./modules/team/team.routes";
@@ -411,6 +412,9 @@ export async function createTapCanvasApp(): Promise<OpenAPIHono<AppEnv>> {
 
 	// User management (admin only)
 	app.route("/admin/users", userAdminRouter);
+
+	// Request log lookup by requestId (observability, admin only — EXP-84 P0-2)
+	app.route("/admin/request-logs", requestLogsAdminRouter);
 
 	// Project management (admin only)
 	app.route("/admin/projects", projectAdminRouter);

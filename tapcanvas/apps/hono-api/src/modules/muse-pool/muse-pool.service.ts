@@ -1,4 +1,4 @@
-import { fetchWithHttpDebugLog } from "../../httpDebugLog";
+import { muse2apiFetch, muse2apiHeader } from "../../muse2apiRequest"; // EXP-84 P0-3.4
 import { AppError } from "../../middleware/error";
 import type { WorkerEnv } from "../../types";
 
@@ -107,7 +107,7 @@ async function doFetchMusePoolModels(env: WorkerEnv): Promise<MusePoolModelListI
 	const url = `${relay.baseUrl}/v1/models`;
 	let response: Response;
 	try {
-		response = await fetchWithHttpDebugLog(
+		response = await muse2apiFetch(
 			{ env } as never,
 			url,
 			{
@@ -295,7 +295,13 @@ export function maskSecretKey(key: string): string {
 export async function requestMusePool(
 	node: MusePoolNode,
 	request: MusePoolRequest,
-	options?: { beforeRedact?: (payload: Record<string, unknown>) => Record<string, unknown> },
+	options?: {
+		beforeRedact?: (payload: Record<string, unknown>) => Record<string, unknown>;
+		// EXP-84 H-01 / N-1：管理面出站注入 X-Request-ID（与 X-API-Key 管理凭证
+		// 并列，互不干扰）。调用方持有请求上下文时传 c 的 requestId；后台
+		// （pool-health 等）不传——头缺席，muse2api 侧按 H-02 自生成。
+		requestId?: string;
+	},
 ): Promise<unknown> {
 	const url = new URL(node.baseUrl);
 	url.pathname = `${url.pathname.replace(/\/+$/, "")}/admin${request.path}`;
@@ -309,6 +315,8 @@ export async function requestMusePool(
 			method: request.method,
 			headers: {
 				"Accept": "application/json",
+				// EXP-84 H-01 / N-1：管理面转发携带请求 ID（≤128，同 ensureRequestId 口径）
+				...muse2apiHeader(options?.requestId),
 				// 管理面凭证（EXP-66 阶段 1）：只取 adminApiKey，relay（生成面
 				// readMusePoolRelay）仍取 node.apiKey，两链路互不串凭证。
 				"X-API-Key": node.adminApiKey,
@@ -347,8 +355,12 @@ export async function requestMusePool(
 }
 
 /** GET /admin/apikey 掩码视图：上游返回原始生成 Key，转发层只输出 api_key_masked（契约 §端点 A）。 */
-export async function fetchMusePoolApiKey(node: MusePoolNode): Promise<unknown> {
+export async function fetchMusePoolApiKey(
+	node: MusePoolNode,
+	opts?: { requestId?: string },
+): Promise<unknown> {
 	return requestMusePool(node, { method: "GET", path: "/apikey" }, {
+		requestId: opts?.requestId,
 		beforeRedact: (payload) => {
 			const raw = typeof payload.api_key === "string" ? payload.api_key : "";
 			const { api_key: _rawKey, ...rest } = payload;
@@ -358,9 +370,13 @@ export async function fetchMusePoolApiKey(node: MusePoolNode): Promise<unknown> 
 }
 
 /** POST /admin/apikey/rotate：env 管理模式下上游固定 409，这里换成可操作口径（契约 §端点 B）。 */
-export async function rotateMusePoolApiKey(node: MusePoolNode): Promise<unknown> {
+export async function rotateMusePoolApiKey(
+	node: MusePoolNode,
+	opts?: { requestId?: string },
+): Promise<unknown> {
 	try {
 		return await requestMusePool(node, { method: "POST", path: "/apikey/rotate" }, {
+			requestId: opts?.requestId,
 			// 成功响应含新旧两把原始 Key（api_key / previous），转发层只保留掩码形态；
 			// 上游 message 属代码内静态文案，复制为 notice（message 键会被脱敏策略折叠）。
 			beforeRedact: (payload) => {

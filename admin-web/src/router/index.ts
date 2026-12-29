@@ -31,6 +31,7 @@ const routes: RouteRecordRaw[] = [
       { path: 'queue', name: 'queue', component: () => import('@/views/QueueMonitorView.vue'), meta: { title: '任务排查', group: '算力与模型' } },
       { path: 'settings', name: 'settings', component: () => import('@/views/SettingsView.vue'), meta: { title: '系统设置与渠道配置', group: '系统' } },
       { path: 'audit', name: 'audit', component: () => import('@/views/AuditLogsView.vue'), meta: { title: '会话与操作日志', group: '系统' } },
+      { path: 'request-logs', name: 'request-logs', component: () => import('@/views/RequestLogsView.vue'), meta: { title: '请求追踪', group: '系统' } },
     ],
   },
   { path: '/dashboard', redirect: '/overview' },
