@@ -1,42 +1,24 @@
-import { useCallback, useEffect, useMemo, useState } from "react"
-import { BookOpenText, Check, ChevronDown, ChevronRight, Copy, ExternalLink, RotateCcw, Terminal, Wrench } from "lucide-react"
+import { useMemo } from "react"
+import { BookOpenText, ChevronDown, ChevronRight, Copy, ExternalLink, Terminal } from "lucide-react"
 import { toast } from "sonner"
 import rawSkillMd from "@skills/muse2api/SKILL.md?raw"
 import { InfoHint } from "@/components/InfoHint"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import type { ApiFn } from "@/lib/api"
 import type { TextKey } from "@/lib/i18n"
 import { usePersistedState } from "@/lib/storage"
-import type { CliToolsResponse } from "@/lib/types"
 import { copyToClipboard } from "@/lib/utils"
 
 interface DocsTabProps {
   baseUrl: string
   toolProtocolEnabled?: boolean
-  repoUrl?: string
-  repoRef?: string
-  api?: ApiFn
   tr: (key: TextKey, vars?: Record<string, string | number>) => string
 }
 
-function extractGithubSlug(repoUrl?: string): string {
-  const m = (repoUrl || "").match(/github\.com\/([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+?)(?:\.git|\/|$)/i)
-  return m ? m[1] : "HadesDev99/muse2api"
-}
-
-export function DocsTab({
-  baseUrl,
-  toolProtocolEnabled = false,
-  repoUrl,
-  repoRef,
-  api,
-  tr,
-}: DocsTabProps) {
+export function DocsTab({ baseUrl, toolProtocolEnabled = false, tr }: DocsTabProps) {
   const [exampleTab, setExampleTab] = usePersistedState<string>(
     "muse2api_docs_tab",
     "chat",
@@ -47,58 +29,10 @@ export function DocsTab({
     false,
     (v): v is boolean => typeof v === "boolean"
   )
-  const [cliModel, setCliModel] = useState("muse-spark")
-  const [cliData, setCliData] = useState<CliToolsResponse | null>(null)
-  const [cliBusy, setCliBusy] = useState<Record<string, boolean>>({})
-
-  const loadCliTools = useCallback(async (mdl: string) => {
-    if (!api) return
-    try {
-      const res = await api<CliToolsResponse>(`/admin/cli-tools?model=${encodeURIComponent(mdl)}`)
-      setCliData(res)
-    } catch {
-      // Keep Docs tab resilient even if cli-tools endpoint is unavailable
-    }
-  }, [api])
-
-  useEffect(() => {
-    void loadCliTools(cliModel)
-  }, [loadCliTools, cliModel])
-
-  const handleCliApply = async (id: string, name: string) => {
-    if (!api) return
-    setCliBusy((prev) => ({ ...prev, [id]: true }))
-    try {
-      await api(`/admin/cli-tools/${encodeURIComponent(id)}/apply`, {
-        method: "POST",
-        body: { model: cliModel, include_mcp: true },
-      })
-      toast.success(tr("docs_cli_applied", { name }))
-      await loadCliTools(cliModel)
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : String(e))
-    } finally {
-      setCliBusy((prev) => ({ ...prev, [id]: false }))
-    }
-  }
-
-  const handleCliRestore = async (id: string, name: string) => {
-    if (!api) return
-    setCliBusy((prev) => ({ ...prev, [id]: true }))
-    try {
-      await api(`/admin/cli-tools/${encodeURIComponent(id)}/restore`, { method: "POST" })
-      toast.success(tr("docs_cli_restored", { name }))
-      await loadCliTools(cliModel)
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : String(e))
-    } finally {
-      setCliBusy((prev) => ({ ...prev, [id]: false }))
-    }
-  }
   const effectiveBase = (baseUrl || `${window.location.origin}/v1`).replace(/\/v1\/?$/, "")
 
-  const slug = extractGithubSlug(repoUrl)
-  const ref = (repoRef || "main").trim() || "main"
+  const slug = "HadesDev99/muse2api"
+  const ref = "main"
   const rawSkillUrl = `https://raw.githubusercontent.com/${slug}/${ref}/skills/muse2api/SKILL.md`
   const githubSkillUrl = `https://github.com/${slug}/blob/${ref}/skills/muse2api/SKILL.md`
   const curlInstallCmd = `mkdir -p ~/.claude/skills/muse2api && curl -fsSL ${rawSkillUrl} -o ~/.claude/skills/muse2api/SKILL.md`
@@ -261,102 +195,6 @@ print(img.data[0].url)`,
           )}
         </CardContent>
       </Card>
-
-      {cliData && Array.isArray(cliData.tools) && cliData.tools.length > 0 && (
-        <Card data-testid="docs-cli-tools-card">
-          <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-center gap-2 min-w-0">
-              <CardTitle className="flex items-center gap-2">
-                <Wrench className="size-4 text-muted-foreground shrink-0" />
-                <span>{tr("docs_cli_title")}</span>
-              </CardTitle>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-muted-foreground whitespace-nowrap">{tr("docs_cli_model")}</span>
-              <Select value={cliModel} onValueChange={setCliModel}>
-                <SelectTrigger className="h-8 w-[148px] text-xs font-mono">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="muse-spark">muse-spark</SelectItem>
-                  <SelectItem value="muse-image">muse-image</SelectItem>
-                  <SelectItem value="muse-video">muse-video</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-3">
-            <p className="text-xs text-muted-foreground leading-relaxed">
-              {cliData.local_supported ? tr("docs_cli_desc") : tr("docs_cli_docker_note")}
-            </p>
-            <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
-              {cliData.tools.map((tool) => (
-                <div
-                  key={tool.id}
-                  data-testid={`cli-tool-card-${tool.id}`}
-                  className="flex flex-col justify-between gap-2.5 rounded-lg border bg-muted/20 p-3"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="text-xs font-medium">{tool.name}</div>
-                      <div className="font-mono text-[11px] text-muted-foreground truncate">{tool.protocol}</div>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-1 shrink-0">
-                      {tool.connected && (
-                        <Badge variant="success" className="text-[10px]">
-                          <Check className="size-2.5 mr-0.5" />
-                          {tr("docs_cli_connected")}
-                        </Badge>
-                      )}
-                      {tool.installed && !tool.connected && (
-                        <Badge variant="secondary" className="text-[10px]">
-                          {tr("docs_cli_installed")}
-                        </Badge>
-                      )}
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {cliData.local_supported && (
-                      <Button
-                        type="button"
-                        size="xs"
-                        disabled={Boolean(cliBusy[tool.id])}
-                        onClick={() => void handleCliApply(tool.id, tool.name)}
-                        data-testid={`btn-cli-apply-${tool.id}`}
-                      >
-                        {tr("docs_cli_apply")}
-                      </Button>
-                    )}
-                    {cliData.local_supported && tool.has_backup && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="xs"
-                        disabled={Boolean(cliBusy[tool.id])}
-                        onClick={() => void handleCliRestore(tool.id, tool.name)}
-                        data-testid={`btn-cli-restore-${tool.id}`}
-                      >
-                        <RotateCcw className="size-3" />
-                        {tr("docs_cli_restore")}
-                      </Button>
-                    )}
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="xs"
-                      onClick={() => copy(tool.snippet)}
-                      data-testid={`btn-cli-copy-${tool.id}`}
-                    >
-                      <Copy className="size-3" />
-                      {tr("docs_cli_copy_cfg")}
-                    </Button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-      )}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card>

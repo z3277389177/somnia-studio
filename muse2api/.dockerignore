@@ -11,7 +11,6 @@ tests
 rust-worker/target
 web/node_modules
 web/dist
-desktop
 _bench
 .DS_Store
 .git

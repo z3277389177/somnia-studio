@@ -14,7 +14,6 @@ import {
 import { toast } from "sonner"
 import type { ConfirmState } from "@/components/ConfirmDialog"
 import { InfoHint } from "@/components/InfoHint"
-import { TunnelCard } from "@/components/TunnelCard"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -24,13 +23,7 @@ import { Switch } from "@/components/ui/switch"
 import type { ApiFn } from "@/lib/api"
 import type { TextKey } from "@/lib/i18n"
 import { usePersistedState } from "@/lib/storage"
-import type {
-  GenerationQueueSettings,
-  Lang,
-  RuntimeSettings,
-  StatusConfig,
-  TunnelStatus,
-} from "@/lib/types"
+import type { GenerationQueueSettings, RuntimeSettings, StatusConfig } from "@/lib/types"
 import { cn, copyToClipboard, maskApiKey } from "@/lib/utils"
 
 interface SettingsTabProps {
@@ -41,20 +34,17 @@ interface SettingsTabProps {
   runtimeSettings: RuntimeSettings | null
   statusConfig: StatusConfig | null
   maxConcurrency?: number
-  tunnel: TunnelStatus | null
-  lang: Lang
   api: ApiFn
   tr: (key: TextKey, vars?: Record<string, string | number>) => string
   onKeyRotated: (newKey: string) => void
   onPasswordChanged: () => void
   onRuntimeSaved: (next: RuntimeSettings, nextBaseUrl?: string) => void
   onQueueSaved: () => Promise<void> | void
-  onTunnelChange: (next: TunnelStatus) => void
   onConfirm: (cfg: ConfirmState) => void
   onCopyDiagnostics?: () => Promise<void> | void
 }
 
-type SectionId = "tunnel" | "chat" | "conn" | "auth" | "runtime"
+type SectionId = "chat" | "conn" | "auth" | "runtime"
 
 interface CollapsibleCardProps {
   id: SectionId
@@ -138,15 +128,12 @@ export function SettingsTab({
   runtimeSettings,
   statusConfig,
   maxConcurrency,
-  tunnel,
-  lang,
   api,
   tr,
   onKeyRotated,
   onPasswordChanged,
   onRuntimeSaved,
   onQueueSaved,
-  onTunnelChange,
   onConfirm,
   onCopyDiagnostics,
 }: SettingsTabProps) {
@@ -222,13 +209,6 @@ export function SettingsTab({
     eff.busy_retries,
   ])
 
-  const tunnelActiveOrError = Boolean(
-    tunnel &&
-      ((tunnel.status && tunnel.status !== "stopped") ||
-        tunnel.cf_login_status === "waiting" ||
-        tunnel.cf_login_status === "downloading")
-  )
-
   const isSectionOpen = (id: SectionId, smartDefault: boolean): boolean => {
     if (typeof collapseMap[id] === "boolean") return collapseMap[id]
     return smartDefault
@@ -239,11 +219,6 @@ export function SettingsTab({
       setCollapseMap((prev) => ({ ...prev, [id]: nextOpen }))
     },
     [setCollapseMap]
-  )
-
-  const handleTunnelOpenChange = useCallback(
-    (nextOpen: boolean) => setSectionOpen("tunnel", nextOpen),
-    [setSectionOpen]
   )
 
   const effectiveBase = baseUrl || `${window.location.origin}/v1`
@@ -444,7 +419,6 @@ export function SettingsTab({
     },
   ]
 
-  const tunnelOpen = isSectionOpen("tunnel", tunnelActiveOrError)
   const chatOpen = isSectionOpen("chat", true)
   const connOpen = isSectionOpen("conn", true)
   const authOpen = isSectionOpen("auth", !passwordConfigured)
@@ -452,17 +426,6 @@ export function SettingsTab({
 
   return (
     <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
-      <TunnelCard
-        tunnel={tunnel}
-        passwordConfigured={passwordConfigured}
-        open={tunnelOpen}
-        onOpenChange={handleTunnelOpenChange}
-        lang={lang}
-        api={api}
-        tr={tr}
-        onTunnelChange={onTunnelChange}
-      />
-
       <CollapsibleCard
         id="chat"
         open={chatOpen}
