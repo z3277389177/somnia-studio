@@ -54,7 +54,7 @@
   - [x] 门户短页页脚沉底、背景透明
   - [x] 对话失败回合（上游失败、超时、异常、判定失败）释放预扣积分，含续跑窗口
   - [x] 合入本地 `dev` 并重启 `tapcanvas-api`、`inprocess-worker`、`tapcanvas-web`（CESH-38）
-  - [ ] 用户主动中断的回合仍按模型单价结算，是否改为不扣待负责人确认
+  - [x] 用户主动中断的回合按方案 1 结算：未产出首 token / 有效结果全额退回，已产出首 token / 有效结果正常结算（CESH-75 落实，规格见 `spec.md`）
 - [x] 验证码邮件改为 Somnia Studio 品牌的 HTML 与纯文本双版本（CESH-39，规格见 `spec.md`）
   - [x] 后端：注册 / 登录 / 重置密码三类验证码邮件统一由 `email-templates.ts` 渲染主题、纯文本与 HTML，Resend、SMTP、阿里云三条通道都带上 HTML 正文，阿里云发件人别名缺省为 Somnia Studio
   - [x] 单测：`email-templates`、`email-channel`、`auth.email-code`、`smtp-email` 四个文件（任务分支 `agent/gpt/cesh-39`，不真实发信）
@@ -263,4 +263,14 @@
 - [x] Python / agents-cli / hono / web 相关单测与类型检查、构建通过
 - [x] 合入本地 `dev`，重启 `muse2api`/Rust worker/`tapcanvas-api`/`agents-bridge` 并完成全部对话入口实机验收
 - [ ] 处理 `e4cc5224e572` 上游解除关联账号（重新关联或停用）
+- [ ] 发布到公开仓库
+
+## 用户主动停止对话的退积分规则（CESH-75）
+
+规格见 `spec.md`「用户主动停止对话的退积分规则（CESH-75）」。按负责人拍板方案 1 收口中断结算，未 push。
+
+- [x] 后端：`hasAssistantOutputStarted` 识别首 token / 有效结果，流式与同步非流式路径按 `shouldSettleChatTurn` 结算，系统失败 / 超时 / 判定失败与系统恢复中断继续全额解冻
+- [x] 前端：首页停止 / 删除运行中对话透传 `cancellationScope: "logical_task"`，与画布停止按钮口径一致
+- [x] 单测：覆盖首 token 前/后停止、上游失败回退、重复中断与重复 settle / release 账务幂等
+- [x] 文档同步、合入本地 `dev` 并平滑重启 `tapcanvas-api` 验证 `/health/ready`
 - [ ] 发布到公开仓库

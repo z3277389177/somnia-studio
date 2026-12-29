@@ -230,14 +230,14 @@
 - 页脚：`.tc-portal-scroll-area` 与 `.prompt-library-page` 改为纵向 flex，内容不足一屏时 `.neo-portal-footer` 沉底，背景透明加细顶边框；内容超过一屏时照常随内容滚动。`.canvas-hub-main` 与 `.prompt-library-page__content` 不再保留整屏 `min-height`。
 - 计费：`handlePublicAgentsChatRoute` 只在回合产出有效回复（`isBillableChatTurn`：判定不是 failed，逻辑任务不是 failed / cancelled）时 `settleChatBilling`；上游失败、超时、异常、未启动即被拒绝，以及以失败判定结束的续跑窗口都改为 `releaseChatBilling`。
 
-本期不做：
-- 用户主动中断（`chat_turn_user_interrupt`）的回合仍按模型单价结算：模型已按请求执行过，否则可以看完全文再中断免单。
+本期不做（CESH-33 当时保留，已由 CESH-75 定案调整）：
+- 用户主动中断（`chat_turn_user_interrupt`）的回合按原模型单价结算；负责人后续拍板方案 1：未产出首 token / 有效结果全额退回，已产出首 token / 有效文本或结果正常结算（见下文 CESH-75）。
 
 验收标准：
 - [x] hono-api 路由级计费单测覆盖成功结算、上游 502 / 超时解冻、失败判定解冻、执行器不可用解冻与在飞拒绝解冻；web 单测覆盖登录报错文案、空账号提示与带错误码时保留服务端说明。
 - [x] 类型检查与构建通过；CESH-38 在合入后的本地 `dev` 复跑上述单测（hono-api 13 条、web 11 条）与 web `tsc --noEmit`、生产构建，全部通过。
 - [x] 本机 `dev` 合入并重启后实测（CESH-38）：`POST /auth/login` 传 5 位短密码返回 `401 账号或密码错误`，登录层显示同样文案；未登录的 `/canvas`、`/assets`（1280×800）页脚底边与视口底边重合。
-- [ ] 负责人确认：用户主动中断的回合是否也改为不扣积分。
+- [x] 负责人确认（CESH-75）：用户主动中断的回合按方案 1 结算——未产出首 token / 有效结果全额退回预扣积分，已产出首 token / 有效文本或结果正常结算。
 
 ### 独立管理端
 - `admin-web`（Vue 3 + TS + Element Plus）：从用户端剥离后台功能，对接号池与全量后台接口。
@@ -453,7 +453,7 @@ git revert <模块提交 SHA>
 
 - 迁移：`202612260001`～`202612260007`（管理员与审计、设置版本与加密、商品与锁价、订单与尝试、收款与履约来源、退款与冻结、对账与下架）。
 - 后端：`tapcanvas/apps/hono-api/src/modules/commercial/`（`settings.*`、`catalog.*`、`orders.*`、`zpay-*`、`payments.*`、`ledger.service.ts`、`refund.service.ts`、`reconciliation.service.ts`、`content-admin.routes.ts`、`admin.routes.ts`、`billing-admin.routes.ts`）；新增公网 `GET /payments/zpay/notify` 与 `/admin/settings/payment-channels/zpay/test`（只读探活）。
-- 对话计费口径：`public-agents-chat.ts` 将停止对话结算收口为「系统失败/超时/空回复全额退，用户主动停止已出首字不退、未出首字全退」；`task.credit-finalizer.ts` 与预占入口排除 `payment_refund` / `refund:` 保留前缀。
+- 对话计费口径：`public-agents-chat.ts` 将停止对话结算收口为「系统失败/超时/空回复全额退，用户主动停止已出首 token 不退、未出首 token 全退」（CESH-75 补齐同步路径与 content-block 首 token 识别）；`task.credit-finalizer.ts` 与预占入口排除 `payment_refund` / `refund:` 保留前缀。
 - 管理端 `admin-web`：五组十五入口导航，新增经营总览、商品与权益、订单与退款、对账与差异、积分总账、系统设置与渠道配置、会话与操作日志页面，以及相应 API 封装（带 CSRF 与幂等键）；用户端订单标签补齐退款申请中/退款未成功/结果未知。
 
 ### 验证记录（任务分支实测）
@@ -696,3 +696,20 @@ git revert <模块提交 SHA>
 
 - **账号状态**：本机 2 个 Muse 账号失败计数已通过管理接口重置为 0（cooldown 清零）。`e4cc5224e572` 为既有上游已解除关联账号（`vm_state=DISABLED`，Rust WS 握手 502），请求仍会先尝试它再自动 failover 到 `5f9c030c8b35`；本次所有实测对话均 100% 返回真实内容，但 `e4cc5224e572` 需重新关联或在号池停用才能消除每次重连延迟。
 - **边界**：未 `git push`；未改动 `.env`/Cookie/数据库以外的敏感内容；日志与报告中不打印代理凭据、API Key 或 Cookie。
+
+---
+
+## 用户主动停止对话的退积分规则（CESH-75）
+
+落实 `roadmap.md` 待拍板项，按负责人确认的**方案 1** 收口对话中断结算：用户主动停止/中断（`chat_turn_user_interrupt`）时，**未产出首 token / 有效结果全额退回预扣积分；已产出首 token / 已有有效文本或结果返回按原模型单价正常结算**。上游失败、超时、异常、判定失败与系统恢复中断的全额解冻逻辑保持不变，重复中止 / finalize 回调保持账务幂等。
+
+### 判定与实现
+- **首 token 判定**：`public-agents-chat.ts` 新增 `hasAssistantOutputStarted`，识别 `content` 非空 delta、`block` 文本/媒体/数据块、`item.updated` / `item.completed` 非空文本、`artifact-update` 与 `result`；首 token 前用户停止走 `releaseChatBilling` 全额解冻，首 token 后走 `settleChatBilling` 按派发前锁价结算。流式 SSE 与同步非流式路径均接入该判定（`shouldSettleChatTurn`）。
+- **用户中断识别**：仅 `cancellationScope: "logical_task"`（`chat_turn_user_interrupt`）视为用户主动停止；`provider_stream_interrupted`（系统恢复 / transport 生命周期中断）仍按失败全额解冻。首页 `homeGenerationStore` 的停止与删除运行中对话补传 `logical_task`（画布对话停止按钮已传），不触碰定价页 `BillingOrdersView.tsx` 与顶栏 `PortalAccountMenu.tsx`。
+- **幂等**：`interruptInflightChatTurn` 按 `turnId` 精确中止并删除在飞登记，重复中断返回 `false`；积分账本按 `(team_id, entry_type, task_id)` 唯一键与批次分配结算，重复 settle / release 回调不会重复扣费或退款。
+- **未改动**：`muse2api/`、`.env`、定价页与顶栏前端、数据库敏感配置。
+
+### 验收标准
+- [x] 路由级单测覆盖 4 类场景：首 token 前用户停止全额解冻；首 token（`content` / `block`）后用户停止正常结算；上游失败 / 超时 / 判定失败 / 系统恢复中断沿用全额解冻；重复中断只触发一次账务。`team-credit-batch.service.test.ts` 覆盖重复 release / settle 不重复记账。
+- [x] 前端单测覆盖首页停止按钮透传 `logical_task`。
+- [x] 局部单测、类型检查与构建通过；合入本地 `dev` 并平滑重启 `tapcanvas-api`，`/health/ready` 返回 200。

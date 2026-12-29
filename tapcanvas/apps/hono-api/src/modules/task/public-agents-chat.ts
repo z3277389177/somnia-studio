@@ -22,6 +22,7 @@ import {
 	runAgentsBridgeChatTask,
 	type DurableTaskReferenceV1,
 	type DurableProgressClaimV1,
+	type AgentsBridgeStreamEvent,
 	type AgentsBridgeStreamObserver,
 } from "./task.agents-bridge";
 import {
@@ -3016,9 +3017,42 @@ function isUserChatTurnInterrupt(signal: AbortSignal | undefined): boolean {
 	return signal?.reason instanceof Error && signal.reason.message === CHAT_TURN_USER_INTERRUPT_REASON;
 }
 
-/** 停止对话退积分口径：系统失败/超时/空回复全退；用户主动停止已出首字不退、未出首字全退。 */
+/** 停止对话退积分口径（负责人定案方案 1）：系统失败/超时/空回复全退；用户主动停止已产出首 token/有效结果正常结算，未产出全额退。 */
 export function shouldSettleChatTurn(input: Readonly<{ billable: boolean; userInterrupted: boolean; assistantContentStarted: boolean }>): boolean {
 	return input.billable || (input.userInterrupted && input.assistantContentStarted);
+}
+
+/** 流事件是否代表模型已经产出首 token / 有效文本或结果（用于用户停止时的结算判定）。 */
+export function hasAssistantOutputStarted(event: AgentsBridgeStreamEvent): boolean {
+	if (event.event === "content") {
+		const delta = (event.data as { delta?: unknown } | undefined)?.delta;
+		return typeof delta === "string" && delta.length > 0;
+	}
+	if (event.event === "block") {
+		const data = event.data as {
+			op?: unknown;
+			textDelta?: unknown;
+			block?: Record<string, unknown>;
+		} | undefined;
+		if (!data) return false;
+		if (data.op === "delta") {
+			return typeof data.textDelta === "string" && data.textDelta.length > 0;
+		}
+		if (data.op === "start" || data.op === "set") {
+			const block = data.block;
+			if (!block || typeof block !== "object") return false;
+			if (block.type === "text") return typeof block.text === "string" && block.text.trim().length > 0;
+			return block.type === "media" || block.type === "data";
+		}
+		return false;
+	}
+	if (event.event === "item.updated" || event.event === "item.completed") {
+		const data = event.data as { delta?: unknown; text?: unknown } | undefined;
+		return (typeof data?.delta === "string" && data.delta.length > 0)
+			|| (typeof data?.text === "string" && data.text.trim().length > 0);
+	}
+	if (event.event === "artifact-update" || event.event === "result") return true;
+	return false;
 }
 
 export async function handlePublicAgentsChatRoute(c: AppContext): Promise<Response> {
@@ -3280,10 +3314,7 @@ export async function handlePublicAgentsChatRoute(c: AppContext): Promise<Respon
 					// 这里传的是在飞登记表的信号：仅显式中断时触发；普通新消息不会隐式顶替。
 					...(inflight ? { abortSignal: inflight.signal } : {}),
 					onStreamEvent: async (event) => {
-						if (!assistantContentStarted && event.event === "content") {
-							const delta = (event.data as { delta?: unknown } | undefined)?.delta;
-							if (typeof delta === "string" && delta.length > 0) assistantContentStarted = true;
-						}
+						if (!assistantContentStarted && hasAssistantOutputStarted(event)) assistantContentStarted = true;
 						const shouldProject = shouldForwardAgentsBridgeStreamEvent(event.event);
 						const publicEvent = shouldProject
 							? event.event as PublicChatReplayableEventName
@@ -3528,8 +3559,8 @@ export async function handlePublicAgentsChatRoute(c: AppContext): Promise<Respon
 				// 回合结束（正常/异常/断连）：状态栏转为"已结束"。注意 autonomous 子代理可能在本
 				// 前台回合结束后继续跑——它们无独立心跳，故以前台回合生命周期为准；如需覆盖纯后台
 				// 续跑，后续可加 agents-cli→hono 的 agent 生命周期心跳。
-				// 计费：产出有效回复才按模型单价结算；上游失败、超时、异常与判定失败全额解冻。
-				// 用户主动中断照常结算——模型已按其请求真实执行过。
+				// 计费：产出有效回复或用户停止时已产出首 token/结果按模型单价结算；
+				// 上游失败、超时、异常、判定失败与未出首 token 的用户停止全额解冻。
 				if (shouldSettleChatTurn({ billable: billableTurn, userInterrupted: isUserChatTurnInterrupt(inflight?.signal), assistantContentStarted })) {
 					await settleChatBilling(c, userId, billing);
 				} else {
@@ -3576,6 +3607,7 @@ export async function handlePublicAgentsChatRoute(c: AppContext): Promise<Respon
 		});
 	}
 	let billableTurn = false;
+	let assistantContentStarted = false;
 	try {
 		const { result, response } = await runPersistedAgentsChatTask({
 			c,
@@ -3584,6 +3616,9 @@ export async function handlePublicAgentsChatRoute(c: AppContext): Promise<Respon
 			requestInput: input,
 			taskRequest,
 			abortSignal: anyAbortSignal([c.req.raw.signal, inflight?.signal]),
+			onStreamEvent: (event) => {
+				if (!assistantContentStarted && hasAssistantOutputStarted(event)) assistantContentStarted = true;
+			},
 		});
 		billableTurn = isBillableChatTurn(response);
 		let publicationContract: AgentsChatPublicationContractV1 | null = null;
@@ -3641,9 +3676,13 @@ export async function handlePublicAgentsChatRoute(c: AppContext): Promise<Respon
 		return c.json(response);
 	} finally {
 		inflight?.release();
-		// 计费：产出有效回复才按模型单价结算；上游失败、超时、异常与判定失败全额解冻。
-		if (billableTurn) await settleChatBilling(c, userId, billing);
-		else await releaseChatBilling(c, userId, billing);
+		// 计费：产出有效回复或用户停止时已产出首 token/结果按模型单价结算；
+		// 上游失败、超时、异常、判定失败与未出首 token 的用户停止全额解冻。
+		if (shouldSettleChatTurn({ billable: billableTurn, userInterrupted: isUserChatTurnInterrupt(inflight?.signal), assistantContentStarted })) {
+			await settleChatBilling(c, userId, billing);
+		} else {
+			await releaseChatBilling(c, userId, billing);
+		}
 	}
 }
 

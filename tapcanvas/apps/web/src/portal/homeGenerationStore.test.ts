@@ -152,4 +152,25 @@ describe('home generation store', () => {
     cancelHomeTurn(SESSION, 'second')
     expect(getTrackedTurn(SESSION, 'second')).toBeNull()
   })
+
+  it('marks a running chat turn stop as a logical user interrupt for billing', async () => {
+    mocks.agentsChatStream.mockImplementation(async () => () => {})
+    mocks.interruptAgentsChatTurn.mockResolvedValue({})
+    enqueueHomeTurn({
+      sessionKey: SESSION,
+      turnId: 'chat-turn-1',
+      request: { mode: 'chat', prompt: '你好', referenceUrls: [], modelKey: 'muse-spark' },
+    })
+    for (let i = 0; i < 6; i += 1) await Promise.resolve()
+
+    expect(getTrackedTurn(SESSION, 'chat-turn-1')?.status).toBe('running')
+    cancelHomeTurn(SESSION, 'chat-turn-1')
+
+    expect(mocks.interruptAgentsChatTurn).toHaveBeenCalledWith({
+      sessionKey: SESSION,
+      turnId: 'chat-turn-1',
+      cancellationScope: 'logical_task',
+    })
+    expect(getTrackedTurn(SESSION, 'chat-turn-1')?.status).toBe('cancelled')
+  })
 })
