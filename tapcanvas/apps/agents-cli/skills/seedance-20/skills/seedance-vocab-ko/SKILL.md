@@ -44,7 +44,7 @@ Translate the production intention rather than every English word. Keep the Kore
 
 ## De-Slop Rule
 
-When the prompt leans on `영화 같은`, `감성적인`, `분위기 있는`, `웅장한`, or `고퀄리티`, load the Slop Traps table in `references/vocab/ko.md` and decompose each into the physical elements that produce it - 카메라 동사+속도+시점, 광원+방향+행동.
+When the prompt leans on `영화 같은`, `감성적인`, `분위기 있는`, `웅장한`, or `고퀄리티`, load the Slop Traps table in `[ref:vocab/ko]` and decompose each into the physical elements that produce it - 카메라 동사+속도+시점, 광원+방향+행동.
 
 ## Output Contract
 

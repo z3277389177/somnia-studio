@@ -39,4 +39,4 @@ Safe examples:
 
 Return: risk diagnosis, removed items, preserved intent, safe rewritten prompt, and optional stricter rewrite.
 
-Legacy details moved to `references/migrated/seedance-copyright-original.md`.
+Legacy details moved to `[ref:migrated/seedance-copyright-original]`.

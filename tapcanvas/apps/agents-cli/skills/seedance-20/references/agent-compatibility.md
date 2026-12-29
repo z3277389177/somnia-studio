@@ -1,102 +1,48 @@
 # Agent Compatibility
 
-last_verified: 2026-06-12
+last_verified: 2026-12-30
 
-Use this file when reviewing whether this repository is shaped correctly as an Agent Skill package. This is about packaging and agent behavior, not Seedance model capability.
+Use this file when reviewing whether this package is shaped correctly for the runtime that actually loads it. This is about packaging and agent behavior, not Seedance model capability.
 
-## Current Agent-Skill Shape
+## Runtime: Somnia Studio agents-cli (DeepSeek Harness `sdk` profile)
 
-Codex's current Agent Skills documentation describes a skill as a directory with a required `SKILL.md` file plus optional `scripts/`, `references/`, `assets/`, and `agents/` folders. It also describes progressive disclosure: the agent sees the name, description, and path first, then loads the full `SKILL.md` only when the skill matches the task.
+This package is loaded by `@deepseek-ai/dsh` v0.1.2-alpha.2 through its `skill-filesystem` provider, pointed at `tapcanvas/apps/agents-cli/skills` via `DSH_BUNDLED_SKILL_DIR` (see `harness/tapcanvas.patch.yml`). The rules below are that provider's real discovery behavior.
 
-This repository follows that pattern:
+### Discovery rules
 
-| Agent-skill expectation | Repository location | Status |
+| Rule | Behavior |
+|---|---|
+| Scanned shape | Only `<skills root>/<name>/SKILL.md` or a flat `<skills root>/<name>.md`. **Discovery is not recursive**: nested `**/SKILL.md` files are deliberately ignored. |
+| `name` grammar | `/^[a-z0-9]+(?:-[a-z0-9]+)*$/` (lowercase kebab-case). Any other spelling drops the skill with a warning. |
+| Required frontmatter | `name` (nonempty string) and `description` (nonempty string). |
+| Optional frontmatter | `whenToUse`, `metadata` (object), `disable-model-invocation`, `user-invocable` (strict booleans). |
+| Rejected legacy keys | `disableModelInvocation`, `modelInvocable`, `userInvocable` drop the whole skill. Use the hyphenated forms. |
+| Duplicate names | Higher-ranked root wins; the lower one is ignored with a warning. |
+| Other frontmatter keys | Ignored by the loader. `license`, `tags`, `knowledge-role`, `knowledge-domains`, `related-skills` are documentation only. |
+| Resource addressing | The loader tells the model the skill's base directory and instructs it to resolve relative paths against it. **It does not parse `[ref:]` / `[skill:]` tokens**; the root `SKILL.md` carries the token legend. |
+
+### What this means for this package
+
+| Expectation | Location | Status |
 |---|---|---|
-| Root skill metadata and routing | `SKILL.md` | Present |
-| Task-specific sub-skills | `skills/*/SKILL.md` | Present |
-| Dense reference material | `references/*.md` | Present |
-| Validation and maintenance scripts | `scripts/*.py` | Present |
-| README-facing visual resources | `assets/*` | Present |
-| Codex UI metadata | `agents/openai.yaml` | Present |
-| Behavioral evals | `evals/evals.json` | Present |
-| CI validation | `.github/workflows/validate-skills.yml` | Present |
-| Local Codex installer | `scripts/install_codex_skill.py` | Present |
+| Root skill metadata and routing | `SKILL.md` | Discovered as `seedance-20`. |
+| Internal sub-skills (28) | `skills/*/SKILL.md` | **Not discovered** (nested). Reachable only by `read_file` through the root token legend. Their frontmatter is inert but kept valid. |
+| Reference library | `references/*.md`, `references/vocab/*.md` | Reached by `read_file`; paths are relative to the package root. |
+| awesome-seedance domain packs (12) | Sibling top-level skills (`skills/seedance-prompt-library`, 11 genre packs) | Discovered as their own catalog entries; load via the Skill tool. |
+| Scripts / assets / evals / CI / installer | — | **Not present.** This package ships no `scripts/`, `assets/`, `evals/`, `.github/`, or `agents/installer`; the agents bridge does not expose `exec_command`, so nothing here is meant to be executed. |
 
-## Compatibility Rules
+### Compatibility rules
 
-- Keep every active `description` in third-person activation wording so tools can match it from a shortened skill list.
-- Keep the root `SKILL.md` small. Route to sub-skills and references instead of copying long tables into the root.
-- Keep volatile facts in dated references such as `api-status.md` and `source-registry.md`.
-- Keep generated bitmap images inside `assets/` if they are referenced by README.
-- Keep `agents/openai.yaml` aligned with the root skill name and make the default prompt invoke `$seedance-20`.
-- Use `scripts/install_codex_skill.py --force` to install or refresh the local user-level Codex copy at `$CODEX_HOME/skills/seedance-20` or `~/.codex/skills/seedance-20`.
-- Keep scripts deterministic and local. They should validate structure, schema, design, and source metadata without requiring private credentials.
+- Keep every active `description` in third-person activation wording so the model can match it from the catalog.
+- Keep the root `SKILL.md` as the routing entry. Route to sub-skills and references instead of copying long tables into the root.
+- Every `[ref:X]` in any file must resolve to an existing `references/X.md`; every `[skill:X]` must resolve to an existing `skills/X/SKILL.md` or a top-level catalog skill.
+- Sub-skills address the reference library from `skills/<name>/`, so a bare relative path must climb two levels; prefer the `[ref:X]` token, which is always root-relative.
+- Keep volatile external-platform facts in dated references (`api-status.md`, `source-registry.md`, `model-name-map.md`) and treat them as background only; the Muse pool catalog is the execution truth.
 - Do not store API keys, account cookies, or private prompt corpora in the skill package.
-
-## Cross-Agent Matrix
-
-Verified 2026-06-12 from each agent's public docs; install paths are volatile - recheck the active client before promising behavior. Install this repository as ONE root skill (`seedance-20`); sub-skills and references load by relative path from the root.
-
-| Agent | Skills location | Install route | Notes |
-|---|---|---|---|
-| Claude Code / claude.ai | `.claude/skills/` (workspace), managed skills | copy or marketplace | Origin platform of the SKILL.md shape. |
-| Codex | `.agents/skills/` upward scan + user/system dirs | `scripts/install_codex_skill.py --force` | `agents/openai.yaml` supplies UI metadata. |
-| Google Antigravity | `.agents/skills/` (workspace), `~/.gemini/antigravity-cli/skills/` (global) | copy the folder, restart the session | Same directory convention as Codex workspaces; SKILL.md + scripts/references/assets shape matches this repo. |
-| OpenClaw | workspace `skills/`, `~/.openclaw/skills/` (global) | `openclaw skills install` (git/local expect `SKILL.md` at source root - this repo qualifies) | ClawHub is the public registry (`clawhub` CLI to publish). Every skill here already carries `openclaw:` metadata. |
-| Hermes Agent (Nous Research) | project `skills/`, `~/.hermes/skills/` | `hermes skills install` (runs a security scan) | Activates on the frontmatter `description` - this repo's third-person activation wording is exactly what it matches. |
-| Gemini CLI / Cursor / Windsurf / Copilot | `.gemini/`, `.cursor/`, `.windsurf/`, `.github/` + `skills/` | copy the folder | Treat as installation targets, not separate source trees. |
-
-## Chinese-ecosystem agents (verified 2026-07-06)
-
-Both clients implement the same Agent Skills open standard (`SKILL.md` folder, on-demand progressive disclosure) as the rest of this matrix, so this repository installs into them as the single `seedance-20` root skill. Verified 2026-07-06 from each project's public docs; install paths stay volatile, so recheck the active build.
-
-| Agent | What it is | Skills location | Install route |
-|---|---|---|---|
-| Trae (ByteDance) | AI IDE from ByteDance, the same company as Seedance 2.0 | `.trae/skills/` (project); managed under Settings -> Rules & Skills | Copy the folder as `seedance-20`; the SKILL.md loads on demand. A Trae MCP connector to Seedance, if used, is a separate surface from this skill package. |
-| Qwen Code (Alibaba) | Open-source terminal agent forked from the Gemini CLI line | `.qwen/skills/` (project), `~/.qwen/skills/` (personal) | Copy the folder as `seedance-20`; each skill needs a SKILL.md. The `/skills` command lists installed skills. |
-
-## More Agent-Skills clients (verified 2026-07-06)
-
-`.agents/skills/` is emerging as the shared cross-agent convention: Codex, Google Antigravity, OpenCode, Amp, and Goose all read it, so one install under `.agents/skills/seedance-20/` serves them together, and `.claude/skills/` is read by several as a compatibility path. Verified 2026-07-06 from each project's public docs; paths stay volatile, so recheck the active build.
-
-| Agent | What it is | Skills location | Notes |
-|---|---|---|---|
-| OpenCode | Open-source terminal coding agent | `.opencode/skills/` (project), `~/.config/opencode/skills/` (personal) | Also reads `.claude/skills/` and `.agents/skills/`; skills load on demand through the native skill tool. |
-| Amp (Sourcegraph) | Sourcegraph's coding agent | `.agents/skills/` (workspace), `~/.config/agents/skills/` (user) | Also reads `.claude/skills/` for compatibility. |
-| Goose (Block) | Block's open-source agent | `.agents/skills/` (project), `~/.config/agents/skills/` (global) | Also reads `.goose/skills/` and `.claude/skills/`. |
-| Junie (JetBrains) | JetBrains' IDE coding agent | `.junie/skills/<name>/` (project), `~/.junie/skills/<name>/` (user) | Scans project and user scopes and matches on the SKILL.md description. |
-
-As of 2026-07-06, Cursor ships native Agent-Skills discovery from `.cursor/skills/` (project-scoped; invoke with `/` in the agent) - treat its row above as verified native support, not copy-only. Gemini CLI and VS Code / GitHub Copilot also list Agent-Skills support on their paths above; verify the exact behavior in your build.
-
-## Cross-Client Notes
-
-Different agent clients scan different local paths. Codex documentation says Codex scans `.agents/skills` locations from the current directory upward, plus user/admin/system skill locations. A repository root with `SKILL.md` has the right skill-folder shape, but it is not automatically discovered as a repository skill unless installed under a scanned skill directory or packaged through the relevant plugin/distribution path. Other agent clients may use `.claude/skills`, `.gemini/skills`, `.github/skills`, `.cursor/skills`, or `.windsurf/skills`. Treat those as installation targets, not separate source trees.
-
-Runway MCP is a separate agent connector surface. It can expose Seedance 2.0 through Runway inside MCP-compatible agents, but it does not make this repository a Runway plugin and does not change Codex skill installation rules.
-
-## Source Signals
-
-- OpenAI Codex Agent Skills docs: https://developers.openai.com/codex/skills
-- OpenAI Codex Plugins docs: https://developers.openai.com/codex/plugins
-- OpenAI Academy plugins and skills explainer: https://openai.com/academy/codex-plugins-and-skills/
-- OpenAI skills catalog: https://github.com/openai/skills
-- Agent Skills open standard overview: https://agentskills.io/
-- Google Antigravity skills docs: https://antigravity.google/docs/cli-plugins and https://codelabs.developers.google.com/getting-started-with-antigravity-skills
-- OpenClaw skills docs: https://docs.openclaw.ai/tools/skills
-- Hermes Agent skills docs: https://hermes-agent.nousresearch.com/docs/user-guide/features/skills
-- Runway MCP announcement: https://runwayml.com/news/mcp
-- Trae Agent Skills docs: https://docs.trae.ai/ide/agent
-- Qwen Code Agent Skills docs: https://qwenlm.github.io/qwen-code-docs/en/users/features/skills/ and https://github.com/QwenLM/qwen-code
-- OpenCode Agent Skills docs: https://opencode.ai/docs/skills
-- Cursor Agent Skills docs: https://cursor.com/docs/context/skills
-- Amp (Sourcegraph) Agent Skills: https://ampcode.com/news/agent-skills
-- Goose (Block) Agent Skills docs: https://block.github.io/goose/docs/mcp/skills-mcp/
-- JetBrains Junie Agent Skills docs: https://junie.jetbrains.com/docs/agent-skills.html
 
 ## Do Not Claim
 
-- Do not claim every agent client can install directly from this repository URL.
-- Do not claim ClawHub or any registry lists this skill unless it has actually been published there.
-- Do not claim every client honors the same metadata fields beyond `name` and `description`.
-- Do not claim this repository provides a live Seedance API wrapper. It is an agent-skill workflow and reference package.
+- Do not claim this package installs into Codex, Claude Code, Cursor, OpenClaw, Hermes, Trae, Qwen Code, or any other client; those install paths were upstream-repository artifacts and are not shipped here.
+- Do not claim any client honors metadata fields beyond `name` and `description`.
+- Do not claim this package provides a live Seedance API wrapper. It is an agent-skill workflow and reference package.
 - Do not claim that an agent has hidden cross-session memory of a sequence project. Use the Project State Capsule to restore story goal, final outcome, accepted clips, scene map and current scene, current actual state, open motion, completed beats, next clip job, continuity locks, allowed changes, reserved future beats, extension depth, and unresolved uncertainties.

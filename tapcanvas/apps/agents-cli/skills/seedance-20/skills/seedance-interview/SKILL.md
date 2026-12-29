@@ -93,7 +93,7 @@ For a sequence project, determine whether the request is the complete video or p
 
 ## Feeling-to-Film Translation
 
-Translate everyday answers into production language inside the brief - never out loud as a quiz. Native feeling-to-craft cues for the six supported languages live in `[ref:interview-starters]` and the per-language `references/vocab/*` files.
+Translate everyday answers into production language inside the brief - never out loud as a quiz. Native feeling-to-craft cues for the six supported languages live in `[ref:interview-starters]` and the per-language `[ref:vocab/zh]` / `[ref:vocab/en]` / `[ref:vocab/ja]` / `[ref:vocab/ko]` / `[ref:vocab/es]` / `[ref:vocab/ru]` files.
 
 | User says | Brief writes |
 |---|---|

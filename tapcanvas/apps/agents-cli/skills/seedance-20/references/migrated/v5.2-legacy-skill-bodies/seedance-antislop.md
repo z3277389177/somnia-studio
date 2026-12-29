@@ -34,4 +34,4 @@ Compression order: reference tags -> subject nouns -> action verbs -> camera mov
 
 Return the cleaned prompt, removed phrases, and one sentence explaining the compression tradeoff.
 
-Legacy details moved to `references/migrated/seedance-antislop-original.md`.
+Legacy details moved to `[ref:migrated/seedance-antislop-original]`.

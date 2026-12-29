@@ -47,7 +47,7 @@ Load `[ref:vocab/zh]` for dense role-binding, first/last-frame, camera, lighting
 
 ## De-Slop Rule
 
-When the prompt leans on `电影感`, `氛围感`, `高级感`, `大片感`, or bare `质感`, load the Slop Traps table in `references/vocab/zh.md` and decompose each into the physical elements that produce it - 材质, 光线, 色彩, 空气.
+When the prompt leans on `电影感`, `氛围感`, `高级感`, `大片感`, or bare `质感`, load the Slop Traps table in `[ref:vocab/zh]` and decompose each into the physical elements that produce it - 材质, 光线, 色彩, 空气.
 
 ## Output Contract
 

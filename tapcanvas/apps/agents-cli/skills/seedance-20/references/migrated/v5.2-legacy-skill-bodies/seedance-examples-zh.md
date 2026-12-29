@@ -31,4 +31,4 @@ Safe Chinese pattern:
 
 Rules: replace named characters with original archetypes; replace 复刻/克隆 with 参考节奏/参考运镜 only for owned/licensed references; use character tags for multi-character action.
 
-Legacy examples moved to `references/migrated/seedance-examples-zh-original.md`.
+Legacy examples moved to `[ref:migrated/seedance-examples-zh-original]`.

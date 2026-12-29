@@ -1,376 +1,77 @@
-# Seedance 2.0 API Parameters Reference
+# muse-video-2.0 生视频参数参考
 
-本文档仅为 **Seedance 2.0 参数方法论**。实际出视频走本项目自有链路：画布 `video` 节点 / `tapcanvas_video_generate_to_canvas` → Muse 号池的视频模型（`muse-video` / `muse-video-2.0`）。**不直连外部 API、不需要任何外部 API key、不要 curl 外部端点。** 下面的参数语义直接套用到本项目生视频工具的入参。
+本文档是 **Seedance 2.x 参数方法论在 Somnia Studio 现行视频模型上的对照表**。实际出视频走本项目自有链路：画布 `video` 节点 / `tapcanvas_video_generate_to_canvas`（一键成片走 `tapcanvas_equipped_workflow_run`）→ Muse 号池的视频模型（`muse-video` / `muse-video-2.0`）。**不直连外部 API、不需要任何外部 API key、不要 curl 外部端点。** 模型键只用号池目录返回的精确 request-model；最终参数由服务端 `generationContract` 冻结，本表只供写 prompt 时对齐能力边界。
 
-## Models Overview
+## 三种模式
 
-Seedance 2.0 provides three models, all sharing the same generation endpoint:
+| 模式 | 用法 | 输入 |
+|---|---|---|
+| 文生视频 | 只凭描述出视频 | prompt |
+| 图生视频 | 从 1 张图动起来（首帧） | prompt + 1 张图 |
+| 参考生视频 | 多图参考（身份/场景/道具/风格锁定） | prompt + 0–4 张图，用自然语言按编号引用 |
 
-| Model | Use Case | Key Inputs |
-|-------|----------|------------|
-| `seedance-2.0-text-to-video` | Generate video from text prompt only | prompt (+ optional web search) |
-| `seedance-2.0-image-to-video` | Animate from 1-2 reference images | prompt + 1-2 images |
-| `seedance-2.0-reference-to-video` | Multimodal remix, edit, extend video | prompt + images(0-9) + videos(0-3) + audio(0-3) |
+首尾帧插值、视频续写、视频编辑、参考视频/音频输入在现行模型上**不存在**，不要在 prompt 或工具入参里尝试。
 
-## Common Parameters
+## 参数
 
-These parameters are shared across all three models:
+| 参数 | 类型 | 取值 | 说明 |
+|---|---|---|---|
+| `prompt` | string | 必填 | 运动意图描述，支持中英文。**写运动方向与物理后果，按 Timeline 分拍铺开**，密度与时长守恒，不设字数上下限。 |
+| `duration` | integer | `4` `5` `6` `8` `10` `12` `15` `20` `30` | 时长（秒）。单段越短累积畸变越少；项目口径单拍 ≤3s（台词拍除外）、单条 clip ≤15s。 |
+| `size` | string | `21:9` `16:9` `4:3` `1:1` `3:4` `9:16` | 画幅。竖屏用 `9:16` / `3:4`。 |
+| `resolution` | string | `720p` | 分辨率，当前唯一档位。 |
+| `reference_images` | integer | 0–4 | 参考图数量上限。引用只传 `nodeId` / `assetId`，不传 URL。 |
 
-| Parameter | Type | Default | Options | Description |
-|-----------|------|---------|---------|-------------|
-| `model` | string | — | See models above | **Required.** Model name |
-| `prompt` | string | — | — | **Required.** Text description of desired video. Supports Chinese and English. Recommended: ≤500 chars (Chinese) or ≤1000 words (English) |
-| `duration` | integer | `5` | `4`–`15` | Video duration in seconds |
-| `quality` | string | `"720p"` | `"480p"`, `"720p"` | Video resolution |
-| `aspect_ratio` | string | `"16:9"` | `"16:9"`, `"9:16"`, `"1:1"`, `"4:3"`, `"3:4"`, `"21:9"`, `"adaptive"` | Video aspect ratio. `adaptive` lets the model choose based on inputs |
-| `generate_audio` | boolean | `true` | `true`, `false` | Generate synchronized audio (voice, SFX, music) at no additional charge |
-| `callback_url` | string | — | HTTPS URL | Optional callback for task completion/failure/cancellation. Must be HTTPS, no private IPs, ≤2048 chars. Retries up to 3 times on failure |
+原生音频默认开启：人声、音效、BGM 随画面同步生成，无需额外参数。
 
-### Aspect Ratio Pixel Values
+### 画幅像素（720p）
 
-| Aspect Ratio | 480p | 720p |
-|:------:|:----:|:----:|
-| 16:9 | 864x496 | 1280x720 |
-| 4:3 | 752x560 | 1112x834 |
-| 1:1 | 640x640 | 960x960 |
-| 3:4 | 560x752 | 834x1112 |
-| 9:16 | 496x864 | 720x1280 |
-| 21:9 | 992x432 | 1470x630 |
+| 画幅 | 像素 |
+|:---:|:---:|
+| 21:9 | 1470x630 |
+| 16:9 | 1280x720 |
+| 4:3 | 1112x834 |
+| 1:1 | 960x960 |
+| 3:4 | 834x1112 |
+| 9:16 | 720x1280 |
 
----
+## 参考图角色（每张图只给一个主角色）
 
-## Model 1: seedance-2.0-text-to-video
+| 角色 | 用法 | 必须声明「不迁移」的部分 |
+|---|---|---|
+| identity | 锁人物身份（身份板**派生单图**：大头照+全身照） | 不迁移构图、姿势、背景 |
+| product | 锁产品外观 `keep the product appearance completely unchanged, camera movement only, no rotation` | 不迁移摆放角度以外的任何形变 |
+| environment | 锁场景/空间 | 不迁移场景里的人物 |
+| style | 锁画风/调色 | 不迁移画面内容 |
+| first frame | 图生视频的起幅 | — |
 
-Generate video from text prompts only. No image, video, or audio inputs accepted.
+参考图宁少勿多（2 张干净锚点 > 6 张杂图）；**禁三视图整图直接喂视频**（ID 漂移/双胞胎风险）；整章母板、通用设计板、四格以上分镜板和站位图禁止进入视频。
 
-### Unique Parameters
+## 写 prompt 的方法论
 
-| Parameter | Type | Default | Description |
-|-----------|------|---------|-------------|
-| `model_params.web_search` | boolean | `false` | When enabled, the model autonomously decides whether to search web content based on the prompt. May increase latency. Fees charged only when searches are actually triggered |
+- **Timeline 分拍**：用显式时间戳把运动分布到整条片（叙事档 5s 三拍、10s 六拍；打斗档逐秒密拍），拍长随动作自然分布、禁机械等分。
+- **每拍一个主要动作动词**，主体运动与镜头运动分开写，镜头每拍只用一个主运镜（push-in/dolly、pull-out、pan、tracking、orbit、aerial、handheld、fixed）。
+- **撞击写物理与后果**：方向、距离、受力形变、破坏结果；「后果余波」必写（反震、趔趄、尘浪、碎屑）。
+- **动作-情绪联动**：发力/受击瞬间同步写表情变化；二级运动（头发/衣料/尘土/火星）必写。
+- **身份锚点放 prompt 最前 20–30 词**，点名独特特征，并显式负向 `no missing markings, no mirrored features, no identity drift`。
+- **图生视频**：源图已给外观，prompt 只写运动/运镜/光，不重述外观。
+- **负向必加**：`avoid jitter, avoid bent limbs, avoid temporal flicker, no identity drift`。
+- **动作模板**：
 
-### Constraints
-
-- Does **not** accept `image_urls`, `video_urls`, or `audio_urls`
-- Duration: 4–15 seconds
-- Quality: 480p, 720p
-
-### Example Payload
-
-```json
-{
-  "model": "seedance-2.0-text-to-video",
-  "prompt": "A macro lens focuses on a green glass frog on a leaf. The focus gradually shifts from its smooth skin to its completely transparent abdomen, where a bright red heart is beating powerfully and rhythmically.",
-  "duration": 8,
-  "quality": "720p",
-  "aspect_ratio": "16:9",
-  "generate_audio": true
-}
+```
+N秒，16:9。[环境一句 + 角色锚点一句]。
+[0s] 景别：主体【一个动作】。镜头：一个主运镜。氛围。
+[3s] 主体【下一个动作，含撞击物理与后果】。镜头：运镜。
+[6s] 景别：主体【反应/反震】。镜头：运镜（只有用户允许时才可时间强调）。
+[8s] 收拍/开放动作（只有用户或父任务明确要求收束时才允许定格）。
+对白：@角色（情绪）：「台词」口型同步。 SFX：动作同步音效。
+拒绝：BGM/背景音乐；文字字幕/水印/随机汉字；jitter/bent limbs/temporal flicker；identity drift。
 ```
 
-### Example with Web Search
+## 任务与错误处理（本项目链路）
 
-```json
-{
-  "model": "seedance-2.0-text-to-video",
-  "prompt": "Today's New York weather forecast, with city skyline animation and temperature overlay display",
-  "duration": 8,
-  "aspect_ratio": "16:9",
-  "model_params": {
-    "web_search": true
-  }
-}
-```
-
----
-
-## Model 2: seedance-2.0-image-to-video
-
-Generate video from 1-2 reference images. The model automatically determines the behavior:
-
-| Image Count | Behavior | Role |
-|:-----------:|----------|------|
-| 1 image | First-frame video generation | Image used as `first_frame` |
-| 2 images | First-last-frame video generation | 1st image -> `first_frame`, 2nd image -> `last_frame` |
-
-### Unique Parameters
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `image_urls` | array | **Yes** | 1-2 image URLs |
-
-### Image Constraints
-
-- **Supported formats**: `.jpeg`, `.png`, `.webp`
-- **Aspect ratio** (width/height): `0.4` ~ `2.5`
-- **Dimensions**: `300` ~ `6000` px (width and height)
-- **Max size per image**: 30MB
-- **Total request body**: ≤64MB (do not use Base64 encoding)
-- When providing first and last frames, both images can be identical. If aspect ratios differ, the first frame takes priority and the last frame is auto-cropped
-- Image URLs must be directly accessible by the server
-
-### Example Payload (First-Frame)
-
-```json
-{
-  "model": "seedance-2.0-image-to-video",
-  "prompt": "The camera slowly zooms in, the scene gradually comes to life",
-  "image_urls": [
-    "https://example.com/first-frame.jpg"
-  ],
-  "duration": 5,
-  "aspect_ratio": "adaptive",
-  "generate_audio": true
-}
-```
-
-### Example Payload (First + Last Frame)
-
-```json
-{
-  "model": "seedance-2.0-image-to-video",
-  "prompt": "A smooth transition between two scenes",
-  "image_urls": [
-    "https://example.com/first.jpg",
-    "https://example.com/last.jpg"
-  ],
-  "duration": 6,
-  "aspect_ratio": "16:9",
-  "generate_audio": true
-}
-```
-
----
-
-## Model 3: seedance-2.0-reference-to-video
-
-Multimodal reference-based video generation. Combine images, video clips, and audio to create, edit, or extend video. The prompt can reference inputs by number (e.g., "use image 1 as first frame", "use video 1's camera movement", "use audio 1 as background music").
-
-### Unique Parameters
-
-| Parameter | Type | Count | Description |
-|-----------|------|-------|-------------|
-| `image_urls` | array | 0–9 | Reference images (style reference, product shots, first/last frame via prompt) |
-| `video_urls` | array | 0–3 | Reference videos (camera reference, motion reference, video to edit/extend) |
-| `audio_urls` | array | 0–3 | Reference audio (background music, sound effects, voice reference) |
-
-**Constraint**: Must provide at least 1 image OR 1 video. Cannot be audio-only.
-
-### Image Constraints
-
-Same as image-to-video model (see above).
-
-### Video Constraints
-
-- **Supported formats**: `.mp4`, `.mov`
-- **Resolution**: 480p, 720p
-- **Duration per video**: `2`–`15` seconds; max 3 videos; total duration ≤ `15` seconds
-- **Aspect ratio** (width/height): `0.4` ~ `2.5`
-- **Dimensions**: `300` ~ `6000` px
-- **Pixel count** (width x height): `409,600` ~ `927,408` (e.g., 640x640 ~ 834x1112)
-- **Max size per video**: 50MB
-- **Frame rate**: `24`–`60` FPS
-- **Total request body**: ≤64MB (do not use Base64)
-- Video input duration is billed separately
-- Video URLs must be directly accessible by the server
-
-### Audio Constraints
-
-- **Supported formats**: `.wav`, `.mp3`
-- **Duration per audio**: `2`–`15` seconds; max 3 files; total duration ≤ `15` seconds
-- **Max size per file**: 15MB
-- **Total request body**: ≤64MB (do not use Base64)
-- Audio URLs must be directly accessible by the server
-
-### Example Payload (Multimodal)
-
-```json
-{
-  "model": "seedance-2.0-reference-to-video",
-  "prompt": "Use video 1's first-person camera movement throughout. Use audio 1 as background music. First-person perspective fruit tea promotional ad...",
-  "image_urls": [
-    "https://example.com/product.jpg",
-    "https://example.com/scene.jpg"
-  ],
-  "video_urls": [
-    "https://example.com/reference.mp4"
-  ],
-  "audio_urls": [
-    "https://example.com/bgm.mp3"
-  ],
-  "duration": 10,
-  "quality": "720p",
-  "aspect_ratio": "16:9",
-  "generate_audio": true
-}
-```
-
-### Example Payload (Video Editing)
-
-```json
-{
-  "model": "seedance-2.0-reference-to-video",
-  "prompt": "Replace the perfume in the gift box from video 1 with the cream from image 1, keep the camera movement unchanged",
-  "image_urls": [
-    "https://example.com/cream.jpg"
-  ],
-  "video_urls": [
-    "https://example.com/original.mp4"
-  ],
-  "duration": 5,
-  "aspect_ratio": "16:9"
-}
-```
-
-### Example Payload (Video Extension)
-
-```json
-{
-  "model": "seedance-2.0-reference-to-video",
-  "prompt": "The arched window in video 1 opens, entering an art gallery interior, then continue with video 2, then the camera enters the painting, continue with video 3",
-  "video_urls": [
-    "https://example.com/part1.mp4",
-    "https://example.com/part2.mp4",
-    "https://example.com/part3.mp4"
-  ],
-  "duration": 8,
-  "aspect_ratio": "16:9",
-  "generate_audio": true
-}
-```
-
----
-
-## Response Format
-
-### Generation Response
-```json
-{
-  "id": "task-unified-1774857405-abc123",
-  "object": "video.generation.task",
-  "created": 1761313744,
-  "model": "seedance-2.0-text-to-video",
-  "status": "pending",
-  "progress": 0,
-  "type": "video",
-  "task_info": {
-    "can_cancel": true,
-    "estimated_time": 165,
-    "video_duration": 8
-  },
-  "usage": {
-    "billing_rule": "per_second",
-    "credits_reserved": 50,
-    "user_group": "default"
-  }
-}
-```
-
-### Status Response (Completed)
-```json
-{
-  "id": "task-unified-1774857405-abc123",
-  "status": "completed",
-  "progress": 100,
-  "results": ["https://cdn.example.com/video.mp4"]
-}
-```
-
-## Task Status Values
-
-| Status | Description | Action Required |
-|--------|-------------|-----------------|
-| `pending` | Task queued | Continue polling |
-| `processing` | Generation in progress | Continue polling |
-| `completed` | Video ready | Retrieve video URL from results |
-| `failed` | Generation failed | Check error field |
-
-## Error Codes
-
-### HTTP Status Codes
-
-| Code | Meaning | Common Causes | Solutions |
-|------|---------|---------------|-----------|
-| `200` | Success | — | Process response |
-| `400` | Bad Request | Invalid parameters, content blocked, file too large | Check parameters and content |
-| `401` | Unauthorized | 号池鉴权问题 | 在本项目 Muse 号池配置中核对（非外部 key） |
-| `402` | Payment Required | 余额不足 | 在本项目计费/渠道侧补额度 |
-| `403` | Access Denied | Token does not have model access | Check API key permissions |
-| `429` | Rate Limited | Too many requests | Wait and retry |
-| `500` | Internal Error | Server error | Retry later |
-
-### Common Error Messages
-
-#### Content Blocking (400)
-- **Trigger**: Realistic human faces, inappropriate content
-- **Message**: Contains "face" keywords
-- **Solution**: Modify prompt to avoid restricted content
-
-#### File Size — Images (400)
-- **Trigger**: Images >30MB
-- **Message**: Contains "file" and "large" or "size exceed"
-- **Solution**: Compress images before upload
-
-#### File Size — Videos (400)
-- **Trigger**: Videos >50MB or total duration >15 seconds
-- **Message**: Contains "video" and "large" or "size"
-- **Solution**: Compress videos; ensure total video duration ≤15s
-
-#### 鉴权失败 (401)
-- **Message**: "Invalid API key" or similar
-- **Solution**: 在本项目 Muse 号池配置中核对鉴权（非外部 key）
-
-#### 余额不足 (402)
-- **Message**: "Insufficient balance" or similar
-- **Solution**: 在本项目计费/渠道侧补额度
-
-## Polling Strategy
-
-### Recommended Pattern
-1. **Frequent polling**: Every 5 seconds for first 30 seconds
-2. **Slower polling**: Every 10 seconds after 30 seconds
-3. **Timeout**: Stop after 5 minutes with warning
-
-### Typical Generation Times
-- **4-5 seconds, 480p**: 20-45 seconds
-- **5-8 seconds, 720p**: 30-90 seconds
-- **10-15 seconds, 720p**: 60-180 seconds
-
-### Timeout Handling
-After 5 minutes, inform user that generation may still be processing and suggest checking back later.
-
-## Rate Limits
-
-- **Generation requests**: Varies by plan
-- **Status queries**: Higher limit, safe to poll frequently
-- **Concurrent tasks**: Varies by plan
-
-Contact support for specific rate limit details for your account.
-
-## Output URLs
-
-- **Validity**: 24 hours from generation
-- **Format**: MP4 video files
-- **CDN delivery**: High-speed download
-- **Audio**: Synchronized audio included by default (voice, sound effects, background music)
-
-## Best Practices
-
-### Prompt Writing
-- Be specific and descriptive
-- Include visual details (colors, lighting, movement)
-- Avoid realistic human faces
-- Use cinematic language for better results
-- For reference-to-video: use numbered references ("image 1", "video 2", "audio 1") to specify how each input should be used
-
-### Performance Optimization
-- Start with 480p for testing
-- Use shorter durations for faster generation
-- Provide clear, high-quality reference media
-- Batch similar requests to optimize costs
-
-### Error Resilience
-- Always handle all error codes
-- Provide user-friendly error messages with action links
-- Implement exponential backoff for rate limits
-- Set reasonable timeouts for polling
+- 提交后用 `tapcanvas_video_reconcile` 回读节点状态；`awaiting_receipt_confirmation` 表示等待确认，不得声称正在生成或已完成。
+- 模型键不在号池目录 → `muse_pool_model_disabled`：改用目录返回的精确 request-model，不要换上游变体名硬试。
+- 图片引用已删除节点 → `agents_tool_image_reference_deprecated`：让用户在画布重新生成/选定，禁止换同名资产或 URL 变体绕过。
+- 失败节点重试只在 `tapcanvas_video_retry` 出现在本轮工具列表时使用；否则如实告知用户在画布手动重试，不要改用 `tapcanvas_video_generate_to_canvas` 重复提交付费任务。
+- 查询失败不等于生成失败；理解/生成均为付费操作，不要无依据重复提交。
