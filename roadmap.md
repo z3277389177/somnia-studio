@@ -385,5 +385,5 @@
 - [x] B12：三层判据干跑后删除 6 个零歧义已合入且未被 worktree 占用的 `agent/*` 分支（67 → 61）；保护分支、Tag 与 13 个 worktree 全部未动
 - [ ] 实际 `docker compose build` / `up` 验证（本机 Docker daemon 未运行，待有 Docker 环境时执行）
 - [ ] 7 个 cherry 全等但 `merge-tree` 冲突的分支与 35 个独立根历史旧分支，待负责人拍板后清理
-- [ ] 合入本地 `dev`（未 push）
+- [x] 合入本地 `dev`（`2213a03`，备份标签 `backup/pre-cesh94-merge-b798ae4`，未 push）
 - [ ] 发布到公开仓库
