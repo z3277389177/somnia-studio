@@ -332,3 +332,17 @@
 - [x] 合入本地 `dev` 并平滑重启受影响服务，完成 Playwright 章节画布一键成片与自由对话实测
 - [ ] 整章 onlyVideoNodes 本地 `muse-spark` 超长上下文 / `muse-image` 轮询超时环境问题
 - [ ] 发布到公开仓库
+
+## 专属定价页 /pricing 与首页右上角会员入口（CESH-81）
+
+规格见 `spec.md`「Somnia Studio 专属定价页 /pricing 与首页右上角会员入口（CESH-81）」。
+
+- [x] 新增 `PricingEntry` 三态主入口放在首页签到与头像之间，登录意图续接、菜单互斥导航收敛与对话顶栏避让
+- [x] 接入独立懒加载 `/pricing` 路由、来源记录/返回、画布保存保护与 `/billing/return` 回跳保留
+- [x] 落地曜石紫黑 × 暖金 `PricingPage` / `ProductCard` / `CheckoutDialog` / `useCheckout`：CESH-80 3D 图标、分类切换、单价锚点、骨架与订单分离加载、响应式与触区
+- [x] 收银台双态：未开启零写入禁用提示；已开启幂等建单、二维码/跳转链接、2s→2.5s→5s 核实、PAID/FULFILLED 区分回执、当前会员查看权益
+- [x] 账户中心收敛为「我的订单」并移除选购网格；账单充值、订单空态与「去充值」统一跳转 `/pricing`
+- [x] 本机下架测试商品 `5000`（SKU/ID 核对），在售仅剩 pack_basic / pack_pro / member_monthly
+- [x] 局部单测 225 项、`tsc --noEmit` 与 `vite build --mode production` 通过
+- [x] 合入本地 `dev`、重启 `tapcanvas-web` 并完成 Playwright 桌面/移动端实机验收
+- [ ] 发布到公开仓库

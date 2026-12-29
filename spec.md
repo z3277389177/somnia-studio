@@ -829,3 +829,22 @@ git revert <模块提交 SHA>
 | 其余快捷入口巡检 | 文本节点成片、一句话成片、组节点成片均不携带受限 `executionToolPolicy`，走默认工具面；项目视觉入口工具要求 `project` 作用域，章节画布满足；确认无其他同类受限策略失配 |
 
 - **边界**：未 `git push`；未改动 `muse2api/`、定价页文件（`BillingOrdersView.tsx`、`PortalAccountMenu.tsx`）或 `.env`；未打印密钥/Cookie/密码；本地验收将管理员生成偏好更新为当前实时目录可执行的 `muse-image-2.0` / `muse-video-2.0`（720p）。
+
+---
+
+## Somnia Studio 专属定价页 /pricing 与首页右上角会员入口（CESH-81）
+
+按 CESH-77 审阅通过的设计方案与 CESH-80 落盘的三张透明 3D 图标，落地用户端独立定价页、首页右上角会员入口、双态收银台与账户中心收敛；未改动后端支付安全校验、`muse2api/`、`admin-web/` 与 `.env`。
+
+### 改动
+- **首页与门户主入口**：新增 `billing/PricingEntry.tsx`（34px 高、16px 皇冠、浅金描边胶囊、140–180ms 动效与减少动态效果模式），实现未登录「会员定价」、普通用户「会员 / 充值」、有效会员「会员 · 充值」三态；已登录入口位于签到礼盒与头像之间，会员态悬停 title 展示方案与到期日。登录前点击记录定价意图，登录成功后 `PortalRouter` / 独立 `PortalHeader` 续接进入 `/pricing`，取消登录留在来源页。`PortalAccountMenu` 改为受控菜单与互斥导航动作（先关闭菜单和旧弹层再导航/开层），用悬停锁防止 `click-hover` 延迟重开遮挡弹窗；`NeoHomePage.css` 对话顶栏右侧预留由 118px 调整到 244px，实测 1440 与 961 宽度下「转入画布」按钮与右上角入口保持 22.8px 间距。
+- **独立 `/pricing` 路由与页面**：`RouteEntrypoint.tsx` 在路由分流前懒加载 `runtime/PricingRuntime.tsx`（Mantine 容器 + 通知）；`App.tsx` 提供兜底路由并把画布顶栏「会员 / 充值」与账户菜单入口接入带保存保护的跳转（未保存且无 flow 时先 `doSave`，失败留在画布，上传中确认，成功后带 `返回画布` 来源进入）；`utils/spaNavigate.ts` 新增 `openPricing` / `readPricingOrigin` / `returnFromPricing` / 登录意图工具，校验站内来源、记录滚动位置、`/pricing` 自身不入栈，来源缺失回 `/home`。新增 `billing/PricingPage.tsx`、`ProductCard.tsx`、`CheckoutDialog.tsx`、`useCheckout.ts`、`pricing.css`：复用 `billingApi.ts` 与 `presentation.ts`，还原曜石紫黑 × 暖金与顶部星轨、宋体标题、余额/身份胶囊、分类切换（全部方案 / 积分包 / 周期会员，`replace` 写 URL）、三张等高卡片引入 CESH-80 的 `pack-basic-coin.webp` / `pack-pro-coins.webp` / `member-crown.webp`、`pack_pro` 暖金描边 + 推荐角标 + 金色主按钮 + 每百积分单价锚点、3 条折叠问答、右侧「我的订单 / 积分账单 / 头像」入口、会员权益弹层；响应式 ≥961 三列、640–960 两列 + 通栏会员、≤639 单列无横向滚动，关键触区 ≥44px；商品与订单请求分离加载，卡片骨架、订单失败不隐藏在售商品，各自支持「重试」。
+- **收银台双态（A 方案）**：保持未配置真实 ZPAY 商户号/密钥时的 503 安全拦截，不新增模拟支付接口。支付未开启：卡片可选、确认层可切换支付宝/微信、确认按钮禁用并紧邻显示「在线支付未开启」，零建单写入。支付已开启：按商品 ID / 版本 / 渠道缓存幂等键且同步锁防双击，桌面优先二维码 + 服务端校准倒计时、移动端优先跳转链接；沿用 2s → 2.5s → 5s 核实与回前台立即核实；PAID 显示「已支付，到账处理中」，仅 FULFILLED 显示「已到账 / 会员已开通」并派发 `somnia:credits-changed` 刷新账户概览、会员、订单与账单；退款/冲正状态优先禁付；有效会员卡标「当前」并改为「查看会员权益」。
+- **账户中心收敛**：`BillingOrdersView.tsx` 移除旧选购网格，仅保留「我的订单」列表、续付收银台、核实与退款；`AccountCenterDialog.tsx` 将标签由「充值与订单」收敛为「我的订单」；`AccountCreditsView.tsx` 的「充值」按钮与订单空态「去充值」统一先关闭弹窗再跳 `/pricing`；`accountCenterBridge.ts` 新增 `requestPricing / onPricingRequest`，首页对话「积分不足 · 去充值」与技能购买弹窗「去充值」改为进入定价页；`/billing/return` 支付回跳恢复逻辑保持不变。
+- **本机商品清理**：核对 `billing_products` 后仅将测试商品 `id=b156ab9d-5d91-4347-a4b2-849ccc8e84ba` / `sku=5000` / `version=1` 的 `state` 从 `LIVE` 更新为 `OFFLINE`；保留 `pack_basic`（基础积分包 ¥10）、`pack_pro`（进阶积分包 ¥50）、`member_monthly`（月度会员 ¥29）与历史订单快照，现 `state='LIVE'` 恰为三款正式商品。
+
+### 验证记录
+- 单测：`billing`、`portal`、`RouteEntrypoint.test.tsx`、`utils/spaNavigate.test.ts` 共 44 个测试文件 225 项全部通过；新增/更新入口三态、价格与每百积分单价计算、路由来源返回/来源校验/登录意图续接、支付未开启零写入、已开启幂等建单 / 扫码倒计时 / 2s→2.5s→5s 轮询 / PAID 与 FULFILLED 回执、订单收敛、订单失败不隐藏商品与分类切换等用例。
+- 类型检查 `tsc --noEmit` 0 错误；`vite build --mode production` 通过（0 新增错误）。
+- 本机 Playwright 实测（`localhost:5175`，真实后端与 `admin` 账号）：首页右上角入口位于签到与头像之间且不重叠；真实对话态顶栏 1440/961 宽度下按钮与入口组间距 22.8px；`/pricing` 三张 3D 图标 512×512 正常加载、三卡等高 366px、页面无商品 `5000`、无横向溢出；进阶积分包确认层按钮禁用并显示「在线支付未开启」；移动端 390×844 单列 358px 无横向滚动；账户中心「我的订单」无选购网格、空态「去充值」与积分账单「充值」关闭弹窗后留在 `/pricing`；`/billing/return` 保留本人订单恢复提示；游客直达 `/pricing` 显示登录门禁且不请求商品接口。
+- **边界**：未 `git push`；未改 `muse2api/`、`admin-web/`、后端支付安全校验或 `.env`；未引入仓库原本没有的第三方依赖；未输出密钥、Cookie、密码或 `.env`。
