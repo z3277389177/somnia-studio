@@ -106,7 +106,9 @@ from muse2api.store import (
     needs_one_tap_renewal,
 )
 from muse2api.generation_timing import QueuePolicy, QueueSettings, TaskTiming, report_progress
-from muse2api.proxy import MAX_ACCOUNTS_PER_PROXY, normalize_server, proxy_capacity_error, public_proxy, request_proxy_context, split_proxy_url
+from muse2api.proxy import (MAX_ACCOUNTS_PER_PROXY, describe_effective_proxy, normalize_server,
+                        proxy_capacity_error, proxy_log_label, public_proxy, request_proxy_context,
+                        resolve_effective_proxy, sanitize_proxy_text, split_proxy_url)
 from muse2api.proxy_pool import (MUSE_SUPPORTED_COUNTRIES, ProxyPoolError, ProxyPoolManager,
                         guess_timezone, is_proxy_quality_eligible)
 from muse2api.thumbnails import (VIDEO_FORMATS, ThumbnailUnavailable, clear_thumbnail,
@@ -427,7 +429,7 @@ class AccountPoolManager:
             while True:
                 remaining = None if deadline is None else deadline - time.monotonic()
                 if remaining is not None and remaining <= 0:
-                    raise MuseGenerationError("All accounts are busy, wait timed out")
+                    raise MuseGenerationError("All accounts are temporarily busy or cooling down, retry later")
 
                 if account_id:
                     acc = self.store.get_account(account_id)
@@ -457,7 +459,7 @@ class AccountPoolManager:
                             if hasattr(self.store, "has_live_account")
                             else any(a.get("enabled", True) and a.get("cookies") for a in self.store.accounts))
                 if not has_live:
-                    raise MuseAuthError("No available accounts, import cookies first")
+                    raise MuseAuthError("No enabled accounts, import cookies first")
                 if not account_id and extra:
                     has_non_extra = (self.store.has_live_account(extra)
                                      if hasattr(self.store, "has_live_account")
@@ -700,8 +702,10 @@ RUNTIME_SETTINGS = RuntimeSettingsManager(os.path.join(CFG.data_dir, "runtime-se
 
 def _bind_account_proxy(account: dict):
     """Pin the selected account's route for the whole operation, including retries."""
+    proxy, source = resolve_effective_proxy(account.get("proxy"))
     if hasattr(engine, "_ensure_local"):
-        engine._ensure_local().proxy_snapshot = copy.deepcopy(account.get("proxy")) or None
+        engine._ensure_local().proxy_snapshot = copy.deepcopy(proxy) if proxy else None
+    log.info("[Proxy] account=%s %s", account.get("id") or "-", proxy_log_label(proxy, source))
 
 
 def _clear_account_proxy():
@@ -716,7 +720,13 @@ def _account_proxy(account: dict):
         local = engine._ensure_local()
         if hasattr(local, "proxy_snapshot"):
             return local.proxy_snapshot
-    return account.get("proxy")
+    return resolve_effective_proxy(account.get("proxy"))[0]
+
+
+def _pool_unavailable_message() -> str:
+    if store.has_live_account():
+        return "All accounts are temporarily busy or cooling down, retry later"
+    return "No enabled accounts, import cookies first"
 
 
 @contextmanager
@@ -1423,7 +1433,7 @@ def _schedule_quota_refresh(aid: str, *, min_interval: float = 60.0) -> None:
     checked_at = float(q.get("checked_at") or 0) if isinstance(q, dict) else 0.0
     if min_interval > 0 and (now - checked_at) < min_interval:
         return
-    proxy = dict(acc.get("proxy") or {}) or None
+    proxy = resolve_effective_proxy(acc.get("proxy"))[0]
     if proxy and proxy.get("server"):
         pe = proxy_pool.find_by_server(str(proxy["server"]))
         if pe is not None and not is_proxy_quality_eligible(pe):
@@ -4297,7 +4307,7 @@ async def chat_completions(req: ChatRequest, response: Response = None,
     if not acc:
         if hit:
             THREAD_CACHE.release(hit.session_id)
-        raise HTTPException(400, "No available accounts, import cookies first")
+        raise HTTPException(400, _pool_unavailable_message())
 
     tool_note = ""
     tool_nonce: str | None = None
@@ -4478,7 +4488,47 @@ async def chat_completions(req: ChatRequest, response: Response = None,
             finally:
                 if cached_sid:
                     THREAD_CACHE.release(cached_sid)
-        return StreamingResponse(sync_stream(), media_type="text/event-stream",
+
+        # Pull until the first real stream frame before committing to HTTP 200.
+        # A connection/auth/account failure before any token must surface as a
+        # proper HTTP error instead of an empty 200 SSE stream that makes
+        # upstream agents retry blindly; mid-stream failures keep their SSE error frame.
+        stream_iter = sync_stream()
+        buffered_frames: list[str] = []
+        try:
+            try:
+                buffered_frames.append(next(stream_iter))
+            except StopIteration:
+                pass
+            while True:
+                try:
+                    frame = next(stream_iter)
+                except StopIteration:
+                    break
+                payload = None
+                if frame.startswith("data: "):
+                    try:
+                        parsed = json.loads(frame[6:].strip())
+                    except ValueError:
+                        parsed = None
+                    if isinstance(parsed, dict) and isinstance(parsed.get("error"), dict):
+                        payload = parsed["error"]
+                if payload is not None:
+                    code = payload.get("code")
+                    status = code if isinstance(code, int) and 400 <= code <= 599 else 502
+                    raise HTTPException(status, str(payload.get("message") or "Upstream chat error"))
+                buffered_frames.append(frame)
+                break
+        except BaseException:
+            stream_iter.close()
+            raise
+
+        def prefetched_stream():
+            for frame in buffered_frames:
+                yield frame
+            yield from stream_iter
+
+        return StreamingResponse(prefetched_stream(), media_type="text/event-stream",
                                  headers=_usage_headers(_SSE_HEADERS))
 
     def run():
@@ -4654,7 +4704,7 @@ async def responses_api(req: ResponsesRequest, response: Response = None,
     if not acc:
         if hit:
             THREAD_CACHE.release(hit.session_id)
-        raise HTTPException(400, "No available accounts, import cookies first")
+        raise HTTPException(400, _pool_unavailable_message())
 
     tool_nonce: str | None = None
     tool_note = ""
@@ -4958,7 +5008,7 @@ async def responses_compact(req: ResponsesRequest, response: Response = None,
     )
     acc = _pick_chat_account()
     if not acc:
-        raise HTTPException(400, "No available accounts, import cookies first")
+        raise HTTPException(400, _pool_unavailable_message())
     model = resolve_model(req.model, default="muse-spark")
     timeout = int(req.timeout or CFG.chat_timeout)
     turn_meta = {"session_id": None, "seq": 0}
@@ -5119,7 +5169,7 @@ async def anthropic_messages(req: AnthropicMessagesRequest, response: Response =
     if not acc:
         if hit:
             THREAD_CACHE.release(hit.session_id)
-        raise HTTPException(400, "No available accounts, import cookies first")
+        raise HTTPException(400, _pool_unavailable_message())
 
     tool_note = ""
     tool_nonce: str | None = None
@@ -5489,7 +5539,7 @@ async def mcp_endpoint(request: Request, _=Depends(auth)):
         full_prompt = build_chat_prompt(msgs)
         acc = _pick_chat_account()
         if not acc:
-            raise RuntimeError("No available accounts, import cookies first")
+            raise RuntimeError(_pool_unavailable_message())
         return await asyncio.to_thread(
             lambda: "".join(safe_chat_stream(
                 acc["cookies"], full_prompt, acc.get("cookies_exp"),
@@ -5739,7 +5789,7 @@ async def gemini_generate_content(model_action: str, request: Request,
     images = await asyncio.to_thread(_prepare_reference_images, inline_refs) if inline_refs else []
     acc = _pick_chat_account()
     if not acc:
-        raise HTTPException(400, "No available accounts, import cookies first")
+        raise HTTPException(400, _pool_unavailable_message())
     acc_id, cookies, expires = acc["id"], acc["cookies"], acc.get("cookies_exp")
     timeout = int(CFG.chat_timeout)
     turn_meta = {"session_id": None, "seq": 0}
@@ -8486,6 +8536,7 @@ async def _startup():
     from concurrent.futures import ThreadPoolExecutor
     loop = asyncio.get_running_loop()
     loop.set_default_executor(ThreadPoolExecutor(max_workers=1024))
+    log.info("[Proxy] startup %s", describe_effective_proxy()["label"])
     try:
         await asyncio.to_thread(rust_bridge.start, CFG)
     except Exception as exc:  # noqa: BLE001

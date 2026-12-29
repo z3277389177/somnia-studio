@@ -303,7 +303,7 @@ class AnthropicMessagesTests(unittest.TestCase):
         app.store.accounts = []
         res = asyncio.run(asgi_post("/v1/messages", self._payload(), {"x-api-key": "anthropic-test-key"}))
         self.assertEqual(res["status"], 400)
-        self.assertIn("No available accounts", json.loads(res["body"])["error"]["message"])
+        self.assertIn("No enabled accounts", json.loads(res["body"])["error"]["message"])
 
     def test_non_stream_upstream_errors(self):
         with patch.object(app, "safe_chat_stream", side_effect=app.MuseAuthError("cookie expired")):

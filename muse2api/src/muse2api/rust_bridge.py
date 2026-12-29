@@ -18,6 +18,7 @@ import urllib.request
 import requests
 
 from muse2api.generation_timing import report_progress
+from muse2api.proxy import proxy_log_label, resolve_effective_proxy, sanitize_proxy_text
 from muse2api.request_context import current_request_id, request_id_header
 
 log = logging.getLogger("muse2api.rust_worker")
@@ -233,7 +234,9 @@ def _prepare_refs_payload(engine, refs: list[str]) -> list[dict]:
     return out
 
 
-def _raise_worker_error(kind: str, message: str):
+def _raise_worker_error(kind: str, message: str, *, scope: str = "worker", account_id: str | None = None):
+    log.warning("rust worker %s error account=%s kind=%s message=%s",
+                scope, account_id or "-", kind, sanitize_proxy_text(message))
     from muse2api.engine import (
         MuseAuthError, MuseGenerationError, MuseModelRefusalError,
         MuseProxyError, MuseQuotaExhaustedError, MuseServiceBusyError,
@@ -266,6 +269,7 @@ def generate_via_rust(
     """Delegate Noise generate + push subscribe + disk download to Rust worker (NDJSON progress stream)."""
     refs_payload = _prepare_refs_payload(client.engine, reference_images)
     report_progress(on_progress, 20, stage="preparing")
+    proxy, proxy_source = resolve_effective_proxy(client.proxy)
     payload = {
         "account_id": client.account_id or client._cache_key()[0],
         "creds": {
@@ -273,7 +277,7 @@ def generate_via_rust(
             "token": creds["token"],
             "notary_token": creds.get("notary_token") or "",
         },
-        "proxy": client.proxy,
+        "proxy": proxy,
         "prompt": prompt,
         "expect": expect,
         "timeout": max(5.0, float(timeout)),
@@ -283,7 +287,8 @@ def generate_via_rust(
     rid = current_request_id()
     if rid:
         payload["request_id"] = rid
-    log.info("rust worker generate start account=%s kind=%s", payload["account_id"], expect)
+    log.info("rust worker generate start account=%s kind=%s %s",
+             payload["account_id"], expect, proxy_log_label(proxy, proxy_source))
     with _get_session().post(
         f"{worker_url(client.engine.cfg)}/v1/generate",
         json=payload,
@@ -313,6 +318,8 @@ def generate_via_rust(
                 _raise_worker_error(
                     str(ev.get("error_kind") or "generation"),
                     str(ev.get("message") or "Rust worker error"),
+                    scope="generate",
+                    account_id=payload["account_id"],
                 )
     if result is not None:
         log.info("rust worker generate done account=%s kind=%s", payload["account_id"], expect)
@@ -381,6 +388,7 @@ def chat_stream_via_rust(
         raise MuseGenerationError(
             f"Total image and attachment size exceeds {MAX_CHAT_ATTACHMENT_TOTAL_BYTES // _MIB} MiB limit"
         )
+    proxy, proxy_source = resolve_effective_proxy(client.proxy)
     payload = {
         "account_id": client.account_id or client._cache_key()[0],
         "creds": {
@@ -388,7 +396,7 @@ def chat_stream_via_rust(
             "token": creds["token"],
             "notary_token": creds.get("notary_token") or "",
         },
-        "proxy": client.proxy,
+        "proxy": proxy,
         "prompt": prompt,
         "timeout": max(5.0, float(timeout)),
         "refs": refs_payload,
@@ -403,7 +411,8 @@ def chat_stream_via_rust(
     rid = current_request_id()
     if rid:
         payload["request_id"] = rid
-    log.info("rust worker chat start account=%s", payload["account_id"])
+    log.info("rust worker chat start account=%s %s",
+             payload["account_id"], proxy_log_label(proxy, proxy_source))
     with _get_session().post(
         f"{worker_url(client.engine.cfg)}/v1/chat/stream",
         json=payload,
@@ -453,6 +462,8 @@ def chat_stream_via_rust(
                 _raise_worker_error(
                     str(ev.get("error_kind") or "generation"),
                     str(ev.get("message") or "Rust chat error"),
+                    scope="chat",
+                    account_id=payload["account_id"],
                 )
 
 
@@ -463,6 +474,7 @@ def delete_session_via_rust(
     timeout: float = 15.0,
 ) -> bool:
     """Best-effort delete of a Muse side-chat session via Rust worker."""
+    proxy, _ = resolve_effective_proxy(client.proxy)
     payload = {
         "account_id": client.account_id or client._cache_key()[0],
         "creds": {
@@ -470,7 +482,7 @@ def delete_session_via_rust(
             "token": creds["token"],
             "notary_token": creds.get("notary_token") or "",
         },
-        "proxy": client.proxy,
+        "proxy": proxy,
         "session_id": session_id,
         "timeout": max(3.0, float(timeout)),
     }
