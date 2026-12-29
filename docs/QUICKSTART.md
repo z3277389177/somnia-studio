@@ -178,3 +178,4 @@ cd ../../..
 | 管理员登录失败 / 忘记密码 | 确认使用 `admin` 与 `.env` 的 `TAPCANVAS_ADMIN_PASSWORD`；已改过密码按第 3 节脚本重置 |
 | 页面请求返回 403 `origin_required` / `origin_not_allowed` | 写请求必须来自已登记来源：本机用 `http://localhost:5175` / `http://127.0.0.1:5176`，其他域名需加到 `CORS_ALLOWED_ORIGINS` |
 | `logs/*.log` 出现 `SIGTERM received`、`server closed` | 先看进程是否被手动/系统停止；`./start.sh` 幂等，只补起缺失的服务 |
+| 需要按请求 ID 追查一次请求 | 请求头带 `X-Request-Id`（响应头 `X-Trace-ID` 回传同 ID），在 hono-api 与 muse2api 日志中按 `[ID]` grep；慢（默认 ≥30s，`REQUEST_TRACE_SLOW_MS` 可配）或客户端中止的请求会落库，可在管理端「系统 → 请求追踪」（`/request-logs`）按 ID 检索 |

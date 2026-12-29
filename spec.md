@@ -632,3 +632,15 @@ git revert <模块提交 SHA>
 - **发信配置同步**：本机 `.env` 的 Resend 通道通过管理员 API 加密写入管理端 `mail` 设置，试发 `ACCEPTED` 后发布；`auth` 的注册/邮箱验证码开关同步发布。修复 `settings.routes.ts` 中 `/mail/test` 被 `/:scope/test` 通配路由吞掉的顺序问题（移到通配路由之前）。
 - **验证**：Rust `cargo test --release` 11 passed；Python `test_admin_key` / `test_account_breaker` / `test_progress_stage` 11 passed；`:18610/readyz` 返回 `transport: noise` / `rust_worker: true` / `browser_running: false` / `accounts: 2`；生成 Key 访问 `/admin/status` 401、管理 Key 200；`:8788/health/ready` 200；管理员登录后 `/admin/muse-pool/status`、`/admin/settings/mail`、`/admin/settings/auth`、`/admin/billing/products` 均 200；经 `:8788` 首页轻量对话 SSE 出字正常（自然提问回复「你好，很高兴见到你！」无重复，单条 assistant 消息）；muse2api 进程 RSS ≈ 88 MB、Rust worker ≈ 11 MB。
 - **边界**：仅提交本地 `dev` 与任务分支，未 `git push`；敏感凭据、Cookie 与 `.env` 均未入库/未输出原文；`ZPAY_CONTROLLED_ACCEPTANCE` 保持关闭。
+
+---
+
+## 整合 PR #3 日志系统到纯协议主线并推送 origin/main（CESH-68）
+
+在 CESH-66 将 PR #3 合入 `origin/main`、CESH-67 完成纯协议 `muse2api/` 请求级 ID 适配后，本地 `dev` 完成整合、全量验证、本机重启冒烟与公开发布。
+
+- **整合**：`dev`（`9776144` 纯协议基线）合入 CESH-67 适配提交与 PR #3（`--no-ff` 合并 `3a0969c`）；`muse2api/` 保持纯协议结构（不回退旧顶层 `cdp.py` / `engine.py` / `request_context.py`，`app.py` 保留兼容 shim 并含请求 ID 适配），`tapcanvas/apps/hono-api` 与 `admin-web` 合入请求日志 P0（`X-Request-Id` 全链路贯穿、`/admin/request-logs/:requestId`、管理端「系统 → 请求追踪」页）。修复 PR #3 测试文件中 16 处 TypeScript 类型错误，使 `hono-api` `tsc --noEmit` 与基线一致（0 新增）。
+- **验证**：Rust `cargo build --release` / `cargo test --release` 13 passed；Python pytest（`test_request_context` / `test_admin_key` / `test_account_breaker` / `test_progress_stage`）41 passed；hono-api 相关 11 个测试文件 124 passed / 1 skipped、`pnpm build` 通过；admin-web `vue-tsc --noEmit` 0 错误 + `vite build` 通过；web `tsc --noEmit` 0 错误 + `vite build --mode production` 通过。
+- **本机重启与冒烟**：全套目标服务以用户级 `TMPDIR` 与用户 shell 代理环境重启；`:18610/readyz` 返回 `transport: noise` / `rust_worker: true` / `browser_running: false` / `accounts: 2`；双 Key 隔离正常（生成 Key 访问 `/admin/status` 401、管理 Key 200；`/v1/models` 相反）；带指定 `X-Request-Id` 请求经 `:8788` 到 `:18610` 时响应头 `X-Trace-ID` 回传同 ID、muse2api 日志按 `[ID]` 记录（含 Rust worker 日志行）、慢请求可在 `/admin/request-logs/:id` 检索到落库行；`:5175/`、`:5176/`、`:8788/health/ready` 均 200。
+- **发布**：本地 `dev` 推送至 `origin/main` 并同步本地 `main`；`origin/backup/muse2api-cdp` 保持含 PR #3 的 CDP headless 版（`3a0969c`），`v1.0-cdp-headless` 仍指向 `5f56ba2`。
+- **环境备注**：本机当前网络需经 Clash 代理（`127.0.0.1:7890`）访问 `muse.ai` / `hatch.metaaivm.com`；服务已带用户 shell 的代理环境变量重启。纯协议 Rust worker 仅支持账号级代理配置，本次未修改账号数据，真实对话在 Rust worker 直连上游阶段仍受该网络条件限制（非日志链路缺陷）。

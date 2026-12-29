@@ -225,3 +225,14 @@
 - [x] 管理端 `mail` / `auth` 设置加密写入并发布（含 `/mail/test` 路由顺序修复）
 - [x] 全套服务以用户级 `TMPDIR` 重启，Rust/Python 核心测试与端到端对话冒烟通过
 - [ ] 推送 `origin/main`（按指示暂不推送）
+
+
+## 整合 PR #3 日志系统与纯协议适配并推送 origin/main（CESH-68）
+
+规格见 `spec.md`「整合 PR #3 日志系统到纯协议主线并推送 origin/main（CESH-68）」。
+
+- [x] 本地 `dev` 合入 CESH-67 纯协议 `muse2api/` 请求 ID 适配与 PR #3（保留纯协议结构）
+- [x] 修复合并后测试文件类型错误，全量 Rust/Python/三端类型检查与构建通过
+- [x] 全套本机服务以用户级 `TMPDIR` 重启，完成双 Key 隔离与 `X-Request-Id` 全链路冒烟
+- [x] 敏感信息扫描通过，推送 `origin/main` 并同步本地 `main`
+- [x] 核实 `origin/backup/muse2api-cdp` 与 `v1.0-cdp-headless` 未被覆盖
