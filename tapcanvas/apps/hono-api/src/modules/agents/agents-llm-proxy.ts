@@ -782,6 +782,23 @@ export async function handleAgentsLlmVideoUnderstand(
 	});
 }
 
+export function buildAgentsLlmUpstreamHeaders(input: {
+	relayToken: string;
+	accept: string;
+	body: Record<string, unknown>;
+}): Record<string, string> {
+	const headers: Record<string, string> = {
+		"Content-Type": "application/json",
+		Authorization: `Bearer ${input.relayToken}`,
+		Accept: input.accept,
+	};
+	const tools = Array.isArray(input.body.tools) ? input.body.tools : [];
+	// Muse web assistant has no native function-calling; request muse2api's prompt tool
+	// protocol whenever the Harness provider sends tool definitions.
+	if (tools.length > 0) headers["X-Muse2api-Tool-Protocol"] = "1";
+	return headers;
+}
+
 export async function handleAgentsLlmChatCompletions(
 	c: AppContext,
 	options?: { executionClass?: "primary_proxy" | "auxiliary" },
@@ -901,11 +918,11 @@ export async function handleAgentsLlmChatCompletions(
 			targetUrl,
 			{
 				method: "POST",
-				headers: {
-					"Content-Type": "application/json",
-					Authorization: `Bearer ${relay.token}`,
-					Accept: useResponses || isStream ? "text/event-stream" : "application/json",
-				},
+				headers: buildAgentsLlmUpstreamHeaders({
+					relayToken: relay.token,
+					accept: useResponses || isStream ? "text/event-stream" : "application/json",
+					body: upstreamBody,
+				}),
 				body: JSON.stringify(upstreamBody),
 				signal: fetchSignal,
 			},
