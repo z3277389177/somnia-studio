@@ -1,6 +1,32 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { seal, unseal } from "./secrets";
 import { cidList, fixedCallback, validateValues, defaults } from "./settings-schema";
+
+const dbState = vi.hoisted(() => ({
+	adminCount: 1,
+	globalSuspended: false,
+	channelSuspended: false,
+	state: { scope: "payment-zpay", revision: 1, active_version: 1 as number | null, suspended: false, reason: null as string | null },
+	version: { scope: "payment-zpay", version: 1, base_revision: 0, values_json: { enabled: true, pid: "1001" } as Record<string, unknown>, secret_refs: { key: "secret-1" } as Record<string, string>, status: "PUBLISHED" },
+}));
+
+vi.mock("../../db/db", () => ({
+	execute: vi.fn(async () => undefined),
+	queryAll: vi.fn(async () => []),
+	queryOne: vi.fn(async (_db: unknown, sql: string, bindings: unknown[] = []) => {
+		if (sql.includes("FROM system_settings")) {
+			const scope = String(bindings[0] ?? "");
+			if (scope === "payment-global-stop") return { scope, revision: 0, active_version: null, suspended: dbState.globalSuspended, reason: null };
+			if (scope === "payment-zpay-stop") return { scope, revision: 0, active_version: null, suspended: dbState.channelSuspended, reason: null };
+			return dbState.state;
+		}
+		if (sql.includes("FROM setting_versions")) return dbState.version;
+		if (sql.includes("FROM users")) return { n: dbState.adminCount };
+		return null;
+	}),
+}));
+
+import { paymentStatus } from "./settings.service";
 
 const env = { SETTINGS_ENCRYPTION_KEY: "01".repeat(32), COMMERCIAL_ENVIRONMENT: "test" };
 describe("配置加密与校验", () => {
@@ -30,5 +56,47 @@ describe("配置加密与校验", () => {
 		expect(defaults("auth").welcomeCredits).toBe(50);
 		expect(defaults("rewards").checkInCredits).toBe(20);
 		expect(() => validateValues("site", { arbitraryCommand: "bad" }, {})).toThrow();
+	});
+});
+
+describe("支付渠道状态与防误扣", () => {
+	beforeEach(() => {
+		dbState.adminCount = 1;
+		dbState.globalSuspended = false;
+		dbState.channelSuspended = false;
+		dbState.state = { scope: "payment-zpay", revision: 1, active_version: 1, suspended: false, reason: null };
+		dbState.version = { scope: "payment-zpay", version: 1, base_revision: 0, values_json: { enabled: true, pid: "1001" }, secret_refs: { key: "secret-1" }, status: "PUBLISHED" };
+	});
+
+	it("无需部署侧受控联验环境变量，由渠道开关与停收开关决定是否可收款", async () => {
+		const env = { COMMERCIAL_ENVIRONMENT: "test" };
+		const open = await paymentStatus({} as never, env);
+		expect(open.effectiveEnabled).toBe(true);
+		expect(open.blockingReasons).toEqual([]);
+
+		dbState.globalSuspended = true;
+		expect((await paymentStatus({} as never, env)).blockingReasons).toEqual(["GLOBAL_SUSPENDED"]);
+		dbState.globalSuspended = false;
+
+		dbState.channelSuspended = true;
+		expect((await paymentStatus({} as never, env)).blockingReasons).toEqual(["CHANNEL_SUSPENDED"]);
+		dbState.channelSuspended = false;
+
+		dbState.version.values_json = { enabled: false, pid: "1001" };
+		expect((await paymentStatus({} as never, env)).blockingReasons).toEqual(["CHANNEL_DISABLED"]);
+	});
+
+	it("未配置商户号或密钥时保持关闭，避免向外部发无效请求", async () => {
+		const env = { COMMERCIAL_ENVIRONMENT: "test" };
+		dbState.version.values_json = { enabled: true, pid: "" };
+		const noPid = await paymentStatus({} as never, env);
+		expect(noPid.effectiveEnabled).toBe(false);
+		expect(noPid.blockingReasons).toContain("CHANNEL_CREDENTIALS_MISSING");
+
+		dbState.version.values_json = { enabled: true, pid: "1001" };
+		dbState.version.secret_refs = {};
+		const noKey = await paymentStatus({} as never, env);
+		expect(noKey.effectiveEnabled).toBe(false);
+		expect(noKey.blockingReasons).toContain("CHANNEL_CREDENTIALS_MISSING");
 	});
 });

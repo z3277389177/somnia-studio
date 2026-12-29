@@ -18,6 +18,7 @@
 .billing-product__benefits { display: flex; flex-direction: column; gap: 2px; margin: 6px 0 0; padding: 0; list-style: none; color: var(--tc-color-text-secondary); font-size: 11px; }
 .billing-method { max-width: 220px; }
 .billing-pay-actions { padding-top: 2px; }
+.billing-pay-hint { align-self: center; }
 .billing-checkout { display: flex; flex-direction: column; gap: 12px; padding: 14px; background: var(--tc-color-surface-inline); border: 1px solid var(--tc-color-border-subtle); border-radius: 8px; }
 .billing-checkout__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
 .billing-checkout__identity { display: flex; min-width: 0; flex-direction: column; gap: 2px; }

@@ -53,6 +53,28 @@ describe('BillingOrdersView', () => {
     expect(screen.queryByText('积分包')).toBeNull()
   })
 
+  it('keeps the full pricing cards visible with a disabled purchase action when online payment is closed', async () => {
+    globalThis.fetch = vi.fn((input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.endsWith('/billing/products')) return jsonResponse({ items: [pack, member], methods: [], enabled: false, disabledReason: 'CHANNEL_DISABLED' })
+      if (url.endsWith('/billing/orders')) return jsonResponse({ items: [] })
+      return jsonResponse({})
+    }) as typeof fetch
+
+    renderWithMantine(<BillingOrdersView />)
+
+    expect(await screen.findByText('基础积分包')).toBeInTheDocument()
+    expect(screen.getByText('月度会员')).toBeInTheDocument()
+    expect(screen.getByText('积分包')).toBeInTheDocument()
+    expect(screen.getByText('周期会员')).toBeInTheDocument()
+    expect(screen.getByText('月会员 · 30 天')).toBeInTheDocument()
+    expect(screen.getByText('支付宝')).toBeInTheDocument()
+    expect(screen.getByText('微信支付')).toBeInTheDocument()
+    expect(screen.getByText('在线支付未开启')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '支付 ¥10.00' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '表单支付' })).toBeDisabled()
+  })
+
   it('lists pack and member cards and creates a mapi checkout with countdown', async () => {
     const order = {
       id: 'o1', orderNo: 'S1', name: '基础积分包', amountFen: 1000, baseCredits: 1000, bonusCredits: 100,

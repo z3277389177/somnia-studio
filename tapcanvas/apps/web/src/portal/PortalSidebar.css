@@ -523,40 +523,6 @@
   letter-spacing: 0.01em;
 }
 
-.somnia-sidebar__meta-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 2px 4px 0;
-  color: var(--somnia-rail-muted);
-  font-size: 11.5px;
-}
-
-.somnia-sidebar.is-collapsed .somnia-sidebar__meta-row {
-  justify-content: center;
-}
-
-.somnia-sidebar__meta-group {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.somnia-sidebar__meta-row .portal-changelog-launcher {
-  width: auto;
-  height: 26px;
-  gap: 6px;
-  padding: 0 6px;
-  border-radius: 7px;
-  color: var(--somnia-rail-muted);
-  font-size: 11.5px;
-}
-
-.somnia-sidebar__meta-row .portal-changelog-launcher:hover {
-  color: var(--somnia-rail-text);
-  background: var(--somnia-rail-surface);
-}
-
 /* 顶部浮动账户区：未登录时右上角并排「登录」「注册」，登录后为头像与积分菜单 */
 .somnia-shell-floating-auth {
   position: fixed;

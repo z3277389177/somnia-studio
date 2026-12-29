@@ -229,8 +229,9 @@ export function BillingOrdersView({ returnOnly = false, onBalanceChanged }: Bill
   const mobile = typeof navigator !== 'undefined' && /Mobile|Android|iPhone/i.test(navigator.userAgent)
   const { packs, members } = groupProducts(products)
   const selectedProduct = products.find((product) => product.id === selectedProductId) ?? null
-  const onlineOpen = enabled && products.length > 0
-  const methodOptions = methods.map((value) => ({ value, label: METHOD_LABEL[value] || value }))
+  const hasProducts = products.length > 0
+  const onlineOpen = enabled && hasProducts
+  const methodOptions = (methods.length ? methods : ['alipay', 'wxpay']).map((value) => ({ value, label: METHOD_LABEL[value] || value }))
   const showCheckout = Boolean(selectedOrder)
 
   return (
@@ -242,7 +243,7 @@ export function BillingOrdersView({ returnOnly = false, onBalanceChanged }: Bill
         <section className="billing-section" aria-label="充值套餐">
           {loading ? (
             <div className="billing-empty"><Loader size="sm" /></div>
-          ) : !onlineOpen ? (
+          ) : !hasProducts ? (
             <div className="billing-empty">在线充值暂未开放</div>
           ) : (
             <>
@@ -266,30 +267,31 @@ export function BillingOrdersView({ returnOnly = false, onBalanceChanged }: Bill
                   </div>
                 </div>
               ) : null}
-              {methodOptions.length > 1 ? (
-                <SegmentedControl
-                  className="billing-method"
-                  size="xs"
-                  value={type}
-                  onChange={(value) => setType(value)}
-                  data={methodOptions}
-                />
-              ) : null}
+              <SegmentedControl
+                className="billing-method"
+                aria-label="支付方式"
+                size="xs"
+                value={type}
+                disabled={!onlineOpen}
+                onChange={(value) => setType(value)}
+                data={methodOptions}
+              />
               <Group className="billing-pay-actions" gap="xs">
                 <Button
                   loading={busy}
-                  disabled={!selectedProduct}
+                  disabled={!selectedProduct || !onlineOpen}
                   onClick={() => { if (selectedProduct) void payProduct(selectedProduct) }}
                 >
                   {selectedProduct ? `支付 ${formatPriceFen(selectedProduct.priceFen)}` : '立即支付'}
                 </Button>
                 <Button
                   variant="light"
-                  disabled={!selectedProduct || busy}
+                  disabled={!selectedProduct || !onlineOpen || busy}
                   onClick={() => { if (selectedProduct) void payProduct(selectedProduct, 'submit') }}
                 >
                   表单支付
                 </Button>
+                {!onlineOpen ? <Text className="billing-pay-hint" size="sm" c="dimmed">在线支付未开启</Text> : null}
               </Group>
             </>
           )}

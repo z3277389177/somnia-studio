@@ -644,3 +644,14 @@ git revert <模块提交 SHA>
 - **本机重启与冒烟**：全套目标服务以用户级 `TMPDIR` 与用户 shell 代理环境重启；`:18610/readyz` 返回 `transport: noise` / `rust_worker: true` / `browser_running: false` / `accounts: 2`；双 Key 隔离正常（生成 Key 访问 `/admin/status` 401、管理 Key 200；`/v1/models` 相反）；带指定 `X-Request-Id` 请求经 `:8788` 到 `:18610` 时响应头 `X-Trace-ID` 回传同 ID、muse2api 日志按 `[ID]` 记录（含 Rust worker 日志行）、慢请求可在 `/admin/request-logs/:id` 检索到落库行；`:5175/`、`:5176/`、`:8788/health/ready` 均 200。
 - **发布**：本地 `dev` 推送至 `origin/main` 并同步本地 `main`；`origin/backup/muse2api-cdp` 保持含 PR #3 的 CDP headless 版（`3a0969c`），`v1.0-cdp-headless` 仍指向 `5f56ba2`。
 - **环境备注**：本机当前网络需经 Clash 代理（`127.0.0.1:7890`）访问 `muse.ai` / `hatch.metaaivm.com`；服务已带用户 shell 的代理环境变量重启。纯协议 Rust worker 仅支持账号级代理配置，本次未修改账号数据，真实对话在 Rust worker 直连上游阶段仍受该网络条件限制（非日志链路缺陷）。
+
+---
+
+## 删除更新日志入口、放开支付硬限制并完整展示定价页（CESH-72）
+
+按颜染最新要求做两项用户端/支付侧调整；不改 `muse2api/`、不修改 `.env` 密钥、不 `git push`。
+
+- **更新日志彻底移除**：删除 `tapcanvas/apps/web/src/portal/changelog/` 全部组件、样式与条目数据，移除 `PortalSidebar.tsx` 左下角「更新日志」入口及 `PortalHeader.tsx` 中的 `ChangelogLauncher` 引用，并清理侧栏对应样式与单测；用户端不再提供更新日志入口。
+- **放开支付硬限制**：移除 `paymentStatus` 与恢复收款接口中的 `ZPAY_CONTROLLED_ACCEPTANCE=passed` / `CONTROLLED_ACCEPTANCE_REQUIRED` 硬阻塞，改由管理端 G08 渠道总开关 + 全局/渠道停收开关与唯一管理员身份校验控制；保留防误扣保护：未配置 ZPAY `pid`/`key` 时保持关闭并在 `POST /billing/orders` 与支付尝试返回清晰提示，不向外部发无效请求。
+- **定价页完整展示**：`BillingOrdersView` 只要后端返回在售商品就完整渲染积分包与周期会员卡片（价格、积分/赠分、有效期/周期、权益、支付方式）；在线支付未开通时仅禁用购买按钮并显示「在线支付未开启」，无商品时才显示「在线充值暂未开放」占位。
+- **文档与测试**：同步更新 `docs/QUICKSTART.md`、`README.md`、`settings.test.ts`、`commercial.integration.test.ts` 与 `BillingOrdersView.test.tsx`。

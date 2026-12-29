@@ -11,6 +11,10 @@ import { ZpayGateway, type PaymentGateway } from "./zpay-gateway";
 export type Order = { id: string; order_no: string; buyer_id: string; wallet_team_id: string; product_id: string; snapshot: ReturnType<typeof productDto>; amount_fen: number; environment: string; merchant_ref: string; config_version: number; pay_type: "alipay" | "wxpay"; pay_state: string; fulfillment_state: string; refund_state: string; limit_day: string; limit_state: string; late_paid: boolean; revision: number; created_at: string; expires_at: string; paid_at: string | null; credited_at: string | null };
 export type Attempt = { id: string; order_id: string; out_trade_no: string; mode: "mapi" | "submit"; cid: string | null; state: string; expected_trade_no: string | null; provider_o_id: string | null; checkout_sealed: Buffer | null; checkout_expires_at: string | null; created_at: string; sent_at: string | null; next_run_at: string | null; lease_until: string | null; claim_version: number; last_code: string | null };
 export function businessDay(time = new Date()): string { return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit" }).format(time); }
+function assertPaymentOpen(s: Awaited<ReturnType<typeof paymentStatus>>) {
+	if (!s.cfg.values.pid || !s.cfg.refs.key) fail("PAYMENT_CHANNEL_UNCONFIGURED", "在线支付渠道尚未配置商户号或密钥", 503);
+	if (!s.effectiveEnabled) fail("PAYMENT_STOPPED", "暂未开放收款", 503);
+}
 export async function order(db: SqlClient, id: string, buyer?: string, lock = false): Promise<Order> {
 	const row = await queryOne<Order>(db, `SELECT * FROM billing_orders WHERE id=?${buyer ? " AND buyer_id=?" : ""}${lock ? " FOR UPDATE" : ""}`, buyer ? [id, buyer] : [id]);
 	if (!row) fail("ORDER_NOT_FOUND", "订单不存在", 404);
@@ -23,7 +27,7 @@ export async function createOrder(c: AppContext, input: { productId: string; ver
 	const buyer = c.get("userId")!; const wallet = await personalWallet(c, buyer);
 	const id = await c.env.DB.$transaction(tx => once(tx, c, "order.create", input, async () => {
 		const s = await paymentStatus(tx, c.env, true);
-		if (!s.effectiveEnabled) fail("PAYMENT_STOPPED", "暂未开放收款", 503);
+		assertPaymentOpen(s);
 		const cfg = schemas["payment-zpay"].parse(s.cfg.values);
 		if (!(input.type === "alipay" ? cfg.alipayEnabled : cfg.wxpayEnabled)) fail("METHOD_DISABLED", "支付方式未启用", 503);
 		const p = await queryOne<Product>(tx, `SELECT * FROM billing_products WHERE id=? FOR UPDATE`, [input.productId]);
@@ -67,7 +71,7 @@ export async function checkout(c: AppContext, id: string, buyer?: string) {
 export async function createAttempt(c: AppContext, id: string, input: { mode?: "mapi" | "submit" }, gateway: PaymentGateway = new ZpayGateway()) {
 	const buyer = c.get("userId")!;
 	const created = await c.env.DB.$transaction(tx => once(tx, c, `order:${id}:attempt`, input, async () => {
-		const status = await paymentStatus(tx, c.env, true); if (!status.effectiveEnabled) fail("PAYMENT_STOPPED", "暂未开放收款", 503);
+		const status = await paymentStatus(tx, c.env, true); assertPaymentOpen(status);
 		const o = await order(tx, id, buyer, true);
 		if (o.pay_state === "PAID" || Date.parse(o.expires_at) <= Date.now()) fail("ORDER_NOT_PAYABLE", "订单当前不可支付", 409);
 		const existing = await queryOne<Attempt>(tx, `SELECT * FROM payment_attempts WHERE order_id=? ORDER BY created_at DESC LIMIT 1`, [id]);
@@ -79,7 +83,7 @@ export async function createAttempt(c: AppContext, id: string, input: { mode?: "
 		return { id: attemptId };
 	}));
 	const dispatch = await c.env.DB.$transaction(async tx => {
-		const status = await paymentStatus(tx, c.env, true); if (!status.effectiveEnabled) fail("PAYMENT_STOPPED", "暂未开放收款", 503);
+		const status = await paymentStatus(tx, c.env, true); assertPaymentOpen(status);
 		const o = await order(tx, id, buyer, true); if (o.pay_state === "PAID" || Date.parse(o.expires_at) <= Date.now()) return null;
 		const a = await queryOne<Attempt>(tx, `SELECT * FROM payment_attempts WHERE id=? FOR UPDATE`, [created.id]);
 		if (!a || a.state !== "CREATED") return null;

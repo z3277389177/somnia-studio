@@ -13,7 +13,6 @@ import { SomniaBrandMark } from '../ui/brand/SomniaBrandMark'
 import { spaNavigate } from '../utils/spaNavigate'
 import { preloadPortalRoute } from './portalRouteModules'
 import { usePortalShell } from './PortalShellContext'
-import { ChangelogLauncher } from './changelog/ChangelogLauncher'
 
 const PortalAccountRuntime = React.lazy(() => import('./PortalAccountRuntime'))
 const PortalLoginRuntime = React.lazy(() => import('./PortalLoginRuntime'))
@@ -146,7 +145,6 @@ export function PortalHeader({ active, onNavigate, onRequestLogin }: PortalHeade
         </nav>
 
         <div className="neo-portal-header__actions">
-          <ChangelogLauncher />
           {auth.token ? (
             <React.Suspense fallback={<span className="neo-portal-header__account-loading" aria-hidden="true" />}>
               <PortalAccountRuntime onRequestLogin={requestLogin} />

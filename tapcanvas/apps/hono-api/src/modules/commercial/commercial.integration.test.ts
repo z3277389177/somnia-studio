@@ -21,7 +21,6 @@ const baseEnv = {
 	COMMERCIAL_ENVIRONMENT: "test",
 	PAYMENT_NOTIFY_URL: "https://pay.example.org/api/payments/zpay/notify",
 	PAYMENT_RETURN_URL: "https://app.example.org/billing/return",
-	ZPAY_CONTROLLED_ACCEPTANCE: "passed",
 	ZPAY_PAYMENT_ORIGINS: "https://zpayz.cn",
 } as const;
 
@@ -205,6 +204,25 @@ describeIfDb("商业收款 A5 集成", () => {
 		expect(dup.duplicate).toBe(true);
 		await processPendingFulfillments(env);
 		expect((await queryOne<{ credits: number }>(db, `SELECT credits FROM teams WHERE id='personal_buyer-u'`))?.credits).toBe(5270);
+	});
+
+	it("未配置商户号和密钥时拒绝真实下单，不会向外部发起无效请求", async () => {
+		const { createOrder } = await import("./orders.service");
+		const buyer = {
+			env,
+			req: { header: (name: string) => name.toLowerCase() === "idempotency-key" ? crypto.randomUUID() : undefined },
+			get: (key: string) => key === "userId" ? "buyer-u" : key === "auth" ? { guest: false } : key === "authSessionId" ? "buyer-session" : undefined,
+			set: () => undefined,
+		} as unknown as AppContext;
+		await execute(db, `UPDATE setting_versions SET values_json=jsonb_set(values_json,'{pid}','""') WHERE scope='payment-zpay' AND version=1`);
+		try {
+			await expect(createOrder(buyer, { productId: "prod-1", version: 1, type: "alipay" })).rejects.toMatchObject({ status: 503, code: "PAYMENT_CHANNEL_UNCONFIGURED" });
+		} finally {
+			await execute(db, `UPDATE setting_versions SET values_json=jsonb_set(values_json,'{pid}','"1001"') WHERE scope='payment-zpay' AND version=1`);
+		}
+		const status = await (await import("./settings.service")).paymentStatus(db, env);
+		expect(status.effectiveEnabled).toBe(true);
+		expect(status.blockingReasons).not.toContain("CONTROLLED_ACCEPTANCE_REQUIRED");
 	});
 });
 

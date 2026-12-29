@@ -13,7 +13,6 @@ vi.mock('../auth/store', () => ({
   useAuth: (selector: (state: { token: string | null }) => unknown) => selector({ token: mocks.token }),
 }))
 vi.mock('./SidebarConversations', () => ({ SidebarConversations: () => null }))
-vi.mock('./changelog/ChangelogLauncher', () => ({ ChangelogLauncher: () => <button type="button">changelog</button> }))
 vi.mock('./accountCenterBridge', () => ({ requestAccountCenter: mocks.requestAccountCenter }))
 vi.mock('./homeSessionsStore', () => ({
   useHomeSessionsStore: (selector: (state: { activeKey: string; busy: boolean }) => unknown) => selector({ activeKey: '', busy: false }),
@@ -37,24 +36,24 @@ describe('PortalSidebar footer', () => {
     const onRequestLogin = vi.fn()
     const { container } = render(<PortalSidebar active="home" onRequestLogin={onRequestLogin} />)
 
-    expect(screen.getByText('更新日志')).toBeTruthy()
+    expect(screen.queryByText('更新日志')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: /领积分/ }))
 
     expect(onRequestLogin).toHaveBeenCalledTimes(1)
     expect(mocks.requestAccountCenter).not.toHaveBeenCalled()
     expect(screen.queryByText('登录 / 注册')).toBeNull()
-    expect(container.querySelectorAll('.somnia-sidebar__footer button')).toHaveLength(2)
+    expect(container.querySelectorAll('.somnia-sidebar__footer button')).toHaveLength(1)
   })
 
-  it('keeps only the rewards entry and changelog when signed in, and sends the entry to the rewards page', () => {
+  it('keeps only the rewards entry when signed in, and sends the entry to the rewards page', () => {
     mocks.token = 'cookie-session'
     const onRequestLogin = vi.fn()
     const onCloseMobile = vi.fn()
     const { container } = render(<PortalSidebar active="home" onRequestLogin={onRequestLogin} onCloseMobile={onCloseMobile} />)
 
-    expect(container.querySelectorAll('.somnia-sidebar__footer button')).toHaveLength(2)
+    expect(container.querySelectorAll('.somnia-sidebar__footer button')).toHaveLength(1)
     expect(screen.getByText('签到·邀请')).toBeTruthy()
-    expect(screen.getByText('更新日志')).toBeTruthy()
+    expect(screen.queryByText('更新日志')).toBeNull()
     expect(container.querySelector('.somnia-sidebar__account-trigger')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: /领积分/ }))
 
