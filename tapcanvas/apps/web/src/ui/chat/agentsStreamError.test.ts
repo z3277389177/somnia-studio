@@ -41,4 +41,22 @@ describe('formatAgentsStreamErrorMessage', () => {
     expect(text).toContain('模型键=doubao-seedance-2.5')
     expect(text).toContain('当前可执行视频模型=veo-3.1')
   })
+
+  it('模型供应商与号池错误改用可读中文，不外露内部代号并保留脱敏请求 ID', () => {
+    const provider = formatAgentsStreamErrorMessage({
+      message: 'deepseek_harness_provider_error',
+      code: 'deepseek_harness_provider_error',
+      details: { requestId: 'public-chat-turn:14da1fd220166dbd00423c86d5f01f3b2b413408fc027b507529a251e77d0952' },
+    } as Payload)
+    expect(provider).toContain('模型服务暂时不可用，请稍后重试')
+    expect(provider).not.toContain('deepseek_harness_provider_error')
+    expect(provider).toContain('请求 ID：public-chat-turn:14da1fd2…7d0952')
+
+    const pool = formatAgentsStreamErrorMessage({
+      message: '400: {"message":"No enabled accounts, import cookies first"}',
+      code: 'provider_terminal_missing',
+      details: { reason: '400' },
+    } as Payload)
+    expect(pool).toBe('模型号池暂无可用账号，请稍后重试')
+  })
 })

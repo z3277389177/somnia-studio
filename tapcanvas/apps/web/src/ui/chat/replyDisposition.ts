@@ -4,6 +4,96 @@ import type { AgentLogicalTaskStatusV1 } from '@tapcanvas/agent-observability'
 export type ChatTurnVerdict = NonNullable<NonNullable<AgentsChatResponseDto['trace']>['turnVerdict']>
 type ChatTurnVerdictCarrier = { trace?: { turnVerdict?: ChatTurnVerdict } }
 
+const ASCII_INTERNAL_CODE = /^[a-z][a-z0-9_]*$/
+const RAW_UPSTREAM_PAYLOAD = /^\d{3}\s*:|^\s*\{/
+const RUNNING_PLACEHOLDER_TEXT = /^(小 T 正在执行当前回合|正在处理你的请求|等待执行器受理…?|正在整理最终结果|正在校验并提交请求)$/
+
+export function isRunningPlaceholderSummary(text: unknown): boolean {
+  return RUNNING_PLACEHOLDER_TEXT.test(String(text || '').trim())
+}
+
+export function maskChatRequestId(value: unknown): string {
+  const raw = typeof value === 'string' ? value.trim() : ''
+  if (!raw) return ''
+  const colon = raw.lastIndexOf(':')
+  const prefix = colon >= 0 ? raw.slice(0, colon + 1) : ''
+  const tail = colon >= 0 ? raw.slice(colon + 1) : raw
+  if (tail.length <= 14) return raw
+  return `${prefix}${tail.slice(0, 8)}…${tail.slice(-6)}`
+}
+
+export function appendMaskedRequestId(text: string, requestId: unknown): string {
+  const masked = maskChatRequestId(requestId)
+  if (!masked || /请求 ID：/.test(text)) return text
+  return `${text}（请求 ID：${masked}）`
+}
+
+/**
+ * Translate internal provider/account error codes and raw upstream payloads into
+ * readable Chinese guidance. No internal error code or raw upstream JSON is exposed.
+ */
+export function formatChatFailureMessage(reasonOrMessage: unknown): string {
+  const raw = typeof reasonOrMessage === 'string' ? reasonOrMessage.trim() : ''
+  if (!raw) return '模型服务暂时不可用，请稍后重试'
+  const lower = raw.toLowerCase()
+  if (raw === 'llm_provider_response_failed') {
+    return '模型供应商未返回完整结果，具体原因已记录在执行日志中'
+  }
+  if (
+    lower.includes('no enabled accounts') ||
+    lower.includes('no available accounts') ||
+    lower.includes('import cookies first')
+  ) {
+    return '模型号池暂无可用账号，请稍后重试'
+  }
+  if (
+    lower.includes('temporarily busy or cooling down') ||
+    lower.includes('cooling down') ||
+    lower.includes('all accounts are busy')
+  ) {
+    return '模型号池全部账号暂时繁忙或冷却中，请稍后重试'
+  }
+  if (lower.includes('proxy') || lower.includes('http 407') || /\b407\b/.test(lower)) {
+    return '模型服务网络代理异常，请稍后重试'
+  }
+  if (
+    lower.includes('token quota') ||
+    lower.includes('quota') ||
+    lower.includes('rate limit') ||
+    /\b429\b/.test(lower) ||
+    /\b402\b/.test(lower)
+  ) {
+    return '模型服务额度或频率受限，请稍后重试'
+  }
+  if (lower.includes('timeout') || lower.includes('timed out') || lower.includes('deadline')) {
+    return '模型服务响应超时，请稍后重试'
+  }
+  if (raw === 'deepseek_harness_turn_incomplete') {
+    return '模型服务未完成本轮回复，请稍后重试'
+  }
+  if (raw.startsWith('delivery_verification')) {
+    return '本轮回复未通过交付校验，请稍后重试'
+  }
+  if (
+    raw === 'deepseek_harness_provider_error' ||
+    raw === 'deepseek_harness_turn_failed' ||
+    raw === 'deepseek_harness_bridge_failed' ||
+    raw === 'deepseek_harness_process_restarted' ||
+    lower.includes('provider_error') ||
+    lower.includes('provider error') ||
+    lower.includes('upstream') ||
+    lower.includes('econn') ||
+    lower.includes('network') ||
+    lower.includes('connect')
+  ) {
+    return '模型服务暂时不可用，请稍后重试'
+  }
+  if (ASCII_INTERNAL_CODE.test(raw) || RAW_UPSTREAM_PAYLOAD.test(raw)) {
+    return '模型服务暂时不可用，请稍后重试'
+  }
+  return raw
+}
+
 type ChatTerminalCarrier = Pick<AgentsChatResponseDto, 'trace'>
 
 export type ChatTerminalProjection = Readonly<{
@@ -96,7 +186,7 @@ export function formatTurnVerdictSummary(
       case 'video_prompt_preproduction_assets_missing':
         return '视频提示词依赖的预生产资产尚未补齐'
       default:
-        return reason
+        return formatChatFailureMessage(reason)
     }
   })
   const prefix = verdict.status === 'failed' ? '执行失败' : '部分完成'
@@ -115,6 +205,7 @@ export function resolveTerminalReply(input: {
   verdictSummary?: string | null
 }): { text: string; failed: boolean } {
   const projection = resolveChatTerminalProjection(input.response)
+  const requestId = input.response.trace?.requestId
   if (projection.status === 'failed' && projection.reason === 'logical_task_state_missing') {
     return {
       text: '本轮执行失败：服务端未返回逻辑任务状态（logical_task_state_missing）。',
@@ -124,8 +215,9 @@ export function resolveTerminalReply(input: {
   if (projection.status !== 'failed') {
     return { text: input.originalReply, failed: false }
   }
+  const base = input.verdictSummary || `本轮执行失败：${formatChatFailureMessage(projection.reason)}`
   return {
-    text: input.verdictSummary || `本轮执行失败：${projection.reason}`,
+    text: appendMaskedRequestId(base, requestId),
     failed: true,
   }
 }

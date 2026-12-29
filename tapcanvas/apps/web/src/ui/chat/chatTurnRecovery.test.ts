@@ -618,6 +618,30 @@ describe('chat turn recovery policy', () => {
     expect(isLocallySettledTurnMessage({ phase: 'thinking' })).toBe(false)
   })
 
+  it('never leaves the running placeholder on a failed terminal turn and maps raw failure codes', () => {
+    const turnId = 'public-chat-turn:14da1fd220166dbd00423c86d5f01f3b2b413408fc027b507529a251e77d0952'
+    expect(resolveRecoveredChatTurnTerminalText({
+      finalResponse: null,
+      lastConfirmedSummary: '小 T 正在执行当前回合',
+      reasonCode: 'deepseek_harness_provider_error',
+      status: 'failed',
+      turnId,
+    })).toBe('小 T 当前回合失败：模型服务暂时不可用，请稍后重试（请求 ID：public-chat-turn:14da1fd2…7d0952）')
+    expect(resolveRecoveredChatTurnTerminalText({
+      finalResponse: null,
+      lastConfirmedSummary: '小 T 当前回合失败：400: {"message":"No enabled accounts, import cookies first"}',
+      reasonCode: 'deepseek_harness_provider_error',
+      status: 'failed',
+    })).toBe('小 T 当前回合失败：模型号池暂无可用账号，请稍后重试')
+    // 成功回合的正常回复不附加请求 ID。
+    expect(resolveRecoveredChatTurnTerminalText({
+      finalResponse: '已完成',
+      lastConfirmedSummary: '当前回合已完成',
+      status: 'succeeded',
+      turnId,
+    })).toBe('已完成')
+  })
+
   it('materializes a complete failed reply when refresh has no prior progress bubble', () => {
     const projected = projectRecoveredTerminalTurnMessage([
       {

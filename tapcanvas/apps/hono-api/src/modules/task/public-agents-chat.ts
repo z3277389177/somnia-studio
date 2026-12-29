@@ -1,4 +1,5 @@
 import { parseWorkflowSubmissionHandoff } from "./workflow-submission-handoff";
+import { formatPublicChatFailureMessage, normalizePublicChatTerminalTurnSummary } from "./public-chat-failure-message";
 import { createHash, randomUUID } from "node:crypto";
 import { streamSSE } from "hono/streaming";
 import { AppError } from "../../middleware/error";
@@ -528,7 +529,7 @@ export function toStreamErrorPayload(error: unknown): StreamErrorPayload {
 	}
 	if (error instanceof Error && error.message.trim()) {
 		return {
-			message: error.message.trim(),
+			message: formatPublicChatFailureMessage(error.message.trim()),
 			terminal: false,
 			scope: "protocol",
 			retryability: "unknown",
@@ -4034,7 +4035,23 @@ export async function handlePublicAgentsChatStatusRoute(c: AppContext): Promise<
 	const finalTurn = status.turn;
 	if (!finalTurn) return c.json(status);
 	const { recoveryCheckpoint, ...publicTurn } = finalTurn;
-	return c.json({ ...status, turn: { ...publicTurn, recoveryAvailable: Boolean(recoveryCheckpoint) } });
+	const logicalTaskState = publicTurn.logicalTaskState as { status?: string; reasonCode?: string } | undefined;
+	const normalizedSummary = normalizePublicChatTerminalTurnSummary({
+		summary: publicTurn.lastConfirmedSummary,
+		reasonCode: logicalTaskState?.reasonCode ?? publicTurn.reasonCode,
+		turnId: publicTurn.turnId,
+		status: logicalTaskState?.status,
+	});
+	return c.json({
+		...status,
+		turn: {
+			...publicTurn,
+			...(normalizedSummary && normalizedSummary !== publicTurn.lastConfirmedSummary
+				? { lastConfirmedSummary: normalizedSummary }
+				: {}),
+			recoveryAvailable: Boolean(recoveryCheckpoint),
+		},
+	});
 }
 
 export function parsePhysicalBudgetRecoveryRequest(input: {

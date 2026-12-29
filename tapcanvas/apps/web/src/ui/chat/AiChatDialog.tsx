@@ -132,6 +132,7 @@ import {
 import {
   formatTurnVerdictSummary,
   isFailedChatTurn,
+  isRunningPlaceholderSummary,
   projectTerminalTurnVerdict,
   resolveAssistantReplyText,
   readChatTurnVerdict,
@@ -2422,10 +2423,22 @@ function ChatBubbleView({
     () => mergeInlineCardBlocks(message.blocks, [...inlineCardBlocks, ...inlineChoicesBlocks]),
     [message.blocks, inlineCardBlocks, inlineChoicesBlocks],
   )
+  const terminalFailure = !isUser && (
+    message.logicalTaskStatus === 'failed'
+    || message.logicalTaskStatus === 'cancelled'
+    || message.turnVerdict?.status === 'failed'
+  )
   // 流式期间裁掉尾部未闭合的选项围栏/裸 JSON，根治选项 JSON 中间态闪现。
   const displayMarkdownText = React.useMemo(
-    () => (!isUser && message.phase !== 'final' ? trimDanglingChoices(markdownTextSansChoices) : markdownTextSansChoices),
-    [isUser, message.phase, markdownTextSansChoices],
+    () => {
+      if (terminalFailure && isRunningPlaceholderSummary(markdownTextSansChoices)) {
+        return verdictSummary ? '' : '本轮执行失败，未返回可用回复。'
+      }
+      return (!isUser && message.phase !== 'final' && !terminalFailure
+        ? trimDanglingChoices(markdownTextSansChoices)
+        : markdownTextSansChoices)
+    },
+    [isUser, message.phase, markdownTextSansChoices, terminalFailure, verdictSummary],
   )
   const shouldRenderMarkdown = Boolean(String(displayMarkdownText || '').trim())
   const wrapClassName = [
@@ -2482,7 +2495,7 @@ function ChatBubbleView({
             </Text>
           </div>
         ) : null}
-        {message.phase === 'thinking' && !isUser ? (
+        {message.phase === 'thinking' && !isUser && !terminalFailure ? (
           <div className="tc-ai-chat-thinking" aria-label="ai-chat-thinking">
             <div className="tc-ai-chat-thinking__header">
               {!hasActiveTaskPlan ? <span className="tc-ai-plan__spinner" aria-hidden="true" /> : null}
@@ -3197,7 +3210,10 @@ export default function AiChatDialog({ className }: { className?: string }): JSX
         ) return
         const turn = snapshot.turn
         const messageIds = buildRecoveredChatMessageIds(turnId)
-        const terminalText = resolveRecoveredChatTurnTerminalText(turn) || '当前回合已结束'
+        const terminalText = resolveRecoveredChatTurnTerminalText({
+          ...turn,
+          status: turn.logicalTaskState.status,
+        }) || '当前回合已结束'
         activeStreamInterruptRef.current = null
         activePublicTurnIdRef.current = ''
         setActivePublicTurnId('')
@@ -3319,6 +3335,9 @@ export default function AiChatDialog({ className }: { className?: string }): JSX
       const existingIds = new Set(reconciled.map((message) => message.id))
       const next = reconciled.map((message) => message.id === messageIds.assistantMessageId
         ? isLocallySettledTurnMessage(message)
+          || message.turnVerdict?.status === 'failed'
+          || message.logicalTaskStatus === 'failed'
+          || message.logicalTaskStatus === 'cancelled'
           ? message
           : {
               ...message,
@@ -3433,7 +3452,10 @@ export default function AiChatDialog({ className }: { className?: string }): JSX
     setMessages((current) => projectRecoveredTerminalTurnMessage(current, {
       turnId: terminalTurn.turnId,
       status: terminalTurn.logicalTaskState.status as 'succeeded' | 'failed' | 'cancelled',
-      summary: resolveRecoveredChatTurnTerminalText(terminalTurn),
+      summary: resolveRecoveredChatTurnTerminalText({
+        ...terminalTurn,
+        status: terminalTurn.logicalTaskState.status,
+      }),
       startedAt: formatMessageTime(terminalTurn.startedAt),
     }))
   }, [chatTurnSnapshot, sending])
@@ -3478,9 +3500,10 @@ export default function AiChatDialog({ className }: { className?: string }): JSX
     const terminalTurn = chatTurnSnapshot?.turn?.turnId === previousActiveTurn.turnId
       ? chatTurnSnapshot.turn
       : previousActiveTurn
-    const terminalSummary = terminalTurn === previousActiveTurn
-      ? resolveRecoveredChatTurnTerminalText(terminalTurn) || '当前回合已结束'
-      : resolveRecoveredChatTurnTerminalText(terminalTurn)
+    const terminalSummary = resolveRecoveredChatTurnTerminalText({
+      ...terminalTurn,
+      status: terminalTurn.logicalTaskState.status,
+    }) || '当前回合已结束'
     const ids = buildRecoveredChatMessageIds(previousActiveTurn.turnId)
     setMessages((current) => patchChatMessageById(current, ids.assistantMessageId, (message) => ({
         ...message,
@@ -5935,7 +5958,10 @@ export default function AiChatDialog({ className }: { className?: string }): JSX
             setMessages((current) => current.filter((message) => message.id !== pendingId))
             return
           }
-          const terminalText = resolveRecoveredChatTurnTerminalText(recoveredTurn)
+          const terminalText = resolveRecoveredChatTurnTerminalText({
+            ...recoveredTurn,
+            status: recoveredTurn.logicalTaskState.status,
+          })
           const recoveredStillContinuing = recoveredTurn.logicalTaskState.status === 'active'
             || recoveredTurn.logicalTaskState.status === 'waiting_external'
           setMessages((current) => patchChatMessageById(current, pendingId, (message) => ({
@@ -5946,6 +5972,7 @@ export default function AiChatDialog({ className }: { className?: string }): JSX
             kind: recoveredStillContinuing
               ? 'progress'
               : terminalChatMessageKind(recoveredTurn.logicalTaskState.status),
+            logicalTaskStatus: recoveredTurn.logicalTaskState.status,
             ...(Array.isArray(message.todoSnapshot)
               ? {
                   todoSnapshot: recoveredStillContinuing
@@ -6056,7 +6083,10 @@ export default function AiChatDialog({ className }: { className?: string }): JSX
                 activeTurnId: settledTransportTurnId,
                 snapshot,
               })) {
-                const terminalText = resolveRecoveredChatTurnTerminalText(snapshot.turn)
+                const terminalText = resolveRecoveredChatTurnTerminalText({
+                  ...snapshot.turn,
+                  status: snapshot.turn.logicalTaskState.status,
+                })
                 if (!terminalText) return
                 const terminalTurn = snapshot.turn
                 reconcileLiveChatTurnStatus(snapshot)

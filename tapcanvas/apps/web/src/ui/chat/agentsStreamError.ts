@@ -1,4 +1,5 @@
 import type { AgentsChatStreamEvent } from '../../api/server'
+import { appendMaskedRequestId, formatChatFailureMessage } from './replyDisposition'
 
 type AgentsStreamErrorPayload = Extract<AgentsChatStreamEvent, { event: 'error' }>['data']
 
@@ -45,14 +46,36 @@ function extractDetailsSummary(details: unknown): string {
  */
 const SELF_EXPLANATORY_ERROR_CODES = new Set(['chat_turn_protected_inflight'])
 
+const HIDDEN_INTERNAL_ERROR_CODES = new Set([
+  'deepseek_harness_provider_error',
+  'deepseek_harness_turn_incomplete',
+  'deepseek_harness_turn_failed',
+  'deepseek_harness_bridge_failed',
+  'deepseek_harness_process_restarted',
+])
+
 export function formatAgentsStreamErrorMessage(payload: AgentsStreamErrorPayload): string {
-  const message = trimString(payload.message) || '对话流失败'
+  const rawMessage = trimString(payload.message)
   const code = trimString(payload.code)
-  if (code && SELF_EXPLANATORY_ERROR_CODES.has(code)) return message
+  const detailsRecord = payload.details && typeof payload.details === 'object' && !Array.isArray(payload.details)
+    ? payload.details as Record<string, unknown>
+    : null
+  const requestId = detailsRecord?.requestId ?? detailsRecord?.traceId
+  const translated = rawMessage
+    ? formatChatFailureMessage(rawMessage)
+    : (code ? formatChatFailureMessage(code) : '')
+  const message = translated || '对话流失败'
+  if (code && SELF_EXPLANATORY_ERROR_CODES.has(code)) {
+    return appendMaskedRequestId(message, requestId)
+  }
+  const hideDiagnostics = HIDDEN_INTERNAL_ERROR_CODES.has(code)
+    || Boolean(rawMessage && translated !== rawMessage)
+  if (hideDiagnostics) return appendMaskedRequestId(message, requestId)
   const detailSummary = extractDetailsSummary(payload.details)
-  return [
+  const joined = [
     message,
     code ? `code=${code}` : '',
     detailSummary && detailSummary !== message ? detailSummary : '',
   ].filter(Boolean).join('\n')
+  return appendMaskedRequestId(joined, requestId)
 }

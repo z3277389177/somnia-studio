@@ -2,8 +2,12 @@ import type { AgentLogicalTaskStateV1 } from '@tapcanvas/agent-observability'
 import { describe, expect, it } from 'vitest'
 
 import {
+  appendMaskedRequestId,
+  formatChatFailureMessage,
   formatTurnVerdictSummary,
   isAsyncSubmissionResponse,
+  isRunningPlaceholderSummary,
+  maskChatRequestId,
   projectTerminalTurnVerdict,
   resolveAssistantReplyText,
   resolveChatTerminalProjection,
@@ -15,6 +19,45 @@ import {
 it('labels provider failures without claiming a structural failure', () => {
   expect(formatTurnVerdictSummary({ status: 'failed', reasons: ['llm_provider_response_failed'] }))
     .toBe('执行失败：模型供应商未返回完整结果，具体原因已记录在执行日志中')
+})
+
+it('maps internal provider and pool error codes to readable Chinese without exposing raw codes', () => {
+  expect(formatTurnVerdictSummary({ status: 'failed', reasons: ['deepseek_harness_provider_error'] }))
+    .toBe('执行失败：模型服务暂时不可用，请稍后重试')
+  expect(formatChatFailureMessage('400: {"message":"No enabled accounts, import cookies first"}'))
+    .toBe('模型号池暂无可用账号，请稍后重试')
+  expect(formatChatFailureMessage('All accounts are temporarily busy or cooling down, retry later'))
+    .toBe('模型号池全部账号暂时繁忙或冷却中，请稍后重试')
+  expect(formatChatFailureMessage('proxy_err: HTTP CONNECT failed'))
+    .toBe('模型服务网络代理异常，请稍后重试')
+  expect(formatChatFailureMessage('deepseek_harness_turn_incomplete'))
+    .toBe('模型服务未完成本轮回复，请稍后重试')
+})
+
+it('detects the running placeholder so terminal failures can clear it', () => {
+  expect(isRunningPlaceholderSummary('小 T 正在执行当前回合')).toBe(true)
+  expect(isRunningPlaceholderSummary('等待执行器受理…')).toBe(true)
+  expect(isRunningPlaceholderSummary('正在整理最终结果')).toBe(true)
+  expect(isRunningPlaceholderSummary('正在应用节点方案')).toBe(false)
+})
+
+it('keeps a masked request id on failed terminal replies', () => {
+  const turnId = 'public-chat-turn:14da1fd220166dbd00423c86d5f01f3b2b413408fc027b507529a251e77d0952'
+  expect(maskChatRequestId(turnId)).toBe('public-chat-turn:14da1fd2…7d0952')
+  expect(appendMaskedRequestId('执行失败', turnId)).toBe('执行失败（请求 ID：public-chat-turn:14da1fd2…7d0952）')
+  expect(resolveTerminalReply({
+    response: {
+      trace: {
+        logicalTaskState: logicalTaskState('failed', 'deepseek_harness_provider_error'),
+        requestId: turnId,
+      },
+    },
+    originalReply: '',
+    verdictSummary: '执行失败：模型服务暂时不可用，请稍后重试',
+  })).toEqual({
+    text: `执行失败：模型服务暂时不可用，请稍后重试（请求 ID：public-chat-turn:14da1fd2…7d0952）`,
+    failed: true,
+  })
 })
 
 function logicalTaskState(

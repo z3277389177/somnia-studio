@@ -11,6 +11,7 @@ import {
 } from '../../../../api/server'
 import { ManagedImage } from '../../../../domain/resource-runtime/components/ManagedImage'
 import { useActiveTeamId } from '../../../../ui/team/TeamManagementModal'
+import { resolveCollaborativeTeamId } from '../../../../ui/team/activeTeam'
 
 const FOLDER_DEFS: { kind: MaterialKindDto; label: string }[] = [
   { kind: 'character', label: '角色' },
@@ -170,7 +171,8 @@ export function StyleImagePickerModal({
   onRemoveCurrent,
 }: StyleImagePickerModalProps) {
   const activeTeamId = useActiveTeamId()
-  const teamId = activeTeamId ?? projectTeamId ?? null
+  const teamId = resolveCollaborativeTeamId(activeTeamId)
+    ?? resolveCollaborativeTeamId(projectTeamId)
   const [tab, setTab] = React.useState<'personal' | 'team'>('personal')
   const [query, setQuery] = React.useState('')
   const [assets, setAssets] = React.useState<MaterialAssetDto[]>([])

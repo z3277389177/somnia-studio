@@ -4,6 +4,7 @@ import path from "node:path";
 
 import type { AgentsChatRequest, JsonObject } from "./contracts.js";
 import { BridgeRequestError, isJsonObject } from "./contracts.js";
+import { formatHarnessFailureSummary } from "./failure-message.js";
 import type { HarnessBridgeResult } from "./harness-runtime.js";
 
 type LogicalTaskStatus = "active" | "succeeded" | "failed" | "cancelled";
@@ -190,7 +191,11 @@ function terminalSnapshot(
       durableTaskReferences: runtime.durableTaskReferences,
       lastConfirmedSummary: submitted ? "工作流提交交接完成；持久执行器继续生产，尚未确认成片交付" : pending ? "持久工作流已受理，等待真实交付证据" : succeeded
         ? "小 T 已完成并验证当前回合交付"
-        : `小 T 当前回合失败：${failureMessage ?? reasonCode}`,
+        : `小 T 当前回合失败：${formatHarnessFailureSummary({
+            reasonCode,
+            message: failureMessage,
+            requestId: turnId,
+          })}`,
       finalResponse: succeeded && result.text.trim() ? result.text.trim() : null,
       terminalDelivery,
       recentEvents: [
@@ -238,7 +243,10 @@ function failedSnapshot(prior: ChatTurnSnapshot, error: unknown): ChatTurnSnapsh
       updatedAt: now,
       lastConfirmedAt: now,
       reasonCode,
-      lastConfirmedSummary: `小 T 当前回合异常终止：${reasonCode}`,
+      lastConfirmedSummary: `小 T 当前回合异常终止：${formatHarnessFailureSummary({
+        reasonCode,
+        requestId: turnId,
+      })}`,
       finalResponse: null,
       terminalDelivery: null,
       recentEvents: [
