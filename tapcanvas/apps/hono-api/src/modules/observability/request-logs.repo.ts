@@ -38,6 +38,20 @@ function normalizeStatus(value: unknown): number | null {
 
 const MAX_TRACE_CHARS = 18_000;
 
+// EXP-84 P0-2（R-1）：按主键读的入参防御——trim + 长度上限 128，
+// 与 ensureRequestId（trace.ts）生成/复用口径一致；库内所有 ID 均 ≤128。
+const MAX_REQUEST_ID_LENGTH = 128;
+
+export async function getApiRequestLogById(
+	db: PrismaClient,
+	requestId: unknown,
+): Promise<ApiRequestLogRow | null> {
+	void db;
+	const id = normalizeString(requestId);
+	if (!id || id.length > MAX_REQUEST_ID_LENGTH) return null;
+	return getPrismaClient().api_request_logs.findUnique({ where: { id } });
+}
+
 export function stringifyTraceJson(value: unknown): string | null {
 	if (value === undefined) return null;
 	let json = "";

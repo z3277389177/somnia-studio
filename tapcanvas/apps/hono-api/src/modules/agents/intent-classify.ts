@@ -1,6 +1,7 @@
 import path from "node:path";
 import fsSync from "node:fs";
 import type { AppContext } from "../../types";
+import { getOrCreateRequestId } from "../../httpDebugLog";
 import { readMusePoolRelay, relayCriticChat } from "./agents-llm-proxy";
 import { STORYBOARD_GOVERNANCE_MODEL_KEY } from "./agents.model-keys";
 import {
@@ -197,6 +198,7 @@ export async function handleIntentClassifyVideo(
       user,
       maxTokens: 600,
       timeoutMs: 45_000,
+      requestId: getOrCreateRequestId(c), // EXP-84 H-01 出站关联
     });
   } catch (err) {
     console.error("[intent-classify] relay failed:", err);

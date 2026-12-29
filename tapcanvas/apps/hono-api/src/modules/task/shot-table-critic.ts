@@ -1,5 +1,6 @@
 import type { AppContext } from "../../types";
 import { AppError } from "../../middleware/error";
+import { getOrCreateRequestId } from "../../httpDebugLog";
 import {
   normalizeShotTableTextReviewContract,
   parseShotTableText,
@@ -335,6 +336,7 @@ async function chatRaw(
     maxTokens: outputBudget.effectiveMaxOutput,
     timeoutMs: CHAT_TIMEOUT_MS,
     responseFormat: { type: "json_object" },
+    requestId: getOrCreateRequestId(c), // EXP-84 H-01 出站关联
   });
 }
 

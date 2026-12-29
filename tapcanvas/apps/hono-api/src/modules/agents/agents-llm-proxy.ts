@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { AppContext } from "../../types";
 import { AppError } from "../../middleware/error";
-import { fetchWithHttpDebugLog } from "../../httpDebugLog";
+import { muse2apiFetch, muse2apiHeader } from "../../muse2apiRequest";
 import {
 	requireSufficientTeamCredits,
 	settleTeamCreditsOnSuccess,
@@ -182,6 +182,9 @@ export async function relayCriticChat(
 		temperature?: number;
 		timeoutMs?: number;
 		responseFormat?: CriticResponseFormat;
+		// EXP-84 H-01：调用方持有请求上下文时传入 requestId（getOrCreateRequestId
+		// 同源）——出站头注入 X-Request-ID，与 muse2api 出站统一关联口径一致。
+		requestId?: string;
 	},
 ): Promise<string> {
 	const { model, system, user } = opts;
@@ -227,6 +230,10 @@ export async function relayCriticChat(
 		headers: {
 			"Content-Type": "application/json",
 			Authorization: `Bearer ${relay.token}`,
+			// EXP-84 H-01：muse2api 出站携带请求 ID（不覆盖调用方显式头——本处
+			// headers 全由本函数构造，无显式冲突面）。无上下文时为空对象、头缺席，
+			// muse2api 侧按 H-02 自生成，版本共存安全。
+			...muse2apiHeader(opts.requestId),
 		},
 		body: JSON.stringify(body),
 		signal: AbortSignal.timeout(timeoutMs),
@@ -308,7 +315,7 @@ async function requestVideoUnderstandResponsesAttempt(input: {
 }): Promise<ResponsesOutputEnvelope> {
 	let upstreamRes: Response;
 	try {
-		upstreamRes = await fetchWithHttpDebugLog(
+		upstreamRes = await muse2apiFetch(
 			input.c,
 			input.targetUrl,
 			{
@@ -889,7 +896,7 @@ export async function handleAgentsLlmChatCompletions(
 
 	let upstreamRes: Response;
 	try {
-		upstreamRes = await fetchWithHttpDebugLog(
+		upstreamRes = await muse2apiFetch(
 			c,
 			targetUrl,
 			{
@@ -1014,7 +1021,7 @@ export async function handleAgentsLlmResponses(c: AppContext): Promise<Response>
 	const signal = clientSignal
 		? AbortSignal.any([clientSignal, hardTimeout])
 		: hardTimeout;
-	const upstream = await fetchWithHttpDebugLog(
+	const upstream = await muse2apiFetch(
 		c,
 		`${relay.baseUrl}/v1/responses`,
 		{

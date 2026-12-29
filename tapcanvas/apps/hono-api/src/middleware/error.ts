@@ -1,6 +1,7 @@
 import type { Next } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { AppContext } from "../types";
+import { ensureRequestId } from "../trace";
 
 export class AppError extends Error {
 	status: number;
@@ -57,6 +58,81 @@ function isAppErrorLike(err: unknown): err is {
 	return err.name === "AppError" || (typeof err.status === "number" && typeof err.code === "string");
 }
 
+// ---------------------------------------------------------------------------
+// EXP-84 P0-1：AppError 分支补结构化日志 + 响应体附 requestId。
+// 与 requestTrace 的 emitTraceLog 同形态（单行 JSON 经 console 输出）；
+// 按 design.md v3 §10 OP-B 裁定：日志始终开启、不加 env 开关。
+// 4xx 默认不含 stack（控量）；status >= 500 或 severity === "error" 时
+// 升级 console.error 并附 stack（与 500 分支级别一致）。
+// ---------------------------------------------------------------------------
+
+function safeMethod(c: AppContext): string {
+	try {
+		return (c.req.method || "UNKNOWN").toUpperCase();
+	} catch {
+		return "UNKNOWN";
+	}
+}
+
+function safePath(c: AppContext): string {
+	try {
+		const url = new URL(c.req.url);
+		return url.pathname || "/";
+	} catch {
+		return "/";
+	}
+}
+
+function currentRequestId(c: AppContext): string {
+	try {
+		return ensureRequestId(c);
+	} catch {
+		// 合成/测试 context 可能没有 .get/.req——退回普通读取，再不行给空串。
+		try {
+			const existing = c.get("requestId");
+			return typeof existing === "string" ? existing.trim() : "";
+		} catch {
+			return "";
+		}
+	}
+}
+
+function emitAppErrorLog(
+	c: AppContext,
+	input: {
+		requestId: string;
+		status: number;
+		code: string;
+		message: string;
+		severity?: "warning" | "error";
+		errorRecord: Record<string, unknown>;
+	},
+) {
+	const isErrorLevel = input.status >= 500 || input.severity === "error";
+	const line: Record<string, unknown> = {
+		ts: new Date().toISOString(),
+		type: "app_error",
+		requestId: input.requestId,
+		method: safeMethod(c),
+		path: safePath(c),
+		status: input.status,
+		code: input.code,
+		message: input.message,
+		severity: input.severity ?? null,
+	};
+	if (isErrorLevel && typeof input.errorRecord.stack === "string" && input.errorRecord.stack) {
+		line.stack = input.errorRecord.stack;
+	}
+	let text: string;
+	try {
+		text = JSON.stringify(line);
+	} catch {
+		text = String(line);
+	}
+	if (isErrorLevel) console.error(text);
+	else console.warn(text);
+}
+
 export function honoErrorHandler(err: unknown, c: AppContext) {
 	// NOTE:
 	// In some bundling/dev setups, `instanceof AppError` can fail due to module duplication.
@@ -77,6 +153,16 @@ export function honoErrorHandler(err: unknown, c: AppContext) {
 			? errorRecord.severity
 			: undefined;
 
+		const requestId = currentRequestId(c);
+		emitAppErrorLog(c, {
+			requestId,
+			status,
+			code,
+			message,
+			severity,
+			errorRecord,
+		});
+
 		return c.json(
 			{
 				// 兼容前端：同时提供 message 和 error 字段
@@ -86,13 +172,18 @@ export function honoErrorHandler(err: unknown, c: AppContext) {
 				details: errorRecord.details,
 				terminal,
 				...(severity ? { severity } : {}),
+				// EXP-84 CH-01：顶层新增 requestId（向后兼容增量；与 500 分支
+				// details.requestId 并存）。requestTraceMiddleware 先于 onError
+				// 挂载，真实请求面该值必已生成；合成/测试 context 容错为空串。
+				requestId,
 			},
 			status,
 		);
 	}
 
-	console.error("Unhandled error", err);
 	const requestId = c.get("requestId")?.trim() || null;
+	// EXP-84 P0-1：把 requestId 放进同一行，使 500 的 stack 日志行本身可按 ID 关联。
+	console.error("Unhandled error", { requestId, err });
 	const message = "服务内部错误";
 
 	return c.json(

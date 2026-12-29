@@ -23,7 +23,7 @@ vi.mock("../referral/referral.service", () => ({ bindReferrerOnRegister: state.b
 vi.mock("./auth-session.service", () => ({ createAuthSession: state.createAuthSession }));
 vi.mock("./auth-token.service", () => ({ issueBrowserAuthTokens: state.issueBrowserAuthTokens }));
 vi.mock("./jwt", () => ({ signJwtHS256: vi.fn(async () => "mock-token") }));
-vi.mock("../../httpDebugLog", () => ({ fetchWithHttpDebugLog: vi.fn() }));
+vi.mock("../../httpDebugLog", () => ({ fetchWithHttpDebugLog: vi.fn(), getOrCreateRequestId: () => "req-test" }));
 
 import { authRouter } from "./auth.routes";
 import { createPasswordRecord, verifyPasswordRecord } from "./password";

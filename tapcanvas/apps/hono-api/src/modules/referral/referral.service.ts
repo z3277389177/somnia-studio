@@ -5,6 +5,7 @@ import { execute, queryOne } from "../../db/db";
 import type { Prisma } from "@prisma/client";
 type Tx = Prisma.TransactionClient;
 import type { AppContext } from "../../types";
+import { muse2apiFetch } from "../../muse2apiRequest"; // EXP-84 P0-3.4
 import { PutObjectCommand } from "@aws-sdk/client-s3";
 import {
 	createObjectStorageClientFromConfig,
@@ -283,7 +284,8 @@ async function generateAndHostCampaignImage(
 	const relay = readMusePoolRelay(c.env);
 	if (!relay) throw new Error("MUSE2API_BASE_URL / MUSE2API_API_KEY 未配置");
 
-	const resp = await fetch(`${relay.baseUrl}/v1/images/generations`, {
+	// EXP-84 P0-3.4：muse2api 出站统一收口（注入 X-Request-ID + http_debug 日志）
+	const resp = await muse2apiFetch(c, `${relay.baseUrl}/v1/images/generations`, {
 		method: "POST",
 		headers: {
 			"Content-Type": "application/json",

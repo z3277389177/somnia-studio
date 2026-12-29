@@ -1,5 +1,6 @@
 import type { AppContext } from "../../types";
 import { AppError } from "../../middleware/error";
+import { getOrCreateRequestId } from "../../httpDebugLog";
 import { readMusePoolRelay, relayCriticChat } from "../agents/agents-llm-proxy";
 import { mapFlowRowToDto, type FlowRow } from "../flow/flow.repo";
 import { sanitizeFlowDataForStorage } from "../flow/flow.service";
@@ -147,6 +148,7 @@ export function parseCompareScorecard(text: string): CompareScorecard | null {
 
 // 文本判分：只调用一次父代理本轮的精确 model + apiStyle；不切模型、不换协议。
 async function judgeCompareText(input: {
+  c: AppContext;
   relay: { baseUrl: string; token: string };
   execution: ParentAgentExecution;
   prompt: string;
@@ -160,6 +162,7 @@ async function judgeCompareText(input: {
     maxTokens: 4096,
     timeoutMs: 120_000,
     responseFormat: { type: "json_object" },
+    requestId: getOrCreateRequestId(input.c), // EXP-84 H-01 出站关联
   });
   if (text.trim()) return text;
   throw new AppError("对比判分未返回文本", {
@@ -238,6 +241,7 @@ export async function videoCompareForAgent(input: {
   const prompt =
     `${transformBlock}\n\n【原片拆解卡】\n${JSON.stringify(originalBreakdown)}\n\n【复刻片拆解卡】\n${JSON.stringify(replicaBreakdown)}`;
   const text = await judgeCompareText({
+    c: input.c,
     relay,
     execution: input.parentAgentExecution,
     prompt,

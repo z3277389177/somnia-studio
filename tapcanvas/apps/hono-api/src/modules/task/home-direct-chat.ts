@@ -3,7 +3,7 @@
 // 结果沿用 agents 对话的 TaskResult 契约，落库、计费、重命名、删除都走原有链路。
 import { randomUUID } from "node:crypto";
 import type { AppContext } from "../../types";
-import { fetchWithHttpDebugLog } from "../../httpDebugLog";
+import { muse2apiFetch } from "../../muse2apiRequest"; // EXP-84 P0-3.4
 import { AppError } from "../../middleware/error";
 import { createSseEventParser } from "../../utils/sse";
 import {
@@ -198,7 +198,7 @@ export async function runHomeDirectChat(
 	const startedAt = Date.now();
 	let response: Response;
 	try {
-		response = await fetchWithHttpDebugLog(
+		response = await muse2apiFetch(
 			c,
 			`${relay.baseUrl}/v1/chat/completions`,
 			{

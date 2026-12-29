@@ -8,6 +8,7 @@ import {
 	queueSettings, taskLimit, updateCookies,
 } from "./muse-pool.schemas";
 import { fetchMusePoolApiKey, getMusePoolNode, requestMusePool, rotateMusePoolApiKey } from "./muse-pool.service";
+import { getOrCreateRequestId } from "../../httpDebugLog"; // EXP-84 H-01 / N-1
 
 export const MUSE_POOL_PROXY_PATH = "/admin/muse-pool";
 export const musePoolRouter = new Hono<AppEnv>();
@@ -56,6 +57,9 @@ type ForwardOptions = { body?: unknown; query?: URLSearchParams; timeoutMs?: num
 async function forward(c: AppContext, path: string, options?: ForwardOptions) {
 	const payload = await requestMusePool(getMusePoolNode(c.env), {
 		method: c.req.method, path, signal: c.req.raw.signal, ...options,
+	}, {
+		// EXP-84 H-01 / N-1：管理面转发携带请求 ID
+		requestId: getOrCreateRequestId(c),
 	});
 	return c.json(payload);
 }
@@ -109,13 +113,13 @@ musePoolRouter.post("/tasks/clear", async (c) =>
 // 响应凭证一律掩码形态（api_key_masked，前 4 + **** + 后 4）；原始 Key 不出 muse2api。
 
 musePoolRouter.get("/apikey", async (c) => {
-	const payload = await fetchMusePoolApiKey(getMusePoolNode(c.env));
+	const payload = await fetchMusePoolApiKey(getMusePoolNode(c.env), { requestId: getOrCreateRequestId(c) }); // EXP-84 H-01 / N-1
 	return c.json(payload);
 });
 
 // env 管理模式（生产形态）下上游固定 409 → muse_pool_rotate_env_managed（含 .env
 // + 六容器一次重建口径）；成功路径仅存在于非 env 部署，响应同样只含掩码凭证。
 musePoolRouter.post("/apikey/rotate", async (c) => {
-	const payload = await rotateMusePoolApiKey(getMusePoolNode(c.env));
+	const payload = await rotateMusePoolApiKey(getMusePoolNode(c.env), { requestId: getOrCreateRequestId(c) }); // EXP-84 H-01 / N-1
 	return c.json(payload);
 });

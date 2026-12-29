@@ -68,6 +68,7 @@ const navGroups = [
     items: [
       { path: '/settings', title: '系统设置与渠道配置', icon: Setting },
       { path: '/audit', title: '会话与操作日志', icon: Document },
+      { path: '/request-logs', title: '请求追踪', icon: List },
     ],
   },
 ]

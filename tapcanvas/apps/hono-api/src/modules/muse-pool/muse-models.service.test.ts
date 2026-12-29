@@ -13,6 +13,8 @@ const { fetchWithHttpDebugLog, fetchMusePoolModels, getMusePricingSnapshot, getM
 
 vi.mock("../../httpDebugLog", () => ({
 	fetchWithHttpDebugLog,
+	// EXP-84 P0-3.4：muse2apiFetch 委托需同源取 ID——补最小桩
+	getOrCreateRequestId: () => "req-test",
 }));
 
 vi.mock("./muse-pool.service", async (importOriginal) => ({

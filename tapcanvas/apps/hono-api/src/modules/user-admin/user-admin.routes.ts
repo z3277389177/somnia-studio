@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import type { AppEnv, AppContext } from "../../types";
 import { authMiddleware } from "../../middleware/auth";
+import { muse2apiFetch } from "../../muse2apiRequest"; // EXP-84 P0-3.4
 import {
 	AdminAdjustUserCreditsRequestSchema,
 	AdminCreditGrantListResponseSchema,
@@ -274,7 +275,8 @@ async function generateAndUploadImage(c: AppContext, prompt: string): Promise<st
 	const relay = readMusePoolRelay(c.env);
 	if (!relay) throw new Error("MUSE2API_BASE_URL / MUSE2API_API_KEY 未配置");
 
-	const resp = await fetch(`${relay.baseUrl}/v1/images/generations`, {
+	// EXP-84 P0-3.4：muse2api 出站统一收口（注入 X-Request-ID + http_debug 日志）
+	const resp = await muse2apiFetch(c, `${relay.baseUrl}/v1/images/generations`, {
 		method: "POST",
 		headers: {
 			"Content-Type": "application/json",

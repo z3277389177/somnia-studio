@@ -105,7 +105,7 @@ vi.mock("../../platform/node/prisma", () => ({
 }));
 
 // 首页直连的号池 I/O。
-vi.mock("../../httpDebugLog", () => ({ fetchWithHttpDebugLog }));
+vi.mock("../../httpDebugLog", () => ({ fetchWithHttpDebugLog, getOrCreateRequestId: () => "req-test" }));
 
 vi.mock("../muse-pool/muse-models.service", async (importOriginal) => ({
 	...(await importOriginal<typeof import("../muse-pool/muse-models.service")>()),

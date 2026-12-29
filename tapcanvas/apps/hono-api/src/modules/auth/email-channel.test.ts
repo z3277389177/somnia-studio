@@ -12,7 +12,7 @@ vi.mock("./smtp-email", async (importOriginal) => {
 	const original = await importOriginal<typeof import("./smtp-email")>();
 	return { ...original, sendSmtpMail };
 });
-vi.mock("../../httpDebugLog", () => ({ fetchWithHttpDebugLog }));
+vi.mock("../../httpDebugLog", () => ({ fetchWithHttpDebugLog, getOrCreateRequestId: () => "req-test" }));
 
 import { resolveEmailChannel, sendAuthEmail } from "./email-channel";
 
