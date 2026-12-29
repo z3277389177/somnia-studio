@@ -27,6 +27,12 @@ setGlobalDispatcher(new Agent({
 
 loadLocalEnvFiles();
 
+// Shared .env files point API processes at WORKFLOW_RUNTIME_REMOTE_BASE_URL so
+// they can reach this worker's control server. The worker itself is the single
+// ExecutionDO owner; honoring that URL here would make its control server proxy
+// requests back into itself until local sockets are exhausted.
+delete process.env.WORKFLOW_RUNTIME_REMOTE_BASE_URL;
+
 export const DEFAULT_WORKFLOW_RUNTIME_READY_FILE = "/tmp/tapcanvas-workflow-runtime-ready.json";
 
 function readConcurrency(): number {
