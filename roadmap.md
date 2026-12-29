@@ -357,4 +357,8 @@
 - [x] worktree 缺少 `node_modules` / `.env` / `dist` 时回退主检出依赖，缺失时按需安装构建，日志不打印密钥
 - [x] `admin-web` Vite 代理支持 `VITE_API_PROXY_TARGET` 环境变量覆盖
 - [x] 合入本地 `dev`，`multica env start app` 实测就绪并保持在线
+- [x] 补齐 `stack` 全套托管环境（用户端 / API / Bridge / 3 个 workers / 管理端 / 托管 muse2api + Rust Noise worker）与独立 `muse` 环境
+- [x] 管理端 `/api` 代理自动指向同组 API 端口，API 号池地址自动指向同组托管号池；托管号池使用独立数据目录与只读账号快照
+- [x] 补充 PG/Redis 连通性自检、hono 本地密钥默认值补齐、admin-web `.env` 兜底与 muse2api 前置检查
+- [x] 停止旧 `app` 环境，`multica env start stack` 全栈重启并保持在线
 - [ ] 发布到公开仓库

@@ -162,13 +162,26 @@ cd ../../..
 仓库根目录提供 `.multica/environments.toml`，在 Multica 任务里可直接启动由 daemon 托管的预览环境（任务结束后继续在线，TTL 24h）：
 
 ```bash
-multica env start app     # 用户端全栈：web / API / Bridge / workflow / async-image / inprocess workers
+multica env start stack   # 全套：web / API / Bridge / 3 个 workers / 管理端 / 托管号池 muse2api
+multica env start app     # 仅用户端全栈（复用本机 muse2api :18610）
 multica env start admin   # 独立管理端（默认代理本机 127.0.0.1:8788，可用 SOMNIA_ADMIN_API_TARGET 覆盖）
+multica env start muse    # 独立托管号池 muse2api（复用主检出账号快照）
 multica env list          # 查看在线环境与日志路径
-multica env stop app      # 停止
+multica env stop stack    # 停止整套托管环境
 ```
 
-端口从 `MULTICA_PORT` 派生（web=`MULTICA_PORT`、API=`+1`、Bridge=`+2`、workflow 控制端口=`+3`），复用本机已在线的 PostgreSQL `:5432`、Redis `:6379` 与 muse2api `:18610`，不会停止这些共享服务。独立 worktree 缺少 gitignored 的 `node_modules` / `.env` / `dist` 时，`scripts/multica-env.sh` 自动回退到同一仓库主检出的依赖与构建产物；缺失时按需 `pnpm install` / `pnpm build`；不会打印任何 `.env` 或密钥内容。
+端口从 `MULTICA_PORT` 派生（同一环境独占 10 个连续端口）：
+
+| 环境 | 服务端口 |
+| --- | --- |
+| `stack` | 用户端 `+0`、API `+1`、Bridge `+2`、workflow 控制端口 `+3`、管理端 `+4`、托管 muse2api `+5`、Rust Noise worker `+6` |
+| `app` | 用户端 `+0`、API `+1`、Bridge `+2`、workflow 控制端口 `+3` |
+| `admin` | 管理端 `+0`（`/api` 代理默认指向 `127.0.0.1:8788`，可用 `SOMNIA_ADMIN_API_TARGET` 覆盖） |
+| `muse` | muse2api `+0`（`/readyz` 为就绪探针）、Rust Noise worker `+1` |
+
+`stack` 中管理端 `/api` 代理自动指向同组 `API_PORT`，`tapcanvas-api` 的 `MUSE2API_BASE_URL` 与兜底网关 `AGENTS_API_BASE_URL` 自动指向同组托管号池，全程不依赖固定端口。托管号池使用独立数据目录 `/tmp/somnia-multica-muse-<MUSE_PORT>`，首次启动从主检出只读快照当前账号池（sqlite/accounts.json 与小 JSON 配置），不写入主检出的号池数据库，也不会停止本机已运行的 `:18610` 实例。
+
+启动前置自检：PostgreSQL `:5432` / Redis `:6379` 复用已在线实例（未运行且数据目录存在时自动拉起）；`hono-api/.env` 缺少 `JWT_SECRET` / `SETTINGS_ENCRYPTION_KEY` 时本地生成并隐藏值；`admin-web/.env` 缺失时从 `.env.example` 生成；独立 worktree 缺少 gitignored 的 `node_modules` / `.env` / `dist` 时，`scripts/multica-env.sh` 自动回退到同一仓库主检出的依赖与构建产物，缺失时按需 `pnpm install` / `pnpm build`；脚本不会打印任何 `.env`、密钥或 Cookie 内容。
 
 ---
 

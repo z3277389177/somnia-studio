@@ -35,7 +35,7 @@ scripts/docker-deploy.sh down        # 停止（保留数据卷）
 ./stop.sh     # 停止全部服务
 ```
 
-在 Multica 任务中也可用仓库根目录的 `.multica/environments.toml` 启动跨回合持久预览：`multica env start app`（用户端全栈，`/api` 代理指向同环境 API，复用本机 PostgreSQL `:5432`、Redis `:6379` 与 muse2api `:18610`）或 `multica env start admin`（商业化管理端）；`multica env stop app` 停止。端口由 `MULTICA_PORT` 派生，worktree 缺少 `node_modules` / `.env` 时自动回退到主检出依赖。
+在 Multica 任务中也可用仓库根目录的 `.multica/environments.toml` 启动跨回合持久预览：`multica env start stack`（全套托管：用户端、API、Bridge、3 个 workers、管理端与托管号池 `muse2api`，端口均由 `MULTICA_PORT` 派生）、`multica env start app`（仅用户端全栈，复用本机 PostgreSQL `:5432`、Redis `:6379` 与 muse2api `:18610`）、`multica env start admin`（独立商业化管理端）或 `multica env start muse`（独立托管号池）；`multica env stop stack` 停止。worktree 缺少 `node_modules` / `.env` 时自动回退到主检出依赖，启动前会自检 PostgreSQL/Redis 连通性并补齐缺失的本地密钥默认值。
 
 启动前在 `admin-web/` 执行 `pnpm install --frozen-lockfile`。在本地 `tapcanvas/apps/hono-api/.env` 中配置 `MUSE2API_BASE_URL` 和 `MUSE2API_API_KEY`，密钥使用 Muse 服务端 `MUSE2API_KEY` 的配置值；管理面另配 `MUSE2API_ADMIN_KEY`（见下文「muse2api 双 Key 管理面」）。管理端默认通过 Vite 的同源 `/api` 代理访问 Hono。管理端直连 Hono 时，用 `CORS_ALLOWED_ORIGINS` 列出实际启用的管理端来源。
 

@@ -856,13 +856,16 @@ git revert <模块提交 SHA>
 为仓库新增 Multica Local Environments 配置，让 Agent 可通过 `multica env start` 拉起跨回合持久保活的预览服务。
 
 ### 改动
-- **`.multica/environments.toml`**：声明 `app`（label「Somnia 用户端全栈」）与 `admin`（label「Somnia 商业化管理端」），均以 `http://localhost:$MULTICA_PORT` 为 `url` / `ready`，`ttl = "24h"`。
+- **`.multica/environments.toml`**：声明 `stack`（label「Somnia 全套托管环境」）、`app`（label「Somnia 用户端全栈」）、`admin`（label「Somnia 商业化管理端」）与 `muse`（label「Somnia 号池 muse2api」），均以 `http://localhost:$MULTICA_PORT` 为 `url` / `ready`（`muse` 的 `ready` 为 `/readyz`），`ttl = "24h"`。
 - **`scripts/multica-env.sh`**：`app` 模式在同一进程组内顺序拉起 `agents-bridge`（`MULTICA_PORT+2`）、`tapcanvas-api`（`MULTICA_PORT+1`）、`workflow-runtime-worker` / `async-image-worker` / `inprocess-worker`（workflow 控制端口 `MULTICA_PORT+3`）与 `tapcanvas-web`（`MULTICA_PORT`），等待健康检查与就绪文件后进入前台进程巡检；收到 `SIGTERM`/`SIGINT` 或子进程退出时统一回收。通过环境变量覆盖 `.env` 固定端口（`PORT`、`AGENTS_BRIDGE_*`、`WORKFLOW_RUNTIME_*`、`TAPCANVAS_API_INTERNAL_BASE`、`LOCAL_ASSET_PUBLIC_BASE_URL`、`CORS_ALLOWED_ORIGINS`），复用共享 PostgreSQL `:5432`、Redis `:6379`、muse2api `:18610`；`workflow-runtime-worker` 使用自身 `localExecutionDo` 避免自代理递归。不调用 `start.sh` 的 `spawn_detached`、`setsid` 或 `nohup`。
+- **`stack` 全套托管模式**：在 `app` 基础上增加 `admin-web`（`MULTICA_PORT+4`，Vite `/api` 代理自动指向同组 `API_PORT`）与托管 `muse2api`（`MULTICA_PORT+5`，Rust Noise worker `MULTICA_PORT+6`）；`tapcanvas-api` 的 `MUSE2API_BASE_URL` 与兜底网关 `AGENTS_API_BASE_URL` 自动指向同组号池，全部子服务留在同一进程组并由脚本统一回收（退出时按托管专用 Rust 端口兜底清理 Noise worker，不触碰本机 `:18619`）。
+- **`muse` 独立托管模式**：`muse2api` 使用 `MULTICA_PORT` 与 Rust 端口 `MULTICA_PORT+1`；托管号池使用独立数据目录 `/tmp/somnia-multica-muse-<MUSE_PORT>`，首次启动从主检出只读快照 `muse2api.db`（sqlite3 `.backup`，不可用则回退 `accounts.json`）及小型 JSON 配置，不写主检出的号池数据库、不停止本机 `:18610`。
+- **启动前置自检**：`ensure_shared_infra` 校验 PostgreSQL `:5432` 与 Redis `:6379`（未运行且数据目录存在时按 `start.sh` 方式拉起，失败即报错）；`ensure_hono_secret_defaults` 在 `JWT_SECRET` / `SETTINGS_ENCRYPTION_KEY` 缺失或为占位值时本地生成并写回（不打印值）；`admin-web/.env` 缺失时从 `.env.example` 生成；`ensure_muse_ready` 校验 muse2api 虚拟环境、`.env` 中的 `MUSE2API_KEY` 是否存在及 Rust worker 可执行文件。
 - **worktree 兼容**：`resolve_runtime_root` 在独立 worktree 缺少 gitignored 的 `node_modules` / `.env` / `dist` 时回退到主检出（git common dir 所在目录）；仅在依赖确实缺失时执行 `pnpm install --frozen-lockfile` / `pnpm build` 或从 `.env.example` 复制占位配置。脚本与日志不输出 `.env`、密钥或 Cookie。
 - **`admin-web/vite.config.ts`**：代理目标优先读取 `process.env.VITE_API_PROXY_TARGET`，默认仍为 `http://127.0.0.1:8788`。
-- **文档**：`README.md` 与 `docs/QUICKSTART.md` 补充 `multica env start app|admin`、`env list`、`env stop` 的简明用法。
+- **文档**：`README.md` 与 `docs/QUICKSTART.md` 补充 `multica env start stack|app|admin|muse`、端口派生表、前置自检与托管号池数据隔离说明。
 
 ### 验证记录
-- `multica env start app` 就绪并保持在线，详见 Issue CESH-90 评论中的实测 URL、日志与停止方式。
-- 验收 `/`、`/pricing` 与经前端代理的 `/api/health/version` 均返回 200；环境日志无异常报错与密钥泄漏。
-- **边界**：未 `git push`；未改动业务逻辑（仅管理端 Vite 代理读取环境变量的 1 处兼容），未改动 `muse2api/`、`.env` 或数据库。
+- `multica env start stack` 就绪并保持在线，详见 Issue CESH-90 评论中的实测 URL、日志与停止方式；旧 `app` 预览已停止。
+- 用户端 `/`、`/pricing`、`/api/health/ready`，管理端 `/` 与经代理的 `/api/health/ready`，托管号池 `/readyz`，`agents-bridge /health` 均返回 200；托管日志无异常报错与密钥泄漏。
+- **边界**：未 `git push`；未改动业务逻辑（仅管理端 Vite 代理读取环境变量的 1 处兼容），未改动 `muse2api/`、主检出 `.env` 或号池数据库。
