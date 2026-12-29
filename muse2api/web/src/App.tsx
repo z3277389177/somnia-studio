@@ -60,7 +60,7 @@ import { copyToClipboard } from "@/lib/utils"
 
 const KEY_STORE = "muse2api_key"
 const THEME_STORE = "muse2api_theme"
-const REPO_URL = "https://github.com/HadesDev99/muse2api"
+const REPO_URL = "https://github.com/z3277389177/somnia-studio"
 const ALL_ADMIN_TABS: readonly AdminTab[] = [
   "pool",
   "proxies",

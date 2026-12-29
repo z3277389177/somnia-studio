@@ -228,7 +228,7 @@ class BackendAuditFixTests(unittest.TestCase):
             rust_bridge._EVER_SPAWNED = orig_ever
             rust_bridge._LAST_RESTART_AT = orig_last
 
-    def test_browser_fallback_telemetry_and_root_app_shim(self):
+    def test_browser_fallback_telemetry(self):
         before = app.engine.browser_fallback_stats()["total"]
         app.engine._record_browser_fallback("video", "ws timeout", account_id="acc_demo")
         after = app.engine.browser_fallback_stats()
@@ -238,8 +238,6 @@ class BackendAuditFixTests(unittest.TestCase):
         ready = app.readyz()
         self.assertEqual(ready["browser_fallback_count"], after["total"])
         self.assertIn("browser_fallbacks", ready)
-        shim = (ROOT / "app.py").read_text(encoding="utf-8")
-        self.assertIn("from muse2api.app import app", shim)
 
 
 if __name__ == "__main__":

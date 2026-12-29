@@ -698,7 +698,7 @@ with tempfile.TemporaryDirectory(prefix="muse-layout-", dir=Path.home()) as home
             page.js("document.querySelector('[data-nav=\"docs\"]').click()")
             wait("!!document.querySelector('[data-testid=\"docs-skill-card\"]')")
             docs_text = page.js("document.querySelector('[data-tab-panel=\"docs\"]').innerText")
-            check("raw.githubusercontent.com/HadesDev99/muse2api/main/skills/muse2api/SKILL.md" in docs_text, f"{lang}: GitHub skill curl URL missing in Docs tab")
+            check("raw.githubusercontent.com/z3277389177/somnia-studio/main/muse2api/skills/muse2api/SKILL.md" in docs_text, f"{lang}: GitHub skill curl URL missing in Docs tab")
             check("\u00b7" not in docs_text and "\u2014" not in docs_text and "\u2013" not in docs_text, f"{lang}: forbidden dash/middot in Docs tab")
             check(not re.search(r"[\u3400-\u9fff]", docs_text), f"{lang}: CJK leaked into Docs tab")
             if lang == "vi":
