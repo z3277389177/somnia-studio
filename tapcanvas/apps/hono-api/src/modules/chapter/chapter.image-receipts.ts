@@ -12,7 +12,9 @@ export async function projectChapterImageReceipts(db: PrismaClient, ownerId: str
 	flow.nodes.forEach((node, index) => {
 		const data = node.data as Record<string, unknown> | undefined;
 		if (!data || (data.kind !== "image" && data.kind !== "imageEdit")
-			|| typeof data.status !== "string" || !isProviderTaskPendingStatus(data.status)
+			|| typeof data.status !== "string"
+			|| !(isProviderTaskPendingStatus(data.status)
+				|| (data.status === "error" && data.workflowSubmissionState === "submitting" && !data.taskId))
 			|| data.imageUrl || (Array.isArray(data.imageResults) && data.imageResults.length)
 			|| typeof data.workflowEffectId !== "string" || !data.workflowEffectId.trim()
 			|| !data.workflowExecutionFamilyId || !data.workflowTaskId) return;
@@ -32,7 +34,12 @@ export async function projectChapterImageReceipts(db: PrismaClient, ownerId: str
 	for (const [index, taskId] of claims) {
 		const row = byId.get(taskId);
 		if (!row) continue;
-		const result = TaskResultSchema.parse(JSON.parse(row.result));
+		const parsed = TaskResultSchema.safeParse(JSON.parse(row.result));
+		if (!parsed.success) {
+			console.warn("[chapter] 图片回执格式不正确", { taskId });
+			continue;
+		}
+		const result = parsed.data;
 		if (result.id !== taskId || result.status !== row.status) continue;
 		const node = nodes[index]!;
 		const data = { ...(node.data as Record<string, unknown>), taskId, imageTaskId: taskId };

@@ -107,6 +107,21 @@ authed.get("/:id/canvas-flow", async (c) => {
 	}
 });
 
+// 与整图读取使用相同的章节访问控制和可见性过滤，只返回目标节点。
+authed.get("/:id/canvas-nodes/:nodeId", async (c) => {
+	const userId = c.get("userId");
+	if (!userId) return c.json({ error: "Unauthorized" }, 401);
+	try {
+		const { flow } = await getChapterCanvasFlow(c, userId, c.req.param("id"));
+		const node = flow?.nodes.find(candidate => candidate.id === c.req.param("nodeId"));
+		if (!node) return c.json({ code: "canvas_node_not_found", error: "画布节点不存在" }, 404);
+		return c.json({ data: node.data });
+	} catch (err) {
+		if (err instanceof CanvasFlowNotFoundError) return c.json({ error: "Not found" }, 404);
+		throw err;
+	}
+});
+
 authed.put("/:id/canvas-flow", async (c) => {
 	const userId = c.get("userId");
 	if (!userId) return c.json({ error: "Unauthorized" }, 401);

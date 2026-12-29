@@ -25,4 +25,7 @@ it("仅对同一用户和特效绑定的图片回填真实终态，不覆盖已�
 	expect(result.nodes[1]?.data).toMatchObject({ status: "success", imageUrl: "https://example.org/new.png" });
 	expect(result.nodes.slice(2)).toEqual(nodes.slice(2));
 	expect(nodes[0]?.data.status).toBe("submitting");
+	const stale = { ...nodes[0], data: { ...nodes[0]?.data, status: "error", workflowSubmissionState: "submitting" } };
+	const restored = await projectChapterImageReceipts(db, "owner", { nodes: [stale], edges: [] });
+	expect(restored.nodes[0]?.data).toMatchObject({ taskId: nodes[0]?.data.workflowTaskId, workflowSubmissionState: "accepted" });
 });

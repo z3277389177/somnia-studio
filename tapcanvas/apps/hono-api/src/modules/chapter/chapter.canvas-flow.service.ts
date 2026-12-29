@@ -463,7 +463,9 @@ export async function putChapterCanvasFlow(
 		input.deletedNodeIds,
 	);
 	const narrative = reconcileEditableChapterNarrative(chapterId, existingFlow, protectedFlow, input.expectedRevision + 1);
-	const guardedFlow = reconcileCanvasMembership(existingFlow, narrative.flow, input) as CanvasFlow;
+	// 并发保存可能只带回 error 状态，缺失的任务号仍会阻断后续回执核对。
+	const guardedFlow = await projectChapterImageReceipts(prisma, ownerId,
+		reconcileCanvasMembership(existingFlow, narrative.flow, input) as CanvasFlow);
 	const result = await prisma.chapters.updateMany({
 		where: {
 			id: chapterId,
