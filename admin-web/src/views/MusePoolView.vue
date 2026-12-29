@@ -507,7 +507,7 @@ onMounted(loadData)
             </template>
           </el-table-column>
 
-          <el-table-column label="额度" min-width="124">
+          <el-table-column label="额度" min-width="120">
             <template #default="{ row }">
               <template v-if="row.quota?.found">
                 <div class="tabular-nums">
@@ -525,7 +525,7 @@ onMounted(loadData)
             </template>
           </el-table-column>
 
-          <el-table-column label="视频冷却" width="100">
+          <el-table-column label="视频冷却" width="96">
             <template #default="{ row }">
               <span v-if="row.video_cooldown_left && row.video_cooldown_left > 0" class="tabular-nums" style="color: #f59e0b; font-weight: 600">
                 {{ formatSecondsLeft(row.video_cooldown_left) }}
