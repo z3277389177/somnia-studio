@@ -426,7 +426,9 @@ export WORKFLOW_RUNTIME_PORT=$((WEB_PORT + 3))
 # 同一检出使用相同的数据库和工作流租约。仅复用同一用户、同一运行目录且
 # 心跳与监听 PID 一致的本机 worker，不能把它加入本实例的回收列表。
 SHARED_WORKFLOW_PID=""
-if command -v lsof >/dev/null 2>&1; then
+LSOF="$(command -v lsof || true)"
+if [ -z "$LSOF" ] && [ -x /usr/sbin/lsof ]; then LSOF=/usr/sbin/lsof; fi
+if [ -n "$LSOF" ]; then
   for ready in /tmp/somnia-multica-workflow-ready-*.json; do
     [ -f "$ready" ] && [ -O "$ready" ] && [ ! -L "$ready" ] || continue
     base_port="${ready##*-}"
@@ -436,8 +438,8 @@ if command -v lsof >/dev/null 2>&1; then
       const age=Date.now()-Date.parse(r.heartbeatAt);
       if (age>=0 && age<30000 && Number.isInteger(r.pid) && r.pid>1) console.log(r.pid)' "$ready" 2>/dev/null)" || continue
     [ -n "$pid" ] || continue
-    lsof -nP -a -p "$pid" -iTCP:$((base_port + 3)) -sTCP:LISTEN -t >/dev/null 2>&1 || continue
-    lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | grep -Fxq "n$HONO_DIR" || continue
+    "$LSOF" -nP -a -p "$pid" -iTCP:$((base_port + 3)) -sTCP:LISTEN -t >/dev/null 2>&1 || continue
+    "$LSOF" -a -p "$pid" -d cwd -t "$HONO_DIR" >/dev/null 2>&1 || continue
     SHARED_WORKFLOW_PID="$pid"
     WORKFLOW_RUNTIME_PORT=$((base_port + 3))
     log "复用同一检出的工作流调度器 (pid=${pid}, port=${WORKFLOW_RUNTIME_PORT})"
