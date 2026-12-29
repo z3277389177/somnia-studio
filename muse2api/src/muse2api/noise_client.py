@@ -1555,6 +1555,7 @@ class NoiseClient:
         )
         deadline = time.monotonic() + max(1.0, float(timeout))
         refs_list = list(reference_images or ())
+        log.info("noise generate start account=%s expect=%s", self.account_id or "-", expect)
 
         # Fast-path: delegate to Rust tokio Noise worker when running (zero GIL, 1000+ concurrent).
         try:
@@ -1965,6 +1966,7 @@ class NoiseClient:
         deadline = time.monotonic() + max(1.0, float(timeout))
         refs_list = list(reference_images or ())
         atts_list = list(attachments or ())
+        log.info("noise chat start account=%s", self.account_id or "-")
 
         # Fast-path: delegate real-time chat stream to Rust tokio Noise worker when running.
         try:

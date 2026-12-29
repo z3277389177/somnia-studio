@@ -112,6 +112,8 @@ from muse2api.proxy_pool import (MUSE_SUPPORTED_COUNTRIES, ProxyPoolError, Proxy
 from muse2api.thumbnails import (VIDEO_FORMATS, ThumbnailUnavailable, clear_thumbnail,
                         source_version, video_thumbnail)
 from muse2api.tunnel import TunnelManager
+from muse2api.request_context import (MuseRequestIdFormatter, RequestIdMiddleware,
+                        current_request_id, spawn_with_request_id)
 
 import sys
 log = logging.getLogger("muse2api")
@@ -128,12 +130,13 @@ _LAST_TRIM = 0.0
 
 def _spawn_task_thread(fn):
     """Spawn a task worker thread with compact 512 KiB stack so 1000+ concurrent workers stay lean."""
+    target = spawn_with_request_id(fn)
     prev = None
     try:
         prev = threading.stack_size(512 * 1024)
-        threading.Thread(target=fn, daemon=True).start()
+        threading.Thread(target=target, daemon=True).start()
     except (ValueError, RuntimeError):
-        threading.Thread(target=fn, daemon=True).start()
+        threading.Thread(target=target, daemon=True).start()
     finally:
         if prev is not None:
             try:
@@ -212,8 +215,10 @@ class MuseCancelledError(MuseGenerationError):
     """The parallel attempt was stopped because the other one already delivered."""
 log.setLevel(logging.INFO)
 if not log.handlers:
+    # 日志格式加 [%(request_id)s] 段（无请求上下文落 -）；按旧格式解析 stdout 的脚本需同步。
     _h = logging.StreamHandler(sys.stdout)
-    _h.setFormatter(logging.Formatter("%(asctime)s [%(levelname)s] %(name)s: %(message)s"))
+    _h.setFormatter(MuseRequestIdFormatter(
+        "%(asctime)s [%(levelname)s] [%(request_id)s] %(name)s: %(message)s"))
     log.addHandler(_h)
 
 def _startup_version() -> str:
@@ -308,6 +313,9 @@ proxy_pool = ProxyPoolManager(CFG)
 tunnel_mgr = TunnelManager(CFG)
 engine.proxy_resolver = lambda aid: (store.get_account(aid) or {}).get("proxy")
 app.add_middleware(_TunnelAccessGuardMiddleware, manager=tunnel_mgr)
+# 请求级 ID 中间件：starlette 1.x add_middleware 为 insert(0)（后添加者居外层），
+# 置于 CORS 与隧道守卫之后以覆盖全部响应（含 preflight 与守卫短路）。
+app.add_middleware(RequestIdMiddleware)
 
 
 def _breaker_enabled() -> bool:
@@ -751,6 +759,12 @@ def _err_type(status: int) -> str:
 
 @app.exception_handler(HTTPException)
 async def _http_exc(request: Request, exc: HTTPException):
+    # 响应体形态不变；rid 由 Formatter 自动携带（内层 ExceptionMiddleware 路径）。
+    if exc.status_code >= 500:
+        log.error("/v1 exc %s %s: %s", request.method, request.url.path, exc.detail,
+                  exc_info=True)
+    else:
+        log.warning("/v1 exc %s %s: %s", request.method, request.url.path, exc.detail)
     if request.url.path.startswith("/v1/"):
         return JSONResponse(
             status_code=exc.status_code,
@@ -768,11 +782,33 @@ async def _validation_exc(request: Request, exc: RequestValidationError):
     # Never echo user-supplied proxy credentials in validation errors.
     errors = [{k: v for k, v in error.items() if k not in ("input", "ctx")}
               for error in exc.errors()]
+    # 校验失败可见性补口（错误摘要截断，不回显 input/ctx）
+    log.warning("validation failed %s %s: %s", request.method, request.url.path,
+                str(errors)[:400])
     if request.url.path.startswith("/v1/"):
         return JSONResponse(status_code=422, content={"error": {
             "message": "Request validation failed: " + str(errors)[:400],
             "type": "invalid_request_error", "param": None, "code": 422}})
     return JSONResponse(status_code=422, content={"detail": errors})
+
+
+@app.exception_handler(Exception)
+async def _unhandled_exc(request: Request, exc: Exception):
+    # 本兜底 handler 挂在最外层 ServerErrorMiddleware：异常穿过 RequestIdMiddleware 后
+    # contextvar 已 reset（Formatter 落 -），且响应不流经 send_wrapper。因此显式做两件事：
+    # ① 日志显式携带请求态 rid；② 500 响应显式 append X-Request-ID。
+    rid = getattr(getattr(request, "state", None), "request_id", "") or "-"
+    log.error("unhandled exc rid=%s %s %s", rid, request.method, request.url.path,
+              exc_info=exc)
+    headers = {"X-Request-ID": rid} if rid and rid != "-" else None
+    if request.url.path.startswith("/v1/"):
+        return JSONResponse(status_code=500,
+                            content={"error": {"message": f"Internal error: {exc}",
+                                               "type": _err_type(500),
+                                               "param": None, "code": 500}},
+                            headers=headers)
+    return JSONResponse(status_code=500, content={"detail": "Internal Server Error"},
+                        headers=headers)
 
 MODELS = [
     {"id": "muse-spark", "object": "model", "owned_by": "muse",
@@ -1384,7 +1420,7 @@ def _schedule_quota_refresh(aid: str, *, min_interval: float = 60.0) -> None:
             _QUOTA_REFRESH_SEM.release()
 
     try:
-        threading.Thread(target=_run, daemon=True).start()
+        threading.Thread(target=spawn_with_request_id(_run), daemon=True).start()
     except Exception:
         with _QUOTA_REFRESH_LOCK:
             _QUOTA_REFRESH_INFLIGHT.discard(aid)
@@ -1521,11 +1557,13 @@ def safe_chat_stream(cookies: dict, prompt: str, expires: dict | None,
                     leased_id = cur_id
                     cur_cookies = alt["cookies"]
                     cur_exp = alt.get("cookies_exp")
+                    log.info("[Account] chat leased id=%s kind=chat", cur_id)
                     log.info("[Chat Failover] Switching to backup account %s (%s) and retrying...", alt.get("label"), cur_id)
                 elif cur_id:
                     # Prefer cur_id if idle; if busy (e.g. running a video), immediately lease another idle account.
                     alt = ACCOUNT_POOL.acquire(preferred_id=cur_id, rotate=False, timeout=timeout)
                     leased_id = alt["id"]
+                    log.info("[Account] chat leased id=%s kind=chat", leased_id)
                     if leased_id != cur_id:
                         cur_id = leased_id
                         cur_cookies = alt["cookies"]
@@ -1615,7 +1653,7 @@ def safe_chat_stream(cookies: dict, prompt: str, expires: dict | None,
                     if not stop_event.is_set():
                         _put(("done", None))
 
-    threading.Thread(target=worker, daemon=True).start()
+    threading.Thread(target=spawn_with_request_id(worker), daemon=True).start()
 
     try:
         while True:
@@ -2944,7 +2982,7 @@ def _run_generation_hedged(prompt, kind, timeout, on_progress, reference_image, 
     log.warning("[Parallel Hedge] muse.ai saw overload within the last %.0f min; hedging video across 2 accounts",
                 VIDEO_HEDGE_WINDOW / 60)
     for index in range(2):
-        threading.Thread(target=branch, args=(index,), daemon=True,
+        threading.Thread(target=spawn_with_request_id(branch), args=(index,), daemon=True,
                          name=f"muse-hedge-{index}").start()
     errors: list[BaseException] = []
     for _ in range(2):
@@ -2987,6 +3025,7 @@ def _run_generation_locked(prompt: str, kind: str, timeout: int,
 
     tried_ids: set[str] = set()
     cur_acc = lease(account_id=account_id, preferred_id=None, rotate=True, kind=kind)
+    log.info("[Account] leased id=%s kind=%s", cur_acc["id"], kind)
     if deadline is None:
         deadline = time.monotonic() + max(1, timeout)
     last_exc = None
@@ -3054,6 +3093,7 @@ def _run_generation_locked(prompt: str, kind: str, timeout: int,
                 cur_acc = alt
                 if not alt or (old_id and alt["id"] == old_id and not busy):
                     break
+                log.info("[Account] rotated from=%s to=%s kind=%s", old_id, cur_acc["id"], kind)
                 if quota_hit:
                     log.info("[Quota Failover] Account %s entered cooldown, switched to account %s", old_id, cur_acc["id"])
             _generation_callback(on_account, cur_acc["id"], attempt + 1)
@@ -3288,6 +3328,7 @@ def _queue_image(req: ImageRequest, prompt: str, reference_images: list[str],
     request_hash = hashlib.sha256(json.dumps(
         {"request": req.model_dump(by_alias=True), "references": reference_images},
         sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+    rid = current_request_id()
     with IMAGE_TASK_LOCK:
         tasks = store.snapshot_tasks()
         if key_hash:
@@ -3295,13 +3336,16 @@ def _queue_image(req: ImageRequest, prompt: str, reference_images: list[str],
                 if existing.get("image_request_key") == key_hash:
                     if existing.get("image_request_hash") != request_hash:
                         raise HTTPException(409, "Idempotency-Key reused with different request")
-                    return JSONResponse(status_code=202, content={
+                    content = {
                         "id": existing["id"], "task_id": existing["id"],
                         "object": "image.task", "status": existing["status"],
                         "progress": existing.get("progress", 0),
                         "stage": existing.get("stage") or "queued",
                         "status_text": existing.get("status_text") or "",
-                        "created_at": existing["created_at"]})
+                        "created_at": existing["created_at"]}
+                    if existing.get("request_id"):
+                        content["request_id"] = existing["request_id"]
+                    return JSONResponse(status_code=202, content=content)
         # shortcut: one Chromium worker, cap admission at max_concurrency, add a broker if batches exceed pool size
         if sum(t.get("kind") == "image" and t.get("status") in ("queued", "processing")
                for t in tasks) >= CFG.max_concurrency:
@@ -3310,8 +3354,9 @@ def _queue_image(req: ImageRequest, prompt: str, reference_images: list[str],
         tid = task["id"]
         store.update_task(tid, api_prompt=prompt, size=req.size,
                           response_format=req.response_format, progress=0, queue_elapsed=0.0,
-                          stage="queued", status_text="",
+                          stage="queued", status_text="", request_id=rid,
                           image_request_key=key_hash, image_request_hash=request_hash)
+        log.info("[Task] image queued id=%s", tid)
 
     def worker():
         timing = TaskTiming(store, tid)
@@ -3342,14 +3387,19 @@ def _queue_image(req: ImageRequest, prompt: str, reference_images: list[str],
                               url=media_url(res["filename"]),
                               result={**{k: res[k] for k in ("filename", "size", "kind")},
                                       "url": media_url(res["filename"])})
+            log.info("[Task] image completed id=%s account=%s", tid, acc_id)
         except Exception as exc:  # noqa: BLE001
+            log.warning("[Task] image failed id=%s: %s", tid, exc)
             store.update_task(tid, status="failed", stage="failed", error=str(exc),
                               **timing.finish())
 
     _spawn_task_thread(worker)
-    return JSONResponse(status_code=202, content={
+    content = {
         "id": tid, "task_id": tid, "object": "image.task", "status": "queued",
-        "progress": 0, "stage": "queued", "status_text": "", "created_at": task["created_at"]})
+        "progress": 0, "stage": "queued", "status_text": "", "created_at": task["created_at"]}
+    if rid:
+        content["request_id"] = rid
+    return JSONResponse(status_code=202, content=content)
 
 
 @app.post("/v1/images/tasks")
@@ -3542,9 +3592,11 @@ async def create_video(req: VideoRequest, _=Depends(auth)):
     prompt = build_video_prompt(req, kinds)
     req_dur = video_seconds(req.duration)
     timeout = req.timeout or CFG.video_timeout
+    rid = current_request_id()
     task = store.create_task("video", req.prompt)
     store.update_task(task["id"], api_prompt=prompt, duration=req_dur, queue_elapsed=0.0,
-                      stage="queued", status_text="")
+                      stage="queued", status_text="", request_id=rid)
+    log.info("[Task] video queued id=%s", task["id"])
 
     store.update_task(task["id"], progress=10, stage="preparing")
 
@@ -3579,14 +3631,19 @@ async def create_video(req: VideoRequest, _=Depends(auth)):
                                       "filename": res["filename"],
                                       "bytes": res["size"], "kind": res["kind"],
                                       "duration": actual_dur})
+            log.info("[Task] video completed id=%s account=%s", task["id"], acc_id)
         except Exception as exc:  # noqa: BLE001
+            log.warning("[Task] video failed id=%s: %s", task["id"], exc)
             store.update_task(task["id"], status="failed", stage="failed",
                               **timing.finish(), error=str(exc))
 
     _spawn_task_thread(worker)
-    return {"id": task["id"], "task_id": task["id"], "object": "video.task", "status": "queued",
-            "progress": 10, "stage": "preparing", "status_text": "",
-            "created_at": task["created_at"]}
+    content = {"id": task["id"], "task_id": task["id"], "object": "video.task", "status": "queued",
+               "progress": 10, "stage": "preparing", "status_text": "",
+               "created_at": task["created_at"]}
+    if rid:
+        content["request_id"] = rid
+    return content
 
 
 @app.get("/v1/videos/{task_id}")
@@ -3785,7 +3842,7 @@ def _schedule_session_delete(account_id: str | None, session_id: str | None) -> 
         except Exception:
             pass
 
-    threading.Thread(target=_run, daemon=True).start()
+    threading.Thread(target=spawn_with_request_id(_run), daemon=True).start()
 
 
 def _schedule_deleted_entries(entries: list[ThreadEntry]) -> None:
@@ -6651,7 +6708,7 @@ def _record_proxy_region_strike(cur_acc: dict) -> None:
                 with _PROXY_REGION_STRIKES_LOCK:
                     _PROXY_REGION_STRIKE_INFLIGHT.discard(pid)
 
-    threading.Thread(target=_check_or_quarantine, daemon=True).start()
+    threading.Thread(target=spawn_with_request_id(_check_or_quarantine), daemon=True).start()
 
 
 def _proxies_payload() -> dict:
@@ -8328,7 +8385,7 @@ async def admin_upgrade_now(payload: dict = Body(default={}), _=Depends(auth)):
             except Exception:
                 pass
             os._exit(0)
-        threading.Thread(target=_delayed_restart, daemon=True).start()
+        threading.Thread(target=spawn_with_request_id(_delayed_restart), daemon=True).start()
     return res
 
 

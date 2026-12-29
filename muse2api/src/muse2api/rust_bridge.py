@@ -18,6 +18,7 @@ import urllib.request
 import requests
 
 from muse2api.generation_timing import report_progress
+from muse2api.request_context import current_request_id, request_id_header
 
 log = logging.getLogger("muse2api.rust_worker")
 
@@ -82,7 +83,8 @@ def health(cfg=None, timeout: float = 1.0) -> dict | None:
     if not url:
         return None
     try:
-        r = _get_session().get(f"{url}/health", timeout=timeout)
+        r = _get_session().get(f"{url}/health", timeout=timeout,
+                               headers=request_id_header())
         if r.status_code == 200:
             data = r.json()
             if isinstance(data, dict) and data.get("status") == "ok":
@@ -195,6 +197,7 @@ def evict_account(account_id: str | None):
             f"{worker_url()}/v1/evict",
             json={"account_id": account_id},
             timeout=1.5,
+            headers=request_id_header(),
         )
     except Exception:
         pass
@@ -277,9 +280,14 @@ def generate_via_rust(
         "media_dir": client.engine.cfg.media_dir,
         "refs": refs_payload,
     }
+    rid = current_request_id()
+    if rid:
+        payload["request_id"] = rid
+    log.info("rust worker generate start account=%s kind=%s", payload["account_id"], expect)
     with _get_session().post(
         f"{worker_url(client.engine.cfg)}/v1/generate",
         json=payload,
+        headers=request_id_header(),
         stream=True,
         timeout=(10.0, max(30.0, float(timeout) + 30.0)),
     ) as resp:
@@ -307,6 +315,7 @@ def generate_via_rust(
                     str(ev.get("message") or "Rust worker error"),
                 )
     if result is not None:
+        log.info("rust worker generate done account=%s kind=%s", payload["account_id"], expect)
         return result
     from muse2api.engine import MuseGenerationError
     raise MuseGenerationError("Rust worker returned no generation result")
@@ -391,9 +400,14 @@ def chat_stream_via_rust(
         payload["session_id"] = session_id
     if baseline_seq:
         payload["baseline_seq"] = int(baseline_seq)
+    rid = current_request_id()
+    if rid:
+        payload["request_id"] = rid
+    log.info("rust worker chat start account=%s", payload["account_id"])
     with _get_session().post(
         f"{worker_url(client.engine.cfg)}/v1/chat/stream",
         json=payload,
+        headers=request_id_header(),
         stream=True,
         timeout=(10.0, max(30.0, float(timeout) + 15.0)),
     ) as resp:
@@ -433,6 +447,7 @@ def chat_stream_via_rust(
                             turn_meta["seq"] = int(ev["seq"])
                         except (TypeError, ValueError):
                             pass
+                log.info("rust worker chat done account=%s", payload["account_id"])
                 return
             elif etype == "error":
                 _raise_worker_error(
@@ -459,9 +474,13 @@ def delete_session_via_rust(
         "session_id": session_id,
         "timeout": max(3.0, float(timeout)),
     }
+    rid = current_request_id()
+    if rid:
+        payload["request_id"] = rid
     resp = _get_session().post(
         f"{worker_url(client.engine.cfg)}/v1/session/delete",
         json=payload,
+        headers=request_id_header(),
         timeout=max(5.0, float(timeout) + 5.0),
     )
     resp.raise_for_status()

@@ -313,6 +313,12 @@ class _NoRefImageRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+def _outbound_host_path(url: str) -> str:
+    """出站日志脱敏——仅记 host+path，不记 query（可能含凭证段）。"""
+    parsed = urllib.parse.urlsplit(url)
+    return f"{parsed.netloc}{parsed.path}"
+
+
 def _open_public_ref_image(url: str):
     """Open one public HTTP(S) URL with DNS rebinding and redirect checks."""
     for _ in range(11):
@@ -338,13 +344,23 @@ def _open_public_ref_image(url: str):
             _RefImageHTTPHandler(checked[0]))
         req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
         try:
-            return opener.open(req, timeout=20)
+            resp = opener.open(req, timeout=20)
         except urllib.error.HTTPError as exc:
             location = exc.headers.get("Location")
             if exc.code not in (301, 302, 303, 307, 308) or not location:
+                log.warning("outbound GET %s 失败: HTTP %s（参考图公开分支）",
+                            _outbound_host_path(url), exc.code, exc_info=True)
                 raise
             exc.close()
             url = urllib.parse.urljoin(url, location)
+        except urllib.error.URLError as exc:
+            log.warning("outbound GET %s 失败: %s（参考图公开分支）",
+                        _outbound_host_path(url), type(exc).__name__, exc_info=True)
+            raise
+        else:
+            log.info("outbound GET %s -> HTTP %s（参考图公开分支）",
+                     _outbound_host_path(url), getattr(resp, "status", "?"))
+            return resp
     raise urllib.error.URLError("Too many reference image redirects")
 
 
@@ -486,41 +502,55 @@ def _muse_http_request(
     """
     import requests
     m_lower = method.lower()
+    method_upper = method.upper()
+    target = _outbound_host_path(url)
     req_fn = getattr(requests, m_lower)
     patched = getattr(req_fn, "__module__", "") != "requests.api"
-    if not patched:
-        try:
-            from curl_cffi import requests as cffi_requests
-            kwargs: dict = {
-                "headers": headers,
-                "timeout": timeout,
-                "allow_redirects": allow_redirects,
-                "impersonate": "chrome",
-            }
-            if json is not None:
-                kwargs["json"] = json
-            if data is not None:
-                kwargs["data"] = data
-            if proxies:
-                kwargs["proxies"] = proxies
-            return cffi_requests.request(method.upper(), url, **kwargs)
-        except ImportError:
-            pass
+    try:
+        if not patched:
+            try:
+                from curl_cffi import requests as cffi_requests
+                kwargs: dict = {
+                    "headers": headers,
+                    "timeout": timeout,
+                    "allow_redirects": allow_redirects,
+                    "impersonate": "chrome",
+                }
+                if json is not None:
+                    kwargs["json"] = json
+                if data is not None:
+                    kwargs["data"] = data
+                if proxies:
+                    kwargs["proxies"] = proxies
+                resp = cffi_requests.request(method_upper, url, **kwargs)
+            except ImportError:
+                pass
+            else:
+                log.info("outbound %s %s -> HTTP %s",
+                         method_upper, target, getattr(resp, "status_code", "?"))
+                return resp
 
-    req_headers = dict(headers)
-    req_headers.setdefault("User-Agent", _CHROME_FALLBACK_UA)
-    kwargs = {
-        "headers": req_headers,
-        "timeout": timeout,
-        "allow_redirects": allow_redirects,
-    }
-    if json is not None:
-        kwargs["json"] = json
-    if data is not None:
-        kwargs["data"] = data
-    if proxies:
-        kwargs["proxies"] = proxies
-    return req_fn(url, **kwargs)
+        req_headers = dict(headers)
+        req_headers.setdefault("User-Agent", _CHROME_FALLBACK_UA)
+        kwargs = {
+            "headers": req_headers,
+            "timeout": timeout,
+            "allow_redirects": allow_redirects,
+        }
+        if json is not None:
+            kwargs["json"] = json
+        if data is not None:
+            kwargs["data"] = data
+        if proxies:
+            kwargs["proxies"] = proxies
+        resp = req_fn(url, **kwargs)
+    except Exception as exc:
+        log.warning("outbound %s %s 失败: %s", method_upper, target,
+                    type(exc).__name__, exc_info=True)
+        raise
+    log.info("outbound %s %s -> HTTP %s",
+             method_upper, target, getattr(resp, "status_code", "?"))
+    return resp
 
 
 class MuseEngine:
@@ -3582,9 +3612,18 @@ class MuseEngine:
         if img.startswith(("http://", "https://")):
             try:
                 req = urllib.request.Request(img, headers={"User-Agent": "Mozilla/5.0"})
-                response = (urllib.request.urlopen(req, timeout=20)
-                            if self.cfg.ref_image_private_fetch
-                            else _open_public_ref_image(img))
+                if self.cfg.ref_image_private_fetch:
+                    # 参考图私有直连分支出站日志（公开分支在 _open_public_ref_image 内记录）
+                    try:
+                        response = urllib.request.urlopen(req, timeout=20)
+                    except Exception:
+                        log.warning("outbound GET %s 失败（参考图私有直连）",
+                                    _outbound_host_path(img), exc_info=True)
+                        raise
+                    log.info("outbound GET %s -> HTTP %s（参考图私有直连）",
+                             _outbound_host_path(img), getattr(response, "status", "?"))
+                else:
+                    response = _open_public_ref_image(img)
                 with response as resp:
                     declared = resp.headers.get("Content-Type")
                     mime = resp.headers.get_content_type() if declared else ""
@@ -3677,9 +3716,18 @@ class MuseEngine:
         if src.startswith(("http://", "https://")):
             try:
                 req = urllib.request.Request(src, headers={"User-Agent": "Mozilla/5.0"})
-                response = (urllib.request.urlopen(req, timeout=20)
-                            if self.cfg.ref_image_private_fetch
-                            else _open_public_ref_image(src))
+                if self.cfg.ref_image_private_fetch:
+                    # 聊天附件私有直连分支出站日志（公开分支在 _open_public_ref_image 内记录）
+                    try:
+                        response = urllib.request.urlopen(req, timeout=20)
+                    except Exception:
+                        log.warning("outbound GET %s 失败（附件私有直连）",
+                                    _outbound_host_path(src), exc_info=True)
+                        raise
+                    log.info("outbound GET %s -> HTTP %s（附件私有直连）",
+                             _outbound_host_path(src), getattr(response, "status", "?"))
+                else:
+                    response = _open_public_ref_image(src)
                 with response as resp:
                     declared = resp.headers.get("Content-Type")
                     mime = resp.headers.get_content_type() if declared else ""

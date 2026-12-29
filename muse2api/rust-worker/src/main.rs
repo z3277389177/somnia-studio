@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 
 use axum::body::Body;
 use axum::extract::{DefaultBodyLimit, State};
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -100,6 +100,8 @@ struct GenerateReq {
     media_dir: String,
     #[serde(default)]
     refs: Vec<RefInput>,
+    #[serde(default)]
+    request_id: String,
 }
 
 #[derive(Deserialize)]
@@ -118,6 +120,8 @@ struct ChatReq {
     baseline_seq: i64,
     #[serde(default)]
     media_dir: String,
+    #[serde(default)]
+    request_id: String,
 }
 
 #[derive(Deserialize)]
@@ -128,6 +132,8 @@ struct DeleteSessionReq {
     session_id: String,
     #[serde(default = "default_delete_timeout")]
     timeout: f64,
+    #[serde(default)]
+    request_id: String,
 }
 
 fn default_delete_timeout() -> f64 {
@@ -146,6 +152,36 @@ fn default_expect() -> String {
 
 fn default_timeout() -> f64 {
     240.0
+}
+
+const REQUEST_ID_MAX_LEN: usize = 128;
+
+/// 与 Python 侧 sanitize_request_id 同口径：trim → 仅保留 [A-Za-z0-9._-] → 截断 128 → 空则生成 uuid hex。
+fn sanitize_request_id(raw: &str) -> String {
+    let cleaned: String = raw
+        .trim()
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+        .take(REQUEST_ID_MAX_LEN)
+        .collect();
+    if cleaned.is_empty() {
+        Uuid::new_v4().simple().to_string()
+    } else {
+        cleaned
+    }
+}
+
+fn resolve_request_id(header: Option<&str>, body: &str) -> String {
+    let body = body.trim();
+    if !body.is_empty() {
+        sanitize_request_id(body)
+    } else {
+        sanitize_request_id(header.unwrap_or(""))
+    }
+}
+
+fn header_request_id(headers: &HeaderMap) -> Option<&str> {
+    headers.get("x-request-id").and_then(|v| v.to_str().ok())
 }
 
 fn classify_conn_err(msg: &str, has_proxy: bool) -> (&'static str, String) {
@@ -457,17 +493,33 @@ async fn evict_account(State(st): State<Arc<AppState>>, Json(req): Json<EvictReq
     Json(json!({"ok": true}))
 }
 
-async fn handle_generate(State(st): State<Arc<AppState>>, Json(req): Json<GenerateReq>) -> Response {
+async fn handle_generate(
+    State(st): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(req): Json<GenerateReq>,
+) -> Response {
+    let rid = resolve_request_id(header_request_id(&headers), &req.request_id);
+    let account_id = req.account_id.clone();
     let (tx, rx) = mpsc::channel::<Result<Bytes, std::io::Error>>(64);
     let st_bg = st.clone();
     tokio::spawn(async move {
         st_bg.active_tasks.fetch_add(1, Ordering::Relaxed);
         let _guard = ActiveGuard(st_bg.clone());
+        let started = Instant::now();
+        eprintln!("[{rid}] generate start account={account_id}");
         match run_generate(st_bg, req, &tx).await {
             Ok(val) => {
+                eprintln!(
+                    "[{rid}] generate done account={account_id} elapsed_ms={}",
+                    started.elapsed().as_millis()
+                );
                 let _ = send_ndjson(&tx, json!({"type": "result", "ok": true, "result": val})).await;
             }
             Err((kind, msg)) => {
+                eprintln!(
+                    "[{rid}] generate error account={account_id} kind={kind} elapsed_ms={} message={msg}",
+                    started.elapsed().as_millis()
+                );
                 let _ = send_ndjson(
                     &tx,
                     json!({"type": "error", "ok": false, "error_kind": kind, "message": msg}),
@@ -1199,13 +1251,25 @@ async fn cleanup_uploads(conn: &mut NoiseConn, paths: &[String]) {
     }
 }
 
-async fn handle_chat_stream(State(st): State<Arc<AppState>>, Json(req): Json<ChatReq>) -> Response {
+async fn handle_chat_stream(
+    State(st): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(req): Json<ChatReq>,
+) -> Response {
+    let rid = resolve_request_id(header_request_id(&headers), &req.request_id);
+    let account_id = req.account_id.clone();
     let (tx, rx) = mpsc::channel::<Result<Bytes, std::io::Error>>(64);
     let st_bg = st.clone();
     tokio::spawn(async move {
         st_bg.active_tasks.fetch_add(1, Ordering::Relaxed);
         let _guard = ActiveGuard(st_bg.clone());
+        let started = Instant::now();
+        eprintln!("[{rid}] chat start account={account_id}");
         run_chat_stream(st_bg.clone(), req, tx).await;
+        eprintln!(
+            "[{rid}] chat done account={account_id} elapsed_ms={}",
+            started.elapsed().as_millis()
+        );
     });
     let stream = ReceiverStream(rx);
     Response::builder()
@@ -1750,15 +1814,22 @@ async fn run_chat_stream(
 
 async fn handle_delete_session(
     State(st): State<Arc<AppState>>,
+    headers: HeaderMap,
     Json(req): Json<DeleteSessionReq>,
 ) -> Json<Value> {
+    let rid = resolve_request_id(header_request_id(&headers), &req.request_id);
+    let started = Instant::now();
+    eprintln!("[{rid}] session delete start account={}", req.account_id);
     let mut conn = match st
         .pool
         .checkout(&req.account_id, req.proxy.as_ref(), &req.creds, true)
         .await
     {
         Ok(c) => c,
-        Err(e) => return Json(json!({"ok": false, "message": e})),
+        Err(e) => {
+            eprintln!("[{rid}] session delete checkout error account={}", req.account_id);
+            return Json(json!({"ok": false, "message": e}));
+        }
     };
     let timeout = Duration::from_secs_f64(req.timeout.max(3.0));
     let body = json!({"method": "/api/session/delete", "session_id": req.session_id}).to_string();
@@ -1786,6 +1857,11 @@ async fn handle_delete_session(
     } else {
         conn.close().await;
     }
+    eprintln!(
+        "[{rid}] session delete done account={} ok={deleted} elapsed_ms={}",
+        req.account_id,
+        started.elapsed().as_millis()
+    );
     Json(json!({"ok": deleted}))
 }
 
@@ -1901,5 +1977,28 @@ mod tests {
         assert_eq!(sanitize_status_text("   "), None);
         let long = "字".repeat(150);
         assert_eq!(sanitize_status_text(&long).unwrap().chars().count(), 120);
+    }
+
+    #[test]
+    fn test_sanitize_request_id_contract() {
+        assert_eq!(sanitize_request_id("  fe_abc.9z-1  "), "fe_abc.9z-1");
+        assert_eq!(sanitize_request_id("ab<script>cd"), "abscriptcd");
+        assert_eq!(sanitize_request_id("c".repeat(200).as_str()).len(), 128);
+        assert_eq!(
+            sanitize_request_id(&format!("ab<>{}", "c".repeat(130))),
+            format!("ab{}", "c".repeat(126))
+        );
+        let generated = sanitize_request_id("<<<>>>###");
+        assert_eq!(generated.len(), 32);
+        assert!(generated.chars().all(|c| c.is_ascii_hexdigit()));
+    }
+
+    #[test]
+    fn test_resolve_request_id_body_then_header() {
+        let header_rid = "hdr_rid-1";
+        assert_eq!(resolve_request_id(Some(header_rid), ""), "hdr_rid-1");
+        assert_eq!(resolve_request_id(Some(header_rid), " body_rid.2 "), "body_rid.2");
+        let generated = resolve_request_id(None, "");
+        assert_eq!(generated.len(), 32);
     }
 }
