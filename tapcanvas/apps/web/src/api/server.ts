@@ -8744,21 +8744,6 @@ export async function recordCommunityView(projectId: string): Promise<void> {
   await apiFetch(`${API_BASE}/community/projects/${encodeURIComponent(projectId)}/view`, withAuth({ method: 'POST' })).catch(() => {})
 }
 
-export async function publishProjectToChannel(projectId: string, payload: {
-  isPublic: boolean
-  channelSlug?: string
-  coverUrl?: string | null
-  description?: string | null
-  tags?: string[]
-}): Promise<void> {
-  const r = await apiFetch(`${API_BASE}/community/projects/${encodeURIComponent(projectId)}/publish`, withAuth({
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  }))
-  if (!r.ok) await throwApiError(r, '发布失败')
-}
-
 export async function getCommunityAuthor(login: string): Promise<CommunityAuthorPageDto> {
   const r = await apiFetch(`${API_BASE}/community/users/${encodeURIComponent(login)}`, withAuth())
   if (!r.ok) await throwApiError(r, '加载作者主页失败')

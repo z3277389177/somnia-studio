@@ -1,6 +1,5 @@
 import { ActionIcon, Menu } from '@mantine/core'
 import {
-  IconDeviceTv,
   IconDownload,
   IconLink,
   IconShare2,
@@ -9,7 +8,6 @@ import {
 import { $ } from '../canvas/i18n'
 
 export type CanvasShareTransferMenuProps = Readonly<{
-  onPublish: () => void
   onCopyShareLink: () => void
   onExportCanvas: () => void
   onImportCanvas: () => void
@@ -18,7 +16,6 @@ export type CanvasShareTransferMenuProps = Readonly<{
 }>
 
 export function CanvasShareTransferMenu({
-  onPublish,
   onCopyShareLink,
   onExportCanvas,
   onImportCanvas,
@@ -39,21 +36,14 @@ export function CanvasShareTransferMenu({
           className="app-publish-action"
           size="lg"
           variant="subtle"
-          aria-label="发布、分享与导入导出"
-          title="发布、分享与导入导出"
+          aria-label="分享与导入导出"
+          title="分享与导入导出"
         >
           <IconShare2 className="app-publish-icon" size={18} />
         </ActionIcon>
       </Menu.Target>
       <Menu.Dropdown className="app-share-transfer-menu__dropdown">
-        <Menu.Label className="app-share-transfer-menu__label">发布与分享</Menu.Label>
-        <Menu.Item
-          className="app-share-transfer-menu__publish"
-          leftSection={<IconDeviceTv className="app-share-transfer-menu__item-icon" size={16} />}
-          onClick={onPublish}
-        >
-          发布作品
-        </Menu.Item>
+        <Menu.Label className="app-share-transfer-menu__label">分享</Menu.Label>
         <Menu.Item
           className="app-share-transfer-menu__share"
           leftSection={<IconLink className="app-share-transfer-menu__item-icon" size={16} />}

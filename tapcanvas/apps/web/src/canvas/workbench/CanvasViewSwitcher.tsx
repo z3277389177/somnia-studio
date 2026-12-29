@@ -11,7 +11,7 @@ export function CanvasViewSwitcher(): JSX.Element {
     <Tooltip className="tc-workspace-mode-tooltip" label={label} openDelay={180}>
       <ActionIcon className="tc-workspace-mode-switch" variant="subtle" size={32} aria-label={label}
         aria-pressed={view === 'workbench'}
-        onMouseEnter={() => { void import('./CanvasWorkbench') }}
+        onMouseEnter={() => { void import('./CanvasWorkbench').catch(() => undefined) }}
         onClick={() => setView(view === 'canvas' ? 'workbench' : 'canvas')}>
         {view === 'canvas'
           ? <IconLayoutDashboard className="tc-workspace-switch__icon" size={19} />

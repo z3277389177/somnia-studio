@@ -67,7 +67,6 @@ import TaskInboxPanel from './ui/TaskInboxPanel'
 import ExecutionPanel from './ui/ExecutionPanel'
 import ParamModal from './ui/ParamModal'
 import PreviewModal from './ui/PreviewModal'
-import { PublishModal } from './ui/PublishModal'
 import { LoginModal } from './auth/LoginModal'
 import TapshowDetailPage from './ui/TapshowDetailPage'
 import TapshowAuthorPage from './ui/TapshowAuthorPage'
@@ -282,7 +281,6 @@ function CanvasApp({
   const [refresh, setRefresh] = React.useState(0)
   const [featureTourOpen, setFeatureTourOpen] = React.useState(false)
   const [execLogOpen, setExecLogOpen] = React.useState(false)
-  const [publishModalOpen, setPublishModalOpen] = React.useState(false)
   const [canvasLoginModalOpen, setCanvasLoginModalOpen] = React.useState(false)
   const [execId, setExecId] = React.useState<string | null>(null)
   const pinnedWorkflowExecutionId = useRFStore(s => s.nodes.flatMap((node) => {
@@ -1845,13 +1843,6 @@ function CanvasApp({
               </Tooltip>
               <Button className="app-save-button" size="xs" onClick={doSave} disabled={!isDirty} loading={saving} data-tour="save-button">{$('保存')}</Button>
               <CanvasShareTransferMenu
-                onPublish={() => {
-                  if (!auth.token) {
-                    setCanvasLoginModalOpen(true)
-                    return
-                  }
-                  setPublishModalOpen(true)
-                }}
                 onCopyShareLink={handleCopyShareLink}
                 onExportCanvas={handleExportCanvas}
                 onImportCanvas={handleImportCanvas}
@@ -1961,18 +1952,6 @@ function CanvasApp({
         canEditProject={isAdmin || isProjectOwner}
         adminCapabilities={isAdmin}
         onClose={() => setHeaderAdminWorkbenchOpen(false)}
-      />
-      <PublishModal
-        opened={publishModalOpen}
-        onClose={() => setPublishModalOpen(false)}
-        projectId={currentProject?.id || null}
-        projectName={currentProject?.name || '未命名'}
-        ownerType={studioOwnerContext?.ownerType === 'project' || studioOwnerContext?.ownerType === 'chapter'
-          ? studioOwnerContext.ownerType
-          : currentProject?.id ? 'project' : null}
-        ownerId={studioOwnerContext?.ownerType === 'project' || studioOwnerContext?.ownerType === 'chapter'
-          ? studioOwnerContext.ownerId
-          : currentProject?.id ?? null}
       />
       <LoginModal
         opened={canvasLoginModalOpen}

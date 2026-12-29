@@ -56,6 +56,7 @@ describe("background worker deployment ownership", () => {
     expect(workflowWorker.indexOf(restoreCall)).toBeLessThan(
       workflowWorker.indexOf("const consumer = createRedisWorkflowNodeQueueConsumer"),
     );
+    expect(workflowWorker).toContain("createNodeWorkerEnv({ localExecutionDo: true })");
     expect(workflowWorker).toContain("acquireWorkflowRuntimeOwnership");
     expect(workflowWorker).toContain("handleWorkflowNodeJob(env, job)");
     expect(inprocessWorker).not.toContain("restorePersistedWorkflowState");

@@ -82,6 +82,33 @@ describe('applyAgentExecutionToolPolicy', () => {
     })
   })
 
+	it('admits workflow-agent local retrieval tools without remote definitions', () => {
+		const localWorkflowTools = [
+			'skill_search',
+			'skill_candidates_page',
+			'retrieval_rank',
+			'Skill',
+			'knowledge_search',
+			'knowledge_candidates_page',
+			'knowledge_read',
+			'tapcanvas_execution_node_runs_get',
+			'prompt_example_search',
+			'prompt_example_read',
+		]
+		expect(applyAgentExecutionToolPolicy({
+			policy: {
+				mode: 'restricted',
+				allowedTools: localWorkflowTools,
+			},
+			remoteTools: [{ name: 'tapcanvas_execution_node_runs_get', description: 'read node runs' }],
+		})).toEqual({
+			remoteTools: [{ name: 'tapcanvas_execution_node_runs_get', description: 'read node runs' }],
+			remoteToolCatalog: [],
+			allowedTools: localWorkflowTools,
+			mode: 'restricted',
+		})
+	})
+
 	it('admits the complete agents-cli local prompt-example retrieval protocol without remote definitions', () => {
 		expect(applyAgentExecutionToolPolicy({
 			policy: {

@@ -64,6 +64,100 @@ test("refuses to manufacture success for an executable delivery from response te
   assert.equal(closure.runOutcome.reason, "delivery_verification_missing");
 });
 
+test("verifies a response that reports unresolved blockers blocking an artifact delivery", () => {
+  const blockedContract = {
+    version: 2,
+    contractHash: "sha256:blocked-artifact",
+    delivery: {
+      mode: "async_artifact",
+      mediaType: "video",
+      kind: "video_nodes",
+      output: "创建可手动生成的视频节点",
+    },
+    must: [{ id: "only_video_nodes", statement: "只创建可手动生成的视频节点" }],
+    unresolved: ["偏好模型不在本轮实时目录中"],
+  };
+  const closure = buildHarnessDeliveryClosure({
+    turnContext: { logicalTaskId: "turn-blocked", userIntentContract: blockedContract },
+    deliveryReport: {
+      expectedDelivery: blockedContract,
+      taskSummary: {},
+      requirementIds: ["only_video_nodes"],
+      successCriteria: ["只创建可手动生成的视频节点"],
+      rationale: "Reported the blocking conflict without executing side effects.",
+    },
+    text: "无法提交：账号偏好模型不在实时目录中，请确认目录内规格。",
+    harnessCompleted: true,
+    exitedAt: "2026-08-31T04:00:00.000Z",
+  });
+
+  assert.equal(closure.succeeded, true);
+  assert.deepEqual(closure.runOutcome, {
+    version: 1,
+    terminal: true,
+    status: "succeeded",
+    reason: "delivery_verified",
+  });
+  const terminalDelivery = closure.runtime.terminalDelivery as Record<string, unknown>;
+  assert.equal((terminalDelivery.expectedDelivery as Record<string, unknown>).contractHash, "sha256:blocked-artifact");
+  const verification = terminalDelivery.deliveryVerification as Record<string, unknown>;
+  assert.equal(verification.status, "satisfied");
+  assert.match(JSON.stringify(verification.criteria), /unresolved blockers/u);
+});
+
+test("still requires a verified report for an unresolved blocker response", () => {
+  const blockedContract = {
+    version: 2,
+    contractHash: "sha256:blocked-artifact",
+    delivery: {
+      mode: "async_artifact",
+      mediaType: "video",
+      kind: "video_nodes",
+      output: "创建可手动生成的视频节点",
+    },
+    must: [{ id: "only_video_nodes", statement: "只创建可手动生成的视频节点" }],
+    unresolved: ["偏好模型不在本轮实时目录中"],
+  };
+  const closure = buildHarnessDeliveryClosure({
+    turnContext: { logicalTaskId: "turn-blocked-no-report", userIntentContract: blockedContract },
+    text: "无法提交：账号偏好模型不在实时目录中，请确认目录内规格。",
+    harnessCompleted: true,
+  });
+
+  assert.equal(closure.succeeded, false);
+  assert.equal(closure.runOutcome.reason, "delivery_verification_missing");
+});
+
+test("does not verify an artifact delivery from prose when no blockers are recorded", () => {
+  const contract = {
+    version: 2,
+    contractHash: "sha256:unblocked-artifact",
+    delivery: {
+      mode: "async_artifact",
+      mediaType: "video",
+      kind: "video_nodes",
+      output: "创建可手动生成的视频节点",
+    },
+    must: [{ id: "only_video_nodes", statement: "只创建可手动生成的视频节点" }],
+    unresolved: [],
+  };
+  const closure = buildHarnessDeliveryClosure({
+    turnContext: { logicalTaskId: "turn-unblocked-artifact", userIntentContract: contract },
+    deliveryReport: {
+      expectedDelivery: contract,
+      taskSummary: {},
+      requirementIds: ["only_video_nodes"],
+      successCriteria: ["只创建可手动生成的视频节点"],
+      rationale: "Claimed response delivery.",
+    },
+    text: "我已经创建好了视频节点。",
+    harnessCompleted: true,
+  });
+
+  assert.equal(closure.succeeded, false);
+  assert.equal(closure.runOutcome.reason, "delivery_verification_missing");
+});
+
 test("projects an incomplete Harness turn as an explicit failed physical exit", () => {
   const closure = buildHarnessDeliveryClosure({
     turnContext: { logicalTaskId: "turn-3" },

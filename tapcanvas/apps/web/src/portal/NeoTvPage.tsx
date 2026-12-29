@@ -4,7 +4,6 @@ import {
   IconArrowUp,
   IconBuildingStore,
   IconPlayerPlay,
-  IconPlus,
   IconSearch,
   IconSend,
   IconX,
@@ -30,7 +29,6 @@ import { NeoTvViewer } from './NeoTvViewer'
 import { buildNeoTvSkillRows, hasSkillImage } from './neoTvSkillOptions'
 import { PortalHeader } from './PortalHeader'
 import { PortalFooter } from './PortalFooter'
-import { VideoPublishFlow } from './VideoPublishFlow'
 import { useNeoTvData } from './useNeoTvData'
 import { useProjectDirectory } from './useProjectDirectory'
 import { useProjectManagementActions } from './useProjectManagementActions'
@@ -94,7 +92,6 @@ export default function NeoTvPage(): JSX.Element {
   const [previewAssetId, setPreviewAssetId] = React.useState<string | null>(readViewerAssetId)
   const [favoriteBusyIds, setFavoriteBusyIds] = React.useState<Set<string>>(() => new Set())
   const [loginOpen, setLoginOpen] = React.useState(false)
-  const [publishOpen, setPublishOpen] = React.useState(false)
   const [showBackToTop, setShowBackToTop] = React.useState(false)
   const {
     projects,
@@ -111,9 +108,6 @@ export default function NeoTvPage(): JSX.Element {
     videosLoading,
     videosError,
     updateVideoFavorite,
-    shortFilms,
-    shortFilmsLoading,
-    shortFilmsError,
     createProject: createStoredProject,
     registerProject,
     unregisterProject,
@@ -546,19 +540,6 @@ export default function NeoTvPage(): JSX.Element {
                   <IconSearch className="neo-tv-feed__search-icon" size={18} />
                 </span>
               </label>
-              <button
-                className="neo-tv-feed__publish"
-                type="button"
-                aria-haspopup="dialog"
-                aria-expanded={publishOpen}
-                onClick={(event) => {
-                  event.stopPropagation()
-                  requireLogin(() => setPublishOpen(true))
-                }}
-              >
-                <IconPlus className="neo-tv-feed__publish-icon" size={17} />
-                发布作品
-              </button>
             </div>
           </div>
 
@@ -608,15 +589,6 @@ export default function NeoTvPage(): JSX.Element {
         </button>
       ) : null}
 
-      <VideoPublishFlow
-        projects={projects}
-        projectCovers={projectCovers}
-        shortFilms={shortFilms}
-        shortFilmsLoading={shortFilmsLoading}
-        shortFilmsError={shortFilmsError}
-        opened={publishOpen}
-        onClose={() => setPublishOpen(false)}
-      />
       <LoginModal opened={loginOpen} onClose={() => setLoginOpen(false)} />
       <ProjectRenameModal
         project={projectActions.renameTarget}

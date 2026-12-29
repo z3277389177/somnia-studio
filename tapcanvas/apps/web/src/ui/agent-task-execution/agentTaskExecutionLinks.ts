@@ -11,8 +11,6 @@ export type AgentCanvasDeepLink = AgentObservabilityScope & {
   openExecutionWorkbench: boolean
 }
 
-const DEFAULT_OBSERVABILITY_URL = 'http://127.0.0.1:8798/'
-
 function appendNonEmpty(search: URLSearchParams, key: string, value: string | null | undefined): void {
   const normalized = typeof value === 'string' ? value.trim() : ''
   if (normalized) search.set(key, normalized)
@@ -25,7 +23,8 @@ export function buildAgentObservabilityUrl(
     canvasBaseUrl?: string | null
   },
 ): string {
-  const configuredDashboardUrl = options?.dashboardUrl?.trim() || DEFAULT_OBSERVABILITY_URL
+  const configuredDashboardUrl = options?.dashboardUrl?.trim() || resolveAgentObservabilityDashboardUrl()
+  if (!configuredDashboardUrl) return ''
   const url = new URL(configuredDashboardUrl)
   url.searchParams.set('view', 'traces')
   appendNonEmpty(url.searchParams, 'traceId', scope.traceId)
@@ -56,8 +55,7 @@ export function readAgentCanvasDeepLink(search: string): AgentCanvasDeepLink {
 }
 
 export function resolveAgentObservabilityDashboardUrl(): string {
-  const configured = typeof import.meta.env.VITE_AGENT_EVAL_DASHBOARD_URL === 'string'
+  return typeof import.meta.env.VITE_AGENT_EVAL_DASHBOARD_URL === 'string'
     ? import.meta.env.VITE_AGENT_EVAL_DASHBOARD_URL.trim()
     : ''
-  return configured || DEFAULT_OBSERVABILITY_URL
 }
