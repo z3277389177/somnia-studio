@@ -11183,6 +11183,24 @@ body {
   letter-spacing: 0;
 }
 
+.tc-share-conversation__content--markdown {
+  white-space: normal;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.tc-share-conversation__content--markdown .tc-ai-chat-markdown__paragraph,
+.tc-share-conversation__content--markdown .tc-ai-chat-markdown__list,
+.tc-share-conversation__content--markdown .tc-ai-chat-markdown__blockquote,
+.tc-share-conversation__content--markdown .tc-ai-chat-markdown__pre,
+.tc-share-conversation__content--markdown .tc-ai-chat-markdown__table-scroll {
+  margin-bottom: 0.65rem;
+}
+
+.tc-share-conversation__content--markdown .tc-ai-chat-markdown__heading {
+  margin-bottom: 0.5rem;
+}
+
 .tc-share-conversation__assets {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
