@@ -42,8 +42,8 @@ function makeApp() {
 
 // 生产调用方传 c.env.DB（惯例同 requestTrace.ts / stats.routes.ts）；单测经
 // fetch 第二参注入最小 env，避免裸 request() 下 c.env 为 undefined。
-function req(path: string): Promise<Response> {
-	return makeApp().fetch(new Request(`http://localhost${path}`), { DB: {} } as unknown as AppEnv["Bindings"]);
+async function req(path: string): Promise<Response> {
+	return await makeApp().fetch(new Request(`http://localhost${path}`), { DB: {} } as unknown as AppEnv["Bindings"]);
 }
 
 const VALID_ROW = {

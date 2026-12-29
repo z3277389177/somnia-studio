@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 
 import type { AppContext } from "../types";
 import { AppError, honoErrorHandler } from "./error";
@@ -117,8 +117,8 @@ function makeErrorContext(requestId: string | undefined) {
 }
 
 describe("EXP-84 P0-1 app_error 日志与响应体 requestId", () => {
-	let warnSpy: ReturnType<typeof vi.spyOn>;
-	let errorSpy: ReturnType<typeof vi.spyOn>;
+	let warnSpy: MockInstance<Parameters<typeof console.warn>, void>;
+	let errorSpy: MockInstance<Parameters<typeof console.error>, void>;
 
 	beforeEach(() => {
 		warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});

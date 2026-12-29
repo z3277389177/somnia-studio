@@ -10,7 +10,7 @@ import { muse2apiFetch, muse2apiHeader } from "./muse2apiRequest";
 // ---------------------------------------------------------------------------
 
 const state = vi.hoisted(() => ({
-	delegate: vi.fn(async () => new Response(null, { status: 200 })),
+	delegate: vi.fn(async (..._args: unknown[]) => new Response(null, { status: 200 })),
 }));
 
 vi.mock("./httpDebugLog", () => ({
