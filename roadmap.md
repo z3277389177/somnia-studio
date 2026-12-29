@@ -249,3 +249,18 @@
 - [x] 受影响前后端单测、类型检查与构建验证
 - [x] 合入本地 `dev`、重启 `tapcanvas-api` 并完成实机截图验收
 - [ ] 发布到公开仓库
+
+
+## 画布 AI 对话 provider 错误、代理兜底与全对话入口排查（CESH-73）
+
+规格见 `spec.md`「画布 AI 对话 provider 错误、代理兜底与全对话入口排查（CESH-73）」。
+
+- [x] `muse2api` 代理兜底（账号 → 环境变量 → 系统代理）、脱敏代理日志与 Rust worker 错误日志
+- [x] 区分池内无启用账号与账号均在冷却/繁忙；`/v1/chat/completions` 首 token 前失败返回 HTTP 错误而非空 200 流
+- [x] Hono Harness 工具请求启用 `X-Muse2api-Tool-Protocol`，修复 `delivery_verification_missing`
+- [x] agents-bridge / hono-api / web 失败文案中文化与脱敏请求 ID；清理失败终态运行中占位残留
+- [x] 修复个人团队 sentinel 误请求团队素材接口导致的 403
+- [x] Python / agents-cli / hono / web 相关单测与类型检查、构建通过
+- [x] 合入本地 `dev`，重启 `muse2api`/Rust worker/`tapcanvas-api`/`agents-bridge` 并完成全部对话入口实机验收
+- [ ] 处理 `e4cc5224e572` 上游解除关联账号（重新关联或停用）
+- [ ] 发布到公开仓库

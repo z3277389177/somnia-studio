@@ -655,3 +655,44 @@ git revert <模块提交 SHA>
 - **放开支付硬限制**：移除 `paymentStatus` 与恢复收款接口中的 `ZPAY_CONTROLLED_ACCEPTANCE=passed` / `CONTROLLED_ACCEPTANCE_REQUIRED` 硬阻塞，改由管理端 G08 渠道总开关 + 全局/渠道停收开关与唯一管理员身份校验控制；保留防误扣保护：未配置 ZPAY `pid`/`key` 时保持关闭并在 `POST /billing/orders` 与支付尝试返回清晰提示，不向外部发无效请求。
 - **定价页完整展示**：`BillingOrdersView` 只要后端返回在售商品就完整渲染积分包与周期会员卡片（价格、积分/赠分、有效期/周期、权益、支付方式）；在线支付未开通时仅禁用购买按钮并显示「在线支付未开启」，无商品时才显示「在线充值暂未开放」占位。
 - **文档与测试**：同步更新 `docs/QUICKSTART.md`、`README.md`、`settings.test.ts`、`commercial.integration.test.ts` 与 `BillingOrdersView.test.tsx`。
+
+---
+
+## 画布 AI 对话 provider 错误、代理兜底与全对话入口排查（CESH-73）
+
+修复画布右侧「AI 对话」发送长篇小说请求时的 `deepseek_harness_provider_error`、号池错误语义与失败态残留，并逐一实测全部对话入口；未 `git push`。
+
+### 根因与流程断点
+- **Rust worker 缺少全局代理兜底**：账号未配置代理时，Python 的 `/api/session`、`/api/hatch/token` 经环境/系统代理（本机 Clash `127.0.0.1:7890`）返回 200，但 `rust_bridge` 只透传账号级 `client.proxy`（本机 2 个号均为 `None`），Rust worker 直连 `hatch.metaaivm.com:443` 被重置或 20s 超时；两个账号很快累计 `consecutive_failures=2` 进入熔断，随后请求被误报为 `No available accounts, import cookies first`。
+- **流式首错伪装 200**：账号/上游连接在首 token 前失败时，`/v1/chat/completions` 仍先返回 HTTP 200 SSE，诱导上游 Harness 继续重试；且日志未记录 Rust worker 的 `error_kind`/`message`。
+- **Harness 工具协议未启用**：Hono `/agents/llm/v1/chat/completions` 转发工具定义时未向 muse2api 传 `X-Muse2api-Tool-Protocol: 1`，`muse-spark` 不会调用 `report_delivery`/`record_user_intent`，修复代理后仍会以 `delivery_verification_missing` 失败。
+- **失败态文案与状态残留**：用户端直接展示 `deepseek_harness_provider_error` 以及上游号池/代理原文；失败终态可能出现「执行失败」徽标与「小 T 正在执行当前回合」同时显示（既有终态路径缺少 `logicalTaskStatus`，旧 active 快照投影会覆盖已失败气泡）。
+- **`403 not_team_member`**：与画布对话上下文无关；前端把 `personal` 个人团队 sentinel（及 `personal_<uid>`）直接传给 `/materials/team-assets`、`/materials/folders` 的团队素材接口，后端按协作团队校验成员身份返回 403。
+
+### 改动
+- **muse2api 代理与错误**：`proxy.py` 新增 `resolve_effective_proxy`（账号代理严格优先，其次 `MUSE2API_PROXY` → `HTTPS_PROXY`/`https_proxy`/`HTTP_PROXY`/`http_proxy`/`ALL_PROXY`/`all_proxy` → `urllib.request.getproxies()` 系统代理 → 直连），`app._bind_account_proxy`/`engine._resolve_proxy` 与 `rust_bridge`（chat/generate/delete session）统一透传；启动与每请求日志输出脱敏代理模式（`proxy=system:http://127.0.0.1:7890` 等，无用户名密码），Rust worker 失败记录 `error_kind`/`message` 并脱敏 URL 凭据。号池错误区分 `No enabled accounts, import cookies first` 与 `All accounts are temporarily busy or cooling down, retry later`。`/v1/chat/completions` 流式路径在首个真实帧前预取，首 token 前失败改返真实 HTTP 错误（401/502），流中失败仍保留 SSE error 帧。
+- **Harness 工具协议**：Hono LLM 代理在请求体带 `tools` 时追加 `X-Muse2api-Tool-Protocol: 1`；纯文本无工具请求保持原样。
+- **失败文案与状态机**：agents-cli `chat-lifecycle.ts`、hono 状态/流错误与 web（`replyDisposition.ts`、`chatTurnRecovery.ts`、`agentsStreamError.ts`、`AiChatDialog.tsx`）统一把 `deepseek_harness_provider_error`、`delivery_verification_missing`、号池/代理/额度/超时错误映射为中文提示并保留脱敏请求 ID（如 `public-chat-turn:14da1fd2…7d0952`）。失败/取消终态清理运行中占位、补全 `logicalTaskStatus`，恢复投影不再覆盖已失败气泡，渲染层对失败态禁用 thinking 占位。
+- **个人团队素材**：新增 `resolveCollaborativeTeamId`，`MaterialLibraryPanel`、`StyleMaterialLibraryTab`、`StyleImagePickerModal` 不再把 `personal`/`personal_*` 当作协作团队请求团队素材接口。
+
+### 验证记录
+- Python：新增 `test_proxy_fallback.py` 10 passed（代理解析优先级、凭据脱敏、账号绑定、号池文案、流式首错/中段错）；`test_anthropic_messages` 14 passed、`test_account_breaker` 6、`test_noise_client` 13、`test_agent_compat` 5、`test_estimated_usage` 7、`test_thread_cache` 8、`test_chat_vision` 15、`test_mcp_server` 7、`test_multimodal_chat_files` 4、`test_runtime_settings` 1 全通过（`test_structured_output_protocol` 7 passed / 1 pre-existing 失败因 venv 缺 `httpx`）。
+- agents-cli：`chat-lifecycle.test.js` 6 passed；构建成功。Hono：`agents-llm-proxy.tool-protocol.test.ts` 2、`public-chat-failure-message.test.ts` 3、`public-agents-chat.test.ts` 75 全通过；`pnpm --filter @tapcanvas/api build` 通过（存量类型错误 131 条，无新增）。Web：`replyDisposition.test.ts`(9)、`chatTurnRecovery.test.ts`(25)、`agentsStreamError.test.ts`(5) 共 39 passed；`tsc --noEmit` 0 错误。
+- 本机实测（重启后 PID：muse2api `15091`、Rust worker `15100`、tapcanvas-api `13879`、agents-bridge `12840`、web `98627`、admin-web `98641`，均用户级 `TMPDIR`，`proxy=system:http://127.0.0.1:7890`）：
+
+| 入口 | 结果 |
+| --- | --- |
+| `muse2api /v1/chat/completions` 非流式（短文本） | 200，25.45s，真实回复「收到」 |
+| `muse2api /v1/chat/completions` 流式（短文本） | 200，首 token 10.7s / 全程 12.04s，真实回复「收到」 |
+| `muse2api /v1/chat/completions` 流式（6028 字 / 17.6KB 长文本） | 200，首 token 3.09s / 全程 7.63s，真实回复「已读」；无截断 |
+| `:8788 /agents/llm/v1/chat/completions` 非流式 | 200，7.11s，`收到` |
+| `:8788 /agents/llm/v1/auxiliary/chat/completions` | 200，7.0s，`测试对话` |
+| `:8788 /public/chat` | 404（该旧路由不存在） |
+| `:8788 /public/agents/chat` + `/status`（Harness 完整回合） | 200，20.6s，`logicalTaskState=succeeded` / `delivery_verified`，真实中文回复，状态 `finalResponse` 落库 |
+| 用户端首页创作对话（Playwright 1440×900） | 8.58s，真实回复「收到」，无失败态 |
+| 画布右侧 AI 对话 `AiChatDialog`（2963 字小说设定，Playwright 1440×900） | 29.7s，`执行完成 · 1 次调用`，真实中文角色/世界观/分镜回复；无 `deepseek_harness`、无「执行失败」、无「小 T 正在执行当前回合」残留；截图 `fix-05-studio-chat-ok.png` |
+| 画布导演台 `DirectorDeskFrame` AI 面板（Playwright 1440×900） | 13.26s，`report_delivery` succeeded，真实回复「收到」，状态「任务完成」 |
+| 素材团队接口 403 | 修复后本机日志未再出现新的 `not_team_member`；个人态不再请求团队素材接口 |
+
+- **账号状态**：本机 2 个 Muse 账号失败计数已通过管理接口重置为 0（cooldown 清零）。`e4cc5224e572` 为既有上游已解除关联账号（`vm_state=DISABLED`，Rust WS 握手 502），请求仍会先尝试它再自动 failover 到 `5f9c030c8b35`；本次所有实测对话均 100% 返回真实内容，但 `e4cc5224e572` 需重新关联或在号池停用才能消除每次重连延迟。
+- **边界**：未 `git push`；未改动 `.env`/Cookie/数据库以外的敏感内容；日志与报告中不打印代理凭据、API Key 或 Cookie。
