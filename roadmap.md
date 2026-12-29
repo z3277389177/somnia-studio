@@ -346,3 +346,15 @@
 - [x] 局部单测 225 项、`tsc --noEmit` 与 `vite build --mode production` 通过
 - [x] 合入本地 `dev`、重启 `tapcanvas-web` 并完成 Playwright 桌面/移动端实机验收
 - [ ] 发布到公开仓库
+
+## Multica 本地托管环境配置与用户端持久预览（CESH-90）
+
+规格见 `spec.md`「Multica 本地托管环境配置与用户端持久预览（CESH-90）」。
+
+- [x] 新增仓库根目录 `.multica/environments.toml`（`app` 用户端全栈 / `admin` 商业化管理端，TTL 24h）
+- [x] 新增 `scripts/multica-env.sh`：按 `MULTICA_PORT` 派生端口，同进程组前台保活，不调用 `spawn_detached` / `setsid` / `nohup`
+- [x] `workflow-runtime-worker` 保持本地 `localExecutionDo`，复用本机 PostgreSQL / Redis / muse2api，不停止共享服务
+- [x] worktree 缺少 `node_modules` / `.env` / `dist` 时回退主检出依赖，缺失时按需安装构建，日志不打印密钥
+- [x] `admin-web` Vite 代理支持 `VITE_API_PROXY_TARGET` 环境变量覆盖
+- [x] 合入本地 `dev`，`multica env start app` 实测就绪并保持在线
+- [ ] 发布到公开仓库

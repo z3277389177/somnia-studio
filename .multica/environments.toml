@@ -1,0 +1,13 @@
+[environments.app]
+label = "Somnia 用户端全栈"
+start = "bash scripts/multica-env.sh app"
+url = "http://localhost:$MULTICA_PORT"
+ready = "http://localhost:$MULTICA_PORT"
+ttl = "24h"
+
+[environments.admin]
+label = "Somnia 商业化管理端"
+start = "bash scripts/multica-env.sh admin"
+url = "http://localhost:$MULTICA_PORT"
+ready = "http://localhost:$MULTICA_PORT"
+ttl = "24h"

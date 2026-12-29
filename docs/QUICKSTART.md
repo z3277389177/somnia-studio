@@ -157,6 +157,19 @@ cd ../../..
 
 > 生产环境反向代理需要把 `/api`、`/public`、`/assets/local`、`/assets/muse` 同源转发到 8788，并保留 Host / 来源校验所需的头。
 
+### 5.4 Multica 托管预览（跨回合保活）
+
+仓库根目录提供 `.multica/environments.toml`，在 Multica 任务里可直接启动由 daemon 托管的预览环境（任务结束后继续在线，TTL 24h）：
+
+```bash
+multica env start app     # 用户端全栈：web / API / Bridge / workflow / async-image / inprocess workers
+multica env start admin   # 独立管理端（默认代理本机 127.0.0.1:8788，可用 SOMNIA_ADMIN_API_TARGET 覆盖）
+multica env list          # 查看在线环境与日志路径
+multica env stop app      # 停止
+```
+
+端口从 `MULTICA_PORT` 派生（web=`MULTICA_PORT`、API=`+1`、Bridge=`+2`、workflow 控制端口=`+3`），复用本机已在线的 PostgreSQL `:5432`、Redis `:6379` 与 muse2api `:18610`，不会停止这些共享服务。独立 worktree 缺少 gitignored 的 `node_modules` / `.env` / `dist` 时，`scripts/multica-env.sh` 自动回退到同一仓库主检出的依赖与构建产物；缺失时按需 `pnpm install` / `pnpm build`；不会打印任何 `.env` 或密钥内容。
+
 ---
 
 ## 6. 常见报错排查

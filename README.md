@@ -35,6 +35,8 @@ scripts/docker-deploy.sh down        # 停止（保留数据卷）
 ./stop.sh     # 停止全部服务
 ```
 
+在 Multica 任务中也可用仓库根目录的 `.multica/environments.toml` 启动跨回合持久预览：`multica env start app`（用户端全栈，`/api` 代理指向同环境 API，复用本机 PostgreSQL `:5432`、Redis `:6379` 与 muse2api `:18610`）或 `multica env start admin`（商业化管理端）；`multica env stop app` 停止。端口由 `MULTICA_PORT` 派生，worktree 缺少 `node_modules` / `.env` 时自动回退到主检出依赖。
+
 启动前在 `admin-web/` 执行 `pnpm install --frozen-lockfile`。在本地 `tapcanvas/apps/hono-api/.env` 中配置 `MUSE2API_BASE_URL` 和 `MUSE2API_API_KEY`，密钥使用 Muse 服务端 `MUSE2API_KEY` 的配置值；管理面另配 `MUSE2API_ADMIN_KEY`（见下文「muse2api 双 Key 管理面」）。管理端默认通过 Vite 的同源 `/api` 代理访问 Hono。管理端直连 Hono 时，用 `CORS_ALLOWED_ORIGINS` 列出实际启用的管理端来源。
 
 用户端为 `http://localhost:5175`，独立管理端为 `http://localhost:5176`。hono-api 的对话、生图、生视频与模型目录均直连号池，模型启停与积分定价在管理端「模型与定价」中维护，号池账号与接入 Key 在管理端「号池与告警」「服务接入 / Key 管理」中维护。
