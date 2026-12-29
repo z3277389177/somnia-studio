@@ -27,12 +27,6 @@ setGlobalDispatcher(new Agent({
 
 loadLocalEnvFiles();
 
-// Shared .env files point API processes at WORKFLOW_RUNTIME_REMOTE_BASE_URL so
-// they can reach this worker's control server. The worker itself is the single
-// ExecutionDO owner; honoring that URL here would make its control server proxy
-// requests back into itself until local sockets are exhausted.
-delete process.env.WORKFLOW_RUNTIME_REMOTE_BASE_URL;
-
 export const DEFAULT_WORKFLOW_RUNTIME_READY_FILE = "/tmp/tapcanvas-workflow-runtime-ready.json";
 
 function readConcurrency(): number {
@@ -60,7 +54,11 @@ async function main(): Promise<void> {
 	).trim() || DEFAULT_WORKFLOW_RUNTIME_READY_FILE;
 	fs.rmSync(readyFile, { force: true });
 
-	const env = await createNodeWorkerEnv() as WorkerEnv & Readonly<{
+	// Shared .env files point API processes at WORKFLOW_RUNTIME_REMOTE_BASE_URL so
+	// they can reach this worker's control server. The worker itself is the single
+	// ExecutionDO owner; honoring that URL here would make its control server proxy
+	// requests back into itself until local sockets are exhausted.
+	const env = await createNodeWorkerEnv({ localExecutionDo: true }) as WorkerEnv & Readonly<{
 		WORKFLOW_NODE_QUEUE_CLOSE?: () => Promise<void>;
 	}>;
 	const refreshRuntimeSettings = createWorkerSettingsRefresher(env);
