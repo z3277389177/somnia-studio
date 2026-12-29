@@ -1,3 +1,4 @@
+import { preparedMediaArgs } from "./prepared-media-args";
 import { bindWorkflowUserIntentToTrigger } from "../execution/execution.workflow-user-intent";
 import { createRoute, z } from "@hono/zod-openapi";
 import {
@@ -4925,7 +4926,7 @@ export function registerPublicAgentsToolBridgeRoutes(publicApiRouter: OpenAPIHon
         devBypass,
         flowId,
         row,
-        bodyArgs: imageGenerateArgs,
+        bodyArgs: await preparedMediaArgs(c.env.DB, requestUserId, mapFlowRowToDto(row).data, imageGenerateArgs, "image"),
         ...(chapterCanvasId ? { chapterId: chapterCanvasId } : {}),
         ...(body.toolCallId ? { toolCallId: body.toolCallId } : {}),
       });
@@ -4962,7 +4963,7 @@ export function registerPublicAgentsToolBridgeRoutes(publicApiRouter: OpenAPIHon
         devBypass,
         flowId,
         row,
-        bodyArgs: body.args,
+        bodyArgs: await preparedMediaArgs(c.env.DB, requestUserId, mapFlowRowToDto(row).data, body.args, "video"),
         ...(chapterCanvasId ? { chapterId: chapterCanvasId } : {}),
       });
       return c.json(

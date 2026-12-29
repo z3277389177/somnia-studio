@@ -1,3 +1,4 @@
+import { authorizedImageRetryUrl } from "./workflow-prepared-video-image-retry";
 import { projectCanvasMembership } from "@tapcanvas/workflow-kernel-protocol";
 import type { AppContext } from "../../types";
 import { AppError } from "../../middleware/error";
@@ -189,13 +190,14 @@ function resolveNodeImageReference(
   row: FlowRow,
   nodeId: string,
 ): ResolvedExecutionImageReference | null {
-  const node = readFlowNodes(row).find(
+  const nodes = readFlowNodes(row);
+  const node = nodes.find(
     (item) => readTrimmedString(item.id) === nodeId,
   );
   if (!node) return null;
   const data = readRecord(node.data) ?? {};
   const kind = readTrimmedString(data.kind).toLowerCase();
-  const image =
+  let image =
     readFirstImageResult(data) ||
     (kind.includes("image")
       ? readImageResultCandidate({
@@ -205,6 +207,12 @@ function resolveNodeImageReference(
           name: data.label,
         })
       : null);
+  // 旧连线仍指向规划卡。只接纳沿同一失败任务授权链找到的唯一成功回执，保留原句柄顺序。
+  if (!image && data.workflowExecutionFamilyId && (data.status === "error" || data.status === "failed")) {
+    const candidates = nodes.map(item => ({ id: readTrimmedString(item.id), data: readRecord(item.data) ?? {} }));
+    const url = authorizedImageRetryUrl(nodeId, candidates);
+    if (url) image = candidates.map(item => readFirstImageResult(item.data)).find(result => result?.url === url) ?? null;
+  }
   if (!image) return null;
   const assetId = image.assetId || readTrimmedString(data.assetId) || null;
   const assetRefId =

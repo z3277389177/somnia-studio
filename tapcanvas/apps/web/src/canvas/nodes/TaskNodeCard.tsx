@@ -1,3 +1,4 @@
+import { imagePreviewOrigin } from './taskNode/imagePreviewOrigin'
 import React from 'react'
 import { Position, type NodeProps } from '@xyflow/react'
 import { IconMusic, IconDownload } from '@tabler/icons-react'
@@ -574,7 +575,7 @@ export const TaskNodeSkeleton = React.forwardRef<HTMLDivElement, { id: string; d
                   ownerSurface="task-node-skeleton"
                   ownerRequestKey={`task-node-skeleton:${id}`}
                   requestedSize={{ width: shellImageWidth }}
-                  crossOrigin="anonymous"
+                  crossOrigin={imagePreviewOrigin(thumbUrl)}
                   draggable={false}
                   decoding="async"
                   referrerPolicy="no-referrer"
