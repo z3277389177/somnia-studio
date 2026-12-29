@@ -751,3 +751,30 @@ git revert <模块提交 SHA>
 - `tsc --noEmit` 0 错误；`vite build --mode production` 通过。
 - 合入本地 `dev` 后验证运行中的 `:5175` 页面画布顶栏无发布入口、控制台无报错。
 - **边界**：未改 `src/billing/`、`src/canvas/workbench/`、`AiChatDialog.tsx`、`hono-api/`、`muse2api/`；未 `git push`。
+
+---
+
+## 章节画布流水线加载、双 500 与工作流卡死修复（CESH-88）
+
+修复章节画布（`/projects/:projectId/chapters/:chapterId/canvas`）三处联动故障：流水线动态加载失败、执行状态同步与 AI 执行诊断双 500、工作流提交后长期停在 `queued / 等待执行`。
+
+### 根因
+- **共享主因（端口耗尽）**：`workflow-runtime-worker` 读取了共享 `.env` 中给 API 进程使用的 `WORKFLOW_RUNTIME_REMOTE_BASE_URL`，控制面把请求代理回自身形成递归，进程累积约 1.9 万条 ESTABLISHED 连接并耗尽本机临时端口；导致 Vite 代理请求 `EADDRNOTAVAIL`、Hono 查库 Prisma `P1001`（`/executions/:id/family` 与 `/agents/diagnostics` 偶发 500），以及浏览器动态 `import('./CanvasWorkbench')` 拉取失败。
+- **工作流节点策略**：`agents-bridge-tool-policy.ts` 的本机可限制工具白名单缺少 `skill_candidates_page`、`retrieval_rank`、`knowledge_candidates_page`，工作流 `chapter-sequence-agent` 启动即被拒绝。
+- **交付校验误报**：冻结意图契约声明 `unresolved` 阻塞项且交付模式为 `async_artifact / state_change` 时，模型无法执行副作用、以 response 自检说明冲突；原校验仅接受 `delivery.mode === "response"` 且 `unresolved` 为空的冻结契约，误报 `delivery_verification_missing`。
+- **前端噪音**：画布固定执行卡片每 2 秒固定轮询，单次失败即弹出错误 toast，且成功后清空去重键导致抖动时反复提示。
+
+### 改动
+- **工作流运行时**：`createNodeWorkerEnv` 增加 `localExecutionDo` 选项，`workflow-runtime-worker` 显式固定进程内 `ExecutionDO` 命名空间，直线修复控制面自代理递归；补齐 `agents-bridge-tool-policy` 本机检索工具白名单与拓扑 / 策略单测。
+- **交付校验**：`agents-cli` `delivery-contract.ts` 新增「冻结契约存在 unresolved 阻塞项」的 response 交付校验分支（仍要求 `report_delivery` 自检且逐字绑定最终正文），同步更新系统提示词与 `delivery-contract.test.ts`（含无自检仍失败、无阻塞项的产物交付不得冒充成功）。
+- **前端同步**：`usePinnedWorkflowExecutionProjection` 改为基于 `resolveWorkflowExecutionSyncPollIntervalMs` 的指数退避轮询，连续失败 3 次才提示且同一执行同一错误只提示一次；流水线预取动态导入静默吸收失败，不产生未处理拒绝。
+- **AI 执行台**：移除失效的 `8798` 默认诊断外链、`完整诊断` 按钮与过时文案；未配置 `VITE_AGENT_EVAL_DASHBOARD_URL` 时不再伪造端口链接。
+
+### 验收标准
+- [x] 流水线切换 `.tc-workbench` 正常渲染，无 `流水线加载失败` / 动态导入报错。
+- [x] 打开「AI 执行台 · 当前章节」正常加载，`/agents/diagnostics` 200，无 500 与 `8798` 文案。
+- [x] 章节画布 `/executions/:id/family` 200，右侧 AI 对话无 `执行状态同步失败` 红框。
+- [x] `workflow-runtime-worker` 正常消费队列，工作流不再停 `queued`，节点推进至执行阶段。
+- [x] 交付校验单测、受影响后端 / 前端单测、`hono-api pnpm build`、`web tsc --noEmit` + `vite build --mode production` 通过。
+- [x] 合入本地 `dev`，仅重启受影响服务（`tapcanvas-api`、`agents-bridge`、`workflow-runtime-worker`、`tapcanvas-web`），Playwright 1440×900 实机截图验收。
+- **边界**：未 `git push`；未改 `src/billing/`、`PortalAccountMenu.tsx`、`PublishModal.tsx`、`AiChatDialog` 视觉与 `muse2api/`；未泄露密钥 / Cookie / 数据库。

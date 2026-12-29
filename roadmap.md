@@ -295,3 +295,15 @@
 - [x] 受影响单测、`tsc --noEmit` 与 `vite build --mode production` 通过
 - [x] 合入本地 `dev` 并验证 `:5175` 画布顶栏无发布入口、控制台无报错
 - [ ] 发布到公开仓库
+
+## 章节画布流水线加载、双 500 与工作流卡死修复（CESH-88）
+
+规格见 `spec.md`「章节画布流水线加载、双 500 与工作流卡死修复（CESH-88）」。
+
+- [x] 定位端口耗尽主因：worker 继承共享 `WORKFLOW_RUNTIME_REMOTE_BASE_URL` 自代理递归；显式 `localExecutionDo` 固定本地 `ExecutionDO`
+- [x] 补齐工作流代理本机检索工具白名单（`skill_candidates_page`、`retrieval_rank`、`knowledge_candidates_page`）
+- [x] 交付校验支持 unresolved 阻塞契约的 response 交付自检，修复 `delivery_verification_missing` 误报
+- [x] 前端状态同步退避轮询、连续失败去重提示；清理 AI 执行台 8798 过时文案与无效外链
+- [x] 局部单测、`hono-api pnpm build`、`web tsc --noEmit` + `vite build --mode production` 通过
+- [x] 合入本地 `dev`、平滑重启受影响服务并完成 Playwright 1440×900 章节画布实机验收
+- [ ] 发布到公开仓库
