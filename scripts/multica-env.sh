@@ -44,7 +44,7 @@ resolve_runtime_root() {
     && [ -f "$main_dir/tapcanvas/apps/hono-api/.env" ] \
     && [ -f "$main_dir/tapcanvas/apps/hono-api/dist/main.js" ] \
     && [ -f "$main_dir/tapcanvas/apps/agents-cli/dist/cli/index.js" ]; then
-    log "worktree 缺少本机依赖，回退使用主检出的依赖与构建产物: $main_dir"
+    printf '[multica-env:%s] worktree 缺少本机依赖，回退使用主检出的依赖与构建产物: %s\n' "$MODE" "$main_dir" >&2
     printf '%s\n' "$main_dir"
     return
   fi
