@@ -117,4 +117,32 @@ describe('usePinnedWorkflowExecutionProjection', () => {
     expect(useChatSyncAlertStore.getState().executionSync?.message)
       .toBe('get execution family failed: 500')
   })
+
+  it('surfaces a single sync failure for a terminal card that will not poll again', async () => {
+    useRFStore.setState({
+      nodes: [{
+        id: 'workflow-execution-status',
+        type: 'workflowExecutionNode',
+        position: { x: 0, y: 0 },
+        data: {
+          kind: 'workflowExecution',
+          managedProjection: 'workflow_execution',
+          workflowRuntimeReference: false,
+          workflowExecutionId: 'execution-pinned',
+          workflowStatus: 'failed',
+        },
+      }],
+      edges: [],
+    })
+    vi.spyOn(apiServer, 'getWorkflowExecutionFamily')
+      .mockRejectedValue(new Error('get execution family failed: 500'))
+
+    renderHook(() => usePinnedWorkflowExecutionProjection('chapter:chapter-1'))
+
+    await waitFor(() => {
+      expect(useChatSyncAlertStore.getState().executionSync).toMatchObject({
+        message: 'get execution family failed: 500',
+      })
+    })
+  })
 })

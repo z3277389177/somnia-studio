@@ -115,7 +115,11 @@ export function usePinnedWorkflowExecutionProjection(scopeKey: string): void {
       consecutiveFailuresRef.current += 1
       const message = error instanceof Error ? error.message : '无法同步工作流执行状态'
       const errorKey = `${executionId}:${message}`
-      if (consecutiveFailuresRef.current >= SYNC_ERROR_ALERT_THRESHOLD && reportedErrorRef.current !== errorKey) {
+      // Active cards keep polling with backoff, so wait for 3 consecutive failures
+      // to avoid transient toasts; terminal cards only sync once, so surface that
+      // single failure immediately through the same restrained in-panel alert.
+      const alertThreshold = ACTIVE_EXECUTION_STATUSES.has(executionStatus) ? SYNC_ERROR_ALERT_THRESHOLD : 1
+      if (consecutiveFailuresRef.current >= alertThreshold && reportedErrorRef.current !== errorKey) {
         reportedErrorRef.current = errorKey
         useChatSyncAlertStore.getState().reportExecutionSync({
           message,
@@ -132,7 +136,7 @@ export function usePinnedWorkflowExecutionProjection(scopeKey: string): void {
         inFlightExecutionIdRef.current = ''
       }
     }
-  }, [currentScopeKey, executionId, scopeKey])
+  }, [currentScopeKey, executionId, executionStatus, scopeKey])
 
   React.useEffect(() => {
     if (!executionId || !scopeKey || currentScopeKey !== scopeKey) return

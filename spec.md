@@ -790,11 +790,11 @@ git revert <模块提交 SHA>
 - **消息层级**：用户消息改为右对齐深紫微光胶囊（隐藏冗余「你」徽标）；小 T 回复去掉旧版灰底厚卡片，改为开放式排版，对齐 `HomeMarkdown` 的深色标题、暖金左边框引用块、GFM 表格横向滚动、行内代码胶囊与围栏代码块；新增 `ChatCodeBlock` 提供语言标签与一键复制。
 - **执行过程 / 工具调用**：`ChatTaskPlan` 改为紧凑折叠胶囊/时间线卡片，默认仅展示摘要与统计（如「当前阶段 · 动作执行 3.1s」「工具调用 1」），点击展开任务/工具步骤；进行中带暖金呼吸灯、耗时与统计。
 - **底部输入区**：圆角 18px 输入卡 + 暖金微发光聚焦态；模型选择器与技能入口改为胶囊；发送/纠偏暖金主强调、停止柔和红；移除底部默认「仅支持点击发送…」冗余小字，状态提示仅在需要时展示。
-- **错误提示收敛**：`usePinnedWorkflowExecutionProjection` 不再弹全局顶栏 toast，改为写入 `chatSyncAlertStore`，由 `ChatSyncAlertBar` 在对话面板内合并展示执行状态同步失败 / 任务状态同步诊断 / 状态待确认；支持展开技术细节与脱敏请求 ID（可复制）、一键重试、手动关闭；保留 CESH-88 的指数退避与连续失败 3 次才提示的降噪策略。底部不再重复「状态同步暂不可用…」长文案。
+- **错误提示收敛**：`usePinnedWorkflowExecutionProjection` 不再弹全局顶栏 toast，改为写入 `chatSyncAlertStore`，由 `ChatSyncAlertBar` 在对话面板内合并展示执行状态同步失败 / 任务状态同步诊断 / 状态待确认；支持展开技术细节与脱敏请求 ID（可复制）、一键重试、手动关闭；保留 CESH-88 的指数退避与连续失败 3 次才提示的降噪策略（终端状态卡片不再轮询，单次失败即提示一次）。底部不再重复「状态同步暂不可用…」长文案。
 - **失败回合卡片**：新增 `chatFailureModel` + `ChatFailureCard`，失败/取消回合拆分为清晰中文原因、可选技术详情、脱敏请求 ID 折叠/复制与醒目暖金「重新生成」（复用上一轮用户消息重发）。
 - **边界**：未改动 `src/billing/`、`PortalAccountMenu.tsx`、`src/canvas/workbench/`、`PublishModal.tsx`、`hono-api/`、`muse2api/`；未引入第三方依赖。
 
 ### 验证记录
-- 单测：新增 `chatFailureModel.test.ts` 6 项；`AiChatDialog.interrupt-contract.test.ts`、`AiChatDialog.session-title-contract.test.ts`、`toolStepPresentation.test.ts`、`chatExecutionStage.test.ts`、`usePinnedWorkflowExecutionProjection.test.tsx` 共 23 项通过。
+- 单测：新增 `chatFailureModel.test.ts` 6 项；`AiChatDialog.interrupt-contract.test.ts`、`AiChatDialog.session-title-contract.test.ts`、`toolStepPresentation.test.ts`、`chatExecutionStage.test.ts`、`usePinnedWorkflowExecutionProjection.test.tsx` 共 24 项通过。
 - 类型检查 `tsc --noEmit` 0 错误；`vite build --mode production` 通过（0 新增错误）。
 - 合入本地 `dev` 并在 `:5175` 用 Playwright `1440×900` 完成实机截图验收：正常对话 Markdown / 表格 / 代码块、工具调用折叠态（「已完成：加载技能」+「当前阶段 · 动作执行」+「工具调用 1」）、失败重试卡片与局部同步告警条（含展开详情 / 请求 ID）。为稳定复现对话态，截图脚本通过接口拦截注入样例消息与一次模拟 SSE 工具调用事件，未改动运行时代码。
