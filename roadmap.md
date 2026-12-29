@@ -273,4 +273,15 @@
 - [x] 前端：首页停止 / 删除运行中对话透传 `cancellationScope: "logical_task"`，与画布停止按钮口径一致
 - [x] 单测：覆盖首 token 前/后停止、上游失败回退、重复中断与重复 settle / release 账务幂等
 - [x] 文档同步、合入本地 `dev` 并平滑重启 `tapcanvas-api` 验证 `/health/ready`
+
+## 首页 AI 对话 Markdown 渲染与深色富文本排版（CESH-79）
+
+规格见 `spec.md`「首页 AI 对话 Markdown 渲染与深色富文本排版（CESH-79）」。
+
+- [x] 首页小 T 回复接入 `react-markdown` + `remark-gfm`（流式与完成态），用户消息保持纯文本、整条复制保留原文
+- [x] 围栏代码块语言标签与一键复制、行内代码暗色胶囊、外链新窗口安全打开
+- [x] `NeoHomePage.css` 深色曜石紫黑 × 暖金排版：GFM 表格横向滚动/表头/边框/hover，标题、引用、列表、任务列表、分割线、图片
+- [x] 顺带巡检：公开分享页 `PublicConversationPanel` 与画布 `DataCardViews` 对齐 Markdown 表格与卡片排版
+- [x] `HomeThread.test.tsx` 补齐单测；`tsc --noEmit` 与 `vite build --mode production` 通过
+- [x] 合入本地 `dev` 并完成 `http://localhost:5175/home` Playwright 1440×900 截图验收
 - [ ] 发布到公开仓库

@@ -713,3 +713,23 @@ git revert <模块提交 SHA>
 - [x] 路由级单测覆盖 4 类场景：首 token 前用户停止全额解冻；首 token（`content` / `block`）后用户停止正常结算；上游失败 / 超时 / 判定失败 / 系统恢复中断沿用全额解冻；重复中断只触发一次账务。`team-credit-batch.service.test.ts` 覆盖重复 release / settle 不重复记账。
 - [x] 前端单测覆盖首页停止按钮透传 `logical_task`。
 - [x] 局部单测、类型检查与构建通过；合入本地 `dev` 并平滑重启 `tapcanvas-api`，`/health/ready` 返回 200。
+
+---
+
+## 首页 AI 对话 Markdown 渲染与深色富文本排版（CESH-79）
+
+修复首页创作对话（`/home`，`HomeThread.tsx`）中小 T 回复直接裸露 `**粗体**`、`### 标题`、GFM 表格与行内代码语法的问题，并统一深色主题富文本排版；仅前端改动，未 `git push`。
+
+### 根因与改动
+- **根因**：`HomeThread.tsx` 把 `assistant.content` 直接渲染成纯文本 `<span>`，未接入仓库已安装的 `react-markdown` + `remark-gfm`；画布 `AiChatDialog.tsx` 已接入 Markdown。
+- **首页对话**：新增 `portal/HomeMarkdown.tsx`，流式（pending）与完成态回复均使用 `react-markdown` + `remark-gfm`；段落含图片时改用 `<div>` 规避 `<p>` 内嵌块级元素告警；用户消息保持原样纯文本，整条「复制」仍复制原始 Markdown；失败态保留纯文本提示。
+- **代码块**：围栏代码块带语言标签与一键复制按钮（失败 toast 提示）；行内代码使用暗色圆角胶囊。
+- **深色排版**：在 `NeoHomePage.css` 设计曜石紫黑 × 暖金消息排版：GFM 表格外层独立横向滚动容器、柔和紫黑表头、低透明细边框、奇偶行与行 hover 微高亮；h1–h6 克制字号梯度；加粗 / 斜体 / 删除线 / 暖金左边框引用块；有序、无序与 GFM 任务列表（暖金复选框）；分割线；外链 `target="_blank" rel="noopener noreferrer"`。
+- **顺带巡检**：`AiChatDialog.tsx` 表格已有横向滚动容器；公开分享页 `PublicConversationPanel.tsx` 的 assistant 消息原为纯文本，改用现有 `tc-ai-chat-markdown` 样式渲染 Markdown 与表格；`DataCardViews.tsx` 的策划文档卡与角色备注卡补齐表格滚动容器、标题 / 列表 / 代码 / 链接组件映射，并修复任务列表 class 被覆盖问题。
+- **流式容错**：未闭合加粗、表格与围栏代码块在 pending 流式状态下稳定渲染，不崩溃不抖动。
+
+### 验证记录
+- 单测：`HomeThread.test.tsx` 15 项覆盖标题、加粗、斜体、行内代码、GFM 表格（含多列与横向滚动容器）、围栏代码块语言标签与复制、列表 / 任务列表 / 引用 / 分割线 / 外链 / 图片、用户消息原样与整条复制原文、流式未闭合 Markdown 容错；另跑 `ArtifactCardView.test.tsx`、`ChoicesCardView.test.tsx`、`ShareFullPage.test.tsx`、`markdownNesting.test.ts`，共 30 项通过。
+- 类型检查 `tsc --noEmit` 0 错误；`vite build --mode production` 通过（0 新增错误）。
+- 合入本地 `dev` 并在 `http://localhost:5175/home` 用 Playwright `1440×900` 完成实机截图验收。
+- **边界**：未新增第三方依赖；未改 `hono-api/`、`muse2api/`、`canvas/film*`、定价页组件；未 `git push`。
