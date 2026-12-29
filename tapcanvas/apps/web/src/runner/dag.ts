@@ -10,7 +10,7 @@ import { isReferenceOnlyCanvasEdge } from '@tapcanvas/canvas-edge-semantics'
 import { requiresWorkflowMediaRecovery, usesPreparedWorkflowMediaSubmission, isUnsubmittedWorkflowMedia } from './workflowMediaExecutionState'
 import { runPreparedWorkflowMediaNode, usePreparedMediaSubmissionStore } from './preparedWorkflowMediaSubmission'
 import { resumeWorkflowMediaOutput, resumeWorkflowMediaOutputs } from './workflowMediaOutputExecution'
-import { resolveWorkflowMediaOutputSlot } from '../canvas/workflowMediaAttemptProjection'
+import { projectWorkflowMediaAttempts, resolveWorkflowMediaOutputSlot } from '../canvas/workflowMediaAttemptProjection'
 import { createManualMediaDerivative } from './manualMediaDerivative'
 import { getWorkflowExecution, listWorkflowNodeRuns, type WorkflowNodeRunDto } from '../api/server'
 import { pickPrimaryImageFromNode } from '../canvas/nodes/taskNode/upstreamReferences'
@@ -37,6 +37,7 @@ function hasSettledTargetClipRuns(runs: readonly WorkflowNodeRunDto[], imageNode
     const outerNodeId = outerRuntimeNodeId.split('::item::', 1)[0]
     const outerRun = runs.find((run) => run.nodeId === outerNodeId)
     const output = asRecord(outerRun?.outputRefs)
+    if (output?.executionMode === 'once') return outerRun?.status === 'success' || outerRun?.status === 'failed'
     if (!output || !Array.isArray(output.itemRuns)) return false
     return output.itemRuns.some((item) => asRecord(item)?.runtimeNodeId === outerRuntimeNodeId
       && (asRecord(item)?.status === 'success' || asRecord(item)?.status === 'failed'))
@@ -220,7 +221,7 @@ export function buildVideoUpstreamRefPatch(
  * 仅对带 firstFrameFromNodeId 或 sourcePrevVideoNodeId 的 video 节点生效。
  */
 function injectVideoUpstreamRefsIfNeeded(id: string, get: Getter, set: Setter): void {
-  const nodes = (get().nodes ?? []) as Node[]
+  const { nodes } = projectWorkflowMediaAttempts(get().nodes, get().edges)
   const node = nodes.find((n) => n.id === id)
   if (!node) return
   const patch = buildVideoUpstreamRefPatch(
@@ -595,7 +596,9 @@ export function collectDagRunPlan(
   options?: { force?: boolean },
 ): DagRunPlan {
   const force = options?.force === true
-  const fullGraph = buildGraph(allNodes, allEdges)
+  // 依赖连线指向逻辑卡，已完成的重试可能在单独的尝试节点上。
+  const visible = projectWorkflowMediaAttempts(allNodes, allEdges)
+  const fullGraph = buildGraph(visible.nodes, visible.edges)
   const requiredNodeIds = new Set<string>()
   const skippedNodeIds = new Set<string>()
   const queue: string[] = [targetId]
@@ -632,6 +635,17 @@ export function collectDagRunPlan(
   return { requiredNodeIds, skippedNodeIds }
 }
 
+/** 同一个生成步骤的多个失败项必须用同一次恢复提交，避免首个恢复替换后续项的执行上下文。 */
+export async function recoverWorkflowImageBatch(ids: readonly string[], get: Getter): Promise<void> {
+  const execution = await resumeWorkflowMediaOutputs(get().nodes, ids, { exactMediaRetriesOnly: true })
+  const ready = () => ids.every(id => {
+    const attempt = resolveWorkflowMediaOutputSlot(get().nodes, id)?.activeAttempt
+    return attempt?.executionId === execution.id && attempt.status === 'success' && attempt.assetUrls.length > 0
+  })
+  await waitForWorkflowRecovery(execution.id, ready, get)
+  if (!ready()) throw new Error('部分图片尚未取得生成结果，请检查对应素材的状态。')
+}
+
 async function executeNodeDagToTarget(
   targetId: string,
   get: Getter,
@@ -647,7 +661,7 @@ async function executeNodeDagToTarget(
   const targetCoreType = getTaskNodeCoreType(String(asRecord(targetNode.data)?.kind ?? ''))
   if (targetCoreType === 'video') {
     const { requiredNodeIds } = collectDagRunPlan(targetId, allNodes, allEdges, { force: options?.force })
-    const failedUpstreamImages = allNodes.filter((node) => node.id !== targetId
+    const failedUpstreamImages = projectWorkflowMediaAttempts(allNodes, allEdges).nodes.filter((node) => node.id !== targetId
       && requiredNodeIds.has(node.id)
       && getTaskNodeCoreType(String(asRecord(node.data)?.kind ?? '')) === 'image'
       && requiresWorkflowMediaRecovery(node)
@@ -657,10 +671,10 @@ async function executeNodeDagToTarget(
         { exactMediaRetriesOnly: true })
       await waitForWorkflowRecovery(execution.id, (runs) => hasSettledTargetClipRuns(runs, failedUpstreamImages)
         && failedUpstreamImages.every((node) => hasExecutableNodeAsset(
-          (get().nodes as Node[]).find((current) => current.id === node.id),
+          resolveWorkflowMediaOutputSlot(get().nodes, node.id)?.node,
         )), get)
       const missing = failedUpstreamImages.filter((node) => !hasExecutableNodeAsset(
-        (get().nodes as Node[]).find((current) => current.id === node.id),
+        resolveWorkflowMediaOutputSlot(get().nodes, node.id)?.node,
       ))
       if (missing.length > 0) {
         throw new Error(`上游工作流恢复 ${execution.id} 已结束，但图片节点仍缺少真实 URL：${missing.map((node) => node.id).join('、')}`)
