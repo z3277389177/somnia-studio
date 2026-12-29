@@ -89,12 +89,12 @@ if [ "$MODE" = "admin" ]; then
     (cd "$ADMIN_DIR" && run_pnpm install --frozen-lockfile)
   fi
   export VITE_API_PROXY_TARGET="${SOMNIA_ADMIN_API_TARGET:-http://127.0.0.1:8788}"
-  log "管理端预览: http://localhost:$MULTICA_PORT（/api 代理 -> $VITE_API_PROXY_TARGET）"
+  log "管理端预览: http://localhost:${MULTICA_PORT}（/api 代理 -> ${VITE_API_PROXY_TARGET}）"
   cd "$ADMIN_DIR"
   exec ./node_modules/.bin/vite --host 127.0.0.1 --port "$MULTICA_PORT" --strictPort
 fi
 
-[ "$MODE" = "app" ] || die "未知模式: $MODE（支持 app / admin）"
+[ "$MODE" = "app" ] || die "未知模式: ${MODE}（支持 app / admin）"
 : "${MULTICA_PORT:?MULTICA_PORT is required}"
 case "$MULTICA_PORT" in
   *[!0-9]*) die "MULTICA_PORT 非法: $MULTICA_PORT" ;;
@@ -115,7 +115,7 @@ CLI_DIR="$RUNTIME_ROOT/tapcanvas/apps/agents-cli"
 ensure_app_deps "$RUNTIME_ROOT"
 
 ENV_FILE="$HONO_DIR/.env"
-[ -f "$ENV_FILE" ] || die "缺少 $ENV_FILE（可从 .env.example 复制并填写 DATABASE_URL）"
+[ -f "$ENV_FILE" ] || die "缺少 ${ENV_FILE}（可从 .env.example 复制并填写 DATABASE_URL）"
 
 set -a
 # shellcheck disable=SC1090
@@ -187,12 +187,12 @@ wait_ready_file() {
       return 0
     fi
     if ! kill -0 "$pid" 2>/dev/null; then
-      die "$name 提前退出（pid=$pid）"
+      die "$name 提前退出（pid=${pid}）"
     fi
     i=$((i + 1))
     sleep 0.5
   done
-  die "$name 未在预期时间内就绪（缺少 $file）"
+  die "$name 未在预期时间内就绪（缺少 ${file}）"
 }
 
 if curl --noproxy '*' --max-time 2 -fsS http://127.0.0.1:18610/healthz >/dev/null 2>&1; then
@@ -220,7 +220,7 @@ INPROCESS_PID="$LAST_PID"
 wait_ready_file workflow-runtime-worker "$WORKFLOW_PID" "$WORKFLOW_RUNTIME_READY_FILE" 120
 wait_ready_file inprocess-worker "$INPROCESS_PID" "$INPROCESS_WORKER_READY_FILE" 120
 sleep 2
-kill -0 "$ASYNC_IMAGE_PID" 2>/dev/null || die "async-image-worker 提前退出（pid=$ASYNC_IMAGE_PID）"
+kill -0 "$ASYNC_IMAGE_PID" 2>/dev/null || die "async-image-worker 提前退出（pid=${ASYNC_IMAGE_PID}）"
 
 # 4. 用户端 Vite（/api 代理指向本环境的 API_PORT）
 ( cd "$WEB_DIR" && export API_PROXY_TARGET="http://127.0.0.1:$API_PORT" && export VITE_API_BASE="/api" && exec ./node_modules/.bin/vite --host 127.0.0.1 --port "$WEB_PORT" --strictPort ) &
@@ -237,7 +237,7 @@ log "  Bridge: http://127.0.0.1:$BRIDGE_PORT  Workflow 控制端口: 127.0.0.1:$
 while :; do
   for pid in $CHILD_PIDS; do
     if ! kill -0 "$pid" 2>/dev/null; then
-      die "子进程已退出（pid=$pid），关闭环境"
+      die "子进程已退出（pid=${pid}），关闭环境"
     fi
   done
   sleep 5 &
