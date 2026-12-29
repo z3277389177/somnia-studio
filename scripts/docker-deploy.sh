@@ -79,6 +79,8 @@ init_env() {
   # 避免按文档先 `cp .env.example .env` 时沿用公开弱密钥。
   ensure_secret POSTGRES_PASSWORD "$(rand_hex 24)"
   ensure_secret JWT_SECRET "$(rand_hex 32)"
+  # 管理端敏感字段主密钥必须是 32 字节：rand_hex 32 → 64 位十六进制
+  ensure_secret SETTINGS_ENCRYPTION_KEY "$(rand_hex 32)"
   ensure_secret INTERNAL_WORKER_TOKEN "$(rand_hex 24)"
   ensure_secret AGENTS_BRIDGE_TOKEN "$(rand_hex 24)"
   ensure_secret MUSE2API_API_KEY "m2a_$(rand_hex 24)"
