@@ -28,6 +28,8 @@ packages/**/.env.production
 *.log
 artifacts/
 orchestration
+# Agents 全局上下文（GLOBAL_RULES.md 等）由管理端运行时写入 cwd/.tapcanvas/，属运行态数据
+.tapcanvas/
 # sora2api
 wrangler.jsonc
 .wrangler/

@@ -45,10 +45,10 @@ pnpm test:web && pnpm test:api && pnpm test:agents
 
 ## 文档导航
 
+产品级规格、路线与验收以仓库根目录 `spec.md` / `roadmap.md` / `README.md` 为准；本目录范围内的开发约定见 [AGENTS.md](./AGENTS.md)。
+
 | 文档 | 内容 |
 | ---- | ---- |
-| [文档中心](./docs/README.md) | 所有文档索引与推荐阅读顺序 |
-| [中文详细文档](./docs/README.zh-CN.md) | 功能说明、模型配置与接入指南 |
 | [项目索引](./docs/PROJECT_INDEX.zh-CN.md) | 目录结构与模块职责速查 |
 | [Public API](./docs/PublicAPI.zh-CN.md) | 对外接口契约，含 `/public/agents/chat` |
 | [API 与 AI 对话架构](./apps/hono-api/README.md) | Hono API、任务与 AI 对话链路 |
