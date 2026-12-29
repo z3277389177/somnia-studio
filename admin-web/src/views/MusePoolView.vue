@@ -470,14 +470,14 @@ onMounted(loadData)
 
       <div class="section-body">
         <el-table :data="filteredAccounts" stripe style="width: 100%">
-          <el-table-column label="账号" min-width="170">
+          <el-table-column label="账号" min-width="140">
             <template #default="{ row }">
               <div style="font-weight: 600">{{ row.label || row.id }}</div>
               <div class="mono-text" style="color: var(--text-muted)">{{ row.id }}</div>
             </template>
           </el-table-column>
 
-          <el-table-column label="状态" width="100">
+          <el-table-column label="状态" width="90">
             <template #default="{ row }">
               <el-tag :type="accountStateTag(row).type" size="small">
                 {{ accountStateTag(row).text }}
@@ -485,7 +485,7 @@ onMounted(loadData)
             </template>
           </el-table-column>
 
-          <el-table-column label="启停" width="76">
+          <el-table-column label="启停" width="68">
             <template #default="{ row }">
               <el-switch
                 :model-value="row.enabled"
@@ -495,7 +495,7 @@ onMounted(loadData)
             </template>
           </el-table-column>
 
-          <el-table-column label="代理" min-width="180">
+          <el-table-column label="代理" min-width="104">
             <template #default="{ row }">
               <template v-if="row.proxy?.server">
                 <div class="mono-text">{{ row.proxy.server }}</div>
@@ -507,7 +507,7 @@ onMounted(loadData)
             </template>
           </el-table-column>
 
-          <el-table-column label="额度" min-width="160">
+          <el-table-column label="额度" min-width="124">
             <template #default="{ row }">
               <template v-if="row.quota?.found">
                 <div class="tabular-nums">
@@ -525,7 +525,7 @@ onMounted(loadData)
             </template>
           </el-table-column>
 
-          <el-table-column label="视频冷却" width="132">
+          <el-table-column label="视频冷却" width="100">
             <template #default="{ row }">
               <span v-if="row.video_cooldown_left && row.video_cooldown_left > 0" class="tabular-nums" style="color: #f59e0b; font-weight: 600">
                 {{ formatSecondsLeft(row.video_cooldown_left) }}
@@ -539,7 +539,7 @@ onMounted(loadData)
             </template>
           </el-table-column>
 
-          <el-table-column label="熔断" width="140">
+          <el-table-column label="熔断" width="160">
             <template #default="{ row }">
               <template v-if="row.consecutive_failures || hasBreakerCooldown(row) || row.probe_result">
                 <div
@@ -555,7 +555,7 @@ onMounted(loadData)
                 <div
                   v-if="row.cooldown_reason"
                   class="mono-text"
-                  style="color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap"
+                  style="color: var(--text-muted); white-space: normal; word-break: break-word; line-height: 1.4"
                   :title="row.cooldown_reason"
                 >
                   {{ row.cooldown_reason }}
@@ -573,20 +573,20 @@ onMounted(loadData)
             </template>
           </el-table-column>
 
-          <el-table-column label="Cookie / 过期" min-width="165">
+          <el-table-column label="Cookie / 过期" min-width="120">
             <template #default="{ row }">
               <div class="tabular-nums">{{ row.cookie_count ?? 0 }} 条 · {{ row.one_tap_ready ? 'One-Tap' : '常规' }}</div>
               <div class="mono-text" style="color: var(--text-muted)">{{ formatDateTime(row.expires_at) }}</div>
             </template>
           </el-table-column>
 
-          <el-table-column label="使用" width="76" align="right">
+          <el-table-column label="使用" width="56" align="right">
             <template #default="{ row }">
               <span class="tabular-nums">{{ formatNumber(row.use_count ?? 0) }}</span>
             </template>
           </el-table-column>
 
-          <el-table-column label="操作" width="260" fixed="right">
+          <el-table-column label="操作" width="172" fixed="right">
             <template #default="{ row }">
               <el-space wrap :size="4">
                 <el-button size="small" link type="primary" :loading="actionBusy === `test:${row.id}`" @click="handleTestAccount(row)">

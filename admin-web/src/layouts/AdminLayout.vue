@@ -19,6 +19,7 @@ import {
   SwitchButton,
   Tickets,
   User,
+  UserFilled,
   Wallet,
 } from '@element-plus/icons-vue'
 import { useAuthStore } from '@/stores/auth'
@@ -59,6 +60,7 @@ const navGroups = [
     items: [
       { path: '/models', title: '模型与定价', icon: Coin },
       { path: '/pool-health', title: '号池与告警', icon: Cpu },
+      { path: '/muse-pool', title: '号池账号维护', icon: UserFilled },
       { path: '/service-access', title: '服务接入 / Key 管理', icon: Key },
       { path: '/queue', title: '任务排查', icon: List },
     ],
