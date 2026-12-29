@@ -1,15 +1,17 @@
 /** @vitest-environment jsdom */
 
-import { cleanup, renderHook, waitFor } from '@testing-library/react'
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WorkflowNodeRunDto } from '../../api/server'
 import * as apiServer from '../../api/server'
+import { useChatSyncAlertStore } from '../../ui/chat/chatSyncAlertStore'
 import { useRFStore } from '../store'
 import { usePinnedWorkflowExecutionProjection } from './usePinnedWorkflowExecutionProjection'
 
 describe('usePinnedWorkflowExecutionProjection', () => {
   beforeEach(() => {
     useRFStore.getState().reset()
+    useChatSyncAlertStore.getState().clearExecutionSync()
     useRFStore.setState({
       graphProvenanceKey: 'chapter:chapter-1',
       nodes: [{
@@ -32,6 +34,8 @@ describe('usePinnedWorkflowExecutionProjection', () => {
 
   afterEach(() => {
     cleanup()
+    vi.useRealTimers()
+    useChatSyncAlertStore.getState().clearExecutionSync()
     vi.restoreAllMocks()
     useRFStore.getState().reset()
   })
@@ -80,5 +84,37 @@ describe('usePinnedWorkflowExecutionProjection', () => {
       })
     })
     expect(apiServer.listWorkflowNodeRuns).toHaveBeenCalledWith('execution-pinned')
+  })
+
+  it('backs off repeated sync failures and reports one in-panel alert', async () => {
+    vi.useFakeTimers()
+    const family = vi.spyOn(apiServer, 'getWorkflowExecutionFamily')
+      .mockRejectedValue(Object.assign(new Error('get execution family failed: 500'), {
+        details: { requestId: 'public-chat-turn:14da1fd220166dbd00423c86d5f01f3b2' },
+      }))
+
+    renderHook(() => usePinnedWorkflowExecutionProjection('chapter:chapter-1'))
+    await act(async () => { await Promise.resolve() })
+    expect(family).toHaveBeenCalledTimes(1)
+    expect(useChatSyncAlertStore.getState().executionSync).toBeNull()
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(2_400) })
+    expect(family).toHaveBeenCalledTimes(2)
+    expect(useChatSyncAlertStore.getState().executionSync).toBeNull()
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(4_800) })
+    expect(family).toHaveBeenCalledTimes(3)
+    expect(useChatSyncAlertStore.getState().executionSync).toMatchObject({
+      message: 'get execution family failed: 500',
+      requestId: 'public-chat-turn:14da1fd220166dbd00423c86d5f01f3b2',
+    })
+
+    const callsAtAlert = family.mock.calls.length
+    await act(async () => { await vi.advanceTimersByTimeAsync(4_800) })
+    expect(family).toHaveBeenCalledTimes(callsAtAlert)
+    await act(async () => { await vi.advanceTimersByTimeAsync(4_800) })
+    expect(family).toHaveBeenCalledTimes(callsAtAlert + 1)
+    expect(useChatSyncAlertStore.getState().executionSync?.message)
+      .toBe('get execution family failed: 500')
   })
 })

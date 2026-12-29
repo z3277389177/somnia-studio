@@ -7,6 +7,11 @@ import { ActionIcon, Badge, Button, Group, Menu, Modal, Paper, ScrollArea, Stack
 import { notifications } from '@mantine/notifications'
 import { IconArrowsMaximize, IconArrowsMinimize, IconBook2, IconChevronDown, IconChevronLeft, IconChevronRight, IconFileText, IconHistory, IconMapPin, IconMessageCircle, IconMessagePlus, IconPhoto, IconPlayerStop, IconRefresh, IconSend2, IconSparkles, IconTrash, IconUpload, IconX } from '@tabler/icons-react'
 import { SkillPickerPopover } from './SkillPickerPopover'
+import { ChatCodeBlock, readChatCodeBlockMeta } from './ChatCodeBlock'
+import { ChatFailureCard } from './ChatFailureCard'
+import { resolveChatFailureCard } from './chatFailureModel'
+import { ChatSyncAlertBar } from './ChatSyncAlertBar'
+import './AiChatDialog.css'
 import {
   PendingUserInputChoices,
   type PendingUserInputAnswer,
@@ -2239,7 +2244,8 @@ function ChatTaskPlan({
       </button>
       {detailsExpanded ? <KnowledgeTaskExternal steps={knowledgeSteps} now={now} /> : null}
       {detailsExpanded && orphanSteps.length > 0 ? renderSubsteps(orphanSteps, `${messageId}_orphan`) : null}
-      {todoItems.map((item, index) => {
+      {detailsExpanded
+        ? todoItems.map((item, index) => {
         const steps = stepsByAnchor.get(index) ?? []
         const expandable = steps.length > 0
         const defaultExpanded = taskStatus === 'failed' && steps.some((step) => (
@@ -2273,7 +2279,8 @@ function ChatTaskPlan({
             {expanded ? renderSubsteps(steps, `${messageId}_plan_${index}`) : null}
           </div>
         )
-      })}
+      })
+        : null}
       {(todoItems.length > 0 || toolSteps.length > 0 || formatDurationMs(turnDurationMs)) ? (
         <div className="tc-ai-plan__stats" aria-label="turn-stats">
           {todoItems.length > 0 ? (
@@ -2312,12 +2319,18 @@ function ChatBubbleView({
   onConfirmBrief,
   confirmBriefPending,
   onChoiceSubmit,
+  onRetry,
+  retryPrompt,
+  retryDisabled,
 }: {
   message: ChatMessage
   isCreativeMode?: boolean
   onConfirmBrief?: (briefContent: string) => void | Promise<void>
   confirmBriefPending?: boolean
   onChoiceSubmit?: (response: { requestId: string; answers: PendingUserInputAnswer[] }) => void
+  onRetry?: (prompt: string) => void
+  retryPrompt?: string
+  retryDisabled?: boolean
 }): JSX.Element {
   const isUser = message.role === 'user'
   const visibleWorkingRoles = React.useMemo<ChatWorkingRole[]>(() => {
@@ -2384,6 +2397,16 @@ function ChatBubbleView({
   const verdictSummary = React.useMemo(
     () => formatTurnVerdictSummary(message.turnVerdict ?? null),
     [message.turnVerdict],
+  )
+  const failureCard = React.useMemo(
+    () => resolveChatFailureCard({
+      role: message.role,
+      content: message.content,
+      kind: message.kind,
+      logicalTaskStatus: message.logicalTaskStatus,
+      turnVerdict: message.turnVerdict ?? null,
+    }, verdictSummary),
+    [message.content, message.kind, message.logicalTaskStatus, message.role, message.turnVerdict, verdictSummary],
   )
   const diagnosticFlags = React.useMemo(
     () => Array.isArray(message.diagnosticFlags) ? message.diagnosticFlags : [],
@@ -2488,8 +2511,8 @@ function ChatBubbleView({
             {message.ts}
           </Text>
         </Group>
-        {!isUser && verdictSummary ? (
-          <div className="tc-ai-chat-bubble__verdict">
+        {!isUser && verdictSummary && !failureCard ? (
+          <div className={`tc-ai-chat-bubble__verdict${message.turnVerdict?.status === 'failed' ? ' tc-ai-chat-bubble__verdict--failed' : ''}`}>
             <Text className="tc-ai-chat-bubble__verdict-text" size="xs" c={message.turnVerdict?.status === 'failed' ? 'red' : 'yellow'}>
               {verdictSummary}
             </Text>
@@ -2550,6 +2573,13 @@ function ChatBubbleView({
               taskStatus={message.logicalTaskStatus}
             />
           ) : null}
+          {failureCard ? (
+            <ChatFailureCard
+              model={failureCard}
+              onRetry={onRetry && retryPrompt ? () => onRetry(retryPrompt) : undefined}
+              retryDisabled={retryDisabled}
+            />
+          ) : (
           <div className="tc-ai-chat-bubble__content tc-ai-chat-markdown">
             {shouldRenderMarkdown ? (
                     <ReactMarkdown
@@ -2564,6 +2594,9 @@ function ChatBubbleView({
                             <p className="tc-ai-chat-markdown__paragraph" {...props} />
                           ),
                         a: ({ node: _node, ...props }) => <a className="tc-ai-chat-markdown__link" target="_blank" rel="noreferrer" {...props} />,
+                        strong: ({ node: _node, ...props }) => <strong className="tc-ai-chat-markdown__strong" {...props} />,
+                        em: ({ node: _node, ...props }) => <em className="tc-ai-chat-markdown__emphasis" {...props} />,
+                        del: ({ node: _node, ...props }) => <del className="tc-ai-chat-markdown__strike" {...props} />,
                         ul: ({ node: _node, ...props }) => <ul className="tc-ai-chat-markdown__list tc-ai-chat-markdown__list--unordered" {...props} />,
                         ol: ({ node: _node, ...props }) => <ol className="tc-ai-chat-markdown__list tc-ai-chat-markdown__list--ordered" {...props} />,
                         li: ({ node: _node, ...props }) => <li className="tc-ai-chat-markdown__list-item" {...props} />,
@@ -2596,7 +2629,11 @@ function ChatBubbleView({
                           }
                           return <code className={`tc-ai-chat-markdown__code tc-ai-chat-markdown__code--block ${className || ''}`.trim()} {...props}>{children}</code>
                         },
-                        pre: ({ node: _node, ...props }) => <pre className="tc-ai-chat-markdown__pre" {...props} />,
+                        pre: ({ node, ...props }) => {
+                          const meta = readChatCodeBlockMeta(node)
+                          if (!meta) return <pre className="tc-ai-chat-markdown__pre" {...props} />
+                          return <ChatCodeBlock code={meta.code} language={meta.language} />
+                        },
                         hr: ({ node: _node, ...props }) => <hr className="tc-ai-chat-markdown__divider" {...props} />,
                         table: ({ node: _node, ...props }) => (
                           <div className="tc-ai-chat-markdown__table-scroll">
@@ -2661,6 +2698,7 @@ function ChatBubbleView({
               </div>
             ) : null}
           </div>
+          )}
           </>
         )}
         {!isUser && diagnosticFlags.length > 0 ? (
@@ -2748,6 +2786,17 @@ function ChatBubbleView({
 }
 
 const ChatBubble = React.memo(ChatBubbleView)
+
+function findPreviousUserPrompt(messages: readonly ChatMessage[], assistantIndex: number): string {
+  for (let i = assistantIndex - 1; i >= 0; i -= 1) {
+    const candidate = messages[i]
+    if (!candidate || candidate.role !== 'user') continue
+    if (String(candidate.id || '').startsWith('m_user_queued_')) continue
+    const text = String(candidate.content || '').trim()
+    if (text) return text
+  }
+  return ''
+}
 
 export default function AiChatDialog({ className }: { className?: string }): JSX.Element | null {
   const cardRef = React.useRef<HTMLDivElement | null>(null)
@@ -3255,6 +3304,18 @@ export default function AiChatDialog({ className }: { className?: string }): JSX
     error: chatTurnStatusDiagnostic,
   }) || conversationResetPending
   const chatTurnStateUncertain = isChatTurnStateUncertain(chatTurnSnapshot)
+  const handleRefreshTurnStatus = React.useCallback(
+    () => refreshChatTurnStatus({ retryRecovery: true }),
+    [refreshChatTurnStatus],
+  )
+  const chatSyncAlertBar = (
+    <ChatSyncAlertBar
+      sessionKey={effectiveChatSessionKey}
+      turnStatusError={chatTurnStatusDiagnostic}
+      turnStateUncertain={chatTurnStateUncertain}
+      onRefreshTurnStatus={handleRefreshTurnStatus}
+    />
+  )
   const previousRecoveredActiveTurnRef = React.useRef<NonNullable<typeof recoveredActiveTurn> | null>(null)
 
   React.useEffect(() => {
@@ -6138,6 +6199,12 @@ export default function AiChatDialog({ className }: { className?: string }): JSX
     }
   }, [send])
 
+  const handleRetryTurn = React.useCallback((prompt: string) => {
+    const text = String(prompt || '').trim()
+    if (!text || archivedConversation) return
+    void send({ text, displayText: text, origin: 'programmatic' })
+  }, [archivedConversation, send])
+
   // 外部（画布「打组→视频编排」等）通过 chatCommandStore 派发内部执行正文；聊天气泡、
   // 持久会话与恢复状态只使用 displayText，避免把机器合同作为用户消息展示。
   React.useEffect(() => {
@@ -6840,6 +6907,23 @@ export default function AiChatDialog({ className }: { className?: string }): JSX
     'tc-ai-chat__composer-shell',
     referenceImages.length > 0 ? 'tc-ai-chat__composer-shell--with-refs' : '',
   ].filter(Boolean).join(' ')
+  const composerHintText = (() => {
+    if (submissionPreparing && !sending) return '正在校验会话与模型目录…'
+    if (!chatFlowReady && sessionScopeProjectId) return '项目 Flow 尚未就绪，发送内容将进入队列'
+    if (currentTurnActive) {
+      if (interruptingChatTurn) return '正在确认中断…'
+      if (sending && !agentExecutionAccepted) return '等待执行器受理…'
+      if (recoveredActiveTurn) {
+        return formatRecoveredChatTurnSummary(
+          recoveredActiveTurn.lastConfirmedSummary,
+          recoveredActiveTurn.pendingQueueCount,
+        )
+      }
+      return '可继续发送调整要求'
+    }
+    if (chatTurnChecking) return '正在核对会话状态…'
+    return ''
+  })()
 
   const skillLibraryControl = (
     <SkillPickerPopover
@@ -7044,6 +7128,7 @@ export default function AiChatDialog({ className }: { className?: string }): JSX
                   mt={referenceImages.length > 0 ? 50 : 0}
                 >
                   <div className={composerShellClassName}>
+                    {chatSyncAlertBar}
                     <ChatQueueDock
                       items={queuedDockItemsVisible}
                       serverOnlyCount={queuedServerOnlyCount}
@@ -7329,6 +7414,9 @@ export default function AiChatDialog({ className }: { className?: string }): JSX
                             onConfirmBrief={!archivedConversation && creativePhase === 'prep' && isLastAssistant ? confirmBrief : undefined}
                             confirmBriefPending={briefConfirmationPending}
                             onChoiceSubmit={!archivedConversation && message.pendingUserInput && isLastAssistant ? handleChoiceSubmit : undefined}
+                            onRetry={handleRetryTurn}
+                            retryPrompt={message.role === 'assistant' ? findPreviousUserPrompt(displayMessages, idx) : ''}
+                            retryDisabled={Boolean(archivedConversation) || currentTurnActive || chatTurnChecking || submissionPreparing}
                           />
                         )
                       })}
@@ -7346,6 +7434,9 @@ export default function AiChatDialog({ className }: { className?: string }): JSX
                           onConfirmBrief={!archivedConversation && creativePhase === 'prep' && isLastAssistant ? confirmBrief : undefined}
                           confirmBriefPending={briefConfirmationPending}
                           onChoiceSubmit={!archivedConversation && message.pendingUserInput && isLastAssistant ? handleChoiceSubmit : undefined}
+                          onRetry={handleRetryTurn}
+                          retryPrompt={message.role === 'assistant' ? findPreviousUserPrompt(displayMessages, idx) : ''}
+                          retryDisabled={Boolean(archivedConversation) || currentTurnActive || chatTurnChecking || submissionPreparing}
                         />
                       )
                     })}
@@ -7365,6 +7456,7 @@ export default function AiChatDialog({ className }: { className?: string }): JSX
                 </PanelCard>
               ) : (
               <>
+              {chatSyncAlertBar}
               {isCanvasChapterNodeKind(selectedCanvasNodeContext?.kind) && selectedCanvasNodeContext?.nodeId ? (
                 <button
                   type="button"
@@ -7475,46 +7567,13 @@ export default function AiChatDialog({ className }: { className?: string }): JSX
                   </div>
                 </Group>
 
-                <Group className="tc-ai-chat__hint" justify="flex-start" align="center" gap={10} mt={8} wrap="nowrap">
-                  <Text className="tc-ai-chat__hint-text" size="xs" c="dimmed" lineClamp={1}>
-                    {submissionPreparing && !sending
-                      ? '正在校验会话与模型目录，准备提交请求'
-                    : !chatFlowReady && sessionScopeProjectId
-                      ? '当前项目 Flow 尚未就绪；发送内容会进入队列，创建完成后自动提交'
-                    : chatTurnStatusDiagnostic
-                      ? '状态同步暂不可用；发送时由服务端判定继续执行或持久排队'
-                      : chatTurnStateUncertain
-                        ? '上次任务未正常收尾，但当前已无执行进程；可发送新消息继续'
-                        : currentTurnActive
-                          ? interruptingChatTurn
-                            ? '正在确认中断；在状态落定前不会启动新回合'
-                            : sending && !agentExecutionAccepted
-                              ? '请求已发送，等待执行器受理；尚未开始运行'
-                              : recoveredActiveTurn
-                                ? formatRecoveredChatTurnSummary(
-                                    recoveredActiveTurn.lastConfirmedSummary,
-                                    recoveredActiveTurn.pendingQueueCount,
-                                  )
-                                : '可继续发送调整要求'
-                          : chatTurnChecking
-                            ? '正在核对该会话的持久任务状态'
-                            : $('仅支持点击发送，Enter 可换行')}
-                  </Text>
-                  {chatTurnStatusDiagnostic || chatTurnStateUncertain ? (
-                    <Tooltip className="tc-ai-chat__tooltip" label="重新读取任务状态" withArrow>
-                      <ActionIcon
-                        className="tc-ai-chat__status-refresh"
-                        variant="subtle"
-                        size="xs"
-                        aria-label="重新读取任务状态"
-                        onClick={() => void refreshChatTurnStatus({ retryRecovery: true })}
-                        disabled={chatTurnChecking}
-                      >
-                        <IconRefresh className="tc-ai-chat__status-refresh-icon" size={14} />
-                      </ActionIcon>
-                    </Tooltip>
-                  ) : null}
-                </Group>
+                {composerHintText ? (
+                  <Group className="tc-ai-chat__hint" justify="flex-start" align="center" gap={10} mt={8} wrap="nowrap">
+                    <Text className="tc-ai-chat__hint-text" size="xs" c="dimmed" lineClamp={1}>
+                      {composerHintText}
+                    </Text>
+                  </Group>
+                ) : null}
               </PanelCard>
               </>
               )}
