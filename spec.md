@@ -733,3 +733,21 @@ git revert <模块提交 SHA>
 - 类型检查 `tsc --noEmit` 0 错误；`vite build --mode production` 通过（0 新增错误）。
 - 合入本地 `dev` 并在 `http://localhost:5175/home` 用 Playwright `1440×900` 完成实机截图验收。
 - **边界**：未新增第三方依赖；未改 `hono-api/`、`muse2api/`、`canvas/film*`、定价页组件；未 `git push`。
+
+---
+
+## 清理画布遗留的「发布作品到 TcTv」入口与 PublishModal 死代码（CESH-87）
+
+按负责人确认彻底移除上游遗留的「发布作品到 TcTv」发布入口与弹窗，当前暂无合适的对外发布平台，避免误导用户；仅前端清理，未 `git push`。
+
+### 改动
+- **入口移除**：画布顶栏分享菜单移除「发布作品」项（`CanvasShareTransferMenu`，菜单更名为「分享与导入导出」）；章节画布顶栏移除「发布到作品广场」图标按钮与相关状态；作品广场（`NeoTvPage`）移除「发布作品」按钮与发布弹窗状态。
+- **弹窗与专用链路删除**：删除 `ui/PublishModal.tsx`、`ui/PublishModal.css`、`ui/PublishModal.test.ts`；删除仅服务于该弹窗的 `portal/VideoPublishFlow.tsx`、`portal/PublishSourcePickerModal.tsx`、`portal/PublishSourcePickerModal.test.tsx`、`portal/usePublishProjectChapters.ts`；清理 `portal/portal.css` 中 `tc-tv-publish-modal`、`neo-publish-picker`、`neo-tv-feed__publish` 专属样式。
+- **死代码与数据请求**：删除仅被 `PublishModal` 调用的 `api/server.ts` 中 `publishProjectToChannel` 包装函数；`useNeoTvData` 移除仅用于发布选源的我的短片拉取逻辑。
+- **保留边界**：通用社区 / 作品列表 / 账号中心已发布作品 API 与页面保持不动；`hono-api` 的 `/community/projects/:id/publish` 路由未改，留待后续评估是否下线；`TcTv` 仅剩内部历史状态键 `tcTvViewer` 与测试夹具命名，无用户可见品牌文案。
+
+### 验证记录
+- 受影响单测：`CanvasShareTransferMenu.test.tsx`(6)、`NeoTvProjectShelf.test.tsx`(2)、`neoTvSkillOptions.test.ts`(3) 共 11 项通过。
+- `tsc --noEmit` 0 错误；`vite build --mode production` 通过。
+- 合入本地 `dev` 后验证运行中的 `:5175` 页面画布顶栏无发布入口、控制台无报错。
+- **边界**：未改 `src/billing/`、`src/canvas/workbench/`、`AiChatDialog.tsx`、`hono-api/`、`muse2api/`；未 `git push`。

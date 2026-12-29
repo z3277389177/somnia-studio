@@ -285,3 +285,13 @@
 - [x] `HomeThread.test.tsx` 补齐单测；`tsc --noEmit` 与 `vite build --mode production` 通过
 - [x] 合入本地 `dev` 并完成 `http://localhost:5175/home` Playwright 1440×900 截图验收
 - [ ] 发布到公开仓库
+
+## 清理画布遗留的「发布作品到 TcTv」入口与 PublishModal 死代码（CESH-87）
+
+规格见 `spec.md`「清理画布遗留的「发布作品到 TcTv」入口与 PublishModal 死代码（CESH-87）」。
+
+- [x] 移除画布分享菜单、章节画布顶栏与作品广场的发布入口及状态
+- [x] 删除 `PublishModal`、发布选源链路、专属样式、单测与仅被调用的 API 包装
+- [x] 受影响单测、`tsc --noEmit` 与 `vite build --mode production` 通过
+- [x] 合入本地 `dev` 并验证 `:5175` 画布顶栏无发布入口、控制台无报错
+- [ ] 发布到公开仓库
