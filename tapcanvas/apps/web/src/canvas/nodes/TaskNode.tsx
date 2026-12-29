@@ -1,3 +1,4 @@
+import { imagePreviewOrigin } from './taskNode/imagePreviewOrigin'
 import { reconcileImageModelSettings } from './taskNode/mediaModelControls'
 import { type ImageDenoiseMode } from './taskNode/imageDenoiseAction'
 import { executeImageDenoise } from './taskNode/imageDenoiseExecution'
@@ -6896,9 +6897,8 @@ const rewritePromptWithCharacters = React.useCallback(
   React.useEffect(() => {
     if (!primaryImageUrl) { setImageNaturalSize(null); return }
     const img = new Image()
-    // 编辑器后续会读取像素；尺寸探测必须从第一次请求起使用同一匿名 CORS 身份，
-    // 避免先把无 ACAO 的普通图片响应写进缓存，再污染裁剪/重绘/标注请求。
-    img.crossOrigin = 'anonymous'
+    const origin = imagePreviewOrigin(primaryImageUrl)
+    if (origin) img.crossOrigin = origin
     img.referrerPolicy = 'no-referrer'
     img.onload = () => setImageNaturalSize({ w: img.naturalWidth, h: img.naturalHeight })
     img.onerror = () => setImageNaturalSize(null)

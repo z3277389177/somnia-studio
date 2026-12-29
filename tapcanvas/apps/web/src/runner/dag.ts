@@ -12,7 +12,7 @@ import { runPreparedWorkflowMediaNode, usePreparedMediaSubmissionStore } from '.
 import { resumeWorkflowMediaOutput, resumeWorkflowMediaOutputs } from './workflowMediaOutputExecution'
 import { projectWorkflowMediaAttempts, resolveWorkflowMediaOutputSlot } from '../canvas/workflowMediaAttemptProjection'
 import { createManualMediaDerivative } from './manualMediaDerivative'
-import { getWorkflowExecution, listWorkflowNodeRuns, type WorkflowNodeRunDto } from '../api/server'
+import { getWorkflowExecution, listWorkflowNodeRuns, uploadServerAssetFile, type WorkflowNodeRunDto } from '../api/server'
 import { pickPrimaryImageFromNode } from '../canvas/nodes/taskNode/upstreamReferences'
 
 type Getter = () => any
@@ -329,7 +329,7 @@ function hasCycle(g: Graph): boolean {
  * videoCompose 节点的浏览器本地拼接执行器。
  *
  * 收集上游视频 → 调用 composeVideosToBlob（动态 import，避免 av-cliper 在非浏览器测试环境加载）
- * → 以 URL.createObjectURL(blob) 回写节点，与 TaskNode.tsx handleComposeDone 保持一致。
+ * → 上传真实成片后将持久化地址写回节点。
  */
 async function runVideoComposeLocal(id: string, get: Getter, set: Setter): Promise<void> {
   const state = get()
@@ -366,33 +366,21 @@ async function runVideoComposeLocal(id: string, get: Getter, set: Setter): Promi
         })),
     })
 
-    // 回写结果——与 TaskNode.tsx handleComposeDone (line 6808) 保持一致：
-    //   URL.createObjectURL(blob) 生成浏览器内存 blob URL（仅当前会话有效，无需上传）
+    const { useUIStore } = await import('../ui/uiStore')
+    const { buildComposeInitialPatch, buildComposeUrlSwapPatch } = await import('../canvas/nodes/taskNode/components/composeWriteback')
+    const projectId = useUIStore.getState().currentProject?.id
     const blobUrl = URL.createObjectURL(blob)
-
-    // 读取最新 node data（拼接耗时较长，state 可能已刷新）
-    const freshNode = (get().nodes as Node[]).find((n) => n.id === id)
-    const existingResults: any[] = Array.isArray((freshNode?.data as any)?.videoResults)
-      ? (freshNode!.data as any).videoResults
-      : []
-
-    set((s: any) => ({
-      nodes: (s.nodes as Node[]).map((n: Node) =>
-        n.id === id
-          ? ({
-              ...n,
-              data: {
-                ...n.data,
-                videoUrl: blobUrl,
-                videoResults: [...existingResults, { url: blobUrl, title: '合成视频' }],
-                videoPrimaryIndex: existingResults.length,
-                status: 'success',
-                progress: 100,
-              },
-            } as Node)
-          : n,
-      ),
-    }))
+    const uploadToken = crypto.randomUUID()
+    const fresh = (get().nodes as Node[]).find(node => node.id === id)
+    if (!fresh) throw new Error('成片节点已移除')
+    get().updateNodeData(id, { ...buildComposeInitialPatch(fresh.data.videoResults, blobUrl, uploadToken), progress: 100 })
+    const file = new File([blob], `compose-${Date.now()}.mp4`, { type: 'video/mp4' })
+    const asset = await uploadServerAssetFile(file, '最终成片', { projectId, taskKind: 'composeVideo' })
+    const durableUrl = asRecord(asset.data)?.url
+    if (typeof durableUrl !== 'string' || !durableUrl.trim()) throw new Error('成片已生成，但未取得持久化地址')
+    const current = (get().nodes as Node[]).find(node => node.id === id)
+    const patch = buildComposeUrlSwapPatch(current?.data, blobUrl, durableUrl, uploadToken)
+    if (patch) get().updateNodeData(id, patch)
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err)
     set((s: any) => ({

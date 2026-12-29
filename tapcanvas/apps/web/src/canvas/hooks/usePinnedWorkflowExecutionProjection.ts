@@ -33,7 +33,7 @@ function readSyncRequestId(error: unknown): string | undefined {
   return undefined
 }
 
-function selectPinnedExecutionField(field: 'workflowExecutionId' | 'workflowStatus'): string {
+function selectPinnedExecutionField(field: 'workflowExecutionId' | 'workflowExecutionFamilyId' | 'workflowStatus'): string {
   const node = useRFStore.getState().nodes.find((candidate) => {
     const data = candidate.data
     return Boolean(data)
@@ -74,6 +74,7 @@ export function usePinnedWorkflowExecutionProjection(scopeKey: string): void {
     if (!node?.data || typeof node.data !== 'object' || Array.isArray(node.data)) return ''
     return readString((node.data as Record<string, unknown>).workflowStatus)
   })
+  const lastMediaRead = React.useRef(0)
   const inFlightExecutionIdRef = React.useRef('')
   const reportedErrorRef = React.useRef('')
   const consecutiveFailuresRef = React.useRef(0)
@@ -93,7 +94,9 @@ export function usePinnedWorkflowExecutionProjection(scopeKey: string): void {
     if (inFlightExecutionIdRef.current === executionId) return
     inFlightExecutionIdRef.current = executionId
     try {
-      const projection = await loadWorkflowExecutionProjection(executionId)
+      // 族根可以解析最新成员，旧状态卡保存的物理执行标识可能已失效。
+      const familyId = selectPinnedExecutionField('workflowExecutionFamilyId')
+      const projection = await loadWorkflowExecutionProjection(familyId || executionId)
       if (!projection) return
       if (useRFStore.getState().graphProvenanceKey !== scopeKey) return
       if (selectPinnedExecutionField('workflowExecutionId') !== executionId) return
@@ -108,6 +111,15 @@ export function usePinnedWorkflowExecutionProjection(scopeKey: string): void {
           && (data as Record<string, unknown>).managedProjection === 'workflow_execution'
       })
       if (hasPinnedCard) ensureWorkflowExecutionPlaceholderNode(projection.executionId, projection.runs, projection.executionStatus, projection.executionFamilyId)
+      // 跨进程的回写不一定有本页 SSE，分批回读已受理的图片，终态再核对一次。
+      if (scopeKey.startsWith('chapter:') && hasPinnedCard
+        && (!ACTIVE_EXECUTION_STATUSES.has(projection.executionStatus) || Date.now() - lastMediaRead.current > 5000)
+        && useRFStore.getState().nodes.some(node => node.data.workflowExecutionFamilyId === projection.executionFamilyId
+          && node.data.workflowTaskId && !node.data.imageUrl && ['running', 'queued', 'submitting', 'error'].includes(String(node.data.status)))) {
+        lastMediaRead.current = Date.now()
+        const { syncChapterMediaAttempts } = await import('../../runner/syncChapterMediaAttempts')
+        await syncChapterMediaAttempts(scopeKey.slice('chapter:'.length), projection.executionId)
+      }
       consecutiveFailuresRef.current = 0
       reportedErrorRef.current = ''
       useChatSyncAlertStore.getState().clearExecutionSync()

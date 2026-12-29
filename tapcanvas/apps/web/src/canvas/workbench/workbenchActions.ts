@@ -1,3 +1,4 @@
+import type { Node } from '@xyflow/react'
 import { internalWorkflowDetail, workbenchFailureMessage } from './workbenchFailure'
 import { recoverWorkflowImageBatch, runNodeDagToTarget } from '../../runner/dag'
 import { persistCanvasBeforeDispatch } from '../persistence/canvasDispatchSaveBarrier'

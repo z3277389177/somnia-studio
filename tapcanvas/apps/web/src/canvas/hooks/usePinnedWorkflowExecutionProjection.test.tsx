@@ -40,6 +40,18 @@ describe('usePinnedWorkflowExecutionProjection', () => {
     useRFStore.getState().reset()
   })
 
+  it('用族根读取最新执行，避免反复轮询旧状态卡的无效执行', async () => {
+    const [pinned] = useRFStore.getState().nodes
+    useRFStore.setState({ nodes: [{ ...pinned!, data: { ...pinned!.data, workflowExecutionFamilyId: 'root' } }] })
+    const family = vi.spyOn(apiServer, 'getWorkflowExecutionFamily').mockResolvedValue({
+      executionFamilyId: 'root', latestExecutionId: 'latest', latestExecutionStatus: 'failed',
+    } as apiServer.WorkflowExecutionFamilyDto)
+    vi.spyOn(apiServer, 'listWorkflowNodeRuns').mockResolvedValue([])
+    renderHook(() => usePinnedWorkflowExecutionProjection('chapter:chapter-1'))
+    await waitFor(() => expect(family).toHaveBeenCalledWith('root', 1))
+    expect(apiServer.listWorkflowNodeRuns).toHaveBeenCalledWith('latest')
+  })
+
   it('replaces a stale running card with the exact durable terminal state', async () => {
     const runs: WorkflowNodeRunDto[] = [{
       id: 'run-failed',
