@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
 import { Refresh, Search } from '@element-plus/icons-vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessage } from 'element-plus'
 import {
   adjustAdminUserCredits,
   fetchAdminUserCredits,
@@ -9,8 +9,6 @@ import {
   fetchAdminUserTaskLog,
   listAdminCreditGrants,
   listAdminUsers,
-  listEmailCampaignRecipients,
-  sendEmailCampaign,
   setAdminUserMembership,
   updateAdminUser,
   type AdminCreditGrantRecord,
@@ -24,7 +22,7 @@ import { useAuthStore } from '@/stores/auth'
 import { formatDateTime, formatDurationMs, formatJson, formatNumber } from '@/utils/format'
 
 const auth = useAuthStore()
-const activeTab = ref<'users' | 'grants' | 'email'>('users')
+const activeTab = ref<'users' | 'grants'>('users')
 
 // 用户列表
 const usersLoading = ref(false)
@@ -70,12 +68,6 @@ const grants = ref<AdminCreditGrantRecord[]>([])
 const grantsTotal = ref(0)
 const grantQuery = reactive({ q: '', grantType: '', page: 1, pageSize: 20 })
 
-// 邮件群发
-const emailLoading = ref(false)
-const recipients = ref<Array<{ id: string; email: string; login: string }>>([])
-const recipientsTotal = ref(0)
-const emailForm = reactive({ subject: '', body: '' })
-const emailSending = ref(false)
 
 async function loadUsers() {
   usersLoading.value = true
@@ -235,40 +227,8 @@ async function loadGrants() {
   }
 }
 
-async function loadRecipients() {
-  emailLoading.value = true
-  try {
-    const res = await listEmailCampaignRecipients(1, 30)
-    recipients.value = res.items || []
-    recipientsTotal.value = res.total || 0
-  } catch (err) {
-    ElMessage.error(err instanceof Error ? err.message : '加载收件人失败')
-  } finally {
-    emailLoading.value = false
-  }
-}
-
-async function handleSendEmail() {
-  if (!emailForm.subject.trim() || !emailForm.body.trim()) {
-    return ElMessage.warning('请填写邮件标题与正文')
-  }
-  await ElMessageBox.confirm(`确认向 ${recipientsTotal.value} 名有效邮箱用户发送邮件？`, '群发邮件', { type: 'warning' })
-  emailSending.value = true
-  try {
-    const res = await sendEmailCampaign(emailForm.subject.trim(), emailForm.body.trim())
-    ElMessage.success(`发送完成：成功 ${res.sent}，失败 ${res.failed}，跳过 ${res.skippedNoEmail}`)
-    emailForm.subject = ''
-    emailForm.body = ''
-  } catch (err) {
-    ElMessage.error(err instanceof Error ? err.message : '发送失败')
-  } finally {
-    emailSending.value = false
-  }
-}
-
 function handleTabChange() {
   if (activeTab.value === 'grants') loadGrants()
-  else if (activeTab.value === 'email') loadRecipients()
 }
 
 onMounted(() => {
@@ -424,25 +384,6 @@ onMounted(() => {
         </div>
       </el-tab-pane>
 
-      <!-- Tab 3: 营销邮件群发 -->
-      <el-tab-pane label="邮件群发" name="email">
-        <div class="surface-card" v-loading="emailLoading">
-          <div class="section-header">
-            <div class="section-title">全站邮件群发（有效邮箱 {{ formatNumber(recipientsTotal) }}）</div>
-          </div>
-          <div class="section-body" style="max-width: 680px">
-            <el-form label-position="top">
-              <el-form-item label="邮件主题">
-                <el-input v-model="emailForm.subject" maxlength="200" />
-              </el-form-item>
-              <el-form-item label="正文内容">
-                <el-input v-model="emailForm.body" type="textarea" :rows="6" maxlength="5000" />
-              </el-form-item>
-              <el-button type="primary" :loading="emailSending" @click="handleSendEmail">发送全站邮件</el-button>
-            </el-form>
-          </div>
-        </div>
-      </el-tab-pane>
     </el-tabs>
 
     <!-- 调整积分弹窗 -->

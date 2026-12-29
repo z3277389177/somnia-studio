@@ -41,7 +41,7 @@ admin-web/
     │   ├── auth.ts            # 登录、会话校验、登出
     │   ├── dashboard.ts       # 概览统计、DAU、Vendor 健康度
     │   ├── musePool.ts        # Muse 号池全套管理 API（/api/admin/muse-pool/*）
-    │   ├── users.ts           # 用户、积分、账本、发放记录、任务日志、邮件群发
+    │   ├── users.ts           # 用户、积分、账本、发放记录、任务日志
     │   ├── commerce.ts        # 商品、权益、团队、团队套餐、商业字典
     │   ├── growth.ts          # 账户签到设置、邀请裂变配置与明细
     │   ├── models.ts          # Muse 号池模型目录、就绪状态与启停、计费定价
@@ -75,7 +75,7 @@ admin-web/
 | `/muse-pool` | Muse 号池总控台 | `admin` | `/admin/muse-pool/*`（状态、账号 CRUD、导入、代理测速、测活、重新登录、额度、清冷却、保活） |
 | `/queue` | 生成队列与任务监控 | `admin` | `/admin/muse-pool/generation-queue`, `/admin/muse-pool/tasks*`, `GET /tasks/logs` |
 | `/models` | 号池模型与积分定价 | `admin` | `/muse-models*`, `/billing/models`, `/billing/model-costs`（上游多供应商「模型目录」已随 CESH-31 下线） |
-| `/users` | 用户与积分管理 | `admin` | `/admin/users*`, `/admin/users/:id/credits*`, `/admin/users/:id/tasks/:taskId/log`, `/admin/users/credit-grants`, `/admin/users/email-campaign*` |
+| `/users` | 用户与积分管理 | `admin` | `/admin/users*`, `/admin/users/:id/credits*`, `/admin/users/:id/tasks/:taskId/log`, `/admin/users/credit-grants` |
 | `/commerce` | 会员、套餐与团队 | `admin` | `/products*`, `/commerce/products/:id/entitlement`, `/commerce/dictionaries*`, `/teams*` |
 | `/growth` | 增长运营（签到与拉新） | `admin` | `/admin/account/settings`, `/admin/referral/*` |
 | `/content` | 内容与能力管理 | `admin` | `/admin/projects*`, `/admin/agents/*`, `/admin/ai/node-presets`（知识库管理、提示词爬虫采集两个页签已随 CESH-31 下线） |

@@ -80,8 +80,6 @@
 | `GET /admin/users/:userId/credits` | 无 | `{userId,teamId,totals:{deductTotal,deductMonth,deductToday,frozenNow,countTotal},byTaskKind:[{taskKind,count,amount}]}` |
 | `GET /admin/users/:userId/credits/ledger` | Query `entryTypes?`（逗号分隔）、`taskIdLike?,since?,until?,cursor?,cursorAt?,limit?`（1–100） | `{items:[{id,entryType,amount,taskId,taskKind,actorUserId,note,createdAt}],nextCursor:{id,createdAt}\|null}` |
 | `GET /admin/users/:userId/tasks/:taskId/log` | 无 | `{taskId,userId,result,credits,statuses,vendorCalls}`，见下方 |
-| `GET /admin/users/email-campaign/recipients` | Query `page?,pageSize?` | `{items,total,page,pageSize}`，仅可订阅且有邮箱的用户 |
-| `POST /admin/users/email-campaign` | `{subject:string,body:string}`，上限分别为 200 和 5000 字符 | `{total,sent,failed,skippedNoEmail}` |
 
 - `AdminUser` 包含 `id,login,name,avatarUrl,email,phone,role,guest,disabled,deletedAt,lastSeenAt,createdAt,updatedAt,accountId,accountName,credits,creditsFrozen,creditsAvailable,membership`。`membership` 可为 `null`，有值时包含 `subscriptionId,planCode,startAt,endAt,billingCycle,monthlyCredits,dailyGiftCredits,concurrencyLimit,capacityLabel,timezone`。
 - `CreditGrant` 包含 `id,subscriptionId,ownerId,teamId,userLogin,userName,userEmail,planCode,subscriptionStatus,grantType,grantKey,amount,grantedAt,expiresAt,expiredAmount,processedAt`。手动发放也可在用户的积分流水里追溯。

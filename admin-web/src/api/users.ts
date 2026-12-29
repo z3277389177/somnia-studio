@@ -224,20 +224,6 @@ export function listAdminCreditGrants(query: {
   )
 }
 
-export function listEmailCampaignRecipients(page = 1, pageSize = 20) {
-  return apiRequest<{ items: Array<{ id: string; email: string; login: string }>; total: number; page: number; pageSize: number }>(
-    '/admin/users/email-campaign/recipients',
-    { query: { page, pageSize } },
-  )
-}
-
-export function sendEmailCampaign(subject: string, body: string) {
-  return apiRequest<{ total: number; sent: number; failed: number; skippedNoEmail: number }>(
-    '/admin/users/email-campaign',
-    { method: 'POST', body: { subject, body } },
-  )
-}
-
 export function listPlatformTaskLogs(query: {
   page?: number
   pageSize?: number

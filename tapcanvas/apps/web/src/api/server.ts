@@ -8601,34 +8601,6 @@ export async function getReferralStats(): Promise<ReferralStatsDto> {
   return await r.json() as ReferralStatsDto
 }
 
-// ── 管理员邮件群发 ─────────────────────────────────────────────────────────────
-
-export type EmailCampaignResult = {
-  total: number
-  sent: number
-  failed: number
-  skippedNoEmail: number
-}
-
-export type EmailCampaignRecipient = { id: string; email: string; login: string }
-export type EmailCampaignRecipientsResult = { items: EmailCampaignRecipient[]; total: number; page: number; pageSize: number }
-
-export async function getEmailCampaignRecipients(page: number, pageSize: number): Promise<EmailCampaignRecipientsResult> {
-  const r = await apiFetch(`${API_BASE}/admin/users/email-campaign/recipients?page=${page}&pageSize=${pageSize}`, withAuth())
-  if (!r.ok) await throwApiError(r, '获取收件人列表失败')
-  return await r.json() as EmailCampaignRecipientsResult
-}
-
-export async function sendEmailCampaign(data: { subject: string; body: string }): Promise<EmailCampaignResult> {
-  const r = await apiFetch(`${API_BASE}/admin/users/email-campaign`, withAuth({
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data),
-  }))
-  if (!r.ok) await throwApiError(r, '邮件群发失败')
-  return await r.json() as EmailCampaignResult
-}
-
 // ===== Community (P1): channels / explore / social / publish / profile =====
 
 export type CommunityChannelDto = {
