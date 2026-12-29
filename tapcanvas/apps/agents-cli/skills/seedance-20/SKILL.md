@@ -1,6 +1,6 @@
 ---
 name: seedance-20
-description: "This skill should be used when creating, improving, or troubleshooting Seedance 2.x video across Dreamina, Jimeng, CapCut, Doubao, Volcengine/Ark, BytePlus, Runway's Seedance route, fal, or third-party provider/router surfaces. It covers Seedance 2.0 and the verified public Seedance 2.5 30-second profile, but treats 2.5 as executable only where the selected structured surface explicitly exposes it. Use for text/image/video/reference-to-video prompts, ordered storyboard references, first/last frame, dialogue, lip-sync and audio, IP-safe rewrites, API, pricing and model-ID questions, and zh/ja/ko/es/ru prompt work. Not for non-Seedance models (Sora, Veo, Kling, Runway's own Gen models) or image-only prompting."
+description: "Seedance 2.x 视频创作的导演方法论操作系统（Somnia Studio 本地版）：意图访谈、模式选择、参考图角色分配、导演意图、镜头语言、多镜语法、序列/续接状态、返修协议、IP 安全改写与 zh/ja/ko/es/ru 多语言提示词。在 Somnia Studio 里只向父任务供给领域方法，最终节点 prompt 由 tapcanvas-video-workflow / video-prompt-writer 编译并经 tapcanvas-video-reviewer 诊断。适用于文生/图生/参考生视频的提示词、分镜参考、对白口型、音频、连续多镜项目、失败返修；不适用于非 Seedance 模型或纯图片提示词。中文触发词: Seedance 方法论, 视频导演, 分镜提示词, 镜头语言, 多镜续接, 视频返修。"
 license: MIT
 user-invocable: true
 tags: [seedance]
@@ -11,6 +11,22 @@ metadata:
 # seedance-20
 
 Seedance 2.x operating loop for agent-directed video work. Use this root skill to select a verified model/surface profile, check facts, protect references, and keep prompts proportional to the requested duration before loading specialized sub-skills.
+
+## Somnia Studio 执行面与资源寻址（先读）
+
+**唯一执行面**：本项目的视频生成只走 Muse 号池 → 画布 `video` 节点 / `tapcanvas_video_generate_to_canvas`（一键成片走 `tapcanvas_equipped_workflow_run`）。模型键只用号池目录返回的精确 request-model（`muse-video` / `muse-video-2.0`）；Dreamina / Jimeng / CapCut / Doubao / Volcengine Ark / BytePlus / Runway / fal / OpenRouter / EvoLink 等平台在 Somnia Studio 里**不存在**，本包内所有涉及它们的参考（`[ref:api-status]`、`[ref:api-workflow]`、`[ref:model-name-map]`、`[ref:platform-surface-matrix]`、`[ref:platform-constraints]`、`[skill:seedance-pipeline]`）仅作**外部平台背景知识**，仅在用户明确咨询外部平台用法时读取，**绝不作为本项目的执行依据、模型键或定价来源**。
+
+**现行能力边界（muse-video-2.0，写 prompt 前对齐）**：文生 / 图生 / 参考生视频；原生音频（人声/音效/BGM）；时长 4 / 5 / 6 / 8 / 10 / 12 / 15 / 20 / 30 秒；分辨率 720p；画幅 21:9 / 16:9 / 4:3 / 1:1 / 3:4 / 9:16；参考图 ≤4 张，只传 `nodeId` / `assetId`；**无**参考视频、参考音频、首尾帧、视频编辑/续写输入位。下文凡提 2.5 的 30 秒长镜、多面板整板参考、edit / extend，在现行模型上按此边界裁剪。
+
+**与 TapCanvas 的分工**：本包只向父任务供给导演方法、镜头语言与结构化事实；写入视频节点的最终 prompt 由 `tapcanvas-video-workflow` 派 `video-prompt-writer` 编译，`tapcanvas-video-reviewer` 只在明确要求诊断时使用。不要用本包的 standalone prompt 输出绕过该路径直接调工具。
+
+**资源寻址（dsh 不自动解析令牌）**：加载本技能后，工具会给出本包的 Base directory。下文与所有子文件里的令牌按下面的规则换成**相对该目录的路径**，再用 `read_file` 读取：
+
+| 令牌 | 解析为 | 说明 |
+|---|---|---|
+| `[ref:X]` | `references/X.md` | 本包参考库。 |
+| `[skill:X]`（X 属于本包 28 个内部子技能：antislop / audio / camera / characters / continuation / copyright / examples-ja / examples-ko / examples-zh / filter / interview / interview-short / lighting / motion / pipeline / prompt / prompt-short / recipes / sequence / style / troubleshoot / vfx / vocab-en / vocab-es / vocab-ja / vocab-ko / vocab-ru / vocab-zh） | `skills/X/SKILL.md` | dsh 只发现顶层技能，这 28 个**不在**技能目录里，不能 `Skill(X)` 加载，只能 `read_file`。 |
+| `[skill:X]`（X 为 `seedance-prompt-library` 或 11 个题材包：3d-cartoon / car-vehicle / epic-fantasy-scifi / fashion-lookbook / horror-suspense / meme-comedy / pet-animal / retro-dv-home-video / sports-extreme / storyboard-grid-to-video / travel-city-walk） | 顶层技能目录 | 它们是同级顶层技能，直接用 Skill 工具加载。 |
 
 ## Soul
 
@@ -46,7 +62,7 @@ Literal tags such as `@Image1`, `@Image2`, `@Video1`, `@Audio1`, `@图片1`, `@�
 ## Operating Loop
 
 1. Intake: identify the user's goal, production phase, target surface, mode, duration, aspect ratio, references, audio needs, deliverables, and safety/IP risks. If intake surfaces a clear safety, IP, likeness, or evasion risk, jump straight to the safety gate (step 9) before any planning.
-2. Source gate: before platform claims, load `[ref:api-status]` and `[ref:source-registry]`. For Runway, Volcengine, fal, provider/router, or China-facing surface specifics, also load `[ref:platform-surface-matrix]`.
+2. Source gate: **only when the user explicitly asks about an external platform** (Dreamina, Jimeng, Volcengine/Ark, BytePlus, Runway, fal, or a provider/router), load `[ref:api-status]` and `[ref:source-registry]`, plus `[ref:platform-surface-matrix]` for surface specifics. For Somnia Studio execution, the Muse pool catalog and the server-frozen `generationContract` are the only facts; skip this gate.
 3. Professional gate: if the user asks for film, ad, campaign, client, delivery, localization, color, sound, subtitle, post, QC, or multi-shot work, load `[ref:pro-filmmaking-standards]` before drafting.
 4. Sequence Gate: classify the request as `standalone_clip` or `sequence_project` before the Mode Gate. Use `sequence_project` for connected clips, continuation/extend/next-part requests, campaigns, separately editable deliverables, or any idea whose beats cannot clearly fit inside one verified active-surface generation. Dense action or dialogue is not by itself a split trigger on a verified Seedance 2.5 30-second profile; use the active duration/reference contract and the agent's directing judgment. For sequence work, load `[skill:seedance-sequence]`, `[ref:sequence-project-state]`, `[ref:continuation-handoff]`, and `[ref:prompt-compiler]`; for continuation, repair-tail, or re-anchor requests, also load `[skill:seedance-continuation]`.
 5. Mode gate: choose T2V, I2V, V2V, R2V, FLF2V, edit, native extend when verified for that surface, or troubleshoot before writing prose.
@@ -102,7 +118,7 @@ Sequence invariants:
 | Camera, lens, blocking, shot contract | `[skill:seedance-camera]`, `[ref:cinematography-shot-language]` |
 | Image reference / first frame | `[ref:i2v-guide]`, `[ref:reference-workflow]`; for 2.5 also load `[ref:seedance-25-longform-storyboard]`, and take tag syntax, reference counts, and request fields only from the active structured surface contract |
 | First and last frame | `[ref:first-last-frame-guide]` |
-| API, Runway, Volcengine, fal, provider/router surfaces, China-facing surfaces, workflow, pricing, model IDs | `[skill:seedance-pipeline]`, `[ref:api-workflow]`, `[ref:model-name-map]` |
+| External platform only (user explicitly asks about Runway, Volcengine, fal, a provider/router, or China-facing surfaces, pricing, or their model IDs) | `[skill:seedance-pipeline]`, `[ref:api-workflow]`, `[ref:model-name-map]` — background knowledge, never an execution source in Somnia Studio |
 | Color, ACES, HDR/SDR, aspect ratio, subtitles, audio post, or QC | `[ref:color-pipeline-aces]`, `[ref:aspect-ratio-delivery]`, `[ref:subtitles-localization]`, `[ref:audio-post-delivery]`, `[ref:delivery-qc]` |
 | Genre template, examples, or a worked directing example in a specific genre | First choose the closest imported `awesome-seedance` domain skill below; otherwise use `[skill:seedance-recipes]`, `[ref:examples-by-mode]`, `[ref:genre-guides]`, or `[ref:directing-engine-genre-library]` |
 | Chinese examples or safe Chinese rewrites | `[skill:seedance-examples-zh]`, `[skill:seedance-vocab-zh]`, `[ref:vocab/zh]` |
@@ -135,6 +151,6 @@ This project includes the domain template skills from [LearnPrompt/awesome-seeda
 | Storyboard grid to video | `[skill:seedance-storyboard-grid-to-video]` |
 | Cinematic travel vlog montage | `[skill:seedance-travel-city-walk]` |
 
-When the output is for TapCanvas rather than a user-facing standalone prompt, these skills only supply domain craft. The final node prompt and execution remain owned by `tapcanvas-video-workflow` and `tapcanvas-video-prompt-writer`; preserve the active `generationContract`, real asset URLs, reference-role rules, continuity ledger, and delivery verifier. Do not import the source repo's installer, provider/API instructions, or its platform-specific numeric claims into the TapCanvas execution path.
+When the output is for TapCanvas rather than a user-facing standalone prompt, these skills only supply domain craft. The final node prompt and execution remain owned by `tapcanvas-video-workflow` and `tapcanvas-video-prompt-writer`; preserve the active `generationContract`, real asset references (`nodeId` / `assetId` only — the agent never handles storage URLs), reference-role rules, continuity ledger, and delivery verifier. Do not import the source repo's installer, provider/API instructions, or its platform-specific numeric claims into the TapCanvas execution path.
 
 The import provenance and refresh boundary are recorded in `[ref:awesome-seedance-import]`.

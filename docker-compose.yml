@@ -1,7 +1,7 @@
 # Somnia Studio 统一 Docker 部署编排（根级合并 compose）
 # 覆盖：PostgreSQL(pgvector) / Redis / muse2api / Agents Bridge(+LB) / hono-api /
 #       后台 Workers(workflow-runtime-worker、async-image-worker、credit-finalizer-worker) /
-#       media-worker / 用户端 tapcanvas-web / 独立管理端 admin-web
+#       用户端 tapcanvas-web / 独立管理端 admin-web
 #
 # 用法（在仓库根目录）：
 #   cp .env.example .env   # 填写密钥与号池配置（或运行 scripts/docker-deploy.sh init）
@@ -10,8 +10,9 @@
 name: somnia-studio
 
 services:
+  # PostgreSQL 15 + pgvector，与宿主机 start.sh（postgresql@15）版本口径一致。
   postgres:
-    image: ${POSTGRES_IMAGE:-${DOCKERHUB_REGISTRY:-docker.io}/pgvector/pgvector:pg16}
+    image: ${POSTGRES_IMAGE:-${DOCKERHUB_REGISTRY:-docker.io}/pgvector/pgvector:pg15}
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-tapcanvas}
       POSTGRES_USER: ${POSTGRES_USER:-tapcanvas}
@@ -247,9 +248,8 @@ services:
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
       INTERNAL_WORKER_TOKEN: ${INTERNAL_WORKER_TOKEN:?INTERNAL_WORKER_TOKEN is required}
       TAPCANVAS_API_INTERNAL_BASE: http://api:8788
-      # media-worker(Go) gRPC：设了地址即启用（poster 抽帧优先走 worker，RPC 失败自动回退本地 ffmpeg）。
-      # 整体回退 = 置空 MEDIA_WORKER_GRPC_ADDR 重建 api。
-      MEDIA_WORKER_GRPC_ADDR: ${MEDIA_WORKER_GRPC_ADDR:-media-worker:9090}
+      # media-worker 已随架构瘦身下线（B3）：显式置空，API 走本地 ffmpeg 路径；防止 env_file 透传旧值重新启用 gRPC。
+      MEDIA_WORKER_GRPC_ADDR: ""
       AGENTS_BRIDGE_TOKEN: ${AGENTS_BRIDGE_TOKEN:?AGENTS_BRIDGE_TOKEN is required}
       AGENTS_BRIDGE_TIMEOUT_MS: "1800000"
       # 必须覆盖 bridge 侧 60s 同模型输入门禁与前置装配开销，避免外层先误报 admission timeout。
@@ -262,7 +262,6 @@ services:
       # Ultra 账户当前提供 100 路并发；本地进程的全局容量仍独立受上面的
       # MAX_CONCURRENCY 约束，超过进程容量的请求进入队列而不是业务失败。
       AGENTS_BRIDGE_MAX_PER_USER: ${AGENTS_BRIDGE_MAX_PER_USER:-100}
-      # IMAGE_GLOBAL_CONCURRENCY: "16"
       AGENTS_BRIDGE_DEBUG_LOG: "1"
       CONSULT_AGENTS_DOCS_ROOT: /runtime/workspace/docs
       DEBUG_HTTP_LOG: "${DEBUG_HTTP_LOG:-1}"
@@ -395,60 +394,6 @@ services:
         limits:
           memory: 128m
 
-  # Go 媒体处理微服务（gRPC 控制面 + TOS 数据面）：poster/probe/concat/mux/抽帧/切段/理解代理
-  # 已全部迁入（M2 完成，见 docs/superpowers/specs/2026-07-06-media-worker-grpc-design.md）。
-  # api 侧各 TS 函数内部 worker 优先、RPC 失败自动回退本地 ffmpeg——worker 挂了不影响功能，只影响峰值内存。
-  # 无状态、无 DB；横向扩容直接调 MEDIA_WORKER_REPLICAS（副本间无协调，api 端 grpc 逐调用负载均衡由
-  # docker DNS + 短连接语义承担；副本>1 时如需严格均衡再上 lb，poster 类短任务无此必要）。
-  media-worker:
-    image: ${TAPCANVAS_MEDIA_WORKER_IMAGE:-tapcanvas/media-worker:local}
-    restart: unless-stopped
-    build:
-      context: ./tapcanvas/apps/media-worker
-      dockerfile: Dockerfile
-      args:
-        DOCKERHUB_REGISTRY: ${DOCKERHUB_REGISTRY:-docker.io}
-        GO_IMAGE: ${MEDIA_WORKER_GO_IMAGE:-docker.m.daocloud.io/library/golang:1.24.4-alpine}
-        RUNTIME_IMAGE: ${MEDIA_WORKER_RUNTIME_IMAGE:-docker.m.daocloud.io/library/alpine:3.20}
-        GO_PROXY: ${MEDIA_WORKER_GO_PROXY:-https://goproxy.cn,direct}
-        APK_MIRROR: ${APK_MIRROR:-mirrors.aliyun.com}
-        HTTP_PROXY: ""
-        HTTPS_PROXY: ""
-        NO_PROXY: ""
-        ALL_PROXY: ""
-        http_proxy: ""
-        https_proxy: ""
-        no_proxy: ""
-        all_proxy: ""
-    env_file:
-      - ${TAPCANVAS_ENV_FILE:-./.env}
-    environment:
-      # [EXP-66 阶段1] 非消费容器显式置空，防止 env_file 透传管理 Key（代码不读，双保险）。
-      MUSE2API_ADMIN_KEY: ""
-      MEDIA_WORKER_PORT: "9090"
-      # M2 后 worker 承载 concat 级重编码（单任务数百 MB RSS），并发 4×~400MB 贴着 2g 上限；
-      # 超限任务返回 RESOURCE_EXHAUSTED → api 回退本地。加副本优先于调大并发。
-      MEDIA_WORKER_MAX_FFMPEG: ${MEDIA_WORKER_MAX_FFMPEG:-4}
-      FFMPEG_SUBPROCESS_TIMEOUT_MS: ${FFMPEG_SUBPROCESS_TIMEOUT_MS:-900000}
-      HTTP_PROXY: ""
-      HTTPS_PROXY: ""
-      NO_PROXY: ""
-      http_proxy: ""
-      https_proxy: ""
-      no_proxy: ""
-    expose:
-      - "9090"
-    healthcheck:
-      test: ["CMD", "media-worker", "-healthcheck"]
-      interval: 10s
-      timeout: 5s
-      retries: 12
-    deploy:
-      replicas: ${MEDIA_WORKER_REPLICAS:-1}
-      resources:
-        limits:
-          memory: 2g
-
   redis:
     image: ${DOCKERHUB_REGISTRY:-docker.io}/redis:7-alpine
     command: ["redis-server", "--appendonly", "yes"]
@@ -496,8 +441,6 @@ services:
       MUSE2API_MCP_ENABLED: "0"
       MUSE2API_ACCOUNT_BREAKER: ${MUSE2API_ACCOUNT_BREAKER:-1}
       MUSE2API_VIDEO_HEDGE: ${MUSE2API_VIDEO_HEDGE:-0}
-      MUSE2API_CHROMIUM: /usr/bin/chromium
-      MUSE2API_CDP_PORT: ${MUSE2API_CDP_PORT:-19210}
       MUSE2API_IMAGE_TIMEOUT: ${MUSE2API_IMAGE_TIMEOUT:-240}
       MUSE2API_VIDEO_TIMEOUT: ${MUSE2API_VIDEO_TIMEOUT:-600}
       MUSE2API_CHAT_TIMEOUT: ${MUSE2API_CHAT_TIMEOUT:-300}
@@ -550,10 +493,8 @@ services:
       TAPCANVAS_API_INTERNAL_BASE: http://api:8788
       MUSE2API_BASE_URL: ${MUSE2API_BASE_URL_DOCKER:-http://muse2api:18610}
       LOCAL_ASSET_PUBLIC_BASE_URL: ${LOCAL_ASSET_PUBLIC_BASE_URL:-http://127.0.0.1:${WEB_DEV_HOST_PORT:-5175}/assets/local}
-      # Workflow node jobs execute in this worker, so required media operations
-      # must see the same gRPC endpoint as the API process. Keeping this only on
-      # `api` makes concat fail after every provider clip has already succeeded.
-      MEDIA_WORKER_GRPC_ADDR: ${MEDIA_WORKER_GRPC_ADDR:-media-worker:9090}
+      # media-worker 已下线（B3）：与 api 保持一致，防止 env_file 透传旧值。
+      MEDIA_WORKER_GRPC_ADDR: ""
       AGENTS_BRIDGE_TIMEOUT_MS: "1800000"
       TAP_CREDITS_PER_CNY: ${TAP_CREDITS_PER_CNY:-100}
       # 与 api 同款：动态解析 Compose 服务的全部 A 记录；静态拓扑必须显式关闭 DNS。
@@ -616,8 +557,6 @@ services:
         condition: service_started
       agents-bridge-lb:
         condition: service_healthy
-      media-worker:
-        condition: service_healthy
     env_file:
       - ${TAPCANVAS_ENV_FILE:-./.env}
     environment:
@@ -634,9 +573,8 @@ services:
       TAPCANVAS_API_INTERNAL_BASE: http://api:8788
       MUSE2API_BASE_URL: ${MUSE2API_BASE_URL_DOCKER:-http://muse2api:18610}
       LOCAL_ASSET_PUBLIC_BASE_URL: ${LOCAL_ASSET_PUBLIC_BASE_URL:-http://127.0.0.1:${WEB_DEV_HOST_PORT:-5175}/assets/local}
-      # Workflow IR media nodes execute here rather than in `api`; concat must
-      # inherit the same mandatory endpoint after paid clips have succeeded.
-      MEDIA_WORKER_GRPC_ADDR: ${MEDIA_WORKER_GRPC_ADDR:-media-worker:9090}
+      # media-worker 已下线（B3）：与 api 保持一致，防止 env_file 透传旧值。
+      MEDIA_WORKER_GRPC_ADDR: ""
       AGENTS_BRIDGE_TIMEOUT_MS: "1800000"
       WORKFLOW_NODE_WORKER_CONCURRENCY: ${WORKFLOW_NODE_WORKER_CONCURRENCY:-8}
       WORKFLOW_RUNTIME_PORT: "8790"

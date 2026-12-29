@@ -22,7 +22,7 @@ metadata:
 
 # seedance-vocab-ja
 
-Use this skill for Japanese Seedance 2.0 prompt wording and cinematic vocabulary. Keep active skill guidance lean; extended legacy term lists were moved to `references/migrated/seedance-vocab-ja-original.md`.
+Use this skill for Japanese Seedance 2.0 prompt wording and cinematic vocabulary. Keep active skill guidance lean; extended legacy term lists were moved to `[ref:migrated/seedance-vocab-ja-original]`.
 
 Rules:
 - Translate production intent, not word-for-word English filler.

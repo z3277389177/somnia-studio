@@ -17,7 +17,8 @@ export const QUEUE_NAMES = {
   /** ffmpeg/chromium/scenedetect media jobs offloaded from the api container. */
   mediaJobs: "tapcanvas-media-jobs",
   /** Execute one accepted synchronous image provider call outside the restartable API process. */
-  asyncImage: "tapcanvas-async-image",
+  // 并行托管环境共用 Redis，但各自号池的任务和媒体目录独立。
+  asyncImage: process.env.MULTICA_PORT ? `tapcanvas-async-image-${process.env.MULTICA_PORT}` : "tapcanvas-async-image",
   /** Resume one durable agents continuation under a bounded worker concurrency. */
   asyncAgentContinuation: "tapcanvas-async-agent-continuation",
   /** Recover one continuation-registration settlement without waiting behind a long agent run. */

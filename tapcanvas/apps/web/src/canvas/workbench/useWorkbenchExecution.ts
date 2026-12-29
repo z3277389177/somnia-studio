@@ -1,3 +1,4 @@
+import { workbenchFailureMessage } from './workbenchFailure'
 import { useRef, useState } from 'react'
 import { generateWorkbenchTargets } from './workbenchActions'
 import { requireWorkbenchScope } from './workbenchScope'
@@ -24,7 +25,7 @@ export function useWorkbenchExecution() {
       operations.current.add(controller)
       await generateWorkbenchTargets(targets, controller.signal)
     } catch (failure: unknown) {
-      if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : String(failure))
+      if (!controller.signal.aborted) setError(workbenchFailureMessage(failure))
     } finally {
       operations.current.delete(controller)
       targets.forEach(id => pending.current.delete(id))

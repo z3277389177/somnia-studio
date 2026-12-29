@@ -4,12 +4,22 @@ last_verified: 2026-08-03
 
 Use this file when a user says "Seedance 2.5", "Seedance Pro", "Seedance V2", "Seedance V2 Mini", "Seed2.0 Pro", or wrapper-specific model names.
 
-## Canonical Names
+> **Somnia Studio 口径**：本项目唯一的视频模型键是 Muse 号池目录返回的 `muse-video` / `muse-video-2.0`（由服务端 `generationContract` 冻结，agent 不自行选键）。下表所有 `doubao-` / `dreamina-` / `seedance2` / `seedance-2.0-*` / `bytedance/seedance-2.0` 等名字都是**外部平台**的模型 ID，仅在用户明确咨询该平台时作背景知识引用；**不得**作为本项目的 request-model 输出——号池里不存在，会被 `muse_pool_model_disabled` 拒绝。
+
+## Somnia Studio (current)
+
+| Name | Meaning | Guidance |
+|---|---|---|
+| `muse-video` / `muse-video-2.0` | Somnia Studio Muse 号池的视频模型（文生 / 图生 / 参考生，原生音频，4–30s，720p，6 种画幅，参考图 ≤4） | 唯一可执行的视频模型键。能力以号池目录与服务端 `generationContract` 为准；本包其它文件里的 Seedance 2.0 / 2.5 数字限制只是方法论背景。 |
+| `muse-image` / `muse-image-2.0` | Muse 号池的图像模型 | 首帧、身份板、场景/道具参考图用它出。 |
+| `muse-spark` | Muse 号池的对话 / 视觉理解模型 | `tapcanvas_analyze_image` 等服务端固定使用。 |
+
+## External platform names (background only)
 
 | Name | Meaning | Guidance |
 |---|---|---|
 | Seedance 2.5 | ByteDance's official 30-second audio-video generation profile | A user label may activate conditional 2.5 planning only; executable activation still requires structured model/surface facts. The public page states up to 30 seconds and two extensions; recheck the active surface before using model IDs, limits, pricing, or request fields. |
-| `doubao-seedance-2.5` / `doubao-seedance-2-5-260628` | Current TapCanvas public key and Volcengine ARK upstream mapping | Internal, surface-specific implementation facts verified 2026-08-03. Consume the live model catalog before execution; do not export these names to another provider. |
+| `doubao-seedance-2.5` / `doubao-seedance-2-5-260628` | Volcengine ARK upstream mapping (historically also used as a TapCanvas public key before the Muse pool cutover) | External-surface fact verified 2026-08-03. Not a Somnia Studio model key; consume the live Muse catalog before execution and never export these names to a provider. |
 | Seedance 2.0 | ByteDance's earlier 4–15 second video generation profile | Correct public name for 2.0 work. Do not use it as a family-wide default after 2.5 has been selected. |
 | Seedance 2.0 Fast | Faster Seedance 2.0 variant reported by official/product and wrapper surfaces | Use for draft, iteration, or low-latency discussion when the active surface exposes it. Recheck exact resolution, duration, and pricing. |
 | Seedance 2.0 Mini | Lighter official Seedance 2.0 series lane exposed on Volcengine, BytePlus, and Dreamina surfaces | Use only when the active surface exposes Mini. Treat `Seedance V2 Mini` as shorthand, not canonical wording. Recheck API availability, duration, resolution, pricing, and account gates live. |

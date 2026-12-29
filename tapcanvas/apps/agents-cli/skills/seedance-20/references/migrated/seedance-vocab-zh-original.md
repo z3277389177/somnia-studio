@@ -1,6 +1,6 @@
 # Legacy body for `seedance-vocab-zh`
 
-Migrated on 2026-04-27 during v5.1.0. Treat platform, policy, API, and safety claims here as legacy unless confirmed in `references/api-status.md` or `references/source-registry.md`.
+Migrated on 2026-04-27 during v5.1.0. Treat platform, policy, API, and safety claims here as legacy unless confirmed in `[ref:api-status]` or `[ref:source-registry]`.
 
 ---
 

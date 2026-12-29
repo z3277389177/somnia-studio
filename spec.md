@@ -226,7 +226,7 @@
 | 4 | 小说改编工作台 | A · 保留核心，仅删死接口 | 保留书籍上传 / 解析 / 分镜 / 角色卡核心（衔接桌面端方案 B）；阶段二仅删 22 条死接口 |
 | 5 | 社区评论与付费技能市场 | 待定（暂不动） | 严禁删除或大改，保持现状等待后续定夺 |
 | 6 | `muse2api` 更新策略 | 先保持现状 | 严禁改动或提交 `muse2api/` 目录及其未提交升级文件 |
-| 7 | 部署形态（Docker） | B · 清理 Docker | 清理仓库内冗余 Docker Compose / Dockerfile / `docker/` / `deploy.*`，统一走宿主机脚本部署路线（CESH-30 已执行，`muse2api/` 自带的不动） |
+| 7 | 部署形态（Docker） | B · 双路线并存 | 同时支持宿主机 `start.sh` / `.multica/environments.toml` 与根级 Docker 统一栈：CESH-30 清理了上游冗余 Compose / Dockerfile / `docker/` / `deploy.*`，CESH-94 按现行架构恢复根级 compose 所需的 6 个构建输入（`hono-api/Dockerfile`、`Dockerfile.agents-bridge`、`docker/agents-bridge-lb.haproxy.cfg`、`scripts/prepare-container-start.mjs`、`web/Dockerfile` + `nginx.conf`）并下线 `media-worker` 与上游单服务 `muse2api/docker-compose.yml`；`muse2api/Dockerfile` 自带的不动 |
 | 8 | 多语言（i18n） | 保持现状先 | 严禁改动现有 i18n 基础设施 |
 | 补充 | 6 个老项目残余模块 | 阶段二全部下线 | 飞书接入（9 路由）、即梦绑定（含 S-09 安全风险）、电商详情页样例（7 路由）、实时语音识别 ASR、恒 501 知识库管理、提示词爬虫采集 |
 
@@ -241,7 +241,7 @@
 - 用户端孤立文件与样式：删除 19 个孤立文件、5 个配套测试与 4 个无引用样式；2 个测试辅助文件归位 `_test/`。以 URL 装载的两个 Worker 不受影响。
 - 用户端无引用导出与依赖：`src/api/server.ts` 删除 122 个无人调用的导出及其专属类型 / schema（207 条声明）；其它文件删除 141 个无引用导出，45 个文件只留仍在用的部分、3 个文件因此整体删除；卸载 12 个无引用依赖与 3 个失效脚本。
 - 管理端：删除两个没有页面使用的 API 封装 `bindProductEntitlement`、`listMuseAccounts`。
-- 上游老文档、部署脚本、CI 与 Docker：删除 33 个文档 / 脚本文件与 25 个 Docker 资产（`muse2api/` 的除外），`package.json` 去掉对应失效脚本。
+- 上游老文档、部署脚本、CI 与 Docker：删除 33 个文档 / 脚本文件与 25 个 Docker 资产（`muse2api/` 的除外），`package.json` 去掉对应失效脚本。其中根级 `docker-compose.yml` 仍在引用的 6 个构建输入属误删，已由 CESH-94 按现行架构恢复（见定案 7）。
 - 配置模板：`.env.example` 的上游域名、`dev-secret`、`123456` 换成占位值。
 
 本期不做（按定案保留或核实后在用）：
@@ -382,7 +382,7 @@ git revert <模块提交 SHA>
 
 ## 验收标准
 
-- [x] 完成 `tapcanvas/` 与 `muse2api/` 全量安全后门与外连域名审计，产出 `docs/security-and-cleanup-report.md`。
+- [x] 完成 `tapcanvas/` 与 `muse2api/` 全量安全后门与外连域名审计，产出 `docs/history/security-and-cleanup-report.md`（原 `docs/security-and-cleanup-report.md`，CESH-94 归档）。
 - [x] 清理所有不影响功能的来源文档、联系方式、仓库外链与可见品牌信息；影响功能或涉及许可合规的内容列入暂留清单。
 - [x] 清理后相关类型检查与单测通过，未执行 `git push`。
 - [ ] 高风险项（Host 头放行、无鉴权入口、默认口令与密钥、流量默认发往上游）按报告建议完成修复。
@@ -829,3 +829,23 @@ git revert <模块提交 SHA>
 - `multica env start stack` 就绪并保持在线，详见 Issue CESH-90 评论中的实测 URL、日志与停止方式；旧 `app` 预览已停止。
 - 用户端 `/`、`/pricing`、`/api/health/ready`，管理端 `/` 与经代理的 `/api/health/ready`，托管号池 `/readyz`，`agents-bridge /health` 均返回 200；托管日志无异常报错与密钥泄漏。
 - **边界**：未 `git push`；未改动业务逻辑（仅管理端 Vite 代理读取环境变量的 1 处兼容），未改动 `muse2api/`、主检出 `.env` 或号池数据库。
+
+## 恢复 Docker 统一栈、重写 tapcanvas/AGENTS.md 与清理上游过时文档/备份分支（CESH-94）
+
+依据 CESH-84 只读审计的 P1 条目（#2/#3/#4/#5/#20/#21）与负责人拍板，恢复根级 `docker-compose.yml` 的完整可构建链路（B2）、重写 `tapcanvas/AGENTS.md` 并清理/归档上游过时文档（B1）、安全清理本机旧备份与已合入分支（B11/B12）。全程未改动任何业务源码（`web/src`、`hono-api/src`、`admin-web/src`、`muse2api/src`、`agents-cli/skills`），未 `git push`，未触碰在线托管服务。
+
+### 改动
+- **B2 · 恢复构建输入**：以 `85a0826~1` 为参考、按现行架构重写 6 个被 CESH-30 误删的文件——`tapcanvas/apps/hono-api/Dockerfile`（`postgresql-client-16→15` 对齐 PG15、`libgl1-mesa-glx→libgl1`（bookworm 已无前者）、`PNPM_STORE_DIR` 与 compose 的 `pnpm_store:/app/.pnpm-store` 同路径、CMD 改为 compose 同款 `prepare-container-start && node dist/main.js`、去掉 daocloud syntax 指令与 `admin-web`/`muse2api` Dockerfile 风格一致）、`Dockerfile.agents-bridge`（补 `APT_MIRROR` 构建参数）、`docker/agents-bridge-lb.haproxy.cfg`（原样恢复）、`scripts/prepare-container-start.mjs`（build 产物列表改为与 `scripts/build.mjs` 六个 entryPoints 一致，移除已删的 `codex-remote-builder.ts`，`sql/patch→sql` 整目录指纹）、`tapcanvas/apps/web/Dockerfile` + 新建 `web/nginx.conf`（对齐 vite 四条代理 `/api`、`/public`、`/assets/local`、`/assets/muse`）、`tapcanvas/.dockerignore` 与 `hono-api/.dockerignore`。
+- **B2 · 清理 compose**：移除 `media-worker` 服务（与 B3 对齐），`api` / `credit-finalizer-worker` / `workflow-runtime-worker` 的 `MEDIA_WORKER_GRPC_ADDR` 显式置空（防 `env_file` 透传旧值，代码未设即走本地 ffmpeg）并移除 `workflow-runtime-worker` 对其的 `depends_on`；移除 CDP 残留 `MUSE2API_CHROMIUM` / `MUSE2API_CDP_PORT`（muse2api 代码已有同值默认）与悬空注释；`postgres` 镜像 `pg16→pg15` 对齐 `start.sh` 的 `postgresql@15`；删除上游单服务 `muse2api/docker-compose.yml`。服务 13 → 11。
+- **B2 · 对齐配置与文档**：`.env.example` 补 `SETTINGS_ENCRYPTION_KEY`（32 字节主密钥，`docker-deploy.sh init` 自动生成）、`pg16→pg15`、删 `MUSE2API_CDP_PORT`、补"本地路线读 `apps/hono-api/.env`"定位说明；`docs/docker-deploy.md` 整篇重写（双路线对照、11 服务构建输入表、`SETTINGS_ENCRYPTION_KEY` 说明、两条路线不可同时运行的端口冲突提示）；`README.md` Docker 章节去掉 media-worker 并补端口冲突提示、文档导航改指 `docs/history/`；`spec.md` 定案 7 由「统一走宿主机」改为「双路线并存」。
+- **B1 · 重写 `tapcanvas/AGENTS.md`**：433 行 / 42.9 KB 上游描述（含 `GPT-5.1 running in Codex CLI`、`/Users/libiqiang/...` 本机路径、Cloudflare Workers/wrangler 指引）→ 67 行 / 5.8 KB Somnia Studio 子仓约定：端口 5175/8788/8799/18610、PG15+Redis、纯协议 Muse 号池、按改动范围的局部验证命令表、与根 `spec.md`/`roadmap.md` 的真源关系。
+- **B1 · 删除/归档**：删除 6 份上游文档（`tapcanvas/docs/README.zh-CN.md` 41 KB、`README.md`、`AI_RUNTIME_ARCHITECTURE.md`、`tapcanvas-high-level.architecture.json`、`AI_VIDEO_REALISM_GUIDE.md`、`apps/web/DESIGN.md`，共 90 KB / 1,804 行）；`docs/security-and-cleanup-report.md`、`spec-home.md`、`spec-admin-web.md` 移入 `docs/history/` 并修正 `README.md` / `roadmap.md` / `spec.md` 引用；`tapcanvas/.tapcanvas/context/GLOBAL_RULES.md` 解除跟踪并加入 `tapcanvas/.gitignore`（服务读取的是 `process.cwd()/.tapcanvas/`，该文件位于 `tapcanvas/` 根、非运行时必需）；`tapcanvas/README.md` 文档导航改指 `AGENTS.md` 并移除两条死链。
+- **B11 · 本机旧备份**：删除主仓 `data/backups/`（20 MB，4 个 12-24 快照：CESH-23 预部署 dump 与 CESH-37 重启前备份，未入 Git）；保留 `data/pgdata`、`data/redis`、`data/dsh-home`、`tapcanvas/.pnpm-store/`（1.2 GB）与 `muse2api/rust-worker/target/`（321 MB）。
+- **B12 · 本地分支**：对 67 个 `agent/*` 本地分支做三层判据干跑（dev 祖先 / `git cherry` patch-id 全等 / 改动文件 blob 与 `merge-tree` 零增量），仅删除 6 个零歧义已合入且未被任何 worktree 占用的分支：`agent/deepseek/cesh-89`（dev 祖先）、`cesh-70`、`cesh-71`、`cesh-74`、`cesh-93` 与 `agent/gpt/cesh-80`（cherry 全等 + 逐文件 blob 一致或 `merge-tree` 结果树 == dev 树）。保守保留：7 个 cherry 全等但 dev 后续演进同文件、`merge-tree` 冲突的分支（`cesh-67/72/73/75/81/87/88`）；35 个与 `dev`/`main` 无共同祖先（独立根 `ccfe7c5`）无法用合并判据确认的旧分支；`cesh-90`（某 worktree 的 detached HEAD）与全部 worktree 占用分支。`dev`、`main`、`dev-legacy-backup`、`feat/*`、`origin/*`、全部 `backup/*` Tag 与 `v1.0-cdp-headless` 未动。
+
+### 验证记录
+- `docker compose config --quiet` 通过（Compose v5.3.1，临时 env 文件，未拉起任何容器）；解析 JSON 后逐项核验：5 个 Dockerfile 的 build context / dockerfile / 全部 `COPY` 源（含 `Cargo.lock*` 通配）100% 存在；compose 引用的 Dockerfile、haproxy/nginx 配置、`prepare-container-start.mjs`、`validate-tapcanvas-runtime.mjs`、agents-cli bootstrap 复制源、`packages/`、两份 hono-api 契约文件等 80 个构建/配置/脚本路径全部存在（`data/*` 运行时目录由 `init` 创建、已 gitignore，不计入）。`postgres` 镜像在未设 `POSTGRES_IMAGE` 时解析为 `docker.io/pgvector/pgvector:pg15`。
+- `node --check` 通过 `prepare-container-start.mjs`；`bash -n` 通过 `docker-deploy.sh`。
+- 新 `tapcanvas/AGENTS.md` grep `Codex|GPT-5|/Users/|libiqiang|beqlee|Cloudflare Workers|wrangler|graphify|agents-world` 零命中。
+- `git check-ignore` 确认 `tapcanvas/.tapcanvas/` 忽略生效且 `artifacts/` 等既有规则未受影响。
+- **未做**：Docker daemon 本机未运行，未实际 `docker compose build` / `up`；`RUN --mount=type=cache` 与 `libgl1`、`postgresql-client-15` 的 apt 包名按 Debian bookworm 与 pgdg 仓库口径核对，未实测构建。

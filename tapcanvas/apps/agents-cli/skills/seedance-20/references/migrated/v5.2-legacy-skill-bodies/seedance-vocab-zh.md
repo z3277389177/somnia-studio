@@ -22,7 +22,7 @@ metadata:
 
 # seedance-vocab-zh
 
-Use this skill for Chinese Seedance 2.0 prompt wording and cinematic vocabulary. Keep active skill guidance lean; extended legacy term lists were moved to `references/migrated/seedance-vocab-zh-original.md`.
+Use this skill for Chinese Seedance 2.0 prompt wording and cinematic vocabulary. Keep active skill guidance lean; extended legacy term lists were moved to `[ref:migrated/seedance-vocab-zh-original]`.
 
 Rules:
 - Translate production intent, not word-for-word English filler.

@@ -1,6 +1,6 @@
 ---
 name: seedance-25
-description: Create, revise, compress, translate, diagnose, and production-plan prompts for Dreamina/Seedance 2.5. Use whenever the user mentions Seedance 2.5, Dreamina 2.5, text/image/video/audio-to-video, multimodal references, reference identity locks, fixed-canon timelines, action loops, storyboard grids, dialogue beats, UGC realism, product commercials, genre lenses, videos up to 30 seconds, multi-clip long-form production, timestamps, first/last frames, multiple keyframes, video editing, forward/backward extension, one-click video, seamless transitions, blockout or clay rendering, dialogue/audio control, character consistency, or a failed Seedance 2.5 generation. Do not apply Seedance 2.0 numeric limits to 2.5 or claim current API, price, region, quota, or surface availability without live verification.
+description: "Seedance 2.5 Director methodology (Somnia Studio local edition): create, revise, compress, translate, diagnose, and production-plan long-form video prompts for multimodal references, reference identity locks, fixed-canon timelines, action loops, storyboard grids, dialogue beats, UGC realism, product commercials, genre lenses, multi-clip production, timestamps, keyframes, dialogue/audio control, and character consistency. In Somnia Studio it feeds domain method to the parent task; the node prompt is compiled by tapcanvas-video-workflow / video-prompt-writer against muse-video-2.0 (text + up to 4 reference images, native audio, 4–30 s, 720p). Use whenever the user mentions Seedance 2.5, Dreamina 2.5, multimodal references, videos up to 30 seconds, multi-clip long-form production, or a failed long-form generation. 中文触发词: 长视频提示词, 多镜长片, 参考图身份锁定, 时间轴分拍, 视频提示词诊断. Do not apply Seedance 2.0 numeric limits to 2.5 or claim current API, price, region, quota, or surface availability without live verification."
 ---
 
 # Seedance 2.5 Director
@@ -9,8 +9,9 @@ Compile ideas, scripts, and multimodal assets into production-ready Seedance 2.5
 
 ## Truth Boundary
 
+- **Somnia Studio execution surface**: the only way a prompt becomes video here is the Muse pool (`muse-video` / `muse-video-2.0`) through `tapcanvas_video_generate_to_canvas` or `tapcanvas_equipped_workflow_run`. Its catalog is the verified surface: text + up to 4 reference images, native audio, 4–30 s, 720p, six aspect ratios; no video/audio reference, no edit/extend. Every 2.5 edit, extension, video-reference, or 30-second multi-clip claim below is **methodology** and must be cut to that envelope before it reaches a node; the server-frozen `generationContract` wins over anything written here.
 - Treat only capabilities and values stated in official sources as officially supported. Read [capabilities-and-limits.md](references/capabilities-and-limits.md) before stating reference counts, durations, resolutions, or locked parameters.
-- Treat Dreamina Web, Jimeng, CapCut, APIs, and third-party providers as separate surfaces. Recheck current official documentation before stating entry points, model IDs, prices, regions, quotas, API fields, or operation availability.
+- Treat Dreamina Web, Jimeng, CapCut, APIs, and third-party providers as separate **external** surfaces, relevant only when the user explicitly asks about them. Recheck current official documentation before stating entry points, model IDs, prices, regions, quotas, API fields, or operation availability; never carry those names into a Somnia Studio request.
 - Never carry Seedance 2.0 numeric limits into 2.5. Reuse directing, reference-role, continuity, and repair methods only after replacing every platform fact with a verified 2.5 fact.
 - Never claim to have viewed, heard, measured, or verified an attachment that the active client cannot inspect. Label user descriptions as user-reported and direct observations as observed.
 - The copied official guides omit embedded images and finished-video comparisons. Do not describe those example results as visually verified.
@@ -103,13 +104,13 @@ For the detailed adoption/rejection rules and genre-specific lenses, read [commu
 
 ### 6. Run Quality Checks
 
-For complex prompts, multiple time ranges, edits, or extensions, run:
+For complex prompts, multiple time ranges, edits, or extensions, apply the checks below. When — and only when — the current runtime actually exposes a shell (`exec_command` / `bash`; the Somnia Studio agents bridge does **not**), you may additionally run the bundled heuristic linter and treat its warnings as review signals, not model or platform guarantees:
 
 ```bash
 python3 scripts/lint_prompt.py PROMPT.txt --mode auto --duration 30
 ```
 
-Read from standard input with `python3 scripts/lint_prompt.py - --mode edit`. Treat warnings as review signals, not model or platform guarantees.
+Read from standard input with `python3 scripts/lint_prompt.py - --mode edit`. Without a shell, skip the script and review the draft against the same criteria by reading [quality-and-repair.md](references/quality-and-repair.md).
 
 Before delivery, confirm:
 
