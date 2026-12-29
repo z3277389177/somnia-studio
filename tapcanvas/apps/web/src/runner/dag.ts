@@ -47,7 +47,7 @@ function hasSettledTargetClipRuns(runs: readonly WorkflowNodeRunDto[], imageNode
 async function waitForWorkflowRecovery(
   executionId: string,
   ready: (runs: readonly WorkflowNodeRunDto[]) => boolean,
-  assertCurrentScope: () => void,
+  assertCurrentScope: Getter,
 ): Promise<void> {
   const { applyWorkflowNodeRuns } = await import('../canvas/workflowExecutionProjection')
   const deadline = Date.now() + MAX_WORKFLOW_RECOVERY_WAIT_MS
@@ -59,7 +59,15 @@ async function waitForWorkflowRecovery(
     assertCurrentScope()
     applyWorkflowNodeRuns(executionId, runs, execution.status, execution.executionFamilyId)
     if (ready(runs)) return
-    if (execution.status === 'success' || execution.status === 'failed' || execution.status === 'canceled') return
+    if (execution.status === 'success' || execution.status === 'failed' || execution.status === 'canceled') {
+      const provenance = assertCurrentScope().graphProvenanceKey
+      if (typeof provenance === 'string' && provenance.startsWith('chapter:')) {
+        const { syncChapterMediaAttempts } = await import('./syncChapterMediaAttempts')
+        await syncChapterMediaAttempts(provenance.slice('chapter:'.length), executionId)
+        assertCurrentScope()
+      }
+      return
+    }
     if (Date.now() >= deadline) throw new WorkflowMediaRecoveryPendingError(executionId, execution.status)
     await new Promise<void>((resolve) => setTimeout(resolve, 1_500))
   }
