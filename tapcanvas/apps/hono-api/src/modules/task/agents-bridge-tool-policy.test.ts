@@ -183,4 +183,85 @@ describe('applyAgentExecutionToolPolicy', () => {
 			remoteCatalogTools: catalog,
 		})).toThrow('当前执行面不存在的工具')
 	})
+
+	it('accepts chapter film policies only when their chapter read tool exists on the real surface', () => {
+		const commonTools = [
+			'record_user_intent',
+			'Skill',
+			'tapcanvas_image_refs_get',
+			'tapcanvas_material_assets_list',
+			'tapcanvas_equipped_workflow_run',
+		]
+		const manualSurface = inspectAgentsBridgeRemoteToolSurface({
+			publicAgentsRequest: true,
+			canvasProjectId: 'project-1',
+			canvasFlowId: null,
+			bookId: null,
+			chapterId: '41b045fe-575d-4064-a611-2af47d6002b3',
+			equippedWorkflows: [{
+				attachmentId: 'attachment-one-click-video',
+				name: '一键成片工作流',
+				summary: '从冻结合同生成完整成片',
+			}],
+		})
+		const manualAllowedTools = [
+			...commonTools.slice(0, 2),
+			'tapcanvas_project_chapter_get',
+			...commonTools.slice(2),
+		]
+
+		expect(applyAgentExecutionToolPolicy({
+			policy: { mode: 'restricted', allowedTools: manualAllowedTools },
+			remoteTools: manualSurface.tools,
+			remoteCatalogTools: manualSurface.catalog,
+		})).toMatchObject({
+			mode: 'restricted',
+			allowedTools: manualAllowedTools,
+		})
+		expect(manualSurface.tools.map((tool) => tool.name)).toEqual(
+			expect.arrayContaining(manualAllowedTools.filter((name) => name.startsWith('tapcanvas_'))),
+		)
+		expect(() => applyAgentExecutionToolPolicy({
+			policy: {
+				mode: 'restricted',
+				allowedTools: [
+					...commonTools.slice(0, 2),
+					'tapcanvas_book_chapter_get',
+					...commonTools.slice(2),
+				],
+			},
+			remoteTools: manualSurface.tools,
+			remoteCatalogTools: manualSurface.catalog,
+		})).toThrow('tapcanvas_book_chapter_get')
+
+		const bookSurface = inspectAgentsBridgeRemoteToolSurface({
+			publicAgentsRequest: true,
+			canvasProjectId: 'project-1',
+			canvasFlowId: null,
+			bookId: null,
+			chapterId: 'book-book-1-ch12',
+			equippedWorkflows: [{
+				attachmentId: 'attachment-one-click-video',
+				name: '一键成片工作流',
+				summary: '从冻结合同生成完整成片',
+			}],
+		})
+		const bookAllowedTools = [
+			...commonTools.slice(0, 2),
+			'tapcanvas_book_chapter_get',
+			...commonTools.slice(2),
+		]
+
+		expect(applyAgentExecutionToolPolicy({
+			policy: { mode: 'restricted', allowedTools: bookAllowedTools },
+			remoteTools: bookSurface.tools,
+			remoteCatalogTools: bookSurface.catalog,
+		})).toMatchObject({
+			mode: 'restricted',
+			allowedTools: bookAllowedTools,
+		})
+		expect(bookSurface.tools.map((tool) => tool.name)).toEqual(
+			expect.arrayContaining(bookAllowedTools.filter((name) => name.startsWith('tapcanvas_'))),
+		)
+	})
 })

@@ -1,25 +1,53 @@
 import type { ChapterFilmSpec } from './nodes/taskNode/ChapterFilmSpecModal'
 
-export const CHAPTER_FILM_EXECUTION_TOOL_NAMES = [
-  'record_user_intent',
-  'Skill',
-  'tapcanvas_book_chapter_get',
-  'tapcanvas_image_refs_get',
-  'tapcanvas_material_assets_list',
-	'tapcanvas_equipped_workflow_run',
-] as const
+export type ChapterFilmExecutionScope = {
+  bookId?: string | null
+  chapterId?: string | null
+}
+
+const readTrimmedText = (value: unknown): string =>
+  typeof value === 'string' ? value.trim() : ''
+
+// 与后端 agents-bridge-remote-tool-surface 的 scope 推导保持一致：
+// 导入书章节的 canonical id 为 `book-<bookId>-ch<N>`，手动章节为随机 UUID。
+function deriveChapterBookIdFromChapterId(chapterId: string): string | null {
+  if (!chapterId.startsWith('book-')) return null
+  const chapterMarkerIndex = chapterId.lastIndexOf('-ch')
+  if (chapterMarkerIndex <= 'book-'.length) return null
+  const chapterSequence = chapterId.slice(chapterMarkerIndex + 3)
+  if (chapterSequence.length === 0 || Array.from(chapterSequence).some((character) => character < '0' || character > '9')) {
+    return null
+  }
+  const bookId = chapterId.slice('book-'.length, chapterMarkerIndex).trim()
+  return bookId || null
+}
+
+export function resolveChapterFilmChapterReadTool(scope: ChapterFilmExecutionScope): string {
+  const bookId = readTrimmedText(scope.bookId)
+  const chapterId = readTrimmedText(scope.chapterId)
+  const bookScoped = Boolean(bookId) || Boolean(deriveChapterBookIdFromChapterId(chapterId))
+  // 导入书章节由书目录提供完整原文；手动章节的正文/构思在 chapters 表与章节画布中。
+  return bookScoped ? 'tapcanvas_book_chapter_get' : 'tapcanvas_project_chapter_get'
+}
 
 export const CHAPTER_FILM_CHAT_DISPLAY_TEXT = '生成当前章节整片'
 export const TEXT_NODE_FILM_CHAT_DISPLAY_TEXT = '将当前文本节点制作成视频'
 export const CANVAS_NODE_FILM_CHAT_DISPLAY_TEXT = '生成当前节点整片'
 
-export function buildChapterFilmExecutionToolPolicy(): {
+export function buildChapterFilmExecutionToolPolicy(scope: ChapterFilmExecutionScope): {
   mode: 'restricted'
   allowedTools: string[]
 } {
   return {
     mode: 'restricted',
-    allowedTools: [...CHAPTER_FILM_EXECUTION_TOOL_NAMES],
+    allowedTools: [
+      'record_user_intent',
+      'Skill',
+      resolveChapterFilmChapterReadTool(scope),
+      'tapcanvas_image_refs_get',
+      'tapcanvas_material_assets_list',
+      'tapcanvas_equipped_workflow_run',
+    ],
   }
 }
 

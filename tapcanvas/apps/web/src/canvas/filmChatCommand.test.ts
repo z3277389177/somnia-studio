@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   buildCanvasNodeFilmChatText,
+  buildChapterFilmChatText,
 	buildChapterFilmExecutionToolPolicy,
   buildChapterFilmSpecDirective,
   buildPlainTextFilmChatText,
@@ -58,22 +59,71 @@ describe('film chat commands', () => {
     }
   })
 
-	it('章级一键成片只允许已确认的 Workflow IR 主路由', () => {
-		const policy = buildChapterFilmExecutionToolPolicy()
+	it('手动章节只声明执行面可见的章节读取工具，不声明未授权书籍工具', () => {
+		const policy = buildChapterFilmExecutionToolPolicy({
+			bookId: null,
+			chapterId: '41b045fe-575d-4064-a611-2af47d6002b3',
+		})
 		expect(policy.mode).toBe('restricted')
 		expect(policy.allowedTools).toEqual([
 			'record_user_intent',
 			'Skill',
-			'tapcanvas_book_chapter_get',
+			'tapcanvas_project_chapter_get',
 			'tapcanvas_image_refs_get',
 			'tapcanvas_material_assets_list',
 			'tapcanvas_equipped_workflow_run',
 		])
+		expect(policy.allowedTools).not.toContain('tapcanvas_book_chapter_get')
 		expect(policy.allowedTools).not.toContain('tapcanvas_analyze_video')
 		expect(policy.allowedTools).not.toContain('tapcanvas_director_desk')
 		expect(policy.allowedTools).not.toContain('tapcanvas_project_context_get')
 		expect(policy.allowedTools).not.toContain('tapcanvas_execution_get')
 		expect(policy.allowedTools).not.toContain('tapcanvas_execution_node_runs_get')
 		expect(policy.allowedTools).not.toContain('tapcanvas_execution_events_list')
+	})
+
+	it('导入书章节在显式 bookId 或 canonical chapterId 下声明书籍章节读取工具', () => {
+		const expectedReadTools = [
+			'tapcanvas_book_chapter_get',
+		]
+		for (const scope of [
+			{ bookId: 'book-1', chapterId: '41b045fe-575d-4064-a611-2af47d6002b3' },
+			{ bookId: null, chapterId: 'book-book-1-ch12' },
+		]) {
+			const policy = buildChapterFilmExecutionToolPolicy(scope)
+			expect(policy.mode).toBe('restricted')
+			expect(policy.allowedTools).toEqual([
+				'record_user_intent',
+				'Skill',
+				...expectedReadTools,
+				'tapcanvas_image_refs_get',
+				'tapcanvas_material_assets_list',
+				'tapcanvas_equipped_workflow_run',
+			])
+			expect(policy.allowedTools).not.toContain('tapcanvas_project_chapter_get')
+			expect(policy.allowedTools).not.toContain('tapcanvas_book_index_get')
+			expect(policy.allowedTools).not.toContain('tapcanvas_book_storyboard_plan_upsert')
+		}
+	})
+
+	it('仅生成本章视频节点与完整成片携带互斥的交付指令', () => {
+		const onlyNodes = buildChapterFilmChatText({
+			deliveryScope: 'full_chapter',
+			adaptationMode: 'faithful',
+			notes: '',
+			onlyVideoNodes: true,
+		})
+		const fullVideo = buildChapterFilmChatText({
+			deliveryScope: 'full_chapter',
+			adaptationMode: 'faithful',
+			notes: '',
+			onlyVideoNodes: false,
+		})
+		expect(onlyNodes).toContain('onlyVideoNodes=true')
+		expect(onlyNodes).toContain('禁止自动提交视频生成与视频合成')
+		expect(onlyNodes).not.toContain('executionVariant=full_video')
+		expect(fullVideo).toContain('executionScope=media_delivery')
+		expect(fullVideo).toContain('executionVariant=full_video')
+		expect(fullVideo).not.toContain('onlyVideoNodes=true')
 	})
 })

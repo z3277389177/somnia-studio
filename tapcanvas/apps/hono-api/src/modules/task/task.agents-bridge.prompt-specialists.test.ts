@@ -5443,4 +5443,192 @@ function createFileNotFoundError(targetPath: string): NodeJS.ErrnoException {
 		}
 	});
 
+	it("accepts manual chapter one-click film policy on the manual chapter surface and rejects the book tool mismatch", async () => {
+		listEquippedWorkflowCapabilities.mockResolvedValue([{
+			id: "attachment-one-click-video",
+			descriptor: {
+				name: "一键成片工作流",
+				summary: "从冻结合同生成完整成片",
+				invocation: { sourceMode: "project_context", requiredTriggerPayloadFields: [] },
+			},
+			primaryForCapabilities: [],
+		}]);
+		const chapterId = "41b045fe-575d-4064-a611-2af47d6002b3";
+		const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
+			new Response(
+				stringifyCanonicalAgentsBridgeSuccess({
+					id: "bridge-task-manual-chapter-film",
+					text: "已开始读取本章并准备视频节点。",
+					trace: {
+						toolCalls: [],
+						summary: { totalToolCalls: 0 },
+						output: {},
+						turns: [],
+					},
+				}),
+				{ status: 200, headers: { "content-type": "application/json" } },
+			),
+		);
+		vi.stubGlobal("fetch", fetchMock);
+		const manualPolicy = {
+			mode: "restricted" as const,
+			allowedTools: [
+				"record_user_intent",
+				"Skill",
+				"tapcanvas_project_chapter_get",
+				"tapcanvas_image_refs_get",
+				"tapcanvas_material_assets_list",
+				"tapcanvas_equipped_workflow_run",
+			],
+		};
+
+		await runAgentsBridgeChatTask(createContext(), "user-1", {
+			kind: "chat",
+			prompt: "生成当前章节视频节点",
+			extras: {
+				canvasProjectId: "project-1",
+				chapterId,
+				canvasNodeId: `chapter-seed-${chapterId}`,
+				executionToolPolicy: manualPolicy,
+			},
+		});
+
+		const requestInit = fetchMock.mock.calls.at(-1)?.[1] as RequestInit;
+		const requestBody = JSON.parse(String(requestInit?.body || "{}")) as Record<string, unknown>;
+		const remoteToolNames = ((requestBody.remoteTools || []) as Array<Record<string, unknown>>).map(
+			(tool) => String(tool.name || ""),
+		);
+		const remoteCatalogNames = ((requestBody.remoteToolCatalog || []) as Array<Record<string, unknown>>).map(
+			(tool) => String(tool.name || ""),
+		);
+		expect(requestBody.allowedTools).toEqual(manualPolicy.allowedTools);
+		expect(remoteToolNames).toEqual(expect.arrayContaining([
+			"tapcanvas_project_chapter_get",
+			"tapcanvas_image_refs_get",
+			"tapcanvas_material_assets_list",
+			"tapcanvas_equipped_workflow_run",
+		]));
+		expect(remoteToolNames).not.toContain("tapcanvas_book_chapter_get");
+		expect(remoteCatalogNames).not.toContain("tapcanvas_book_chapter_get");
+		expect(requestBody.remoteToolConfig).toMatchObject({
+			projectId: "project-1",
+			chapterId,
+		});
+		expect(requestBody.remoteToolConfig).not.toHaveProperty("bookId");
+		expect(String(requestBody.systemPrompt || "")).toContain(`currentChapterId: ${chapterId}`);
+		expect(String(requestBody.systemPrompt || "")).toContain("currentBookId: none");
+
+		const mismatchFetch = vi.fn();
+		vi.stubGlobal("fetch", mismatchFetch);
+		await expect(runAgentsBridgeChatTask(createContext(), "user-1", {
+			kind: "chat",
+			prompt: "完整成片",
+			extras: {
+				canvasProjectId: "project-1",
+				chapterId,
+				canvasNodeId: `chapter-seed-${chapterId}`,
+				executionToolPolicy: {
+					mode: "restricted",
+					allowedTools: [
+						"record_user_intent",
+						"Skill",
+						"tapcanvas_book_chapter_get",
+						"tapcanvas_image_refs_get",
+						"tapcanvas_material_assets_list",
+						"tapcanvas_equipped_workflow_run",
+					],
+				},
+			},
+		})).rejects.toMatchObject({
+			status: 400,
+			code: "agents_execution_tool_policy_unknown_tool",
+			details: { unknownTools: ["tapcanvas_book_chapter_get"] },
+		});
+		expect(mismatchFetch).not.toHaveBeenCalled();
+	});
+
+	it("accepts imported book chapter one-click film policy with the book chapter read tool", async () => {
+		listEquippedWorkflowCapabilities.mockResolvedValue([{
+			id: "attachment-one-click-video",
+			descriptor: {
+				name: "一键成片工作流",
+				summary: "从冻结合同生成完整成片",
+				invocation: { sourceMode: "project_context", requiredTriggerPayloadFields: [] },
+			},
+			primaryForCapabilities: [],
+		}]);
+		findChapterScope.mockResolvedValue({ source_book_id: "book-1" });
+		vi.spyOn(fs, "readFile").mockImplementation(async (inputPath) => {
+			const pathText = String(inputPath || "");
+			if (pathText.includes("/books/book-1/index.json")) {
+				return JSON.stringify({
+					projectId: "project-1",
+					bookId: "book-1",
+					title: "测试书籍",
+					chapters: [{ chapter: 12, title: "第十二章" }],
+				});
+			}
+			throw createFileNotFoundError(pathText);
+		});
+		const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
+			new Response(
+				stringifyCanonicalAgentsBridgeSuccess({
+					id: "bridge-task-book-chapter-film",
+					text: "已开始整章成片。",
+					trace: {
+						toolCalls: [],
+						summary: { totalToolCalls: 0 },
+						output: {},
+						turns: [],
+					},
+				}),
+				{ status: 200, headers: { "content-type": "application/json" } },
+			),
+		);
+		vi.stubGlobal("fetch", fetchMock);
+		const chapterId = "book-book-1-ch12";
+		const bookPolicy = {
+			mode: "restricted" as const,
+			allowedTools: [
+				"record_user_intent",
+				"Skill",
+				"tapcanvas_book_chapter_get",
+				"tapcanvas_image_refs_get",
+				"tapcanvas_material_assets_list",
+				"tapcanvas_equipped_workflow_run",
+			],
+		};
+
+		await runAgentsBridgeChatTask(createContext(), "user-1", {
+			kind: "chat",
+			prompt: "生成当前章节完整成片",
+			extras: {
+				canvasProjectId: "project-1",
+				chapterId,
+				canvasNodeId: `chapter-seed-${chapterId}`,
+				executionToolPolicy: bookPolicy,
+			},
+		});
+
+		const requestInit = fetchMock.mock.calls.at(-1)?.[1] as RequestInit;
+		const requestBody = JSON.parse(String(requestInit?.body || "{}")) as Record<string, unknown>;
+		const remoteToolNames = ((requestBody.remoteTools || []) as Array<Record<string, unknown>>).map(
+			(tool) => String(tool.name || ""),
+		);
+		expect(requestBody.allowedTools).toEqual(bookPolicy.allowedTools);
+		expect(remoteToolNames).toEqual(expect.arrayContaining([
+			"tapcanvas_book_chapter_get",
+			"tapcanvas_image_refs_get",
+			"tapcanvas_material_assets_list",
+			"tapcanvas_equipped_workflow_run",
+		]));
+		expect(requestBody.remoteToolConfig).toMatchObject({
+			projectId: "project-1",
+			bookId: "book-1",
+			chapterId,
+		});
+		expect(String(requestBody.systemPrompt || "")).toContain("currentBookId: book-1");
+		expect(String(requestBody.systemPrompt || "")).toContain(`currentChapterId: ${chapterId}`);
+	});
+
 });

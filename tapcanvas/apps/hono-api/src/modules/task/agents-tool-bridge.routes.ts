@@ -2291,7 +2291,9 @@ export function registerPublicAgentsToolBridgeRoutes(publicApiRouter: OpenAPIHon
     }
 
     if (body.toolName === "tapcanvas_project_chapter_get") {
-      const chapterId = readTrimmedString(body.args.chapterId);
+      // 章节画布会话的请求信封已绑定 chapterId；args 省略时沿用同一授权范围，
+      // 与 book_chapter_get 的 scoped 回退保持一致，避免模型只凭上下文读取时参数失配。
+      const chapterId = readTrimmedString(body.args.chapterId) || rawChapterId;
       if (!chapterId) {
         throw new AppError("chapterId is required", {
           status: 400,
