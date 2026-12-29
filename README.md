@@ -11,12 +11,12 @@ AI 无限画布、对话、生图与生视频创作中转平台。本仓库为�
 | `tapcanvas/` | 无限画布用户端（`apps/web`，React + TS + Vite）、主后端（`apps/hono-api`，Hono + Prisma + PostgreSQL，直连 Muse 号池）、Agents Bridge（`apps/agents-cli`）、媒体 Worker 与 3D 导演台 |
 | `admin-web/` | 独立管理端（Vue 3 + TS + Element Plus） |
 | `muse2api/` | HadesDev99/muse2api 纯协议版号池反代（Python FastAPI + Rust Noise worker，热路径零 Chromium），提供 OpenAI 兼容接口；管理面由管理端经 header 管理 Key 转发 |
-| `docs/` | 项目级文档（安全审计与清理报告等） |
+| `docs/` | 项目级文档（Docker 部署说明、管理端 API 契约、上手手册；历史快照见 `docs/history/`） |
 | `start.sh` / `status.sh` / `stop.sh` | 本地一键启动、状态查看、停止 |
 
 ## Docker 部署（统一栈）
 
-仓库根目录提供统一 `docker-compose.yml`，一次启动 PostgreSQL(pgvector)、Redis、muse2api 号池、Agents Bridge(+HAProxy)、hono-api、后台 Workers、media-worker、用户端与管理端：
+仓库根目录提供统一 `docker-compose.yml`，一次启动 PostgreSQL 15(pgvector)、Redis、muse2api 号池、Agents Bridge(+HAProxy)、hono-api、三个后台 Workers、用户端与管理端：
 
 ```bash
 scripts/docker-deploy.sh init         # 生成/检查 .env：占位或缺失密钥自动替换为随机值（权限 600）
@@ -25,7 +25,7 @@ scripts/docker-deploy.sh ps          # 查看服务状态
 scripts/docker-deploy.sh down        # 停止（保留数据卷）
 ```
 
-访问地址：用户端 `http://localhost:5175`、管理端 `http://localhost:5176`、hono-api `http://localhost:8788`；号池管理面在管理端「服务接入 / Key 管理」与「号池与告警」。详细配置、健康检查、数据卷与待确认项见 [Docker 部署说明](docs/docker-deploy.md)。
+访问地址：用户端 `http://localhost:5175`、管理端 `http://localhost:5176`、hono-api `http://localhost:8788`；号池管理面在管理端「服务接入 / Key 管理」与「号池与告警」。详细配置、健康检查、数据卷与待确认项见 [Docker 部署说明](docs/docker-deploy.md)。Docker 栈与下方宿主机路线端口相同，**不要同时运行**。
 
 ## 本地运行（非 Docker）
 
@@ -48,7 +48,7 @@ Agents Bridge 自身的兜底模型网关由 `AGENTS_API_BASE_URL` / `AGENTS_API
 
 ### 部署形态与环境变量模板
 
-仓库同时提供根目录 `docker-compose.yml`（统一栈）与宿主机脚本部署（本地用根目录的 `start.sh` / `status.sh` / `stop.sh`）。`tapcanvas/` 下的 `pnpm dev`、`compose:*`、`deploy` 脚本已移除（CESH-30）。
+仓库同时提供两条部署路线：Docker 统一栈（根目录 `docker-compose.yml` + `scripts/docker-deploy.sh`，环境变量模板为根目录 `.env.example`）与宿主机直跑（根目录 `start.sh` / `status.sh` / `stop.sh` 或 `.multica/environments.toml`，环境变量模板为 `tapcanvas/apps/hono-api/.env.example`）。`tapcanvas/` 下的 `pnpm dev`、`compose:*`、`deploy` 脚本已移除（CESH-30）；根级统一栈所需的 Dockerfile 与 HAProxy/nginx 配置于 CESH-94 恢复。
 
 `apps/hono-api/.env.example` 与 `apps/web/.env.example` 只给占位值：`TAPCANVAS_ADMIN_PASSWORD` 默认 `123456`（首次登录后请立即改密）；`JWT_SECRET` 与 `SETTINGS_ENCRYPTION_KEY` 留空或保持占位值时，`start.sh` 首次启动会自动生成强随机值写回本机未追踪 `.env`（`chmod 600`，不打印原文）。对象存储与第三方登录当前版本暂未启用，无需配置。管理端「系统设置与渠道配置」保存并发布后立即生效（未发布的配置组回退 `.env`）。
 
@@ -164,15 +164,16 @@ Hono 默认关闭自助注册。在管理端「系统设置与渠道配置 → G
 
 - 严禁提交或泄露任何 `.env`、密钥、Cookie 或数据库文件（已在 `.gitignore` 中忽略）。
 - 公开仓库 [z3277389177/somnia-studio](https://github.com/z3277389177/somnia-studio) 只接收经安全复检的干净提交，不推送本地 `dev` 的开发历史。
-- 首次启动的管理员账号、`JWT_SECRET` 等默认值必须在使用前替换，详见 [安全审计与清理报告](docs/security-and-cleanup-report.md)。
+- 首次启动的管理员账号、`JWT_SECRET`、`SETTINGS_ENCRYPTION_KEY` 等默认值必须在使用前替换，背景见 [安全审计与清理报告（历史快照）](docs/history/security-and-cleanup-report.md)。
 
 ## 文档
 
 - [上手手册（QUICKSTART）](docs/QUICKSTART.md)（环境准备、端口、默认管理员、后台填 Key、建库迁移启动与常见报错）
+- [Docker 部署说明](docs/docker-deploy.md)（统一栈服务清单、环境变量、健康检查、数据卷）
 - [规格说明](spec.md) · [路线图](roadmap.md)（规格里含上游遗留模块去留定案、CESH-30 与 CESH-31 清理记录、验证码邮件品牌模板，路线图里含分阶段清理进度）
 - [工作区信息架构规格（方案 A：对话 / 画布 / 资产库分轨）](docs/spec-scheme-a-workspace-ia.md)
-- [安全后门审计与来源/品牌信息清理报告](docs/security-and-cleanup-report.md)
 - [tapcanvas 说明](tapcanvas/README.md) · [muse2api 说明](muse2api/README.md)
+- 历史快照（`docs/history/`）：[安全后门审计与来源/品牌信息清理报告](docs/history/security-and-cleanup-report.md) · [首页规格](docs/history/spec-home.md) · [管理端规格](docs/history/spec-admin-web.md) · [v1 验收报告](docs/history/v1-acceptance-report.md) · [muse2api CDP 旧规格](docs/history/muse2api-cdp-spec.md)
 
 ## 许可证
 

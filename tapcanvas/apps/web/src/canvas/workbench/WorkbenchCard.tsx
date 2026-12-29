@@ -1,3 +1,4 @@
+import { workbenchFailureMessage } from './workbenchFailure'
 import React, { useState } from 'react'
 import { ActionIcon, Button, Loader, Popover, Tooltip } from '@mantine/core'
 import { IconAlertCircle, IconFileText, IconMusic, IconPhoto, IconRefresh, IconSparkles } from '@tabler/icons-react'
@@ -64,7 +65,7 @@ function ErrorBadge({ error }: { error: string }): JSX.Element {
       </ActionIcon>
     </Popover.Target>
     <Popover.Dropdown className="tc-workbench-card__error-popover" onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}>
-      {error}
+      {workbenchFailureMessage(error)}
     </Popover.Dropdown>
   </Popover>
 }

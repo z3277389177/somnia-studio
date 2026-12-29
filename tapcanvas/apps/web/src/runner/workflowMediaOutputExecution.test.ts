@@ -390,3 +390,32 @@ describe('workflow media retry planning', () => {
     expect(mocks.resume).not.toHaveBeenCalled()
   })
 })
+
+describe('章节预览重试', () => {
+  const id = 'preview::step::generate'
+  const runtime = id + '::item::effect%3A1'
+  const source = mediaNode('workflow-asset:original', 'image', runtime)
+  const receipt = { itemId: 'effect:1', runtimeNodeId: runtime, status: 'failed',
+    evidence: { canvasNodeId: source.id, taskId: 'failed-task', providerStatus: 'failed' } }
+  const run = { ...failedRun({
+    executorRef: 'workflow.pipeline.run/v1', executionMode: 'once', nodeId: 'preview', itemRuns: [],
+    evidence: { pipelineState: { protocolVersion: 'workflow.pipeline.state/v1', steps: {
+      generate: { status: 'failed', outputRefs: { executorRef: 'tapcanvas.image.generate/v1',
+        executionMode: 'each', nodeId: id, itemRuns: [receipt] } },
+    } } },
+  }), nodeId: 'preview' }
+  beforeEach(() => {
+    mocks.getFamily.mockResolvedValue({ latestExecutionId: 'latest', executionFamilyId: 'family-1' })
+    mocks.getExecution.mockResolvedValue({ id: 'latest', status: 'failed' })
+    mocks.listRuns.mockResolvedValue([run])
+  })
+  it.each([runtime, 'old::item::effect%3A1'])('从最新执行定位同一任务 %s', async workflowRuntimeNodeId => {
+    await resumeWorkflowMediaOutput([{ ...source, data: { ...source.data, workflowRuntimeNodeId, taskId: 'failed-task' } }], source.id)
+    expect(mocks.resume).toHaveBeenCalledWith('latest', { mediaRetries: [{ nodeId: id, itemId: 'effect:1', taskId: 'failed-task' }] })
+  })
+  it('拒绝不同任务且不在提示中输出内部标识', async () => {
+    await expect(resumeWorkflowMediaOutput([{ ...source, data: { ...source.data, taskId: 'different' } }], source.id))
+      .rejects.toThrow(/^原任务的失败记录已变更，请刷新画布确认最新结果。$/)
+    expect(mocks.resume).not.toHaveBeenCalled()
+  })
+})

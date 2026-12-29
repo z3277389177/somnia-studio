@@ -423,6 +423,29 @@ export AGENTS_BRIDGE_BASE_URL="http://127.0.0.1:$BRIDGE_PORT"
 export AGENTS_BRIDGE_REPLICA_URLS="http://127.0.0.1:$BRIDGE_PORT"
 export AGENTS_BRIDGE_AUTOSTART="0"
 export WORKFLOW_RUNTIME_PORT=$((WEB_PORT + 3))
+# 同一检出使用相同的数据库和工作流租约。仅复用同一用户、同一运行目录且
+# 心跳与监听 PID 一致的本机 worker，不能把它加入本实例的回收列表。
+SHARED_WORKFLOW_PID=""
+LSOF="$(command -v lsof || true)"
+if [ -z "$LSOF" ] && [ -x /usr/sbin/lsof ]; then LSOF=/usr/sbin/lsof; fi
+if [ -n "$LSOF" ]; then
+  for ready in /tmp/somnia-multica-workflow-ready-*.json; do
+    [ -f "$ready" ] && [ -O "$ready" ] && [ ! -L "$ready" ] || continue
+    base_port="${ready##*-}"
+    base_port="${base_port%.json}"
+    [[ "$base_port" =~ ^[1-9][0-9]{3,4}$ ]] || continue
+    pid="$(node -e 'const r=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));
+      const age=Date.now()-Date.parse(r.heartbeatAt);
+      if (age>=0 && age<30000 && Number.isInteger(r.pid) && r.pid>1) console.log(r.pid)' "$ready" 2>/dev/null)" || continue
+    [ -n "$pid" ] || continue
+    "$LSOF" -nP -a -p "$pid" -iTCP:$((base_port + 3)) -sTCP:LISTEN -t >/dev/null 2>&1 || continue
+    "$LSOF" -a -p "$pid" -d cwd -t "$HONO_DIR" >/dev/null 2>&1 || continue
+    SHARED_WORKFLOW_PID="$pid"
+    WORKFLOW_RUNTIME_PORT=$((base_port + 3))
+    log "复用同一检出的工作流调度器 (pid=${pid}, port=${WORKFLOW_RUNTIME_PORT})"
+    break
+  done
+fi
 export WORKFLOW_RUNTIME_REMOTE_BASE_URL="http://127.0.0.1:$WORKFLOW_RUNTIME_PORT"
 export WORKFLOW_RUNTIME_READY_FILE="/tmp/somnia-multica-workflow-ready-$WEB_PORT.json"
 export INPROCESS_WORKER_READY_FILE="/tmp/somnia-multica-inprocess-ready-$WEB_PORT.json"
@@ -452,14 +475,18 @@ wait_http tapcanvas-api "http://127.0.0.1:$API_PORT/health/version" 240
 wait_http tapcanvas-api "http://127.0.0.1:$API_PORT/health/ready" 120
 
 # 3. 后台 Workers：workflow-runtime-worker 使用自身 localExecutionDo，避免自代理递归
-start_bg workflow-runtime-worker "$HONO_DIR" node dist/workflow-runtime-worker.js
-WORKFLOW_PID="$LAST_PID"
+if [ -z "$SHARED_WORKFLOW_PID" ]; then
+  start_bg workflow-runtime-worker "$HONO_DIR" node dist/workflow-runtime-worker.js
+  WORKFLOW_PID="$LAST_PID"
+fi
 start_bg async-image-worker "$HONO_DIR" node dist/async-image-worker.js
 ASYNC_IMAGE_PID="$LAST_PID"
 start_bg inprocess-worker "$HONO_DIR" node dist/inprocess-worker.js
 INPROCESS_PID="$LAST_PID"
 
-wait_ready_file workflow-runtime-worker "$WORKFLOW_PID" "$WORKFLOW_RUNTIME_READY_FILE" 120
+if [ -z "$SHARED_WORKFLOW_PID" ]; then
+  wait_ready_file workflow-runtime-worker "$WORKFLOW_PID" "$WORKFLOW_RUNTIME_READY_FILE" 120
+fi
 wait_ready_file inprocess-worker "$INPROCESS_PID" "$INPROCESS_WORKER_READY_FILE" 120
 sleep 2
 kill -0 "$ASYNC_IMAGE_PID" 2>/dev/null || die "async-image-worker 提前退出（pid=${ASYNC_IMAGE_PID}）"
@@ -498,6 +525,9 @@ else
 fi
 
 while :; do
+  if [ -n "$SHARED_WORKFLOW_PID" ] && ! kill -0 "$SHARED_WORKFLOW_PID" 2>/dev/null; then
+    die "共享工作流调度器已停止，请重启本环境"
+  fi
   for pid in $CHILD_PIDS; do
     if ! kill -0 "$pid" 2>/dev/null; then
       die "子进程已退出（pid=${pid}），关闭环境"

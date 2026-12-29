@@ -9,7 +9,7 @@
 
 ## Phase 1 · 并行建设
 
-- [x] 全项目安全后门审计与开源/来源/品牌/联系方式清理，产出保留清单（CESH-7，报告见 `docs/security-and-cleanup-report.md`）
+- [x] 全项目安全后门审计与开源/来源/品牌/联系方式清理，产出保留清单（CESH-7，报告见 `docs/history/security-and-cleanup-report.md`）
   - [ ] 自查并替换默认口令与 `JWT_SECRET`，确认后端端口未对外暴露
   - [x] 处理“流量默认发往上游”：beqlee Worker 默认值与域名改写（鲁班共享 Key 渠道与启动同步已随网关于 CESH-13 移除；默认出口与 Google 域名改写已随 CESH-31 删除，S-06 消除）
   - [ ] 修复鉴权缺口：Host 头放行、Agents Bridge Token、登录限速（无鉴权的 `POST /public/consult` 已随 CESH-30 删除）
@@ -371,4 +371,19 @@
 - [x] A9：主仓未跟踪历史垃圾（CDP 日志/备份与旧 `.env` 备份）已按要求删除，未触碰在用 `.env`、账号、数据库与运行态目录
 - [x] `docker-compose.yml` YAML 语法校验通过；`git status --short` 干净
 - [x] 合入本地 `dev`（未 push）
+- [ ] 发布到公开仓库
+
+## 恢复 Docker 统一栈、重写 tapcanvas/AGENTS.md 与清理上游过时文档/备份分支（CESH-94）
+
+- [x] B2：按现行架构恢复 `hono-api/Dockerfile`、`Dockerfile.agents-bridge`、`docker/agents-bridge-lb.haproxy.cfg`、`scripts/prepare-container-start.mjs`、`web/Dockerfile` + `nginx.conf`、两份 `.dockerignore`
+- [x] B2：compose 移除 `media-worker` 服务与依赖（`MEDIA_WORKER_GRPC_ADDR` 显式置空）、移除 CDP 残留 env、`postgres` 镜像 `pg16→pg15`、删除 `muse2api/docker-compose.yml`（服务 13 → 11）
+- [x] B2：`.env.example` 补 `SETTINGS_ENCRYPTION_KEY`；`docker-deploy.sh init` 自动生成；`docs/docker-deploy.md` 整篇重写；`README.md` / `spec.md` 定案 7 同步为双路线并存
+- [x] B2：`docker compose config --quiet` 通过；5 个 Dockerfile 的 context / `COPY` 源与 80 个构建路径 100% 存在
+- [x] B1：重写 `tapcanvas/AGENTS.md`（433 → 67 行，零上游残留）
+- [x] B1：删除 6 份上游文档（90 KB）；`security-and-cleanup-report.md` / `spec-home.md` / `spec-admin-web.md` 归档至 `docs/history/` 并修正引用；`tapcanvas/.tapcanvas/` 解除跟踪并加入 `.gitignore`
+- [x] B11：删除主仓 `data/backups/`（20 MB），保留 `data/pgdata`、`data/redis`、`data/dsh-home`、`.pnpm-store/` 与 `rust-worker/target/`
+- [x] B12：三层判据干跑后删除 6 个零歧义已合入且未被 worktree 占用的 `agent/*` 分支（67 → 61）；保护分支、Tag 与 13 个 worktree 全部未动
+- [ ] 实际 `docker compose build` / `up` 验证（本机 Docker daemon 未运行，待有 Docker 环境时执行）
+- [ ] 7 个 cherry 全等但 `merge-tree` 冲突的分支与 35 个独立根历史旧分支，待负责人拍板后清理
+- [x] 合入本地 `dev`（`2213a03`，备份标签 `backup/pre-cesh94-merge-b798ae4`，未 push）
 - [ ] 发布到公开仓库

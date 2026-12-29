@@ -1,4 +1,5 @@
-import { runNodeDagToTarget } from '../../runner/dag'
+import { internalWorkflowDetail, workbenchFailureMessage } from './workbenchFailure'
+import { recoverWorkflowImageBatch, runNodeDagToTarget } from '../../runner/dag'
 import { persistCanvasBeforeDispatch } from '../persistence/canvasDispatchSaveBarrier'
 import { useRFStore } from '../store'
 import { normalizeTaskNodeKind } from '../nodes/taskNodeSchema'
@@ -62,6 +63,17 @@ export async function generateWorkbenchTargets(ids: readonly string[], signal?: 
   const set = (update: CanvasUpdate): void => {
     useRFStore.setState(state => isWorkbenchScopeCurrent(scope) ? update(state) : {})
   }
+  const targets = targetIds.map(id => get().nodes.find(node => node.id === id)!)
+  const first = targets[0]!.data
+  const imageStep = (node: Node) => typeof node.data.workflowRuntimeNodeId === 'string'
+    ? node.data.workflowRuntimeNodeId.split('::item::').slice(0, -1).join('::item::') : ''
+  if (targets.length > 1 && first.workflowExecutionFamilyId && imageStep(targets[0]!)
+    && targets.every(node => (node.data.kind === 'image' || node.data.kind === 'imageEdit')
+      && (node.data.status === 'error' || node.data.status === 'failed')
+      && node.data.workflowExecutionFamilyId === first.workflowExecutionFamilyId
+      && imageStep(node) === imageStep(targets[0]!))) {
+    return recoverWorkflowImageBatch(targetIds, get)
+  }
   const failures: string[] = []
   // Run terminals in order so shared prerequisite assets are generated once.
   for (const id of targetIds) {
@@ -80,7 +92,10 @@ export async function generateWorkbenchTargets(ids: readonly string[], signal?: 
     } catch (failure: unknown) {
       assertWorkbenchScope(scope)
       signal?.throwIfAborted()
-      failures.push(`${id}：${failure instanceof Error ? failure.message : String(failure)}`)
+      const label = get().nodes.find(node => node.id === id)?.data.label
+      const name = typeof label === 'string' && label.trim() && !internalWorkflowDetail.test(label) ? label.trim() : '素材'
+      const reason = workbenchFailureMessage(failure)
+      failures.push(`${name}：${reason}`)
     }
   }
   if (failures.length) throw new Error(failures.join('；'))
