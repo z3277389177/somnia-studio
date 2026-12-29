@@ -1278,21 +1278,24 @@
 
   .pricing-card__action,
   .pricing-checkout__confirm,
-  .pricing-btn {
+  .pricing-btn,
+  .pricing-header__login {
     min-height: 44px;
   }
 
   .pricing-back,
   .pricing-header__link,
   .pricing-avatar,
-  .pricing-avatar::before,
-  .pricing-header__login {
+  .pricing-switch button,
+  .pricing-wallet__item {
     position: relative;
   }
 
   .pricing-back::before,
   .pricing-header__link::before,
-  .pricing-avatar::before {
+  .pricing-avatar::before,
+  .pricing-switch button::before,
+  .pricing-wallet__item::before {
     content: "";
     position: absolute;
     left: 50%;
@@ -1405,7 +1408,9 @@
   }
 
   .pricing-deck,
-  .pricing-deck--two {
+  .pricing-deck--two,
+  .pricing-deck--skeleton,
+  .pricing-deck:not(.pricing-deck--two):not(.pricing-deck--single):not(.pricing-deck--skeleton) {
     grid-template-columns: 1fr;
     max-width: none;
   }
