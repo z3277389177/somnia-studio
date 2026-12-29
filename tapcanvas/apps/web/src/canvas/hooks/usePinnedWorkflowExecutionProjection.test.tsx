@@ -1,11 +1,15 @@
 /** @vitest-environment jsdom */
 
-import { cleanup, renderHook, waitFor } from '@testing-library/react'
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WorkflowNodeRunDto } from '../../api/server'
 import * as apiServer from '../../api/server'
 import { useRFStore } from '../store'
 import { usePinnedWorkflowExecutionProjection } from './usePinnedWorkflowExecutionProjection'
+
+const toastMock = vi.hoisted(() => vi.fn())
+
+vi.mock('../../ui/toast', () => ({ toast: toastMock }))
 
 describe('usePinnedWorkflowExecutionProjection', () => {
   beforeEach(() => {
@@ -32,6 +36,8 @@ describe('usePinnedWorkflowExecutionProjection', () => {
 
   afterEach(() => {
     cleanup()
+    vi.useRealTimers()
+    toastMock.mockReset()
     vi.restoreAllMocks()
     useRFStore.getState().reset()
   })
@@ -80,5 +86,32 @@ describe('usePinnedWorkflowExecutionProjection', () => {
       })
     })
     expect(apiServer.listWorkflowNodeRuns).toHaveBeenCalledWith('execution-pinned')
+  })
+
+  it('backs off repeated sync failures and reports the error only once', async () => {
+    vi.useFakeTimers()
+    const family = vi.spyOn(apiServer, 'getWorkflowExecutionFamily')
+      .mockRejectedValue(new Error('get execution family failed: 500'))
+
+    renderHook(() => usePinnedWorkflowExecutionProjection('chapter:chapter-1'))
+    await act(async () => { await Promise.resolve() })
+    expect(family).toHaveBeenCalledTimes(1)
+    expect(toastMock).not.toHaveBeenCalled()
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(2_400) })
+    expect(family).toHaveBeenCalledTimes(2)
+    expect(toastMock).not.toHaveBeenCalled()
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(4_800) })
+    expect(family).toHaveBeenCalledTimes(3)
+    expect(toastMock).toHaveBeenCalledTimes(1)
+    expect(toastMock).toHaveBeenCalledWith('执行状态同步失败：get execution family failed: 500', 'error')
+
+    const callsAtToast = family.mock.calls.length
+    await act(async () => { await vi.advanceTimersByTimeAsync(4_800) })
+    expect(family).toHaveBeenCalledTimes(callsAtToast)
+    await act(async () => { await vi.advanceTimersByTimeAsync(4_800) })
+    expect(family).toHaveBeenCalledTimes(callsAtToast + 1)
+    expect(toastMock).toHaveBeenCalledTimes(1)
   })
 })

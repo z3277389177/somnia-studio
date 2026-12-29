@@ -4,6 +4,7 @@ import { useRFStore } from '../store'
 import {
   ensureWorkflowExecutionPlaceholderNode,
   loadWorkflowExecutionProjection,
+  resolveWorkflowExecutionSyncPollIntervalMs,
 } from '../workflowExecutionProjection'
 import { WORKFLOW_EXECUTION_SYNC_REQUEST_EVENT } from '../workflowExecutionRequest'
 
@@ -14,7 +15,7 @@ const ACTIVE_EXECUTION_STATUSES = new Set([
   'partial',
 ])
 
-const ACTIVE_EXECUTION_POLL_INTERVAL_MS = 2_000
+const SYNC_ERROR_TOAST_THRESHOLD = 3
 
 function readString(value: unknown): string {
   return typeof value === 'string' ? value.trim() : ''
@@ -63,6 +64,11 @@ export function usePinnedWorkflowExecutionProjection(scopeKey: string): void {
   })
   const inFlightExecutionIdRef = React.useRef('')
   const reportedErrorRef = React.useRef('')
+  const consecutiveFailuresRef = React.useRef(0)
+
+  React.useEffect(() => {
+    consecutiveFailuresRef.current = 0
+  }, [executionId])
 
   const sync = React.useCallback(async (): Promise<void> => {
     if (!executionId || !scopeKey) return
@@ -85,11 +91,12 @@ export function usePinnedWorkflowExecutionProjection(scopeKey: string): void {
           && (data as Record<string, unknown>).managedProjection === 'workflow_execution'
       })
       if (hasPinnedCard) ensureWorkflowExecutionPlaceholderNode(projection.executionId, projection.runs, projection.executionStatus, projection.executionFamilyId)
-      reportedErrorRef.current = ''
+      consecutiveFailuresRef.current = 0
     } catch (error: unknown) {
+      consecutiveFailuresRef.current += 1
       const message = error instanceof Error ? error.message : '无法同步工作流执行状态'
       const errorKey = `${executionId}:${message}`
-      if (reportedErrorRef.current !== errorKey) {
+      if (consecutiveFailuresRef.current >= SYNC_ERROR_TOAST_THRESHOLD && reportedErrorRef.current !== errorKey) {
         reportedErrorRef.current = errorKey
         toast(`执行状态同步失败：${message}`, 'error')
       }
@@ -102,23 +109,29 @@ export function usePinnedWorkflowExecutionProjection(scopeKey: string): void {
 
   React.useEffect(() => {
     if (!executionId || !scopeKey || currentScopeKey !== scopeKey) return
-    void sync()
+    let disposed = false
+    let pollTimer: number | null = null
+    const schedulePoll = (): void => {
+      if (disposed || !ACTIVE_EXECUTION_STATUSES.has(executionStatus)) return
+      if (pollTimer !== null) window.clearTimeout(pollTimer)
+      pollTimer = window.setTimeout(() => {
+        pollTimer = null
+        void sync().then(() => { schedulePoll() })
+      }, resolveWorkflowExecutionSyncPollIntervalMs(consecutiveFailuresRef.current))
+    }
+    void sync().then(() => { schedulePoll() })
     const handleFocus = (): void => {
-      void sync()
+      void sync().then(() => { schedulePoll() })
     }
     const handleVisibilityChange = (): void => {
-      if (document.visibilityState === 'visible') void sync()
+      if (document.visibilityState === 'visible') handleFocus()
     }
-    const pollTimer = ACTIVE_EXECUTION_STATUSES.has(executionStatus)
-      ? window.setInterval(() => {
-        void sync()
-      }, ACTIVE_EXECUTION_POLL_INTERVAL_MS)
-      : null
     window.addEventListener('focus', handleFocus)
     window.addEventListener(WORKFLOW_EXECUTION_SYNC_REQUEST_EVENT, handleFocus)
     document.addEventListener('visibilitychange', handleVisibilityChange)
     return () => {
-      if (pollTimer !== null) window.clearInterval(pollTimer)
+      disposed = true
+      if (pollTimer !== null) window.clearTimeout(pollTimer)
       window.removeEventListener('focus', handleFocus)
       window.removeEventListener(WORKFLOW_EXECUTION_SYNC_REQUEST_EVENT, handleFocus)
       document.removeEventListener('visibilitychange', handleVisibilityChange)
