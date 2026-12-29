@@ -204,6 +204,13 @@ def evict_account(account_id: str | None):
         pass
 
 
+def _client_effective_proxy(client) -> tuple[dict | None, str]:
+    """Resolve a client's proxy; an already-resolved engine proxy keeps its value."""
+    if client.proxy:
+        return dict(client.proxy), "configured"
+    return resolve_effective_proxy(None)
+
+
 def _prepare_refs_payload(engine, refs: list[str]) -> list[dict]:
     from muse2api.engine import (
         MAX_REFERENCE_IMAGES, MAX_REFERENCE_TOTAL_BYTES, REFERENCE_MIME_EXT,
@@ -269,7 +276,7 @@ def generate_via_rust(
     """Delegate Noise generate + push subscribe + disk download to Rust worker (NDJSON progress stream)."""
     refs_payload = _prepare_refs_payload(client.engine, reference_images)
     report_progress(on_progress, 20, stage="preparing")
-    proxy, proxy_source = resolve_effective_proxy(client.proxy)
+    proxy, proxy_source = _client_effective_proxy(client)
     payload = {
         "account_id": client.account_id or client._cache_key()[0],
         "creds": {
@@ -388,7 +395,7 @@ def chat_stream_via_rust(
         raise MuseGenerationError(
             f"Total image and attachment size exceeds {MAX_CHAT_ATTACHMENT_TOTAL_BYTES // _MIB} MiB limit"
         )
-    proxy, proxy_source = resolve_effective_proxy(client.proxy)
+    proxy, proxy_source = _client_effective_proxy(client)
     payload = {
         "account_id": client.account_id or client._cache_key()[0],
         "creds": {
@@ -474,7 +481,7 @@ def delete_session_via_rust(
     timeout: float = 15.0,
 ) -> bool:
     """Best-effort delete of a Muse side-chat session via Rust worker."""
-    proxy, _ = resolve_effective_proxy(client.proxy)
+    proxy, _ = _client_effective_proxy(client)
     payload = {
         "account_id": client.account_id or client._cache_key()[0],
         "creds": {
