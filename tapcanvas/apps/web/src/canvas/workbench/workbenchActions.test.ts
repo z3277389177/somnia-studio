@@ -99,7 +99,7 @@ describe('pipeline media actions', () => {
 
   it('reports failure while retaining independent successful targets', async () => {
     mocks.run.mockRejectedValueOnce(new Error('供应商返回具体失败')).mockResolvedValueOnce(undefined)
-    await expect(generateWorkbenchTargets(['image', 'video'])).rejects.toThrow('image：供应商返回具体失败')
+    await expect(generateWorkbenchTargets(['image', 'video'])).rejects.toThrow('素材：供应商返回具体失败')
     expect(mocks.run).toHaveBeenCalledTimes(2)
   })
 

@@ -1,3 +1,4 @@
+import { projectChapterImageReceipts } from "./chapter.image-receipts";
 import { reconcileEditableChapterNarrative } from "./chapter.canvas-narrative";
 import { assertCanvasMembershipPermission } from "../flow/flow.canvas-membership";
 import type { AppContext } from "../../types";
@@ -357,6 +358,7 @@ export async function getChapterCanvasFlow(
 			throw new CanvasFlowCorruptedError(row.id, err);
 		}
 	}
+	if (flow) flow = await projectChapterImageReceipts(prisma, ownerId, flow);
 	const visibleFlow = flow === null
 		? null
 		: includeDetachedRuntime ? flow : projectWorkflowGraphForViewer(flow, isAdminRequest(ctx));

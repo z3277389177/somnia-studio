@@ -466,7 +466,7 @@ function createImagePollContext(env: WorkerEnv, job: AsyncImageQueueJob): AppCon
 }
 
 // 号池异步生图：提交后按 2s 轮询 /v1/images/tasks/{id}，把进度写回存储行直到终态。
-async function pollAsyncImageRelayToTerminal(
+export async function pollAsyncImageRelayToTerminal(
 	env: WorkerEnv,
 	job: AsyncImageQueueJob,
 	initial: TaskResultDto,
@@ -475,7 +475,7 @@ async function pollAsyncImageRelayToTerminal(
 	let latest = initial;
 	const deadline = Date.now() + IMAGE_RELAY_POLL_TIMEOUT_MS;
 	while (latest.status === "queued" || latest.status === "running") {
-		if (Date.now() >= deadline) throw new Error("image task polling timed out");
+		if (Date.now() >= deadline) throw new Error("等待图片结果超时，请确认任务状态后再重试");
 		if (latest.progress) {
 			const running = buildAsyncImageRunningResult(job, startedAt);
 			await upsertTaskResult(env.DB, {
@@ -491,11 +491,18 @@ async function pollAsyncImageRelayToTerminal(
 		}
 		await new Promise((resolve) => setTimeout(resolve, IMAGE_RELAY_POLL_INTERVAL_MS));
 		const c = createImagePollContext(env, job);
-		latest = await fetchMuseImageTaskResult(c, job.userId, job.taskId, {
-			taskKind: job.request.kind,
-			vendor: ASYNC_IMAGE_VENDOR,
-			timeoutMs: 20_000,
-		});
+		try {
+			latest = await fetchMuseImageTaskResult(c, job.userId, job.taskId, {
+				taskKind: job.request.kind,
+				vendor: ASYNC_IMAGE_VENDOR,
+				timeoutMs: Math.min(20_000, Math.max(1, deadline - Date.now())),
+			});
+		} catch (error) {
+			// 已受理任务的查询超时不代表生成失败。仅重查原任务，绝不重放提交。
+			const code = readRecord(error)?.code;
+			if ((code !== "muse_request_timeout" && code !== "muse_request_failed") || Date.now() >= deadline) throw error;
+			console.warn("[async-image] 状态查询暂不可用，将重查原任务", { taskId: job.taskId, code });
+		}
 	}
 	if (latest.status === "failed") {
 		const raw = readRecord(latest.raw);

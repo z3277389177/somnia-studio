@@ -56,9 +56,9 @@ export function matchesWorkflowMediaItemRuntimeNodeId(input: Readonly<{
 /** One recovery request has one failed-node frontier, even when it targets many items. */
 export function resolveWorkflowMediaRetryFrontier(retries: readonly WorkflowMediaRetry[]): string {
 	if (retries.length === 0) throw new Error("workflow_media_retry_frontier_missing");
-	const nodeIds = new Set(retries.map((retry) => retry.nodeId.split("::item::", 1)[0]));
+	const nodeIds = new Set(retries.map((retry) => retry.nodeId.split(/::(?:item|step)::/u, 1)[0]));
 	if (nodeIds.size !== 1) throw new Error("workflow_media_retry_frontier_conflict");
-  const nodeId = retries[0]?.nodeId.split("::item::", 1)[0];
+  const nodeId = retries[0]?.nodeId.split(/::(?:item|step)::/u, 1)[0];
   if (!nodeId) throw new Error("workflow_media_retry_frontier_missing");
   return nodeId;
 }
@@ -78,7 +78,7 @@ function resolveRetryMediaSource(input: {
     output: parseWorkflowNodeOutputV1(directRun.outputRefs), status: directRun.status,
     executorRef: resolveWorkflowNodeExecutorRef(directNode), executionMode: resolveWorkflowNodeExecutionMode(directNode),
   };
-  const frontierNodeId = input.nodeId.split("::item::", 1)[0];
+  const frontierNodeId = input.nodeId.split(/::(?:item|step)::/u, 1)[0];
   const outerRun = input.outputs.find((run) => run.nodeId === frontierNodeId);
   const outerNode = input.workflowNodes.find((node) => node.id === frontierNodeId);
   const outerOutput = parseWorkflowNodeOutputV1(outerRun?.outputRefs);

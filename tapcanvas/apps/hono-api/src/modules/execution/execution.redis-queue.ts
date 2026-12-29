@@ -18,8 +18,9 @@ export { CLAIM_DISPATCH_SCRIPT, RESERVE_DISPATCH_SCRIPT } from "./execution.redi
 
 const { Queue, Worker } = bullmq;
 
-export const WORKFLOW_NODE_QUEUE_NAME = "tapcanvas-workflow-node-dispatch";
-const WORKFLOW_NODE_QUEUE_DEDUPE_PREFIX = "tapcanvas:workflow-node-dispatch:pending:v2";
+const queueSuffix = process.env.MULTICA_PORT ? `-${process.env.MULTICA_PORT}` : "";
+export const WORKFLOW_NODE_QUEUE_NAME = `tapcanvas-workflow-node-dispatch${queueSuffix}`;
+const WORKFLOW_NODE_QUEUE_DEDUPE_PREFIX = `tapcanvas:workflow-node-dispatch:pending:v2${queueSuffix}`;
 
 type WorkflowNodeQueueSendOptions = Readonly<{
 	delaySeconds?: number;

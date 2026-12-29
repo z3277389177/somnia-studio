@@ -80,7 +80,12 @@ export async function generateWorkbenchTargets(ids: readonly string[], signal?: 
     } catch (failure: unknown) {
       assertWorkbenchScope(scope)
       signal?.throwIfAborted()
-      failures.push(`${id}：${failure instanceof Error ? failure.message : String(failure)}`)
+      const label = get().nodes.find(node => node.id === id)?.data.label
+      const message = failure instanceof Error ? failure.message : String(failure)
+      const internal = /workflow-asset:|workflow-execution-|::family::|runtimeNodeId|::item::|::step::|[a-f0-9]{32,}/i
+      const name = typeof label === 'string' && label.trim() && !internal.test(label) ? label.trim() : '素材'
+      const reason = internal.test(message) ? '生成未完成，请刷新画布查看最新结果后重试。' : message
+      failures.push(`${name}：${reason}`)
     }
   }
   if (failures.length) throw new Error(failures.join('；'))
