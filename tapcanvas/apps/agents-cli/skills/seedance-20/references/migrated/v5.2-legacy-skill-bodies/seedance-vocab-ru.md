@@ -22,7 +22,7 @@ metadata:
 
 # seedance-vocab-ru
 
-Use this skill for Russian Seedance 2.0 prompt wording and cinematic vocabulary. Keep active skill guidance lean; extended legacy term lists were moved to `references/migrated/seedance-vocab-ru-original.md`.
+Use this skill for Russian Seedance 2.0 prompt wording and cinematic vocabulary. Keep active skill guidance lean; extended legacy term lists were moved to `[ref:migrated/seedance-vocab-ru-original]`.
 
 Rules:
 - Translate production intent, not word-for-word English filler.
