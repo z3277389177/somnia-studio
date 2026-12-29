@@ -41,14 +41,11 @@ data/proxies.json
 data/proxy-settings.json
 data/admin_auth.json
 data/wireguard/
-data/tunnel.json
-data/tunnel-cf/
 data/bin/
 data/tasks.json
 data/muse2api.db*
 *.accounts.backup.json
 data/*.accounts.backup.json
-data/.installed_sha
 data/debug-*.json
 data/tmp*
 data/media/*
@@ -83,13 +80,6 @@ Thumbs.db
 # Independent generation queue & runtime settings
 data/generation-queue.json
 data/runtime-settings.json
-
-# Desktop app build artifacts
-desktop/.build/
-desktop/src-tauri/target/
-desktop/src-tauri/binaries/
-desktop/src-tauri/resources/
-desktop/src-tauri/gen/
 
 # Admin web build artifacts
 web/node_modules/

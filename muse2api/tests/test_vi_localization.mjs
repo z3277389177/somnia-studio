@@ -19,7 +19,6 @@ const FORBIDDEN_PUNCT_RE = /[\u00b7\u2014\u2013]/;
     'web/src/lib/api.ts',
     'web/src/App.tsx',
     'web/src/components/AdminAuthScreen.tsx',
-    'web/src/components/dialogs/UpdateDialog.tsx',
     'src/muse2api/static/guided_login.html',
   ];
   for (const rel of noZhFiles) {
@@ -205,11 +204,8 @@ const zeroCjkFiles = [
   'README.md',
   'SECURITY.md',
   'data/accounts.example.json',
-  'deploy/nginx.example.conf',
-  'desktop/frontend/index.html',
   'docker-compose.yml',
   'docs/GENERATION_QUEUE.md',
-  'docs/VERSION_REPORTING.md',
   'pyproject.toml',
   'skills/muse2api/SKILL.md',
   'tools/mailtm_otp.py',
@@ -218,7 +214,6 @@ const zeroCjkFiles = [
 const zeroPunctDocs = new Set([
   'CONTRIBUTING.md',
   'SECURITY.md',
-  'desktop/frontend/index.html',
   'skills/muse2api/SKILL.md',
 ]);
 

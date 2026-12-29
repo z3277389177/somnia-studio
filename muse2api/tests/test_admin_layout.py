@@ -18,8 +18,6 @@ args = parser.parse_args()
 html = Path(args.html).read_bytes()
 VERSION_DATA = json.loads((ROOT / "version.json").read_text(encoding="utf-8"))
 VERSION = VERSION_DATA["version"]
-PREV_VERSION_MATCH = re.match(r"^v?(\d+(?:\.\d+)+)", (VERSION_DATA.get("highlights_vi") or ["", ""])[1] if len(VERSION_DATA.get("highlights_vi") or []) > 1 else "")
-PREV_VERSION = PREV_VERSION_MATCH.group(1) if PREV_VERSION_MATCH else "1.6.10"
 now = int(time.time())
 accounts = [
     {
@@ -74,14 +72,12 @@ runtime_settings = {
     "public_base": "",
 }
 server_state = {
-    "mode": "update",
     "max_accounts_per_proxy": 5,
     "slow_seq": 0,
     "slow_release": False,
     "retry_429_hits": 0,
     "queue_vid_polls": 0,
     "seq_vid_release": False,
-    "upgrade_release": False,
 }
 feature_errors = []
 
@@ -118,57 +114,6 @@ class Handler(BaseHTTPRequestHandler):
             kind = "application/json"
         elif path == "/admin/apikey":
             data = {"api_key": "fixture-only", "base_url": "http://127.0.0.1:18610/v1"}
-            kind = "application/json"
-        elif path == "/admin/tunnel":
-            data = {
-                "status": "stopped",
-                "mode": "quick",
-                "public_url": "",
-                "api_base_url": "",
-                "hostname": "",
-                "dns_ready": False,
-                "cf_authenticated": False,
-                "cf_login_status": "idle",
-                "cf_login_url": "",
-                "cf_login_error": "",
-                "allow_remote_admin": False,
-                "auto_start": False,
-                "local_target": "http://127.0.0.1:18610",
-                "binary_installed": True,
-                "binary_source": "system",
-                "download_bytes": 0,
-                "download_total": 0,
-                "error": "",
-                "logs": [],
-            }
-            kind = "application/json"
-        elif path in ["/admin/update/check", "/admin/repo/status"]:
-            known = server_state["mode"] != "unknown"
-            data = {
-                "repo_url": "https://github.com/HadesDev99/muse2api",
-                "repo_ref": "main",
-                "local_version": PREV_VERSION,
-                "remote_version": VERSION if known else "",
-                "local_sha": "aaaaaaa",
-                "remote_sha": "bbbbbbb" if known else "",
-                "up_to_date": False if known else None,
-                "has_update": known,
-                "check_error": "" if known else "fixture remote unavailable",
-                "managed_deployment": False,
-                "highlights": list(VERSION_DATA.get("highlights") or ["fixture update"]),
-                "highlights_en": list(VERSION_DATA.get("highlights_en") or ["fixture update"]),
-                "highlights_vi": list(VERSION_DATA.get("highlights_vi") or ["fixture update"]),
-                "recent_commits": [
-                    {
-                        "sha": "85424b8",
-                        "message": "Merge pull request #4 from HadesDev99/release/v2.0.9 release: 7-day video limit filter, parallel Studio queue, and live max_concurrency without restarting",
-                        "date": "2026-12-25T06:50:00Z",
-                        "url": "https://github.com/HadesDev99/muse2api/commit/85424b8",
-                    }
-                ],
-            }
-            if server_state["mode"] == "managed-commit":
-                data.update(managed_deployment=True, remote_version=data["local_version"])
             kind = "application/json"
         elif path == "/admin/media":
             data = {
@@ -233,9 +178,6 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 data = {"id": tid, "status": "processing"}
             kind = "application/json"
-        elif path == "/admin/cli-tools":
-            data = {"local_supported": False, "tools": []}
-            kind = "application/json"
         elif path == "/admin/tasks":
             data = {
                 "tasks": [
@@ -265,6 +207,7 @@ class Handler(BaseHTTPRequestHandler):
             data = {
                 "accounts": accounts,
                 "stats": {"total": 8, "healthy": 8},
+                "version": VERSION,
                 "browser_running": True,
                 "rust_worker": True,
                 "media_count": 2,
@@ -320,83 +263,6 @@ class Handler(BaseHTTPRequestHandler):
                 data = json.dumps(
                     {"id": "fixture-img-1", "status": "completed", "data": [{"b64_json": tiny_png, "bytes": 67}]}
                 ).encode()
-        elif path == "/admin/tunnel/start":
-            data = json.dumps({
-                "status": "running",
-                "mode": body.get("mode", "quick"),
-                "public_url": "https://fixture-demo-1.trycloudflare.com",
-                "api_base_url": "https://fixture-demo-1.trycloudflare.com/v1",
-                "hostname": body.get("hostname", ""),
-                "dns_ready": True,
-                "cf_authenticated": False,
-                "cf_login_status": "idle",
-                "cf_login_url": "",
-                "cf_login_error": "",
-                "allow_remote_admin": bool(body.get("allow_remote_admin", False)),
-                "auto_start": bool(body.get("auto_start", False)),
-                "local_target": "http://127.0.0.1:18610",
-                "binary_installed": True,
-                "binary_source": "system",
-                "download_bytes": 0,
-                "download_total": 0,
-                "error": "",
-                "logs": ["INF Quick tunnel ready"],
-            }).encode()
-        elif path == "/admin/tunnel/stop":
-            data = json.dumps({
-                "status": "stopped",
-                "mode": "quick",
-                "public_url": "",
-                "api_base_url": "",
-                "hostname": "",
-                "dns_ready": False,
-                "cf_authenticated": False,
-                "cf_login_status": "idle",
-                "cf_login_url": "",
-                "cf_login_error": "",
-                "allow_remote_admin": False,
-                "auto_start": False,
-                "local_target": "http://127.0.0.1:18610",
-                "binary_installed": True,
-                "binary_source": "system",
-                "download_bytes": 0,
-                "download_total": 0,
-                "error": "",
-                "logs": [],
-            }).encode()
-        elif path == "/admin/tunnel/cf-login":
-            data = json.dumps({
-                "status": "stopped",
-                "mode": "domain",
-                "public_url": "",
-                "api_base_url": "",
-                "hostname": "",
-                "dns_ready": False,
-                "cf_authenticated": False,
-                "cf_login_status": "waiting",
-                "cf_login_url": "https://dash.cloudflare.com/argotunnel?aud=&callback=fixture",
-                "cf_login_error": "",
-                "allow_remote_admin": False,
-                "auto_start": False,
-                "local_target": "http://127.0.0.1:18610",
-                "binary_installed": True,
-                "binary_source": "system",
-                "download_bytes": 0,
-                "download_total": 0,
-                "error": "",
-                "logs": [],
-            }).encode()
-        elif path == "/admin/update/upgrade":
-            deadline = time.monotonic() + 5.0
-            while not server_state["upgrade_release"] and time.monotonic() < deadline:
-                time.sleep(0.05)
-            err_body = json.dumps({"detail": "Fixture upgrade hold released"}).encode()
-            self.send_response(503)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(err_body)))
-            self.end_headers()
-            self.wfile.write(err_body)
-            return
         elif path == "/admin/proxies/auto-assign":
             data = json.dumps({
                 "ok": True,
@@ -555,8 +421,9 @@ with tempfile.TemporaryDirectory(prefix="muse-layout-", dir=Path.home()) as home
             check("\u2014" not in visible_text, f"{lang}: em-dash leaked into rendered UI")
             check("\u2013" not in visible_text, f"{lang}: en-dash leaked into rendered UI")
             check(not re.search(r"[\u3400-\u9fff]", visible_text), f"{lang}: CJK leaked into rendered UI")
-            wait("!!document.querySelector('[data-testid=\"update-banner\"]')")
-            check(bool(page.js("!!document.querySelector('[data-testid=\"update-banner\"]')")), f"{lang}: update banner hidden")
+            # Version pill is read-only and shows the version reported by /admin/status
+            wait(f"document.querySelector('[data-testid=\"version-pill\"]')?.innerText.includes('v{VERSION}')")
+            check(not page.js("!!document.querySelector('[data-testid=\"update-banner\"]')"), f"{lang}: online update banner must not render")
 
             # Lazy video check in Media tab
             page.js("document.querySelector('[data-nav=\"media\"]').click()")
@@ -849,15 +716,14 @@ with tempfile.TemporaryDirectory(prefix="muse-layout-", dir=Path.home()) as home
                 page.js("document.querySelector('[data-testid=\"docs-preview-toggle\"]').click()")
                 wait("!document.querySelector('[data-testid=\"docs-full-preview\"]')")
 
-            # Settings tab: verify smart collapse, Chat/Tool Call toggle, Tunnel setup UI, zero dashes/CJK, and responsive width
+            # Settings tab: verify smart collapse, Chat/Tool Call toggle, zero dashes/CJK, and responsive width
             page.js("document.querySelector('[data-nav=\"settings\"]').click()")
-            wait("!!document.querySelector('[data-testid=\"tunnel-card\"]') && !!document.querySelector('[data-testid=\"settings-card-chat\"]')")
+            wait("!!document.querySelector('[data-testid=\"settings-card-chat\"]')")
             all_settings_text = page.js("document.querySelector('[data-tab-panel=\"settings\"]').innerText")
             check("\u00b7" not in all_settings_text and "\u2014" not in all_settings_text and "\u2013" not in all_settings_text, f"{lang}: forbidden dash/middot in settings tab")
             check(not re.search(r"[\u3400-\u9fff]", all_settings_text), f"{lang}: CJK leaked into settings tab")
             if lang == "vi":
-                # Smart collapse defaults: stopped tunnel & already-configured password start collapsed
-                check(page.js("document.querySelector('[data-testid=\"collapse-toggle-tunnel\"]')?.getAttribute('aria-expanded') === 'false'"), "Stopped tunnel should start collapsed")
+                # Smart collapse defaults: already-configured password starts collapsed
                 check(page.js("document.querySelector('[data-testid=\"collapse-toggle-auth\"]')?.getAttribute('aria-expanded') === 'false'"), "Configured password card should start collapsed")
                 check(page.js("document.querySelector('[data-testid=\"collapse-toggle-chat\"]')?.getAttribute('aria-expanded') === 'true'"), "Chat & Tool Call card should start expanded")
 
@@ -884,18 +750,8 @@ with tempfile.TemporaryDirectory(prefix="muse-layout-", dir=Path.home()) as home
                     page.send("Emulation.setDeviceMetricsOverride", {"width": sw, "height": 900, "deviceScaleFactor": 1, "mobile": False})
                     time.sleep(0.1)
                     t_overflow = page.js("document.documentElement.scrollWidth")
-                    check(t_overflow <= sw + 1, f"Settings Tunnel overflows viewport {sw}: {t_overflow}")
+                    check(t_overflow <= sw + 1, f"Settings tab overflows viewport {sw}: {t_overflow}")
                 page.send("Emulation.setDeviceMetricsOverride", {"width": 1440, "height": 900, "deviceScaleFactor": 1, "mobile": False})
-                page.js("document.querySelector('[data-testid=\"tunnel-start-btn\"]').click()")
-                wait("document.querySelector('[data-testid=\"tunnel-live-url-input\"]')?.value === 'https://fixture-demo-1.trycloudflare.com/v1'")
-                check(bool(page.js("!!document.querySelector('[data-testid=\"sidebar-tunnel-pill\"]')")), "Sidebar tunnel active pill missing when running")
-                page.js("document.querySelector('[data-testid=\"tunnel-stop-btn\"]').click()")
-                wait("!!document.querySelector('[data-testid=\"tunnel-start-btn\"]')")
-                # Verify Domain tab and 1-click Cloudflare Login link
-                page.js("(() => { const el = document.querySelector('[data-testid=\"tunnel-mode-domain\"]'); el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })); el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 })); el.click(); })()")
-                wait("!!document.querySelector('[data-testid=\"tunnel-cf-login-btn\"]')")
-                page.js("document.querySelector('[data-testid=\"tunnel-cf-login-btn\"]').click()")
-                wait("!!document.querySelector('[data-testid=\"tunnel-cf-open-link\"]')")
 
                 # Verify activeTab & collapse persistence across full page reload
                 page.js("document.querySelector('[data-testid=\"collapse-toggle-auth\"]').click()")
@@ -968,65 +824,6 @@ with tempfile.TemporaryDirectory(prefix="muse-layout-", dir=Path.home()) as home
             wait("!!document.querySelector('[data-testid=\"invite-dialog\"]') && document.querySelector('[data-testid=\"invite-dialog\"]').innerText.includes('Fixture-0')")
             page.js("document.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true}))")
             wait("!document.querySelector('[data-testid=\"invite-dialog\"]')")
-
-            # Update dialog readability, zero horizontal overflow, badge vs close separation, and collapsible history
-            page.js("document.querySelector('[data-testid=\"update-banner\"] button:nth-of-type(2)').click()")
-            wait("!!document.querySelector('[data-testid=\"update-dialog\"]')")
-            upd_text = page.js("document.querySelector('[data-testid=\"update-dialog\"]').innerText")
-            check("\u00b7" not in upd_text and "\u2014" not in upd_text and "\u2013" not in upd_text, f"{lang}: forbidden dash/middot in UpdateDialog")
-            check(not re.search(r"[\u3400-\u9fff]", upd_text), f"{lang}: CJK leaked into UpdateDialog")
-            for uw in ([1440] if args.probe_only else [1440, 390]):
-                page.send("Emulation.setDeviceMetricsOverride", {"width": uw, "height": 900, "deviceScaleFactor": 1, "mobile": False})
-                time.sleep(0.12)
-                um = page.js(
-                    f"""(() => {{
-                        const dlg = document.querySelector('[data-testid="update-dialog"]');
-                        const badge = dlg.querySelector('[data-testid="repo-badge"]');
-                        const closeBtn = dlg.querySelector('button svg.lucide-x')?.closest('button');
-                        const footer = dlg.querySelector('[data-slot="dialog-footer"]');
-                        const card = dlg.querySelector('[data-testid="release-card-{VERSION}"]');
-                        const dr = dlg.getBoundingClientRect();
-                        const br = badge.getBoundingClientRect();
-                        const cr = closeBtn.getBoundingClientRect();
-                        const fr = footer.getBoundingClientRect();
-                        const overlap = !(br.right <= cr.left - 2 || br.left >= cr.right + 2 || br.bottom <= cr.top - 2 || br.top >= cr.bottom + 2);
-                        return {{
-                            scrollW: dlg.scrollWidth,
-                            clientW: dlg.clientWidth,
-                            badgeRightIn: br.right <= dr.right - 2,
-                            badgeCloseOverlap: overlap,
-                            footerVisible: fr.bottom <= dr.bottom + 2,
-                            cardBullets: card ? card.querySelectorAll('li').length : 0,
-                            earlierOpen: !!dlg.querySelector('[data-testid="earlier-versions-list"]'),
-                        }};
-                    }})()"""
-                )
-                check(um["scrollW"] <= um["clientW"] + 1, f"{lang}@{uw}: UpdateDialog horizontal overflow: {um}")
-                check(um["badgeRightIn"], f"{lang}@{uw}: UpdateDialog badge clipped at right edge: {um}")
-                check(not um["badgeCloseOverlap"], f"{lang}@{uw}: UpdateDialog badge overlaps close button: {um}")
-                check(um["footerVisible"], f"{lang}@{uw}: UpdateDialog footer pushed out of viewport: {um}")
-                check(um["cardBullets"] >= 2, f"{lang}@{uw}: UpdateDialog latest release should split into bullets: {um}")
-                check(not um["earlierOpen"], f"{lang}@{uw}: UpdateDialog earlier versions should start collapsed: {um}")
-            page.send("Emulation.setDeviceMetricsOverride", {"width": 1440, "height": 900, "deviceScaleFactor": 1, "mobile": False})
-            if lang == "vi" and args.screenshots:
-                args.screenshots.mkdir(parents=True, exist_ok=True)
-                shot = page.send("Page.captureScreenshot", {"format": "png"})
-                data_b64 = (shot.get("result") or shot).get("data", "")
-                if data_b64:
-                    (args.screenshots / "update_dialog_vi.png").write_bytes(base64.b64decode(data_b64))
-            page.js("document.querySelector('[data-testid=\"toggle-earlier-versions\"]')?.click()")
-            wait("!!document.querySelector('[data-testid=\"earlier-versions-list\"]')")
-            if lang == "vi":
-                # Confirming update must dismiss ConfirmDialog immediately and reveal UpdateDialog progress instead of freezing behind a modal overlay.
-                server_state["upgrade_release"] = False
-                page.js("document.querySelector('[data-testid=\"upgrade-now-btn\"]').click()")
-                wait("!!document.querySelector('[data-testid=\"confirm-dialog-submit\"]')")
-                page.js("document.querySelector('[data-testid=\"confirm-dialog-submit\"]').click()")
-                wait("!document.querySelector('[data-testid=\"confirm-dialog-submit\"]') && !!document.querySelector('[data-testid=\"update-progress\"]')")
-                server_state["upgrade_release"] = True
-                wait("!document.querySelector('[data-testid=\"update-progress\"]')")
-            page.js("document.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true}))")
-            wait("!document.querySelector('[data-testid=\"update-dialog\"]')")
 
         assert not page.js("window.__errors"), page.js("window.__errors")
         assert not feature_errors, feature_errors

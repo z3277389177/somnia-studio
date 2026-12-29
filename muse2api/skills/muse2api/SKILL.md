@@ -15,7 +15,7 @@ Use this skill whenever an application, script, or AI coding agent needs to call
 
 ## 1. Base URL & Authentication
 
-- **Base URL**: `http://127.0.0.1:18610` (OpenAI base: `http://127.0.0.1:18610/v1`, or your Cloudflare Tunnel / custom HTTPS domain).
+- **Base URL**: `http://127.0.0.1:18610` (OpenAI base: `http://127.0.0.1:18610/v1`, or your custom HTTPS domain).
 - **Auth header** (accepted on all `/v1/*`, `/v1beta/*`, `/mcp`, and `/admin/*` endpoints):
   - `Authorization: Bearer $MUSE2API_KEY`
   - or `x-api-key: $MUSE2API_KEY` (and `x-goog-api-key` on Gemini `/v1beta/*`)
@@ -243,7 +243,7 @@ while True:
 
 ## 7. Built-in MCP Server (`POST /mcp` & Stdio)
 
-Muse2API ships with a zero-dependency JSON-RPC 2.0 MCP server (also reachable through Cloudflare Tunnel in API-only mode with valid auth).
+Muse2API ships with a zero-dependency JSON-RPC 2.0 MCP server (also reachable through a reverse proxy / custom HTTPS domain with valid auth).
 
 - **Tools exposed**: `ask_muse`, `muse_generate_image`, `muse_edit_image`, `muse_generate_video`, `muse_quota`.
 - **Streamable HTTP MCP client config**:
@@ -265,12 +265,11 @@ Muse2API ships with a zero-dependency JSON-RPC 2.0 MCP server (also reachable th
 
 All `/admin/*` endpoints require `Authorization: Bearer $MUSE2API_KEY` (or an authenticated `/admin` session cookie):
 
-- `GET /admin/status`: pool overview, engine status, active tasks, tunnel status, and `runtime_settings`.
+- `GET /admin/status`: pool overview, engine status, active tasks, running `version`, and `runtime_settings`.
 - `GET /admin/runtime-settings` and `PUT /admin/runtime-settings`: live toggle and persist `tool_protocol`, `stream_reasoning`, `thread_cache_enabled`, `auto_delete_threads`, `mcp_enabled`, `rtk_compress_enabled`, `estimate_usage`, `public_base`, `max_concurrency`, `queue_timeout`, `image_timeout`, `video_timeout`, `chat_timeout`, `media_retention_days`, `max_tasks`, `busy_retries`, `video_hedge`, `keepalive_disabled_accounts`.
 - `GET/POST /admin/accounts` (includes `video_7d_sec`, `video_24h_sec`, `video_cycle_reset_at`, `video_recovering_24h_sec`, `video_enabled`), `PATCH/DELETE /admin/accounts/{id}`, `POST /admin/accounts/{id}/test`, `POST /admin/accounts/{id}/quota`, `POST /admin/accounts/{id}/reset-vm`.
 - `GET/POST /admin/proxies`, `PUT /admin/proxies/settings`, `POST /admin/proxies/auto-assign`, `POST /admin/proxies/test-all`.
 - `GET /admin/tasks`, `POST /admin/tasks/clear`, `GET /admin/media`, `POST /admin/media/delete`.
-- `GET /admin/tunnel`, `POST /admin/tunnel/start`, `POST /admin/tunnel/stop`, `PUT /admin/tunnel/config`.
 
 ## 9. Common Troubleshooting
 

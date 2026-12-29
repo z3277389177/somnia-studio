@@ -197,9 +197,6 @@ class Config:
         or shutil.which("wiremux")
         or ("wiremux.exe" if os.name == "nt" else "/usr/local/bin/wiremux")
     )
-    cloudflared_bin: str = field(
-        default_factory=lambda: _env("MUSE2API_CLOUDFLARED_BIN", "").strip()
-    )
 
     # Storage cleanup: temporary download dirs default to 2h TTL; historical media defaults to 0 (keep forever; set days to enable pruning)
     download_temp_ttl: int = field(
