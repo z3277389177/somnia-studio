@@ -320,3 +320,15 @@
 - [x] 单测、`tsc --noEmit`、`vite build --mode production` 通过
 - [x] 合入本地 `dev`，`:5175` 生效并完成 Playwright 1440×900 截图验收
 - [ ] 发布到公开仓库
+
+## 章节画布一键成片受限工具策略失配与画布验收（CESH-78）
+
+规格见 `spec.md`「章节画布一键成片受限工具策略失配与画布验收（CESH-78）」。
+
+- [x] 章节画布一键成片按作用域选择 `book_chapter_get` / `project_chapter_get`，修复手动章节 `agents_execution_tool_policy_unknown_tool`
+- [x] `project_chapter_get` 支持请求信封 `chapterId` 回退；实时目录兼容 Muse 对象 `resolutionOptions` 并投影 `imageSize`
+- [x] 工作流运行时 worker 固定本地 `ExecutionDO`；受限策略白名单补齐 workflow 代理本机检索工具
+- [x] 补充前后端单测与契约校验；`hono-api pnpm build`、`web tsc --noEmit` + `vite build` 通过
+- [x] 合入本地 `dev` 并平滑重启受影响服务，完成 Playwright 章节画布一键成片与自由对话实测
+- [ ] 整章 onlyVideoNodes 本地 `muse-spark` 超长上下文 / `muse-image` 轮询超时环境问题
+- [ ] 发布到公开仓库

@@ -798,3 +798,34 @@ git revert <模块提交 SHA>
 - 单测：新增 `chatFailureModel.test.ts` 6 项；`AiChatDialog.interrupt-contract.test.ts`、`AiChatDialog.session-title-contract.test.ts`、`toolStepPresentation.test.ts`、`chatExecutionStage.test.ts`、`usePinnedWorkflowExecutionProjection.test.tsx` 共 24 项通过。
 - 类型检查 `tsc --noEmit` 0 错误；`vite build --mode production` 通过（0 新增错误）。
 - 合入本地 `dev` 并在 `:5175` 用 Playwright `1440×900` 完成实机截图验收：正常对话 Markdown / 表格 / 代码块、工具调用折叠态（「已完成：加载技能」+「当前阶段 · 动作执行」+「工具调用 1」）、失败重试卡片与局部同步告警条（含展开详情 / 请求 ID）。为稳定复现对话态，截图脚本通过接口拦截注入样例消息与一次模拟 SSE 工具调用事件，未改动运行时代码。
+
+## 章节画布一键成片受限工具策略失配与画布验收（CESH-78）
+
+修复章节画布（`/projects/:projectId/chapters/:chapterId/canvas`）点击「一键成片 → 生成本章视频节点（不自动生成视频）」时被 `agents_execution_tool_policy_unknown_tool`（`tapcanvas_book_chapter_get`）拒绝的问题，并处理实测过程中暴露的工具策略、实时目录与工作流运行时阻断。
+
+### 根因
+- **章节读取工具作用域失配**：`filmChatCommand.ts` 的章节一键成片受限策略固定声明 `tapcanvas_book_chapter_get`；手动新建章节为随机 UUID 且无 `source_book_id`，后端远程工具面按 `project` 作用域隐藏全部 `book_*` 工具，策略校验直接报未知工具。整本导入章节（canonical `book-<bookId>-ch<N>` 或已绑定 `source_book_id`）才有书籍工具。
+- **`project_chapter_get` 参数回退缺失**：章节画布请求信封已绑定 `chapterId`，但 `tapcanvas_project_chapter_get` 仅读取 `args.chapterId`，模型仅凭上下文调用时容易因缺少参数报 `chapter_id_required`；`book_chapter_get` 已有 scoped 回退而它没有。
+- **实时目录图片规格缺失**：Muse 运行时图片模型的 `imageOptions.resolutionOptions` 是 `{ value, label }` 对象数组，公共对话目录摘要的字符串归一化将其全部丢弃且缺少 `imageSize` 回退，导致模型看到「图片尺寸档位未声明」，无法提交 `tapcanvas_equipped_workflow_run` 所需的 `imageSize` 等必填规格（`1K`）。
+- **工作流运行时与节点工具策略阻断**：① `workflow-runtime-worker` 读取共享 `.env` 中给 API 进程使用的 `WORKFLOW_RUNTIME_REMOTE_BASE_URL`，控制面把请求代理回自身形成递归并耗尽本机临时端口，排队执行停滞且波及 Prisma / Vite（与 CESH-88 同一主因）；② 工作流节点代理的受限策略使用 agents-cli 本机检索工具 `skill_candidates_page`、`retrieval_rank`、`knowledge_candidates_page`，但 Hono 可限制工具白名单未登记，`chapter-sequence-agent` 启动即被拒绝。
+
+### 改动
+- **前端受限策略按作用域生成**：`web/src/canvas/filmChatCommand.ts` 新增章节作用域推导（显式 `bookId` 或 `book-<bookId>-ch<N>` 判定）；导入书章节声明 `tapcanvas_book_chapter_get`，手动章节声明 `tapcanvas_project_chapter_get`。`useFilmLaunch.ts` 在派发前传入当前章节 `{ bookId, chapterId }`。
+- **后端路由与运行时**：`agents-tool-bridge.routes.ts` 的 `tapcanvas_project_chapter_get` 在 `args.chapterId` 缺省时回退到已授权的请求信封 `chapterId`；`agents-bridge-tool-policy.ts` 白名单补入三个工作流本机检索工具；`node-env.ts` 新增 `localExecutionDo` 选项，`workflow-runtime-worker.ts` 显式固定进程内 `ExecutionDO` 命名空间，避免自代理递归。
+- **实时目录投影**：`model-catalog.public-chat-summary.ts` 同时归一化字符串/对象形式的 `resolutionOptions`，并在缺少独立 `imageSizeOptions` 时按 Web 能力入口一致的回退规则投影可执行 `imageSize`。
+- **测试**：更新/新增 `filmChatCommand.test.ts`、`agents-bridge-tool-policy.test.ts`、`task.agents-bridge.remote-tool-surface.test.ts`、`task.agents-bridge.prompt-specialists.test.ts`、`agents-tool-bridge.routes.test.ts`、`model-catalog.public-chat-summary.loader.test.ts`、`inprocess-worker-topology.test.ts`，覆盖手动/导入章节策略与真实执行面契约、仅生视频节点/完整成片指令、工作流本机工具与实时目录规格。
+
+### 验证记录
+- 后端受影响单测：8 个文件 273 项全部通过（含 `public-agents-chat.test.ts` 75 项）；`hono-api pnpm build` 通过（存量类型错误 131 条，无新增；工作区 `tsc --noEmit` 同为 131 条）。
+- 前端受影响单测：3 个文件 11 项通过；`web tsc --noEmit` 0 错误；`vite build --mode production` 通过。
+- 本机 Playwright（1440×900，真实服务与 `muse-spark` / `muse-image-2.0` / `muse-video-2.0`）：
+
+| 场景 | 结果 |
+| --- | --- |
+| 章节画布自由对话（结合本章提问） | 正常回复，7 次工具调用，无工具策略/裸错误码；截图 `F-free-chat.png` |
+| 「一键成片 → 生成本章视频节点」（整章） | 修复后请求策略为 `tapcanvas_project_chapter_get`（无 `book_chapter_get`），小 T 2 次调用成功受理 `workflow-execution`，不再出现 `agents_execution_tool_policy_unknown_tool`；截图 `D1-film-root-turn-ok.png` |
+| 整章 onlyVideoNodes 后续执行 | 根代理受理后 `chapter-sequence-agent` 成功；`chapter-assets-agent` 因本章全量规划产出约 36 万字符输入超出本地 `muse-spark` 单次请求承受范围，上游返回错误文本导致 `structured_output_submission_missing`（非工具策略错误） |
+| 15 秒开头片段 + onlyVideoNodes | 根代理受理成功（`executionId: workflow-execution-b13037f3d74b2c64f647378619f571f52e29d249`）；`chapter-sequence-agent`、`chapter-sequence-project`、`chapter-assets-agent` 成功，画布从 2 节点推进至 9 节点（6 个参考图节点 + 1 个 `video` 节点 `Clip 1`，含完整视频提示词与资产引用，未提交视频生成/合成）；随后 `chapter-asset-preview` / `clip-media-pipeline` 因本地 `muse-image` 轮询超时（`muse 请求超时`）失败，与工具策略无关；截图 `E1-film-15s-root.png`、`G-free-chat-and-video-node.png` |
+| 其余快捷入口巡检 | 文本节点成片、一句话成片、组节点成片均不携带受限 `executionToolPolicy`，走默认工具面；项目视觉入口工具要求 `project` 作用域，章节画布满足；确认无其他同类受限策略失配 |
+
+- **边界**：未 `git push`；未改动 `muse2api/`、定价页文件（`BillingOrdersView.tsx`、`PortalAccountMenu.tsx`）或 `.env`；未打印密钥/Cookie/密码；本地验收将管理员生成偏好更新为当前实时目录可执行的 `muse-image-2.0` / `muse-video-2.0`（720p）。
