@@ -991,6 +991,11 @@ def _verify_admin_secret(secret: str) -> bool:
             return True
     elif CFG.admin_password and hmac.compare_digest(candidate, CFG.admin_password):
         return True
+    if _dual_key_mode():
+        admin_key = _admin_key()
+        if admin_key and not _admin_key_conflict() and hmac.compare_digest(candidate, admin_key):
+            return True
+        return False
     if CFG.api_key and hmac.compare_digest(candidate, CFG.api_key):
         return True
     return False
@@ -1089,6 +1094,10 @@ def _is_authenticated_request(
 ) -> bool:
     if not CFG.api_key and not _has_admin_password():
         return True
+    explicit_header = (
+        request.headers.get("x-api-key") is not None
+        or request.headers.get("authorization") is not None
+    )
     token = ""
     if x_api_key and x_api_key.strip():
         token = x_api_key.strip()
@@ -1101,6 +1110,8 @@ def _is_authenticated_request(
         token = request.query_params.get("key", "").strip()
     if token and CFG.api_key and hmac.compare_digest(token, CFG.api_key):
         return True
+    if explicit_header:
+        return False
     cookie_val = request.cookies.get(ADMIN_SESSION_COOKIE)
     if cookie_val and _verify_admin_session(cookie_val) and _cookie_csrf_ok(request):
         return True
@@ -1159,6 +1170,18 @@ def _is_admin_header_authenticated(authorization: str | None, x_api_key: str | N
     return bool(admin_key and token and hmac.compare_digest(token, admin_key))
 
 
+def _admin_explicit_header_present(request: Request) -> bool:
+    return (
+        request.headers.get("x-api-key") is not None
+        or request.headers.get("authorization") is not None
+    )
+
+
+def _admin_session_cookie_ok(request: Request) -> bool:
+    cookie_val = request.cookies.get(ADMIN_SESSION_COOKIE)
+    return bool(cookie_val and _verify_admin_session(cookie_val) and _cookie_csrf_ok(request))
+
+
 def _admin_authenticated(request: Request, authorization: str | None, x_api_key: str | None) -> bool:
     if _admin_key_conflict():
         _warn_admin_key_once(
@@ -1167,7 +1190,9 @@ def _admin_authenticated(request: Request, authorization: str | None, x_api_key:
         )
         return False
     if _dual_key_mode():
-        return _is_admin_header_authenticated(authorization, x_api_key)
+        if _admin_explicit_header_present(request):
+            return _is_admin_header_authenticated(authorization, x_api_key)
+        return _admin_session_cookie_ok(request)
     return _is_authenticated_request(request, authorization, x_api_key)
 
 
@@ -1183,7 +1208,11 @@ def admin_auth(
         )
         raise HTTPException(401, "MUSE2API_ADMIN_KEY must differ from MUSE2API_KEY")
     if _dual_key_mode():
-        if _is_admin_header_authenticated(authorization, x_api_key):
+        if _admin_explicit_header_present(request):
+            if _is_admin_header_authenticated(authorization, x_api_key):
+                return True
+            raise HTTPException(401, "Invalid or missing admin key (provide x-api-key or Authorization: Bearer)")
+        if _admin_session_cookie_ok(request):
             return True
         raise HTTPException(401, "Invalid or missing admin key (provide x-api-key or Authorization: Bearer)")
     _warn_admin_key_once(
@@ -1239,11 +1268,24 @@ def admin_auth_status(
     authorization: str | None = Header(default=None),
     x_api_key: str | None = Header(default=None, alias="x-api-key"),
 ):
+    if _admin_key_conflict():
+        _warn_admin_key_once(
+            "equal",
+            "MUSE2API_ADMIN_KEY 与 MUSE2API_KEY 相同；管理/生成凭证未分离，请配置独立管理 Key（不打印值）",
+        )
+        raise HTTPException(401, "MUSE2API_ADMIN_KEY must differ from MUSE2API_KEY")
+    has_header = _admin_explicit_header_present(request)
     if _dual_key_mode():
-        admin_auth(request, authorization, x_api_key)
-        authenticated = True
+        if has_header:
+            if not _is_admin_header_authenticated(authorization, x_api_key):
+                raise HTTPException(401, "Invalid admin key")
+            authenticated = True
+        else:
+            authenticated = _admin_session_cookie_ok(request)
     else:
         authenticated = _is_authenticated_request(request, authorization, x_api_key)
+        if has_header and not authenticated:
+            raise HTTPException(401, "Invalid API key")
     pw_configured = _has_admin_password()
     return {
         "authenticated": authenticated,
@@ -1278,7 +1320,12 @@ def admin_auth_setup(req: AdminSetupRequest, request: Request):
 
 @app.post("/admin/auth/login")
 def admin_auth_login(req: AdminLoginRequest, request: Request):
-    _require_admin_header_in_dual_mode(request)
+    if _admin_key_conflict():
+        _warn_admin_key_once(
+            "equal",
+            "MUSE2API_ADMIN_KEY 与 MUSE2API_KEY 相同；管理/生成凭证未分离，请配置独立管理 Key（不打印值）",
+        )
+        raise HTTPException(401, "MUSE2API_ADMIN_KEY must differ from MUSE2API_KEY")
     _require_same_origin(request)
     ip = _admin_client_ip(request)
     _check_admin_rate_limit(ip)
@@ -1293,7 +1340,12 @@ def admin_auth_login(req: AdminLoginRequest, request: Request):
 
 @app.post("/admin/auth/logout")
 def admin_auth_logout(request: Request):
-    _require_admin_header_in_dual_mode(request)
+    if _admin_key_conflict():
+        _warn_admin_key_once(
+            "equal",
+            "MUSE2API_ADMIN_KEY 与 MUSE2API_KEY 相同；管理/生成凭证未分离，请配置独立管理 Key（不打印值）",
+        )
+        raise HTTPException(401, "MUSE2API_ADMIN_KEY must differ from MUSE2API_KEY")
     _require_same_origin(request)
     resp = JSONResponse({"ok": True})
     resp.delete_cookie(key=ADMIN_SESSION_COOKIE, path="/")

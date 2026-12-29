@@ -115,7 +115,7 @@ sudo systemctl daemon-reload && sudo systemctl enable --now muse2api
 
 ### Khuyến nghị bảo mật khi mở API ra Internet (Gateway tách Key)
 
-Các đường dẫn `/v1/*` chỉ dùng `MUSE2API_KEY`; `/admin/*` dùng khóa quản trị riêng `MUSE2API_ADMIN_KEY` (phải khác `MUSE2API_KEY`; nếu chưa cấu hình sẽ fallback về `MUSE2API_KEY` để tương thích ngược). Khi chia sẻ API cho ứng dụng ngoài, giữ Muse2API nghe trên `127.0.0.1:18610` và đặt lớp Caddy/Nginx kiểm tra `MUSE_FRONT_KEY` riêng ở ngoài, chỉ chuyển tiếp `/v1/*`, `/v1beta/*`, `/mcp` và chặn toàn bộ `/admin/*`:
+Các đường dẫn `/v1/*` chỉ dùng `MUSE2API_KEY`; `/admin/*` dùng khóa quản trị riêng `MUSE2API_ADMIN_KEY` (phải khác `MUSE2API_KEY`; nếu chưa cấu hình sẽ fallback về `MUSE2API_KEY` để tương thích ngược). Khi bật chế độ hai khóa, có thể đăng nhập trực tiếp trên trình duyệt tại `http://127.0.0.1:18610/` bằng `MUSE2API_ADMIN_KEY` hoặc `MUSE2API_ADMIN_PASSWORD` (phiên HttpOnly `m2a_admin_session`); `MUSE2API_KEY` không thể đăng nhập hoặc truy cập `/admin/*`, và nếu hai khóa trùng giá trị thì toàn bộ `/admin/*` bị từ chối (fail-closed). Khi chia sẻ API cho ứng dụng ngoài, giữ Muse2API nghe trên `127.0.0.1:18610` và đặt lớp Caddy/Nginx kiểm tra `MUSE_FRONT_KEY` riêng ở ngoài, chỉ chuyển tiếp `/v1/*`, `/v1beta/*`, `/mcp` và chặn toàn bộ `/admin/*`:
 
 ```caddyfile
 api.example.com {
