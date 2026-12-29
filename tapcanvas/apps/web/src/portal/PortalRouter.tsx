@@ -3,7 +3,7 @@ import type { LoginView } from '../auth/LoginOverlay'
 import { useAuth } from '../auth/store'
 import { CanvasLoadingScreen } from '../ui/CanvasLoadingScreen'
 import { ToastHost } from '../ui/toast'
-import { spaReplace } from '../utils/spaNavigate'
+import { clearPricingLoginIntent, consumePricingLoginIntent, openPricing, spaReplace } from '../utils/spaNavigate'
 import { PortalAtmosphere } from './PortalAtmosphere'
 import AnnouncementHost from './AnnouncementHost'
 import type { PortalRoute } from './PortalHeader'
@@ -86,6 +86,13 @@ export function PortalRouter({ route, authEntry = null }: { route: PortalPageRou
     }
   }, [route])
 
+  React.useEffect(() => {
+    if (!auth.token) return
+    if (!consumePricingLoginIntent()) return
+    setLoginView(null)
+    openPricing()
+  }, [auth.token])
+
   const requestLogin = React.useCallback((): void => {
     setLoginView('login')
   }, [])
@@ -95,6 +102,8 @@ export function PortalRouter({ route, authEntry = null }: { route: PortalPageRou
   }, [])
 
   const closeLogin = React.useCallback((): void => {
+    // 登录成功时 auth.token 已同步写入，保留定价意图交给下方 effect 续接；取消登录才清除。
+    if (!useAuth.getState().token) clearPricingLoginIntent()
     setLoginView(null)
     // 从 /login 等直达路径进入时，关闭后回到首页，不停留在直达路径上。
     if (resolvePortalAuthEntry(window.location.pathname)) spaReplace('/home')

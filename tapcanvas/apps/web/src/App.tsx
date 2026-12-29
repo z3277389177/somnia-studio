@@ -86,7 +86,6 @@ import AgentAdminWorkbenchPanel from './ui/AgentAdminWorkbenchPanel'
 import { useAgentCanvasDeepLink } from './ui/agent-task-execution/useAgentCanvasDeepLink'
 import { StudioProjectNameEditor } from './ui/StudioProjectNameEditor'
 import { PortalAccountMenu } from './portal/PortalAccountMenu'
-import { requestAccountCenter } from './portal/accountCenterBridge'
 import { compileAgentWorkflow } from './canvas/agentWorkflowExecution'
 import { compileVideoWorkflow } from './canvas/videoWorkflowExecution'
 import { AGENT_WORKFLOW_KEY } from '@tapcanvas/workflow-kernel-protocol'
@@ -114,7 +113,7 @@ import {
 } from './canvas/workflowExecutionProjectionData'
 import { hasPendingUploads } from './ui/pendingUploadGuard'
 import { buildStudioUrl, isDocsMcpRoute, isGithubOauthCallbackRoute, isStudioRoute, type StudioOwnerType } from './utils/appRoutes'
-import { navigateBackOr, spaNavigate, spaReplace } from './utils/spaNavigate'
+import { isPricingPath, navigateBackOr, openPricing, spaNavigate, spaReplace } from './utils/spaNavigate'
 import {
   EMPTY_STUDIO_ROUTE_SCOPE,
   parseStudioRouteScope,
@@ -1180,6 +1179,17 @@ function CanvasApp({
     }
   }
 
+  // 画布进入定价页沿用保存保护：先落盘未保存内容，失败留在画布，成功后再带来源跳转。
+  const navigateToPricing = async (): Promise<void> => {
+    if (hasPendingUploads() && !window.confirm('还有文件正在上传，离开后图片可能暂时看不到。确定继续吗？')) return
+    const uiState = useUIStore.getState()
+    if (uiState.isDirty || !uiState.currentFlow.id) {
+      const saved = await doSave()
+      if (!saved) return
+    }
+    openPricing({ label: '画布' })
+  }
+
   const handleRunWorkflow = async (
     requestedTriggerNodeId?: string,
     stopAfterNodeId?: string,
@@ -1812,9 +1822,9 @@ function CanvasApp({
 						className="app-credit-recharge-entry"
 						size="xs"
 						variant="light"
-						onClick={() => requestAccountCenter('orders')}
+						onClick={() => { void navigateToPricing() }}
 					>
-						充值 / 会员
+						会员 / 充值
 					</Button>
                 </>
               ) : null}
@@ -1867,7 +1877,10 @@ function CanvasApp({
               />
               <ProjectConfigChip showRoleSkillConfig={Boolean(auth.user)} />
               {auth.token ? (
-                <PortalAccountMenu onRequestLogin={() => setCanvasLoginModalOpen(true)} />
+                <PortalAccountMenu
+                  onRequestLogin={() => setCanvasLoginModalOpen(true)}
+                  onOpenPricing={() => { void navigateToPricing() }}
+                />
               ) : (
                 <Button
                   className="app-account-login"
@@ -2118,8 +2131,19 @@ export default function App(): JSX.Element {
     return () => window.removeEventListener('popstate', onPop)
   }, [])
 
+  if (typeof window !== 'undefined' && isPricingPath(window.location.pathname)) {
+    return (
+      <React.Suspense fallback={<CanvasLoadingScreen fixed />}>
+        <PricingPageLazy />
+      </React.Suspense>
+    )
+  }
   if (typeof window !== 'undefined' && window.location.pathname === '/billing/return') {
-    return <main style={{ maxWidth: 720, margin: '48px auto', padding: 24 }}><BillingOrdersView returnOnly /></main>
+    return (
+      <main style={{ maxWidth: 720, margin: '48px auto', padding: 24 }}>
+        <BillingOrdersView returnOnly onGoPricing={() => openPricing({ href: '/home', label: '首页' })} />
+      </main>
+    )
   }
   const performanceHarnessEnabled = import.meta.env.DEV
     || import.meta.env.VITE_ENABLE_CANVAS_PERFORMANCE_HARNESS === '1'
@@ -2228,3 +2252,4 @@ export default function App(): JSX.Element {
 const ChapterCanvasFullPageLazy = React.lazy(async () => ({
   default: ChapterCanvasFullPage,
 }))
+const PricingPageLazy = React.lazy(() => import('./billing/PricingPage'))

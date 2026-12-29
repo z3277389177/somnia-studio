@@ -17,7 +17,7 @@ import { HomeMedia } from './HomeMedia'
 import { HomeMarkdown } from './HomeMarkdown'
 import type { HomeTurn } from './homeConversation'
 import { formatWaitSeconds } from './homeGenerationQueue'
-import { requestAccountCenter } from './accountCenterBridge'
+import { requestPricing } from './accountCenterBridge'
 
 function AssistantHead(): JSX.Element {
   return (
@@ -195,7 +195,7 @@ function AssistantMessage({ turn, busy, onRetry, onEdit, onQuote, onOpenInCanvas
           </button>
         ) : null}
         {insufficientBalance ? (
-          <button className="somnia-action somnia-action--primary" type="button" disabled={busy} onClick={() => requestAccountCenter('orders')}>
+          <button className="somnia-action somnia-action--primary" type="button" disabled={busy} onClick={() => requestPricing()}>
             <IconCoins size={14} stroke={1.9} />去充值
           </button>
         ) : null}

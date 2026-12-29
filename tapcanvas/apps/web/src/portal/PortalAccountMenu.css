@@ -1,4 +1,5 @@
 .neo-portal-account-actions { display: flex; align-items: center; gap: 8px; color: var(--tc-color-text-primary); }
+.neo-portal-user-menu__target { display: inline-flex; align-items: center; }
 .neo-portal-check-in__target { display: inline-flex; align-items: center; justify-content: center; }
 .neo-portal-check-in { width: 28px; height: 28px; min-width: 28px; padding: 0; color: var(--tc-color-text-primary); }
 .neo-portal-header__avatar-button { width: 34px; height: 34px; border-radius: 50%; }

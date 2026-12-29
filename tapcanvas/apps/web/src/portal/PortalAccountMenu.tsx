@@ -2,10 +2,12 @@ import React from 'react'
 import { ActionIcon, Loader, Menu, Tooltip } from '@mantine/core'
 import { IconBell, IconChevronRight, IconCoins, IconCrown, IconGift, IconKey, IconLogout2, IconPlugConnected, IconRefresh, IconShoppingBag, IconUser, IconUsersGroup } from '@tabler/icons-react'
 import { useAuth } from '../auth/store'
+import PricingEntry from '../billing/PricingEntry'
 import { ManagedImage } from '../domain/resource-runtime/components/ManagedImage'
 import { toast } from '../ui/toast'
+import { openPricing } from '../utils/spaNavigate'
 import { getAccountOverview, logoutAccount, performAccountCheckIn, type AccountOverview } from './accountApi'
-import { onAccountCenterRequest } from './accountCenterBridge'
+import { onAccountCenterRequest, onPricingRequest } from './accountCenterBridge'
 import type { AccountCenterTabKey } from './account/AccountCenterDialog'
 import './PortalAccountMenu.css'
 
@@ -22,9 +24,13 @@ type AccountCenterRequest = {
 
 export type PortalAccountMenuProps = {
   onRequestLogin: () => void
+  /** 画布等工作台页面传入带保存保护的跳转；门户页面缺省直接进入 /pricing。 */
+  onOpenPricing?: () => void
 }
 
-export function PortalAccountMenu({ onRequestLogin }: PortalAccountMenuProps): JSX.Element {
+const MENU_ZONE_SELECTOR = '.neo-portal-account-actions, .neo-portal-user-menu__dropdown'
+
+export function PortalAccountMenu({ onRequestLogin, onOpenPricing }: PortalAccountMenuProps): JSX.Element {
   const auth = useAuth()
   const [overview, setOverview] = React.useState<AccountOverview | null>(null)
   const [loading, setLoading] = React.useState(true)
@@ -35,14 +41,20 @@ export function PortalAccountMenu({ onRequestLogin }: PortalAccountMenuProps): J
   const [teamManagementOpen, setTeamManagementOpen] = React.useState(false)
   const [apiKeyManagementOpen, setApiKeyManagementOpen] = React.useState(false)
   const loadSequenceRef = React.useRef(0)
+  const actionsRef = React.useRef<HTMLDivElement>(null)
+  const menuOpenRef = React.useRef(false)
+  const menuGuardRef = React.useRef(false)
   const authToken = auth.token
-  const scopedOverview = overview?.profile.id === String(auth.user?.sub) ? overview : null
+  const authSubject = String(auth.user?.sub || '')
+  const scopedOverview = overview?.profile.id === authSubject ? overview : null
   const guestRestricted = scopedOverview?.guestRestricted === true
   const hasActiveMembership = Boolean(scopedOverview?.membership.current)
+  menuOpenRef.current = menuOpen
 
   const load = React.useCallback(async () => {
     const requestId = ++loadSequenceRef.current
     const tokenAtStart = authToken
+    const subjectAtStart = authSubject
     if (!tokenAtStart) {
       setOverview(null)
       setLoading(false)
@@ -53,15 +65,18 @@ export function PortalAccountMenu({ onRequestLogin }: PortalAccountMenuProps): J
     setError(null)
     try {
       const data = await getAccountOverview()
-      if (requestId !== loadSequenceRef.current || useAuth.getState().token !== tokenAtStart) return
+      const current = useAuth.getState()
+      if (requestId !== loadSequenceRef.current || current.token !== tokenAtStart || String(current.user?.sub || '') !== subjectAtStart) return
       setOverview(data)
     } catch (reason: unknown) {
-      if (requestId !== loadSequenceRef.current || useAuth.getState().token !== tokenAtStart) return
+      const current = useAuth.getState()
+      if (requestId !== loadSequenceRef.current || current.token !== tokenAtStart || String(current.user?.sub || '') !== subjectAtStart) return
       setError(reason instanceof Error ? reason.message : '加载账户信息失败')
     } finally {
-      if (requestId === loadSequenceRef.current && useAuth.getState().token === tokenAtStart) setLoading(false)
+      const current = useAuth.getState()
+      if (requestId === loadSequenceRef.current && current.token === tokenAtStart && String(current.user?.sub || '') === subjectAtStart) setLoading(false)
     }
-  }, [authToken])
+  }, [authSubject, authToken])
 
   React.useEffect(() => {
     setOverview(null)
@@ -73,12 +88,74 @@ export function PortalAccountMenu({ onRequestLogin }: PortalAccountMenuProps): J
     setApiKeyManagementOpen(false)
     void load()
     return () => { loadSequenceRef.current += 1 }
-  }, [authToken, load])
+  }, [authSubject, authToken, load])
+
+  // 互斥导航动作：先取消悬停定时器并锁住 click-hover 重开，再关闭菜单与旧弹层，最后执行唯一动作。
+  const closeMenuForAction = React.useCallback(() => {
+    if (menuOpenRef.current) menuGuardRef.current = true
+    setMenuOpen(false)
+  }, [])
+
+  const closeOverlays = React.useCallback(() => {
+    setCenterRequest(null)
+    setTeamManagementOpen(false)
+    setApiKeyManagementOpen(false)
+  }, [])
+
+  const runExclusiveAction = React.useCallback((action: () => void) => {
+    closeMenuForAction()
+    closeOverlays()
+    action()
+  }, [closeMenuForAction, closeOverlays])
+
+  const restoreActionsFocus = React.useCallback(() => {
+    window.requestAnimationFrame(() => {
+      const node = actionsRef.current
+      if (!node) return
+      const trigger = node.querySelector<HTMLElement>('.neo-portal-header__avatar-button, .pricing-entry')
+      trigger?.focus({ preventScroll: true })
+    })
+  }, [])
+
+  React.useEffect(() => {
+    // 指针离开入口与菜单区域后，才允许下一次悬停重新打开菜单。
+    const releaseHoverGuard = (event: PointerEvent) => {
+      const target = event.target instanceof Element ? event.target : null
+      if (target?.closest(MENU_ZONE_SELECTOR)) return
+      menuGuardRef.current = false
+    }
+    document.addEventListener('pointermove', releaseHoverGuard)
+    document.addEventListener('pointerdown', releaseHoverGuard)
+    return () => {
+      document.removeEventListener('pointermove', releaseHoverGuard)
+      document.removeEventListener('pointerdown', releaseHoverGuard)
+    }
+  }, [])
+
+  const handleMenuChange = React.useCallback((next: boolean) => {
+    if (next && menuGuardRef.current) return
+    setMenuOpen(next)
+  }, [])
 
   const openCenter = React.useCallback((initialTab: AccountCenterTabKey) => {
-    setMenuOpen(false)
-    setCenterRequest({ initialTab })
-  }, [])
+    runExclusiveAction(() => setCenterRequest({ initialTab }))
+  }, [runExclusiveAction])
+
+  const goPricing = React.useCallback(() => {
+    runExclusiveAction(() => {
+      if (guestRestricted) {
+        onRequestLogin()
+        return
+      }
+      if (onOpenPricing) onOpenPricing()
+      else openPricing()
+    })
+  }, [guestRestricted, onOpenPricing, onRequestLogin, runExclusiveAction])
+
+  const closeCenter = React.useCallback(() => {
+    setCenterRequest(null)
+    restoreActionsFocus()
+  }, [restoreActionsFocus])
 
   // 左侧栏「领积分」请求打开个人中心：复用菜单自己的弹窗，签到后的积分与菜单保持同步。
   React.useEffect(
@@ -87,6 +164,14 @@ export function PortalAccountMenu({ onRequestLogin }: PortalAccountMenuProps): J
       return true
     }),
     [openCenter],
+  )
+
+  React.useEffect(
+    () => onPricingRequest(() => {
+      goPricing()
+      return true
+    }),
+    [goPricing],
   )
 
   React.useEffect(() => {
@@ -118,7 +203,7 @@ export function PortalAccountMenu({ onRequestLogin }: PortalAccountMenuProps): J
 
   return (
     <>
-      <div className="neo-portal-account-actions">
+      <div className="neo-portal-account-actions" ref={actionsRef}>
         {scopedOverview?.checkIn && !guestRestricted ? (
           <Tooltip
             className="neo-portal-check-in__tooltip"
@@ -140,10 +225,15 @@ export function PortalAccountMenu({ onRequestLogin }: PortalAccountMenuProps): J
             </span>
           </Tooltip>
         ) : null}
+        <PricingEntry
+          authenticated
+          membership={scopedOverview?.membership.current ?? null}
+          onClick={goPricing}
+        />
         <Menu
           className="neo-portal-user-menu"
           opened={menuOpen}
-          onChange={setMenuOpen}
+          onChange={handleMenuChange}
           position="bottom-end"
           trigger="click-hover"
           openDelay={120}
@@ -153,12 +243,17 @@ export function PortalAccountMenu({ onRequestLogin }: PortalAccountMenuProps): J
           width={300}
         >
           <Menu.Target>
-            <ActionIcon className="neo-portal-header__avatar-button" variant="subtle" aria-label="账户菜单，悬停查看账户状态">
-              <span className="neo-portal-header__avatar">
-                {avatarUrl ? <ManagedImage className="neo-portal-header__avatar-image" src={avatarUrl} alt={name} priority="critical" /> : <span className="neo-portal-header__avatar-fallback">{name.slice(0, 1).toUpperCase()}</span>}
-                {scopedOverview?.unreadCount ? <span className="neo-portal-header__unread-dot" /> : null}
-              </span>
-            </ActionIcon>
+            <span
+              className="neo-portal-user-menu__target"
+              onPointerDown={() => { menuGuardRef.current = false }}
+            >
+              <ActionIcon className="neo-portal-header__avatar-button" variant="subtle" aria-label="账户菜单，悬停查看账户状态">
+                <span className="neo-portal-header__avatar">
+                  {avatarUrl ? <ManagedImage className="neo-portal-header__avatar-image" src={avatarUrl} alt={name} priority="critical" /> : <span className="neo-portal-header__avatar-fallback">{name.slice(0, 1).toUpperCase()}</span>}
+                  {scopedOverview?.unreadCount ? <span className="neo-portal-header__unread-dot" /> : null}
+                </span>
+              </ActionIcon>
+            </span>
           </Menu.Target>
           <Menu.Dropdown className="neo-portal-user-menu__dropdown">
             <div className="neo-account-card">
@@ -183,11 +278,12 @@ export function PortalAccountMenu({ onRequestLogin }: PortalAccountMenuProps): J
               <div className="neo-account-card__commands">
                 <button className="neo-account-card__command" type="button" onClick={() => openCenter('profile')}><IconUser className="neo-account-card__command-icon" size={16} /><span className="neo-account-card__command-label">账户中心</span></button>
                 <button className="neo-account-card__command" type="button" onClick={() => openCenter('mcp')}><IconPlugConnected className="neo-account-card__command-icon" size={16} /><span className="neo-account-card__command-label">MCP（作为远程工具）</span></button>
-                <button className="neo-account-card__command" type="button" onClick={() => { setMenuOpen(false); setApiKeyManagementOpen(true) }}><IconKey className="neo-account-card__command-icon" size={16} /><span className="neo-account-card__command-label">密钥管理</span></button>
-                <button className="neo-account-card__command" type="button" disabled={guestRestricted} onClick={() => { setMenuOpen(false); setTeamManagementOpen(true) }}><IconUsersGroup className="neo-account-card__command-icon" size={16} /><span className="neo-account-card__command-label">团队管理</span></button>
-                <button className="neo-account-card__command" type="button" disabled={guestRestricted} onClick={() => openCenter('orders')}><IconShoppingBag className="neo-account-card__command-icon" size={16} /><span className="neo-account-card__command-label">充值 / 会员</span></button>
+                <button className="neo-account-card__command" type="button" onClick={() => runExclusiveAction(() => setApiKeyManagementOpen(true))}><IconKey className="neo-account-card__command-icon" size={16} /><span className="neo-account-card__command-label">密钥管理</span></button>
+                <button className="neo-account-card__command" type="button" disabled={guestRestricted} onClick={() => runExclusiveAction(() => setTeamManagementOpen(true))}><IconUsersGroup className="neo-account-card__command-icon" size={16} /><span className="neo-account-card__command-label">团队管理</span></button>
+                <button className="neo-account-card__command" type="button" disabled={guestRestricted} onClick={goPricing}><IconCrown className="neo-account-card__command-icon" size={16} /><span className="neo-account-card__command-label">会员 / 充值</span></button>
+                <button className="neo-account-card__command" type="button" disabled={guestRestricted} onClick={() => openCenter('orders')}><IconShoppingBag className="neo-account-card__command-icon" size={16} /><span className="neo-account-card__command-label">我的订单</span></button>
                 <button className="neo-account-card__command" type="button" disabled={guestRestricted} onClick={() => openCenter('rewards')}><IconGift className="neo-account-card__command-icon" size={16} /><span className="neo-account-card__command-label">赚取积分</span></button>
-                <button className="neo-account-card__command neo-account-card__command--danger" type="button" onClick={() => void logout()}><IconLogout2 className="neo-account-card__command-icon" size={16} /><span className="neo-account-card__command-label">退出登录</span></button>
+                <button className="neo-account-card__command neo-account-card__command--danger" type="button" onClick={() => { closeMenuForAction(); void logout() }}><IconLogout2 className="neo-account-card__command-icon" size={16} /><span className="neo-account-card__command-label">退出登录</span></button>
               </div>
             </div>
           </Menu.Dropdown>
@@ -197,10 +293,11 @@ export function PortalAccountMenu({ onRequestLogin }: PortalAccountMenuProps): J
         <React.Suspense fallback={<div className="neo-account-center-loading"><Loader className="neo-account-center-loading__spinner" size="sm" /></div>}>
           <AccountCenterDialogLazy
             opened
-            onClose={() => setCenterRequest(null)}
+            onClose={closeCenter}
             initialTab={centerRequest.initialTab}
             initialOverview={scopedOverview}
             onOverviewChange={setOverview}
+            onOpenPricing={goPricing}
             onAddAccount={() => { setCenterRequest(null); onRequestLogin() }}
           />
         </React.Suspense>

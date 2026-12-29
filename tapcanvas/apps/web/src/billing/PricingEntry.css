@@ -1,0 +1,80 @@
+.pricing-entry {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 15px;
+  border: 1px solid rgba(230, 184, 106, 0.43);
+  border-radius: 999px;
+  background: rgba(230, 184, 106, 0.08);
+  color: var(--tc-color-gold-hover, #f3cc86);
+  font-family: var(--tc-font-system, "PingFang SC", system-ui, sans-serif);
+  font-size: 13px;
+  font-weight: 620;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 160ms ease, border-color 160ms ease, color 160ms ease, transform 140ms ease;
+}
+
+.pricing-entry--guest {
+  border-color: rgba(230, 184, 106, 0.27);
+  background: transparent;
+}
+
+.pricing-entry--user {
+  border-color: rgba(230, 184, 106, 0.43);
+  background: rgba(230, 184, 106, 0.08);
+}
+
+.pricing-entry--member {
+  border-color: rgba(230, 184, 106, 0.43);
+  background: rgba(230, 184, 106, 0.14);
+}
+
+.pricing-entry__icon {
+  flex: 0 0 auto;
+}
+
+.pricing-entry__label {
+  display: inline-block;
+  line-height: 1;
+}
+
+.pricing-entry:hover:not(:disabled) {
+  border-color: var(--tc-color-gold-hover, #f3cc86);
+  background: rgba(230, 184, 106, 0.16);
+  color: var(--tc-color-gold-hover, #f3cc86);
+}
+
+.pricing-entry--member:hover:not(:disabled) {
+  background: rgba(230, 184, 106, 0.22);
+}
+
+.pricing-entry:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.pricing-entry:focus-visible {
+  outline: 2px solid var(--tc-color-lavender, #b8a8fb);
+  outline-offset: 3px;
+}
+
+@media (max-width: 639px) {
+  .pricing-entry {
+    padding: 0 10px;
+    font-size: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pricing-entry {
+    transition: none;
+  }
+
+  .pricing-entry:active:not(:disabled) {
+    transform: none;
+  }
+}

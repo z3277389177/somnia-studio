@@ -1,11 +1,22 @@
 import { describe, expect, it } from 'vitest'
 import { orderPayable, type Product } from './billingApi'
 import {
+  creditUnitRateLabel,
   formatCountdown,
+  formatCredits,
+  formatMemberEndDate,
+  formatMemberShortDate,
   groupProducts,
+  isCurrentMembershipProduct,
+  isRecommendedProduct,
   orderRemainingMs,
   productBenefitLines,
+  productCardBenefits,
+  productCheckoutSummary,
+  productOpeningPeriod,
   productPeriodLabel,
+  productPriceSuffix,
+  splitPriceFen,
 } from './presentation'
 
 const pack: Product = {
@@ -48,5 +59,65 @@ describe('billing presentation', () => {
     expect(orderPayable({ ...base, payState: 'PAID' })).toBe(false)
     expect(orderPayable({ ...base, payState: 'EXPIRED' })).toBe(false)
     expect(orderPayable({ ...base, payState: 'PENDING', refundState: 'REQUESTED' })).toBe(false)
+  })
+})
+
+describe('pricing page presentation', () => {
+  it('formats credits and splits price for the 48px card display', () => {
+    expect(formatCredits(5500)).toBe('5,500')
+    expect(splitPriceFen(5000)).toEqual({ integer: '50', fraction: '.00' })
+  })
+
+  it('anchors every 100 credits and marks estimated rates when bonus credits exist', () => {
+    expect(creditUnitRateLabel({ ...pack, bonusCredits: 0 })).toBe('¥1.00 / 100 积分')
+    expect(creditUnitRateLabel(pack)).toBe('约 ¥0.91 / 100 积分')
+    const pro: Product = { ...pack, id: 'p2', sku: 'pack_pro', priceFen: 5000, baseCredits: 5000, bonusCredits: 500 }
+    expect(creditUnitRateLabel(pro)).toBe('约 ¥0.91 / 100 积分')
+    expect(creditUnitRateLabel(member)).toBe('')
+    expect(creditUnitRateLabel({ ...pack, baseCredits: 0, bonusCredits: 0 })).toBe('')
+  })
+
+  it('describes member opening periods and price suffixes', () => {
+    expect(productOpeningPeriod(member)).toBe('单次开通 1 个月')
+    expect(productPriceSuffix(member)).toBe('/ 月')
+    expect(productOpeningPeriod(pack)).toBe('有效期 365 天')
+    expect(productPriceSuffix(pack)).toBe('')
+  })
+
+  it('builds benefit lines and checkout composition from product snapshots', () => {
+    const pro: Product = { ...pack, sku: 'pack_pro', priceFen: 5000, baseCredits: 5000, bonusCredits: 500 }
+    expect(productCardBenefits(pack)).toEqual([
+      { text: '1,000 基础积分' },
+      { text: '额外赠送 100 积分', highlight: true },
+      { text: '有效期 365 天' },
+    ])
+    expect(productCardBenefits(pro)).toEqual([
+      { text: '5,000 基础积分' },
+      { text: '额外赠送 500 积分', highlight: true },
+      { text: '有效期 365 天' },
+    ])
+    expect(productCardBenefits(member)).toEqual([
+      { text: '每期 1,200 积分' },
+      { text: '每日赠送 10 积分' },
+      { text: '2 个任务并发 · 标准容量' },
+    ])
+    expect(productCheckoutSummary(pro)).toBe('5,500 积分（含赠送 500 积分）· 365 天')
+    expect(productCheckoutSummary(member)).toBe('1 个月 · 每期 1,200 积分 · 每日赠 10 积分')
+  })
+
+  it('marks only pack_pro as recommended and matches current membership by product id', () => {
+    const pro: Product = { ...pack, sku: 'pack_pro' }
+    expect(isRecommendedProduct(pro)).toBe(true)
+    expect(isRecommendedProduct(pack)).toBe(false)
+    expect(isRecommendedProduct(member)).toBe(false)
+    expect(isCurrentMembershipProduct(member, { planCode: 'membership:m1:o1', planName: '月度会员' })).toBe(true)
+    expect(isCurrentMembershipProduct(member, { planCode: 'membership:other:o1', planName: '月度会员' })).toBe(false)
+    expect(isCurrentMembershipProduct(pack, { planCode: 'membership:p1:o1', planName: '基础积分包' })).toBe(false)
+  })
+
+  it('formats membership end dates', () => {
+    expect(formatMemberEndDate('2027-01-29T08:00:00.000Z')).toMatch(/2027\.0[12]\.\d{2}/)
+    expect(formatMemberShortDate('2027-01-29T08:00:00.000Z')).toMatch(/0[12]\.\d{2}/)
+    expect(formatMemberEndDate('bad')).toBe('bad')
   })
 })

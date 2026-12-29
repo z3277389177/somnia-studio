@@ -54,10 +54,10 @@
   padding: 10px 18px 6px;
 }
 
-/* 登录后右上角常驻账户菜单，对话态顶栏为它让出位置（窄屏不显示该菜单） */
+/* 登录后右上角常驻「签到 + 会员入口 + 头像」，对话态顶栏按实际宽度为整组让出位置（窄屏不显示该菜单） */
 @media (min-width: 961px) {
   .tc-portal-shell--authed .somnia-topbar {
-    padding-right: 118px;
+    padding-right: 244px;
   }
 }
 

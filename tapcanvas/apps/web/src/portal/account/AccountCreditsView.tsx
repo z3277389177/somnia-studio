@@ -117,7 +117,7 @@ function CreditLedgerRow({ entry }: { entry: AccountCreditEntry }): JSX.Element 
   )
 }
 
-export function AccountCreditsView({ onRecharge }: { onRecharge?: () => void } = {}): JSX.Element {
+export function AccountCreditsView({ onOpenPricing }: { onOpenPricing?: () => void } = {}): JSX.Element {
   const [items, setItems] = React.useState<AccountCreditEntry[]>([])
   const [page, setPage] = React.useState<AccountCreditsPage | null>(null)
   const [cursor, setCursor] = React.useState<string | null>(null)
@@ -173,7 +173,7 @@ export function AccountCreditsView({ onRecharge }: { onRecharge?: () => void } =
     <div className="account-credits-view">
       <div className="account-credits-toolbar">
         <CreditSummary page={page} />
-        {onRecharge ? <Button className="account-credits-toolbar__recharge" size="xs" onClick={onRecharge}>充值</Button> : null}
+        {onOpenPricing ? <Button className="account-credits-toolbar__recharge" size="xs" onClick={onOpenPricing}>充值</Button> : null}
       </div>
       {items.length === 0 ? (
         <div className="account-center-state"><span className="account-center-state__message">暂无积分记录</span></div>
