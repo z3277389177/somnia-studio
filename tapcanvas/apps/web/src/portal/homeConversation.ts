@@ -75,25 +75,6 @@ const TASK_STATUS_LABEL: Record<LogicalTaskState['status'], string> = {
   waiting_external: '等待后台任务',
 }
 
-export function createPendingTurn(request: HomeTurnRequest, statusMessage: string): HomeTurn {
-  const id = crypto.randomUUID()
-  return {
-    id,
-    user: { id: `${id}-user`, content: request.prompt, referenceUrls: request.referenceUrls },
-    assistant: {
-      id: `${id}-assistant`,
-      status: 'pending',
-      content: '',
-      statusMessage,
-      assets: [],
-      detail: [],
-      retryable: true,
-      startedAt: Date.now(),
-    },
-    request,
-  }
-}
-
 export function initialGenerationStatusMessage(mode: 'image' | 'video', durationSeconds?: number): string {
   if (mode === 'image') return '收到，正在绘制画面…'
   const duration = typeof durationSeconds === 'number' && Number.isFinite(durationSeconds) && durationSeconds > 0

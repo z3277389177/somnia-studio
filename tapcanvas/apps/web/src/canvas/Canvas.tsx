@@ -1873,11 +1873,6 @@ function CanvasInner({
     [cancelTidyLayout, executeTidyLayout],
   )
 
-  const onNodeDrag = useCallback((_evt: any, _node: any) => {
-    // ioNode relative position is persisted on dragStop, not per-frame,
-    // to avoid 60fps store mutations that re-render all subscribed components.
-  }, [])
-
   const absorbImageNodeIntoStoryboardCell = useCallback((input: {
     sourceNodeId: string
     targetNodeId: string
@@ -1953,22 +1948,6 @@ function CanvasInner({
   }, [])
 
   const onNodeDragStop = useCallback((evt: MouseEvent | TouchEvent, node: any) => {
-    // Persist ioNode relative position once on drop (moved from per-frame onNodeDrag)
-    if (node?.type === 'ioNode' && (node as any)?.parentId) {
-      const groupId = (node as any).parentId as string
-      const isIn = (node?.data as any)?.kind === 'io-in'
-      const ioSize = { w: 96, h: 28 }
-      const grp = useRFStore.getState().nodes.find(n => n.id === groupId)
-      if (grp) {
-        const gW = (grp as any).width || (grp.style as any)?.width || 240
-        const gH = (grp as any).height || (grp.style as any)?.height || 160
-        const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v))
-        const rel = { x: clamp(node.position.x, 0, Math.max(0, gW - ioSize.w)), y: clamp(node.position.y, 0, Math.max(0, gH - ioSize.h)) }
-        useRFStore.setState(s => ({
-          nodes: s.nodes.map(n => n.id === groupId ? { ...n, data: { ...(n.data||{}), [isIn ? 'ioInPos' : 'ioOutPos']: rel } } : n)
-        }))
-      }
-    }
     const sourceNodeId = typeof node?.id === 'string' ? node.id : ''
     const payload = sourceNodeId ? resolveNodePrimaryImagePayload(node as FlowNode) : null
     if (payload && evt && 'clientX' in evt && 'clientY' in evt) {
@@ -3481,7 +3460,7 @@ function CanvasInner({
     return {
       ...node,
       dragHandle,
-      draggable: node.type === 'ioNode' ? node.draggable : (!viewOnly && !referencePickerTargetId),
+      draggable: !viewOnly && !referencePickerTargetId,
       selectable: !viewOnly && !referencePickerTargetId,
       focusable: !viewOnly && !referencePickerTargetId,
       connectable: !viewOnly && !referencePickerTargetId,
@@ -3971,7 +3950,6 @@ function CanvasInner({
         onPaneClick={viewOnly ? undefined : onPaneClick}
         onNodeContextMenu={viewOnly ? undefined : onNodeContextMenu}
         onEdgeContextMenu={viewOnly ? undefined : onEdgeContextMenu}
-        onNodeDrag={viewOnly ? undefined : onNodeDrag}
         onNodeDragStop={viewOnly ? undefined : onNodeDragStop}
         onNodeClick={viewOnly ? undefined : onNodeClick}
         onNodeDoubleClick={viewOnly ? undefined : (_evt, node) => {

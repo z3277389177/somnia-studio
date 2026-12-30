@@ -24,11 +24,9 @@ import { putResponseToStorage } from "./asset.hosting.stream-upload";
 import { isMuseMediaProxyUrl } from "./muse-media-proxy";
 import { remuxFaststartInPlace } from "./asset.video-faststart";
 import {
-	extractInlineVideoPoster,
 	extractVideoPosterToLocalStorage,
 	extractVideoPosterToStorage,
 } from "./asset.video-poster";
-import { extractPosterViaMediaWorker } from "../../platform/media-worker/client";
 import type { GenerationAssetContext } from "../task/generation-asset-context";
 import {
 	resolveLocalAssetStorageConfig,
@@ -403,19 +401,8 @@ async function uploadToStorageFromUrl(options: {
 								await remuxFaststartInPlace(temporaryFilePath);
 							}
 						: undefined,
-					afterTempFileUpload: options.capturePoster
-						? async (temporaryFilePath) => {
-								const viaWorker = await extractPosterViaMediaWorker({
-									videoR2Key: key,
-									userId,
-								});
-								if (viaWorker) {
-									capturedThumbnailUrl = viaWorker.posterUrl;
-									capturedPosterInline = await extractInlineVideoPoster(
-										temporaryFilePath,
-									);
-									return;
-								}
+						afterTempFileUpload: options.capturePoster
+							? async (temporaryFilePath) => {
 								const extracted = await extractVideoPosterToStorage({
 									client,
 									bucket: objectStorage.config.bucket,
@@ -426,7 +413,7 @@ async function uploadToStorageFromUrl(options: {
 								capturedThumbnailUrl = extracted?.url ?? null;
 								capturedPosterInline = extracted?.inline ?? null;
 							}
-						: undefined,
+							: undefined,
 				});
 			} else {
 				const bytes = new Uint8Array(await res.arrayBuffer());

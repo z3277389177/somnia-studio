@@ -15,7 +15,13 @@ import {
   verifyProjectWorkspaceContext,
 } from '../api/server'
 import { toast } from './toast'
-import type { AgentTraceContextSelection } from './AgentDiagnosticsContent'
+
+export type AgentTraceContextSelection = {
+  traceId: string
+  bookId: string | null
+  chapter: number | null
+  label: string | null
+}
 
 type AgentProjectContextContentProps = {
   className?: string

@@ -118,14 +118,15 @@ async function handleSaveCost() {
 }
 
 async function handleDeleteCost(row: ModelCreditCostDto) {
-  await ElMessageBox.confirm(`确认删除 ${row.modelKey}${row.specKey ? ` (${row.specKey})` : ''} 定价规则？`, '删除定价', {
-    type: 'warning',
-  })
   try {
+    await ElMessageBox.confirm(`确认删除 ${row.modelKey}${row.specKey ? ` (${row.specKey})` : ''} 定价规则？`, '删除定价', {
+      type: 'warning',
+    })
     await deleteModelCreditCost(row.modelKey, row.specKey || undefined)
     ElMessage.success('已删除')
     await loadPricing()
   } catch (err) {
+    if (err === 'cancel' || err === 'close') return
     ElMessage.error(err instanceof Error ? err.message : '删除失败')
   }
 }

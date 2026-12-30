@@ -78,12 +78,11 @@ function groupCategory(node: Node, childrenByParent: Map<string, Node[]>): TidyC
 }
 
 // 整理单元的类别。整理单元 = 未打组根节点 或 组容器。
-export function categoryOfUnit(node: Node, childrenByParent: Map<string, Node[]>): TidyCategory | null {
+export function categoryOfUnit(node: Node, childrenByParent: Map<string, Node[]>): TidyCategory {
   if (node.type === 'groupNode') return groupCategory(node, childrenByParent)
   if (node.type === 'taskNode') return taskNodeCategory(node)
   if (node.type === 'directorConsole') return 'director'
   if (node.type === 'imageCompare') return 'image'
-  if (node.type === 'ioNode') return null
   // 新增的非 taskNode 只要是画布内容节点，也不能因未加入枚举而漏排。
   return taskNodeCategory(node)
 }
@@ -421,7 +420,7 @@ export function computeTidyByCategoryLayout(
     return !pid || !nodeIds.has(pid)
   }
 
-  const rootUnits = nodes.filter((n) => isUnit(n) && categoryOfUnit(n, childrenByParent) !== null)
+  const rootUnits = nodes.filter((n) => isUnit(n))
   const rootWorkflowLayouts = computeRootWorkflowInstanceLayouts(rootUnits, edges, nodeIds)
   const units = [
     ...rootUnits.filter((node) => !rootWorkflowLayouts.memberNodeIds.has(node.id)),
@@ -440,11 +439,10 @@ export function computeTidyByCategoryLayout(
       const from = String((n.data as Record<string, unknown>)?.archivedFromNodeId ?? '').trim()
       const origin = from ? unitById.get(from) : undefined
       if (origin) {
-        const oc = categoryOfUnit(origin, childrenByParent)
-        if (oc) return oc
+        if (origin) return categoryOfUnit(origin, childrenByParent)
       }
     }
-    return categoryOfUnit(n, childrenByParent)!
+    return categoryOfUnit(n, childrenByParent)
   }
 
   const buckets = new Map<TidyCategory, Node[]>()

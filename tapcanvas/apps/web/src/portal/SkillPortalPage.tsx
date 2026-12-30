@@ -13,8 +13,7 @@ import { PortalHeader } from './PortalHeader'
 import { PortalShellContext } from './PortalShellContext'
 import { SkillMakerDialog } from './SkillMakerDialog'
 import { useProjectLibrary } from './useProjectLibrary'
-import { SkillCasePlayer } from './SkillCasePlayer'
-import { OIIOII_SKILL_CATALOG, OIIOII_SKILL_CATEGORIES, getOiioiiCaseSkills, getOiioiiSkillCaseUrl, isOiioiiCatalogSkill } from './oiioiiSkillCatalog'
+import { OIIOII_SKILL_CATALOG, OIIOII_SKILL_CATEGORIES, isOiioiiCatalogSkill } from './oiioiiSkillCatalog'
 import './SkillPortalPage.css'
 
 const SKELETON_KEYS = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'] as const
@@ -31,12 +30,9 @@ export default function SkillPortalPage(): JSX.Element {
   const [makerOpen, setMakerOpen] = React.useState(false)
   const [tryItem, setTryItem] = React.useState<SkillMarketplaceItemDto | null>(null)
   const [creatingProject, setCreatingProject] = React.useState(false)
-  const [caseItem, setCaseItem] = React.useState<SkillMarketplaceItemDto | null>(null)
   const [favoriteKeys, setFavoriteKeys] = React.useState<ReadonlySet<string>>(() => new Set())
   const [favoriteBusyKeys, setFavoriteBusyKeys] = React.useState<ReadonlySet<string>>(() => new Set())
   const projectLibrary = useProjectLibrary(auth.token, 0)
-  const caseSkills = React.useMemo(() => getOiioiiCaseSkills(), [])
-  const caseIndex = caseItem ? caseSkills.findIndex((item) => item.skill.key === caseItem.skill.key) : -1
 
   React.useEffect(() => {
     if (auth.token) {
@@ -189,7 +185,7 @@ export default function SkillPortalPage(): JSX.Element {
                   </span>
                 </button>
                 <footer className="skill-portal-card__footer">
-                  {getOiioiiSkillCaseUrl(item) ? <button className="skill-portal-card__case" type="button" onClick={() => setCaseItem(item)}>1 个案例</button> : <span className="skill-portal-card__usage">{item.realPurchaseCount} 人使用</span>}
+                  <span className="skill-portal-card__usage">{item.realPurchaseCount} 人使用</span>
                   <button
                     className={`skill-portal-card__favorite${favoriteKeys.has(item.skill.key) ? ' is-active' : ''}`}
                     type="button"
@@ -230,17 +226,6 @@ export default function SkillPortalPage(): JSX.Element {
         ) : null}
       </Modal>
       <SkillMakerDialog opened={makerOpen} onClose={() => setMakerOpen(false)} onCreated={() => { setNotice('Skill 已保存到“我的技能”'); void data.load() }} />
-      {caseItem ? (
-        <SkillCasePlayer
-          item={caseItem}
-          previousDisabled={caseIndex <= 0}
-          nextDisabled={caseIndex < 0 || caseIndex >= caseSkills.length - 1}
-          onClose={() => setCaseItem(null)}
-          onOpenDetail={() => { setDetailItem(caseItem); setCaseItem(null) }}
-          onPrevious={() => { if (caseIndex > 0) setCaseItem(caseSkills[caseIndex - 1]) }}
-          onNext={() => { if (caseIndex >= 0 && caseIndex < caseSkills.length - 1) setCaseItem(caseSkills[caseIndex + 1]) }}
-        />
-      ) : null}
       <Modal className="skill-try-dialog" opened={Boolean(tryItem)} onClose={() => { if (!creatingProject) setTryItem(null) }} centered size={420} title="在新项目中使用该技能" closeOnClickOutside={!creatingProject} closeOnEscape={!creatingProject} withCloseButton={!creatingProject} overlayProps={{ backgroundOpacity: 0.72, blur: 6 }}>
         <div className="skill-try-dialog__body">
           <p className="skill-try-dialog__description">创建一个名为“{tryItem?.skill.name}”的新项目，并将该 Skill 作为本次创作的启动上下文。</p>

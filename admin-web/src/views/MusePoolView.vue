@@ -429,7 +429,11 @@ async function handleTestDraftProxy() {
 }
 
 async function handleDelete(acc: MuseAccount) {
-  await ElMessageBox.confirm(`确认删除账号「${acc.label || acc.id}」？`, '删除账号', { type: 'warning' })
+  try {
+    await ElMessageBox.confirm(`确认删除账号「${acc.label || acc.id}」？`, '删除账号', { type: 'warning' })
+  } catch {
+    return
+  }
   await runAccountAction(
     `del:${acc.id}`,
     () => deleteMuseAccount(acc.id, selectedNodeId.value || undefined),

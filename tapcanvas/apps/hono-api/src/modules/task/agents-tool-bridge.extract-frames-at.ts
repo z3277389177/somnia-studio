@@ -10,7 +10,6 @@ import {
   type ObjectStorageConfig,
 } from "../asset/rustfs.client";
 import { streamDownloadToFile } from "../asset/stream-download";
-import { extractFramesAtViaMediaWorker } from "../../platform/media-worker/client";
 import { FFMPEG_EXEC_OPTS } from "./subprocess-limits";
 import { mapFlowRowToDto, type FlowRow } from "../flow/flow.repo";
 import { sanitizeFlowDataForStorage } from "../flow/flow.service";
@@ -170,12 +169,6 @@ export async function extractFramesAtForAgent(input: {
     });
   }
   const client = createObjectStorageClientFromConfig(storageConfig);
-
-  // 优先走 media-worker(Go)；失败回退本地 ffmpeg（下方原实现）。
-  const viaWorker = await extractFramesAtViaMediaWorker({ videoUrl, timesSec: times });
-  if (viaWorker) {
-    return { ok: true, frames: viaWorker };
-  }
 
   const workspace = await createTaskWorkspace("extract-frames");
   const workDir = workspace.path;

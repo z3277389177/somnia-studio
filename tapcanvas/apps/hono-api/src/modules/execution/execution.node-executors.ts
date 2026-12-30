@@ -99,10 +99,6 @@ import {
 } from "./execution.node-runtime";
 import type { WorkflowMediaProbeEvidence } from "./execution.media-probe";
 import {
-	isMediaWorkerEnabled,
-	probeMediaViaMediaWorker,
-} from "../../platform/media-worker/client";
-import {
 	workflowExternalPollAfter,
 	workflowExternalPollAt,
 	workflowExternalSignalOnly,
@@ -731,37 +727,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 const WORKFLOW_PROVIDER_STATUS_POLL_MS = 5_000;
-const WORKFLOW_MEDIA_READINESS_MAX_POLLS = 120;
-/*
- * readiness 关卡一次要探测的是一整批片段，而每次探测都会占用 media-worker 的一个
- * ffmpeg 作业位（MEDIA_WORKER_MAX_FFMPEG）。整批并发会把作业位全部吃满：同一轮里
- * 没有任何探测能提前完成，随后真正的 concat 也要排队等这些作业位。批次按作业位的
- * 一半推进，让一轮探测始终留出并发余量。
- */
-const WORKFLOW_MEDIA_PROBE_CONCURRENCY = 2;
 const WORKFLOW_AGENT_STATUS_POLL_MS = 5_000;
 const WORKFLOW_AGENT_BALANCE_POLL_MS = 60_000;
 /** BeatSheet 前 N 个 clip 的确定性生产选择器；同时是 BeatSheet 作者的物理片段预算来源。 */
 export const BEAT_SHEET_TAKE_EXECUTOR_REF = "video.beat-sheet.take/v1";
-
-async function probeWorkflowVideoUrls(
-	urls: readonly string[],
-): Promise<Array<Awaited<ReturnType<typeof probeMediaViaMediaWorker>>>> {
-	const results = new Array<Awaited<ReturnType<typeof probeMediaViaMediaWorker>>>(urls.length);
-	let cursor = 0;
-	const workers = Array.from(
-		{ length: Math.min(WORKFLOW_MEDIA_PROBE_CONCURRENCY, urls.length) },
-		async () => {
-			while (cursor < urls.length) {
-				const index = cursor;
-				cursor += 1;
-				results[index] = await probeMediaViaMediaWorker({ url: urls[index]! });
-			}
-		},
-	);
-	await Promise.all(workers);
-	return results;
-}
 
 function workflowAgentExternalCheckSchedule(input: Readonly<{
 	deliveryEvidence: unknown;
@@ -4132,56 +4101,6 @@ async function executeRegisteredWorkflowNodeOnce(
 			return { ok: false, errorCode: "workflow_node_runtime_failed", errorMessage: "Video concat received an item without a persistent HTTP(S) video URL" };
 		}
 		const persistentVideoUrls = videoUrls.filter((url): url is string => url !== null);
-		const mediaWorkerEnabled = isMediaWorkerEnabled();
-		if (mediaWorkerEnabled) {
-			const mediaProbeResults = await probeWorkflowVideoUrls(persistentVideoUrls);
-			const previousMediaReadinessPolls = typeof context.resumeOutputRefs?.evidence.mediaReadinessPolls === "number"
-				&& Number.isInteger(context.resumeOutputRefs.evidence.mediaReadinessPolls)
-				&& context.resumeOutputRefs.evidence.mediaReadinessPolls >= 0
-				? context.resumeOutputRefs.evidence.mediaReadinessPolls
-				: 0;
-			if (mediaProbeResults.some((probe) => probe === null)) {
-				const mediaReadinessPolls = previousMediaReadinessPolls + 1;
-				if (mediaReadinessPolls >= WORKFLOW_MEDIA_READINESS_MAX_POLLS) {
-					return {
-						ok: false,
-						errorCode: "workflow_node_runtime_failed",
-						errorMessage: `Video concat inputs stayed undecodable after ${WORKFLOW_MEDIA_READINESS_MAX_POLLS} readiness polls`,
-						outputRefs: output({
-							node: context.node,
-							executorRef,
-							ports: {},
-							evidence: {
-								executorCompleted: false,
-								mediaReadiness: "failed",
-								mediaReadinessPolls,
-							},
-						}).outputRefs,
-					};
-				}
-				console.warn("[workflow-video-readiness] waiting before concat", {
-					executionId: context.executionId,
-					nodeId: context.node.id,
-					clipCount: videoUrls.length,
-					mediaReadinessPolls,
-				});
-				const pending = output({
-					node: context.node,
-					executorRef,
-					ports: {},
-					evidence: {
-						executorCompleted: false,
-						mediaReadiness: "waiting",
-						mediaReadinessPolls,
-					},
-				});
-				if (!pending.ok) return pending;
-				return workflowNodeWaiting(
-					pending.outputRefs,
-					workflowExternalPollAfter(WORKFLOW_PROVIDER_STATUS_POLL_MS),
-				);
-			}
-		}
 		const styleFingerprints = uniqueStrings(orderedItems.flatMap((item) => {
 			if (!isRecord(item.value)) return [];
 			const fingerprint = readString(item.value, "styleFingerprint");
@@ -4859,59 +4778,6 @@ async function executeRegisteredWorkflowNodeOnce(
 		}
 		if (result.status === "failed") {
 			return { ok: false, errorCode: "workflow_node_runtime_failed", errorMessage: result.errorMessage, outputRefs: output({ node: context.node, executorRef, ports: {}, evidence }).outputRefs };
-		}
-		const mediaWorkerEnabled = isMediaWorkerEnabled();
-		const mediaProbe = mediaWorkerEnabled
-			? await probeMediaViaMediaWorker({ url: result.videoUrl })
-			: null;
-		const previousMediaReadinessPolls = typeof previousItemRun?.evidence.mediaReadinessPolls === "number"
-			&& Number.isInteger(previousItemRun.evidence.mediaReadinessPolls)
-			&& previousItemRun.evidence.mediaReadinessPolls >= 0
-			? previousItemRun.evidence.mediaReadinessPolls
-			: 0;
-		if (mediaWorkerEnabled && !mediaProbe) {
-			const mediaReadinessPolls = previousMediaReadinessPolls + 1;
-			if (mediaReadinessPolls >= WORKFLOW_MEDIA_READINESS_MAX_POLLS) {
-				return {
-					ok: false,
-					errorCode: "workflow_node_runtime_failed",
-					errorMessage: `Workflow video node ${context.node.id} media stayed undecodable after ${WORKFLOW_MEDIA_READINESS_MAX_POLLS} readiness polls`,
-					outputRefs: output({
-						node: context.node,
-						executorRef,
-						ports: {},
-						evidence: {
-							...evidence,
-							executorCompleted: false,
-							mediaReadiness: "failed",
-							mediaReadinessPolls,
-						},
-					}).outputRefs,
-				};
-			}
-			console.warn("[workflow-video-readiness] waiting for decodable provider media", {
-				executionId: context.executionId,
-				nodeId: context.node.id,
-				taskId: result.taskId,
-				videoUrl: result.videoUrl,
-				mediaReadinessPolls,
-			});
-			const pending = output({
-				node: context.node,
-				executorRef,
-				ports: {},
-				evidence: {
-					...evidence,
-					executorCompleted: false,
-					mediaReadiness: "waiting",
-					mediaReadinessPolls,
-				},
-			});
-			if (!pending.ok) return pending;
-			return workflowNodeWaiting(
-				pending.outputRefs,
-				workflowExternalPollAfter(WORKFLOW_PROVIDER_STATUS_POLL_MS),
-			);
 		}
 		return output({
 			node: context.node,

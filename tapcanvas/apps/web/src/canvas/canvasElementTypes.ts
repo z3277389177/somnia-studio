@@ -1,6 +1,5 @@
 import type { EdgeTypes, NodeTypes } from '@xyflow/react'
 import TaskNode from './nodes/TaskNodeCard'
-import IONode from './nodes/IONode'
 import GroupNode from './nodes/GroupNode'
 import { DirectorConsoleNode } from './nodes/directorConsole/DirectorConsoleNode'
 import { ImageCompareNode } from './imageCompare/ImageCompareNode'
@@ -17,7 +16,6 @@ import OrthTypedEdge from './edges/OrthTypedEdge'
  */
 const canvasNodeTypeComponents = Object.freeze({
   taskNode: TaskNode,
-  ioNode: IONode,
   groupNode: GroupNode,
   directorConsole: DirectorConsoleNode,
   imageCompare: ImageCompareNode,

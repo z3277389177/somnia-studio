@@ -1,4 +1,12 @@
-import type { ProbeMediaResult } from "../../platform/media-worker/client";
+export type ProbeMediaResult = {
+	durationSeconds?: number;
+	width?: number;
+	height?: number;
+	videoCodec?: string;
+	audioCodec?: string;
+	fps?: number;
+	sizeBytes?: number | string;
+};
 
 export type WorkflowMediaSpecExpectation = Readonly<{
 	size?: string | null;

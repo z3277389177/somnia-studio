@@ -1,5 +1,4 @@
 import type { AppContext } from "../../types";
-import { extractPosterViaMediaWorker } from "../../platform/media-worker/client";
 import {
   extractObjectStorageObjectKey,
   resolveObjectStorageConfig,
@@ -17,10 +16,11 @@ type VideoPosterDependencies = {
   }) => Promise<{ posterKey: string; posterUrl: string } | null>;
 };
 
+// 已托管视频按 key 抽帧的执行器已随 media-worker 下线（CESH-98），当前没有本地实现，默认恒返回 null。
 const DEFAULT_DEPENDENCIES: VideoPosterDependencies = {
   resolveStorageConfig: resolveObjectStorageConfig,
   extractObjectKey: extractObjectStorageObjectKey,
-  extractPoster: extractPosterViaMediaWorker,
+  extractPoster: async () => null,
 };
 
 export type CanvasVideoPosterResolution = {

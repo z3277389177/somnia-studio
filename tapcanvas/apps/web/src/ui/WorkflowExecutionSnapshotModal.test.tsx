@@ -67,7 +67,6 @@ vi.mock('../canvas/nodes/TaskNodeCard', () => ({
   default: () => null,
   TaskNodeSkeleton: () => null,
 }))
-vi.mock('../canvas/nodes/IONode', () => ({ default: () => null }))
 vi.mock('../canvas/nodes/GroupNode', () => ({ default: () => null }))
 vi.mock('../canvas/nodes/directorConsole/DirectorConsoleNode', () => ({ DirectorConsoleNode: () => null }))
 vi.mock('../canvas/nodes/WorkflowExecutionPlaceholderNode', () => ({ WorkflowExecutionPlaceholderNode: () => null }))

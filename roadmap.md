@@ -385,6 +385,20 @@
 - [x] 合入本地 `dev`
 - [ ] 发布到公开仓库
 
+## 清理 media-worker、hono-api 一次性脚本/孤儿子包与 admin-web 3 个 Phase A 孤儿页（CESH-98）
+
+规格见 `spec.md`「清理 media-worker、hono-api 一次性脚本/孤儿子包与 admin-web 3 个 Phase A 孤儿页（CESH-98）」。依据 CESH-85 / CESH-86 审计 P1 条目与负责人拍板，与 CESH-92 并行执行。
+
+- [x] B3：删除 `apps/media-worker/`（Go 19 文件 5,134 行）、`hono-api` gRPC client + 测试（640 行）、`@grpc/grpc-js` / `@grpc/proto-loader` 依赖与 lockfile（−95 行）
+- [x] B3：15 个调用点收敛——有本地 ffmpeg 回退的保留纯本地路径；纯探测路径替换为 `null`（与 compose 置空 `MEDIA_WORKER_GRPC_ADDR` 后的生产行为等价）；`node-executors` 两处从未进入的 readiness 门控死块删除；`ProbeMediaResult` 迁入 `execution.media-probe.ts`；视频理解预处理无本地替代，收敛为显式失败保留 `video_analysis_proxy_failed`
+- [x] B4：删除 `hono-api/scripts/` 20 个一次性 / 失效脚本（3,462 行）及 4 条 `package.json` scripts；`y-websocket` 仍被集成测试引用，保留
+- [x] B4：删除 `packages/schemas/script-structure-protocol/`（201 行，0 导入）及 4 处别名（审计列 3 处，另发现 `web/tsconfig.json` 1 处）
+- [x] B8：删除 `DashboardView` / `CommerceTeamsView` / `ContentOpsView` 及独占 API 模块（5 文件 1,490 行）；`commerce.ts` 精简至 `ProductDto` + `listProducts`（删 21 个死导出）；删 3 条死重定向，`/dashboard→/overview` 留给 CESH-99
+- [x] 验证：`hono-api` tsc 0 新增 / build 放行 / 21 测试文件 331 用例通过；`admin-web` vue-tsc + vite build 0 错误；`web` tsc 0 错误
+- [x] 文档同步：`tapcanvas/AGENTS.md`、`hono-api/README.md`
+- [x] 合入本地 `dev`
+- [ ] 发布到公开仓库
+
 ## 管理端浏览器扩展一键导出/导入 Muse Cookie（CESH-110）
 
 规格见 `spec.md`「管理端浏览器扩展一键导出/导入 Muse Cookie（CESH-110）」。
