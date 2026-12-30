@@ -34,6 +34,7 @@ vi.mock("../billing/billing.repo", () => ({
 
 import {
 	getMusePoolReadiness,
+	checkCanvasMediaCapacity,
 	isNonSelectableCatalogModel,
 	isSelectableMuseModel,
 	listMuseModels,
@@ -378,4 +379,17 @@ describe("updateMuseModelStatus", () => {
 		}));
 		expect(result).toMatchObject({ enabled: true, pricing: { cost: 1, enabled: true } });
 	});
+});
+
+it("无健康账号时保留未提交节点，排队或繁忙时仍允许正常调度", async () => {
+	const status = { accounts: 1, idle_image_accounts: 1, idle_video_accounts: 0, queued_tasks: 0, busy_accounts: 0 };
+	const reply = (changes = {}) => fetchWithHttpDebugLog.mockResolvedValueOnce(new Response(JSON.stringify({ ...status, ...changes })));
+	reply();
+	await expect(checkCanvasMediaCapacity(env, "video")).rejects.toMatchObject({ code: "canvas_media_pool_unavailable" });
+	reply();
+	await expect(checkCanvasMediaCapacity(env, "image")).resolves.toBeUndefined();
+	for (const patch of [{ busy_accounts: 1 }, { queued_tasks: 1 }, { idle_video_accounts: 1 }]) {
+		reply(patch);
+		await expect(checkCanvasMediaCapacity(env, "video")).resolves.toBeUndefined();
+	}
 });

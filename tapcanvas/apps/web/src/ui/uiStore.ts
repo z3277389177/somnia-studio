@@ -173,8 +173,6 @@ export type ActivePanel =
   | 'style-library'
   | 'character-library'
   | 'assets'
-  | 'assets-library'
-  | 'tapshow'
   | 'project'
   | 'models'
   | 'history'

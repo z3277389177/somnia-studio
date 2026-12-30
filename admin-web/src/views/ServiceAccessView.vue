@@ -49,7 +49,7 @@ async function copyText(text: string, label: string) {
 }
 
 function gotoLogin() {
-  // 先清本地会话态：否则 login 页 guard 判定 isAdmin 会把跳转弹回 dashboard。
+  // 先清本地会话态：否则 login 页 guard 判定 isAdmin 会把跳转弹回经营总览。
   auth.user = null
   router.push({ path: '/login', query: { redirect: route.fullPath } })
 }

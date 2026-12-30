@@ -41,7 +41,6 @@ import hmac
 import json
 import logging
 import os
-import posixpath
 import random
 import re
 import queue
@@ -74,12 +73,6 @@ from muse2api.chat_protocol import (
     to_anthropic_tool_blocks,
     tool_names_from_tools,
 )
-from muse2api.cli_setup import (
-    apply_cli_tool,
-    is_local_cli_setup_supported,
-    list_cli_tools,
-    restore_cli_tool,
-)
 from muse2api.rtk import compress_tool_output
 from muse2api.mcp_server import handle_mcp_request
 from muse2api.noise_client import NOISE_AVAILABLE, close_warm_connections, invalidate_token_cache, seed_session_vm, warm_pool_count
@@ -106,12 +99,13 @@ from muse2api.store import (
     needs_one_tap_renewal,
 )
 from muse2api.generation_timing import QueuePolicy, QueueSettings, TaskTiming, report_progress
-from muse2api.proxy import MAX_ACCOUNTS_PER_PROXY, normalize_server, proxy_capacity_error, public_proxy, request_proxy_context, split_proxy_url
+from muse2api.proxy import (MAX_ACCOUNTS_PER_PROXY, describe_effective_proxy, normalize_server,
+                        proxy_capacity_error, proxy_log_label, public_proxy, request_proxy_context,
+                        resolve_effective_proxy, sanitize_proxy_text, split_proxy_url)
 from muse2api.proxy_pool import (MUSE_SUPPORTED_COUNTRIES, ProxyPoolError, ProxyPoolManager,
                         guess_timezone, is_proxy_quality_eligible)
 from muse2api.thumbnails import (VIDEO_FORMATS, ThumbnailUnavailable, clear_thumbnail,
                         source_version, video_thumbnail)
-from muse2api.tunnel import TunnelManager
 from muse2api.request_context import (MuseRequestIdFormatter, RequestIdMiddleware,
                         current_request_id, spawn_with_request_id)
 
@@ -254,67 +248,12 @@ app.add_middleware(CORSMiddleware,
                    expose_headers=["*"],
                    max_age=600)
 
-class _TunnelAccessGuardMiddleware:
-    """Block non-API routes arriving over the built-in Cloudflare Tunnel unless remote admin is enabled."""
-
-    def __init__(self, asgi_app, manager: TunnelManager):
-        self.asgi_app = asgi_app
-        self.manager = manager
-
-    async def __call__(self, scope, receive, send):
-        scope_type = scope.get("type")
-        if scope_type in ("http", "websocket") and self.manager.should_block_remote_admin():
-            raw_path = scope.get("path") or "/"
-            norm_path = posixpath.normpath(raw_path)
-            if raw_path.endswith("/") and not norm_path.endswith("/"):
-                norm_path += "/"
-            allowed = (
-                ".." not in raw_path.split("/")
-                and (
-                    norm_path == "/v1"
-                    or norm_path.startswith("/v1/")
-                    or norm_path == "/v1beta"
-                    or norm_path.startswith("/v1beta/")
-                    or norm_path in ("/mcp", "/healthz", "/readyz")
-                )
-            )
-            if not allowed:
-                headers = {
-                    k.decode("latin-1").lower(): v.decode("latin-1")
-                    for k, v in (scope.get("headers") or ())
-                }
-                if self.manager.is_tunneled_request(headers):
-                    if scope_type == "websocket":
-                        await send({"type": "websocket.close", "code": 1008})
-                        return
-                    body = json.dumps({
-                        "error": {
-                            "message": "Remote admin access is disabled while tunnel API-only mode is active.",
-                            "type": "permission_error",
-                        }
-                    }).encode("utf-8")
-                    await send({
-                        "type": "http.response.start",
-                        "status": 403,
-                        "headers": [
-                            (b"content-type", b"application/json; charset=utf-8"),
-                            (b"content-length", str(len(body)).encode("ascii")),
-                            (b"cache-control", b"no-store"),
-                        ],
-                    })
-                    await send({"type": "http.response.body", "body": body})
-                    return
-        await self.asgi_app(scope, receive, send)
-
-
 store = Store(CFG)
 engine = MuseEngine(CFG)
 proxy_pool = ProxyPoolManager(CFG)
-tunnel_mgr = TunnelManager(CFG)
 engine.proxy_resolver = lambda aid: (store.get_account(aid) or {}).get("proxy")
-app.add_middleware(_TunnelAccessGuardMiddleware, manager=tunnel_mgr)
 # 请求级 ID 中间件：starlette 1.x add_middleware 为 insert(0)（后添加者居外层），
-# 置于 CORS 与隧道守卫之后以覆盖全部响应（含 preflight 与守卫短路）。
+# 置于 CORS 之后以覆盖全部响应（含 preflight）。
 app.add_middleware(RequestIdMiddleware)
 
 
@@ -427,7 +366,7 @@ class AccountPoolManager:
             while True:
                 remaining = None if deadline is None else deadline - time.monotonic()
                 if remaining is not None and remaining <= 0:
-                    raise MuseGenerationError("All accounts are busy, wait timed out")
+                    raise MuseGenerationError("All accounts are temporarily busy or cooling down, retry later")
 
                 if account_id:
                     acc = self.store.get_account(account_id)
@@ -457,7 +396,7 @@ class AccountPoolManager:
                             if hasattr(self.store, "has_live_account")
                             else any(a.get("enabled", True) and a.get("cookies") for a in self.store.accounts))
                 if not has_live:
-                    raise MuseAuthError("No available accounts, import cookies first")
+                    raise MuseAuthError("No enabled accounts, import cookies first")
                 if not account_id and extra:
                     has_non_extra = (self.store.has_live_account(extra)
                                      if hasattr(self.store, "has_live_account")
@@ -700,8 +639,10 @@ RUNTIME_SETTINGS = RuntimeSettingsManager(os.path.join(CFG.data_dir, "runtime-se
 
 def _bind_account_proxy(account: dict):
     """Pin the selected account's route for the whole operation, including retries."""
+    proxy, source = resolve_effective_proxy(account.get("proxy"))
     if hasattr(engine, "_ensure_local"):
-        engine._ensure_local().proxy_snapshot = copy.deepcopy(account.get("proxy")) or None
+        engine._ensure_local().proxy_snapshot = copy.deepcopy(proxy) if proxy else None
+    log.info("[Proxy] account=%s %s", account.get("id") or "-", proxy_log_label(proxy, source))
 
 
 def _clear_account_proxy():
@@ -716,7 +657,13 @@ def _account_proxy(account: dict):
         local = engine._ensure_local()
         if hasattr(local, "proxy_snapshot"):
             return local.proxy_snapshot
-    return account.get("proxy")
+    return resolve_effective_proxy(account.get("proxy"))[0]
+
+
+def _pool_unavailable_message() -> str:
+    if store.has_live_account():
+        return "All accounts are temporarily busy or cooling down, retry later"
+    return "No enabled accounts, import cookies first"
 
 
 @contextmanager
@@ -873,12 +820,7 @@ _ADMIN_AUTH_WINDOW = 600
 
 
 def _admin_client_ip(request: Request) -> str:
-    host = (request.client.host if request.client else "") or "unknown"
-    if host in ("127.0.0.1", "::1", "localhost") and tunnel_mgr.is_active():
-        cf_ip = (request.headers.get("cf-connecting-ip") or "").strip()
-        if cf_ip:
-            return f"cf:{cf_ip[:64]}"
-    return host
+    return (request.client.host if request.client else "") or "unknown"
 
 
 def _check_admin_rate_limit(ip: str) -> None:
@@ -991,6 +933,11 @@ def _verify_admin_secret(secret: str) -> bool:
             return True
     elif CFG.admin_password and hmac.compare_digest(candidate, CFG.admin_password):
         return True
+    if _dual_key_mode():
+        admin_key = _admin_key()
+        if admin_key and not _admin_key_conflict() and hmac.compare_digest(candidate, admin_key):
+            return True
+        return False
     if CFG.api_key and hmac.compare_digest(candidate, CFG.api_key):
         return True
     return False
@@ -1089,6 +1036,10 @@ def _is_authenticated_request(
 ) -> bool:
     if not CFG.api_key and not _has_admin_password():
         return True
+    explicit_header = (
+        request.headers.get("x-api-key") is not None
+        or request.headers.get("authorization") is not None
+    )
     token = ""
     if x_api_key and x_api_key.strip():
         token = x_api_key.strip()
@@ -1101,6 +1052,8 @@ def _is_authenticated_request(
         token = request.query_params.get("key", "").strip()
     if token and CFG.api_key and hmac.compare_digest(token, CFG.api_key):
         return True
+    if explicit_header:
+        return False
     cookie_val = request.cookies.get(ADMIN_SESSION_COOKIE)
     if cookie_val and _verify_admin_session(cookie_val) and _cookie_csrf_ok(request):
         return True
@@ -1159,6 +1112,18 @@ def _is_admin_header_authenticated(authorization: str | None, x_api_key: str | N
     return bool(admin_key and token and hmac.compare_digest(token, admin_key))
 
 
+def _admin_explicit_header_present(request: Request) -> bool:
+    return (
+        request.headers.get("x-api-key") is not None
+        or request.headers.get("authorization") is not None
+    )
+
+
+def _admin_session_cookie_ok(request: Request) -> bool:
+    cookie_val = request.cookies.get(ADMIN_SESSION_COOKIE)
+    return bool(cookie_val and _verify_admin_session(cookie_val) and _cookie_csrf_ok(request))
+
+
 def _admin_authenticated(request: Request, authorization: str | None, x_api_key: str | None) -> bool:
     if _admin_key_conflict():
         _warn_admin_key_once(
@@ -1167,7 +1132,9 @@ def _admin_authenticated(request: Request, authorization: str | None, x_api_key:
         )
         return False
     if _dual_key_mode():
-        return _is_admin_header_authenticated(authorization, x_api_key)
+        if _admin_explicit_header_present(request):
+            return _is_admin_header_authenticated(authorization, x_api_key)
+        return _admin_session_cookie_ok(request)
     return _is_authenticated_request(request, authorization, x_api_key)
 
 
@@ -1183,7 +1150,11 @@ def admin_auth(
         )
         raise HTTPException(401, "MUSE2API_ADMIN_KEY must differ from MUSE2API_KEY")
     if _dual_key_mode():
-        if _is_admin_header_authenticated(authorization, x_api_key):
+        if _admin_explicit_header_present(request):
+            if _is_admin_header_authenticated(authorization, x_api_key):
+                return True
+            raise HTTPException(401, "Invalid or missing admin key (provide x-api-key or Authorization: Bearer)")
+        if _admin_session_cookie_ok(request):
             return True
         raise HTTPException(401, "Invalid or missing admin key (provide x-api-key or Authorization: Bearer)")
     _warn_admin_key_once(
@@ -1239,11 +1210,24 @@ def admin_auth_status(
     authorization: str | None = Header(default=None),
     x_api_key: str | None = Header(default=None, alias="x-api-key"),
 ):
+    if _admin_key_conflict():
+        _warn_admin_key_once(
+            "equal",
+            "MUSE2API_ADMIN_KEY 与 MUSE2API_KEY 相同；管理/生成凭证未分离，请配置独立管理 Key（不打印值）",
+        )
+        raise HTTPException(401, "MUSE2API_ADMIN_KEY must differ from MUSE2API_KEY")
+    has_header = _admin_explicit_header_present(request)
     if _dual_key_mode():
-        admin_auth(request, authorization, x_api_key)
-        authenticated = True
+        if has_header:
+            if not _is_admin_header_authenticated(authorization, x_api_key):
+                raise HTTPException(401, "Invalid admin key")
+            authenticated = True
+        else:
+            authenticated = _admin_session_cookie_ok(request)
     else:
         authenticated = _is_authenticated_request(request, authorization, x_api_key)
+        if has_header and not authenticated:
+            raise HTTPException(401, "Invalid API key")
     pw_configured = _has_admin_password()
     return {
         "authenticated": authenticated,
@@ -1278,7 +1262,12 @@ def admin_auth_setup(req: AdminSetupRequest, request: Request):
 
 @app.post("/admin/auth/login")
 def admin_auth_login(req: AdminLoginRequest, request: Request):
-    _require_admin_header_in_dual_mode(request)
+    if _admin_key_conflict():
+        _warn_admin_key_once(
+            "equal",
+            "MUSE2API_ADMIN_KEY 与 MUSE2API_KEY 相同；管理/生成凭证未分离，请配置独立管理 Key（不打印值）",
+        )
+        raise HTTPException(401, "MUSE2API_ADMIN_KEY must differ from MUSE2API_KEY")
     _require_same_origin(request)
     ip = _admin_client_ip(request)
     _check_admin_rate_limit(ip)
@@ -1293,7 +1282,12 @@ def admin_auth_login(req: AdminLoginRequest, request: Request):
 
 @app.post("/admin/auth/logout")
 def admin_auth_logout(request: Request):
-    _require_admin_header_in_dual_mode(request)
+    if _admin_key_conflict():
+        _warn_admin_key_once(
+            "equal",
+            "MUSE2API_ADMIN_KEY 与 MUSE2API_KEY 相同；管理/生成凭证未分离，请配置独立管理 Key（不打印值）",
+        )
+        raise HTTPException(401, "MUSE2API_ADMIN_KEY must differ from MUSE2API_KEY")
     _require_same_origin(request)
     resp = JSONResponse({"ok": True})
     resp.delete_cookie(key=ADMIN_SESSION_COOKIE, path="/")
@@ -1371,7 +1365,7 @@ def _schedule_quota_refresh(aid: str, *, min_interval: float = 60.0) -> None:
     checked_at = float(q.get("checked_at") or 0) if isinstance(q, dict) else 0.0
     if min_interval > 0 and (now - checked_at) < min_interval:
         return
-    proxy = dict(acc.get("proxy") or {}) or None
+    proxy = resolve_effective_proxy(acc.get("proxy"))[0]
     if proxy and proxy.get("server"):
         pe = proxy_pool.find_by_server(str(proxy["server"]))
         if pe is not None and not is_proxy_quality_eligible(pe):
@@ -4245,7 +4239,7 @@ async def chat_completions(req: ChatRequest, response: Response = None,
     if not acc:
         if hit:
             THREAD_CACHE.release(hit.session_id)
-        raise HTTPException(400, "No available accounts, import cookies first")
+        raise HTTPException(400, _pool_unavailable_message())
 
     tool_note = ""
     tool_nonce: str | None = None
@@ -4426,7 +4420,47 @@ async def chat_completions(req: ChatRequest, response: Response = None,
             finally:
                 if cached_sid:
                     THREAD_CACHE.release(cached_sid)
-        return StreamingResponse(sync_stream(), media_type="text/event-stream",
+
+        # Pull until the first real stream frame before committing to HTTP 200.
+        # A connection/auth/account failure before any token must surface as a
+        # proper HTTP error instead of an empty 200 SSE stream that makes
+        # upstream agents retry blindly; mid-stream failures keep their SSE error frame.
+        stream_iter = sync_stream()
+        buffered_frames: list[str] = []
+        try:
+            try:
+                buffered_frames.append(next(stream_iter))
+            except StopIteration:
+                pass
+            while True:
+                try:
+                    frame = next(stream_iter)
+                except StopIteration:
+                    break
+                payload = None
+                if frame.startswith("data: "):
+                    try:
+                        parsed = json.loads(frame[6:].strip())
+                    except ValueError:
+                        parsed = None
+                    if isinstance(parsed, dict) and isinstance(parsed.get("error"), dict):
+                        payload = parsed["error"]
+                if payload is not None:
+                    code = payload.get("code")
+                    status = code if isinstance(code, int) and 400 <= code <= 599 else 502
+                    raise HTTPException(status, str(payload.get("message") or "Upstream chat error"))
+                buffered_frames.append(frame)
+                break
+        except BaseException:
+            stream_iter.close()
+            raise
+
+        def prefetched_stream():
+            for frame in buffered_frames:
+                yield frame
+            yield from stream_iter
+
+        return StreamingResponse(prefetched_stream(), media_type="text/event-stream",
                                  headers=_usage_headers(_SSE_HEADERS))
 
     def run():
@@ -4602,7 +4636,7 @@ async def responses_api(req: ResponsesRequest, response: Response = None,
     if not acc:
         if hit:
             THREAD_CACHE.release(hit.session_id)
-        raise HTTPException(400, "No available accounts, import cookies first")
+        raise HTTPException(400, _pool_unavailable_message())
 
     tool_nonce: str | None = None
     tool_note = ""
@@ -4906,7 +4940,7 @@ async def responses_compact(req: ResponsesRequest, response: Response = None,
     )
     acc = _pick_chat_account()
     if not acc:
-        raise HTTPException(400, "No available accounts, import cookies first")
+        raise HTTPException(400, _pool_unavailable_message())
     model = resolve_model(req.model, default="muse-spark")
     timeout = int(req.timeout or CFG.chat_timeout)
     turn_meta = {"session_id": None, "seq": 0}
@@ -5067,7 +5101,7 @@ async def anthropic_messages(req: AnthropicMessagesRequest, response: Response =
     if not acc:
         if hit:
             THREAD_CACHE.release(hit.session_id)
-        raise HTTPException(400, "No available accounts, import cookies first")
+        raise HTTPException(400, _pool_unavailable_message())
 
     tool_note = ""
     tool_nonce: str | None = None
@@ -5437,7 +5471,7 @@ async def mcp_endpoint(request: Request, _=Depends(auth)):
         full_prompt = build_chat_prompt(msgs)
         acc = _pick_chat_account()
         if not acc:
-            raise RuntimeError("No available accounts, import cookies first")
+            raise RuntimeError(_pool_unavailable_message())
         return await asyncio.to_thread(
             lambda: "".join(safe_chat_stream(
                 acc["cookies"], full_prompt, acc.get("cookies_exp"),
@@ -5687,7 +5721,7 @@ async def gemini_generate_content(model_action: str, request: Request,
     images = await asyncio.to_thread(_prepare_reference_images, inline_refs) if inline_refs else []
     acc = _pick_chat_account()
     if not acc:
-        raise HTTPException(400, "No available accounts, import cookies first")
+        raise HTTPException(400, _pool_unavailable_message())
     acc_id, cookies, expires = acc["id"], acc["cookies"], acc.get("cookies_exp")
     timeout = int(CFG.chat_timeout)
     turn_meta = {"session_id": None, "seq": 0}
@@ -5787,73 +5821,6 @@ async def gemini_generate_content(model_action: str, request: Request,
     return _gemini_candidate_payload(model, parts, "STOP", usage)
 
 
-# ------------------------- 1-Click Local CLI / Agent Setup -------------------------
-class CliToolApplyRequest(BaseModel):
-    model: str = "muse-spark"
-    base_url: str | None = None
-    include_mcp: bool = True
-
-
-def _resolve_cli_base_url(request: Request, override: str | None = None) -> str:
-    if override and override.strip():
-        return override.strip().rstrip("/")
-    pub = _public_base()
-    if pub:
-        return pub
-    return str(request.base_url).rstrip("/")
-
-
-def _is_loopback_cli_request(request: Request) -> bool:
-    """Restrict host-filesystem CLI config writes strictly to loopback with no proxy headers."""
-    if request.headers.get("x-forwarded-for") or request.headers.get("cf-connecting-ip"):
-        return False
-    host = _admin_client_ip(request)
-    if host in ("127.0.0.1", "::1", "localhost"):
-        return True
-    try:
-        import ipaddress
-        return ipaddress.ip_address(host).is_loopback
-    except ValueError:
-        return False
-
-
-@app.get("/admin/cli-tools")
-def admin_list_cli_tools(request: Request, model: str = "muse-spark", _=Depends(auth)):
-    base = _resolve_cli_base_url(request)
-    res = list_cli_tools(CFG.data_dir, base, CFG.api_key or "", model=model)
-    if not _is_loopback_cli_request(request):
-        res["local_supported"] = False
-    return res
-
-
-@app.post("/admin/cli-tools/{tool_id}/apply")
-def admin_apply_cli_tool(tool_id: str, req: CliToolApplyRequest, request: Request, _=Depends(auth)):
-    if not _is_loopback_cli_request(request) or not is_local_cli_setup_supported():
-        raise HTTPException(403, "One-click CLI setup is only available on local desktop installations")
-    base = _resolve_cli_base_url(request, req.base_url)
-    try:
-        return apply_cli_tool(
-            tool_id, CFG.data_dir, base, CFG.api_key or "",
-            model=req.model, include_mcp=req.include_mcp,
-        )
-    except ValueError as exc:
-        raise HTTPException(400, str(exc))
-    except PermissionError as exc:
-        raise HTTPException(403, str(exc))
-
-
-@app.post("/admin/cli-tools/{tool_id}/restore")
-def admin_restore_cli_tool(tool_id: str, request: Request, _=Depends(auth)):
-    if not _is_loopback_cli_request(request) or not is_local_cli_setup_supported():
-        raise HTTPException(403, "One-click CLI setup is only available on local desktop installations")
-    try:
-        return restore_cli_tool(tool_id, CFG.data_dir)
-    except ValueError as exc:
-        raise HTTPException(404, str(exc))
-    except PermissionError as exc:
-        raise HTTPException(403, str(exc))
-
-
 _SAFE_MEDIA_INLINE_MIMES = frozenset({
     "image/png", "image/jpeg", "image/webp", "image/gif", "image/avif",
     "video/mp4", "video/webm", "video/quicktime", "video/3gpp",
@@ -5940,6 +5907,7 @@ def admin_status(_=Depends(auth)):
     rh = rust_bridge.health(CFG, timeout=0.3)
     fb = engine.browser_fallback_stats()
     return {
+        "version": app.version,
         "accounts": store.list_accounts(),
         "stats": store.stats(),
         "generation_queue": QUEUE_POLICY.settings(),
@@ -5958,7 +5926,6 @@ def admin_status(_=Depends(auth)):
         "max_concurrency": getattr(CFG, "max_concurrency", 0),
         "essential_cookies": list(ESSENTIAL_COOKIES),
         "base_url": f"{base}/v1" if base else "",
-        "tunnel": tunnel_mgr.status(),
         "config": {"site": CFG.site_url, "cdp_port": CFG.cdp_port,
                    "image_timeout": CFG.image_timeout,
                    "video_timeout": CFG.video_timeout,
@@ -7254,69 +7221,7 @@ async def export_invites(
 
 # ------------------------- Admin: Access Info / API Key -------------------------
 def _public_base() -> str:
-    if CFG.public_base:
-        return CFG.public_base.rstrip("/")
-    return tunnel_mgr.active_public_url()
-
-
-class TunnelConfigRequest(BaseModel):
-    mode: Literal["quick", "domain"] | None = None
-    hostname: str | None = None
-    allow_remote_admin: bool | None = None
-    auto_start: bool | None = None
-
-
-@app.get("/admin/tunnel")
-def admin_get_tunnel(_=Depends(auth)):
-    return tunnel_mgr.status()
-
-
-@app.put("/admin/tunnel/config")
-def admin_update_tunnel_config(req: TunnelConfigRequest, _=Depends(auth)):
-    try:
-        return tunnel_mgr.update_config(
-            mode=req.mode,
-            hostname=req.hostname,
-            allow_remote_admin=req.allow_remote_admin,
-            auto_start=req.auto_start,
-        )
-    except ValueError as exc:
-        raise HTTPException(400, str(exc))
-
-
-@app.post("/admin/tunnel/start")
-async def admin_start_tunnel(req: TunnelConfigRequest | None = Body(default=None), _=Depends(auth)):
-    payload = req or TunnelConfigRequest()
-    try:
-        return await asyncio.to_thread(
-            tunnel_mgr.start,
-            mode=payload.mode,
-            hostname=payload.hostname,
-            allow_remote_admin=payload.allow_remote_admin,
-            auto_start=payload.auto_start,
-        )
-    except ValueError as exc:
-        raise HTTPException(400, str(exc))
-
-
-@app.post("/admin/tunnel/stop")
-async def admin_stop_tunnel(_=Depends(auth)):
-    return await asyncio.to_thread(tunnel_mgr.stop)
-
-
-@app.post("/admin/tunnel/cf-login")
-async def admin_tunnel_cf_login(_=Depends(auth)):
-    return await asyncio.to_thread(tunnel_mgr.start_cf_login)
-
-
-@app.post("/admin/tunnel/cf-login/cancel")
-async def admin_tunnel_cf_login_cancel(_=Depends(auth)):
-    return await asyncio.to_thread(tunnel_mgr.cancel_cf_login)
-
-
-@app.post("/admin/tunnel/cf-logout")
-async def admin_tunnel_cf_logout(_=Depends(auth)):
-    return await asyncio.to_thread(tunnel_mgr.logout_cf)
+    return CFG.public_base.rstrip("/") if CFG.public_base else ""
 
 
 @app.get("/admin/apikey")
@@ -7326,6 +7231,10 @@ def get_apikey(_=Depends(auth)):
     return {"api_key": CFG.api_key, "base_url": base_url,
             "models_url": f"{base}/v1/models" if base else "",
             "media_url": f"{base}/v1/media/{{name}}" if base else "/v1/media/{name}"}
+
+
+# 托管部署（Docker / .env 统一管理密钥）下禁止在线改写 .env
+MANAGED_DEPLOYMENT = os.environ.get("MUSE2API_MANAGED_DEPLOYMENT", "0") == "1"
 
 
 @app.post("/admin/apikey/rotate")
@@ -8095,10 +8004,6 @@ async def _keepalive_loop():
     except Exception:
         pass
     try:
-        await asyncio.to_thread(_check_update_sync, True)
-    except Exception:
-        pass
-    try:
         await asyncio.to_thread(_warmup_browser_sync)
     except Exception as e:  # noqa: BLE001
         log.warning("[Browser Warmup] Exception: %s", e)
@@ -8121,10 +8026,6 @@ async def _keepalive_loop():
                 await asyncio.to_thread(_sweep_proxies)
             except Exception as e:  # noqa: BLE001
                 log.warning("Periodic proxy IP quality sweep error: %s", e)
-        try:
-            await asyncio.to_thread(_check_update_sync, True)
-        except Exception:
-            pass
         try:
             await run_keepalive_all(force=False)
         except Exception as e:  # noqa: BLE001
@@ -8152,288 +8053,12 @@ def get_keepalive_status(_=Depends(auth)):
     return KEEPALIVE_STATE
 
 
-# ------------------------- Live Update Check & One-Click Upgrade -------------------------
-REPO_SLUG = os.environ.get("MUSE2API_REPOSITORY", "HadesDev99/muse2api")
-if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", REPO_SLUG):
-    raise ValueError("Invalid MUSE2API_REPOSITORY")
-REPO_REF = os.environ.get("MUSE2API_REPO_REF", "main")
-REPO_URL = f"https://github.com/{REPO_SLUG}"
-MANAGED_DEPLOYMENT = os.environ.get("MUSE2API_MANAGED_DEPLOYMENT", "0") == "1"
-TRACKED_REPO_PATHS = [
-    "app.py", "src", "docs", "skills", "web", "rust-worker", "desktop", "deploy", "tools",
-    "pyproject.toml", "README.md", "CONTRIBUTING.md", "SECURITY.md", "version.json",
-    "requirements.txt", "Dockerfile", "docker-compose.yml", ".env.example",
-    ".gitignore", "LICENSE",
-]
-_UPDATE_CACHE: dict[str, Any] = {"ts": 0.0, "data": None}
-
-
-def _read_env_key(key: str) -> str:
-    val = os.environ.get(key, "").strip()
-    if val:
-        return val
-    path = os.path.join(CFG.base_dir, ".env")
-    try:
-        with open(path, encoding="utf-8") as f:
-            for ln in f.read().splitlines():
-                s = ln.strip()
-                if s.startswith(key + "="):
-                    return s.split("=", 1)[1].strip()
-    except OSError:
-        pass
-    return ""
-
-
-def _read_local_version() -> dict:
-    p = os.path.join(BASE_DIR, "version.json")
-    try:
-        with open(p, encoding="utf-8") as f:
-            obj = json.load(f)
-            if isinstance(obj, dict):
-                return obj
-    except Exception:
-        pass
-    return {"version": "1.5.0", "highlights": []}
-
-
-def _installed_sha_file() -> str:
-    return os.path.join(CFG.data_dir, ".installed_sha")
-
-
-def _git(args: list[str], timeout: int = 30):
-    import subprocess
-    env = dict(os.environ)
-    env["GIT_TERMINAL_PROMPT"] = "0"
-    return subprocess.run(
-        ["git", "-c", f"safe.directory={BASE_DIR}", *args],
-        cwd=BASE_DIR,
-        capture_output=True,
-        text=True,
-        timeout=timeout,
-        env=env,
-    )
-
-
-def _ensure_git_repo(token: str = ""):
-    """Ensure BASE_DIR is initialized as a Git repo tracking HadesDev99/muse2api."""
-    git_dir = os.path.join(BASE_DIR, ".git")
-    remote_url = f"https://x-access-token:{token}@github.com/{REPO_SLUG}.git" if token else f"{REPO_URL}.git"
-    if not os.path.isdir(git_dir):
-        _git(["init", "-b", "main"])
-        _git(["remote", "add", "origin", remote_url])
-    else:
-        _git(["remote", "set-url", "origin", remote_url])
-    _git(["config", "user.name", "HadesDev99"])
-    _git(["config", "user.email", "HadesDev99@users.noreply.github.com"])
-
-
-def _check_update_sync(force: bool = False, _auto_upgrade: bool = False) -> dict:
-    """A check is read-only. Report installed files and remote state separately."""
-    now = time.time()
-    if not force and _UPDATE_CACHE["data"] and now - _UPDATE_CACHE["ts"] < 90:
-        return _UPDATE_CACHE["data"]
-    import requests
-    from urllib.parse import quote
-    local = _read_local_version()
-    local_version = str(local.get("version") or "unknown")
-    local_sha = os.environ.get("MUSE2API_BUILD_SHA", "").strip()
-    has_git = os.path.exists(os.path.join(BASE_DIR, ".git"))
-    if not local_sha and has_git:
-        result = _git(["rev-parse", "HEAD"])
-        if result.returncode == 0:
-            local_sha = result.stdout.strip()
-    if not local_sha and os.path.isfile(_installed_sha_file()):
-        with open(_installed_sha_file()) as f:
-            local_sha = f.read().strip()
-    local_sha = local_sha[:7]
-    local_dirty = False
-    if has_git:
-        changed = _git(["status", "--porcelain", "--", *TRACKED_REPO_PATHS])
-        local_dirty = changed.returncode == 0 and bool(changed.stdout.strip())
-    remote_version, remote_sha, remote_commit, remote_msg, remote_time = "", "", "", "", ""
-    commits, highlights, highlights_en, highlights_vi, errors = [], [], [], [], []
-    headers = {"Accept": "application/vnd.github+json", "User-Agent": "muse2api-updater"}
-    token = _read_env_key("GITHUB_TOKEN")
-    if token:
-        headers["Authorization"] = f"Bearer {token}"
-    try:
-        response = requests.get(
-            f"https://api.github.com/repos/{REPO_SLUG}/commits",
-            params={"sha": REPO_REF, "per_page": 5}, headers=headers, timeout=6)
-        response.raise_for_status()
-        raw_commits = response.json()
-        remote_commit = raw_commits[0]["sha"] if raw_commits else ""
-        for commit in raw_commits:
-            info = commit.get("commit") or {}
-            commits.append({"sha": commit["sha"][:7], "message": info.get("message", "").split("\n")[0],
-                            "date": (info.get("committer") or {}).get("date", ""),
-                            "url": commit.get("html_url") or REPO_URL})
-        if commits:
-            remote_sha, remote_msg, remote_time = (commits[0][k] for k in ("sha", "message", "date"))
-    except Exception:
-        errors.append("Failed to fetch remote commits")
-    # Pin release notes and version to the same commit as the reported remote SHA.
-    try:
-        response = requests.get(
-            f"https://raw.githubusercontent.com/{REPO_SLUG}/{quote(remote_commit or REPO_REF, safe='')}/version.json",
-            timeout=6)
-        response.raise_for_status()
-        remote = response.json()
-        remote_version = str(remote.get("version") or "")
-        highlights = list(remote.get("highlights") or [])
-        highlights_en = list(remote.get("highlights_en") or [])
-        highlights_vi = list(remote.get("highlights_vi") or [])
-    except Exception:
-        errors.append("Failed to fetch remote version")
-    verified = bool(local_sha and remote_sha and remote_version)
-    local_ver_t = tuple(int(x) for x in re.findall(r"\d+", local_version))
-    remote_ver_t = tuple(int(x) for x in re.findall(r"\d+", remote_version))
-    if local_ver_t and remote_ver_t and local_ver_t != remote_ver_t:
-        has_update = remote_ver_t > local_ver_t
-    else:
-        has_update = bool((local_sha and remote_sha and local_sha != remote_sha) or
-                          (remote_version and local_version != remote_version))
-    data = {"repo_url": REPO_URL, "repo_ref": REPO_REF, "has_git": has_git,
-            "local_version": local_version, "local_sha": local_sha,
-            "remote_version": remote_version, "remote_sha": remote_sha, "remote_commit": remote_commit,
-            "remote_msg": remote_msg, "remote_time": remote_time,
-            "has_update": has_update, "up_to_date": (not has_update and not local_dirty) if verified else None,
-            "local_dirty": local_dirty,
-            "check_error": "; ".join(errors), "managed_deployment": MANAGED_DEPLOYMENT,
-            "highlights": highlights, "highlights_en": highlights_en, "highlights_vi": highlights_vi,
-            "recent_commits": commits, "checked_at": int(now)}
-    _UPDATE_CACHE.update(ts=now, data=data)
-    return data
-
-
-def _upgrade_from_github_sync() -> dict:
-    """Explicit upgrades pin one verified remote commit and preserve deployment data."""
-    if MANAGED_DEPLOYMENT:
-        raise HTTPException(409, "Managed image deployment, rebuild container to update")
-    if GEN_LOCK.locked() or any(t.get("status") in ("queued", "processing") for t in store.snapshot_tasks()):
-        raise HTTPException(409, "Tasks are still running, wait before updating")
-    import requests
-    import tarfile
-    target = _check_update_sync(force=True, _auto_upgrade=False).get("remote_commit", "")
-    if not re.fullmatch(r"[0-9a-f]{40}", target):
-        raise HTTPException(502, "Could not verify remote commit, update aborted")
-    upgraded_via = ""
-    try:
-        _ensure_git_repo(_read_env_key("GITHUB_TOKEN"))
-        for command in (["fetch", "origin", REPO_REF],
-                        ["checkout", "-f", target, "--", "."],
-                        ["reset", "--mixed", target]):
-            result = _git(command, timeout=45)
-            result.check_returncode()
-        upgraded_via = "git"
-    except Exception as exc:
-        log.warning("Git update incomplete, falling back to pinned commit archive (%s)", type(exc).__name__)
-    if not upgraded_via:
-        response = requests.get(f"https://codeload.github.com/{REPO_SLUG}/tar.gz/{target}", timeout=60)
-        if response.status_code != 200:
-            raise HTTPException(502, f"Failed to download update package (HTTP {response.status_code})")
-        with tarfile.open(fileobj=io.BytesIO(response.content), mode="r:gz") as archive:
-            for member in archive.getmembers():
-                parts = member.name.split("/", 1)
-                if len(parts) < 2 or not parts[1]:
-                    continue
-                rel = parts[1].replace("\\", "/")
-                if rel.startswith("/") or ".." in rel.split("/") or rel == ".env" or rel.startswith("data/") or rel.startswith(".git/"):
-                    continue
-                path = os.path.join(BASE_DIR, rel)
-                if member.isdir():
-                    os.makedirs(path, exist_ok=True)
-                elif member.isfile():
-                    os.makedirs(os.path.dirname(path), exist_ok=True)
-                    with archive.extractfile(member) as source, open(path, "wb") as out:
-                        out.write(source.read())
-        upgraded_via = "tarball"
-    # Record what was installed, never a newer remote HEAD observed after the download.
-    with open(_installed_sha_file(), "w") as f:
-        f.write(target)
-    _UPDATE_CACHE["ts"] = 0.0
-    status = _check_update_sync(force=True, _auto_upgrade=False)
-    status["local_sha"] = target[:7]
-    status["has_update"] = bool(status.get("remote_sha") and status["remote_sha"] != target[:7])
-    status["up_to_date"] = not status["has_update"] if status.get("remote_sha") else None
-    return {"ok": True, "via": upgraded_via, "installed_sha": target,
-            "message": f"Installed version {_read_local_version().get('version')} ({target[:7]})", "status": status}
-
-
-@app.get("/admin/update/check")
-@app.get("/admin/repo/status")
-async def admin_check_update(force: bool = False, _=Depends(auth)):
-    """Check GitHub repository for newer releases."""
-    return await asyncio.to_thread(_check_update_sync, force)
-
-
-@app.post("/admin/update/upgrade")
-@app.post("/admin/repo/pull")
-async def admin_upgrade_now(payload: dict = Body(default={}), _=Depends(auth)):
-    """Pull latest release from GitHub and trigger a graceful restart."""
-    res = await asyncio.to_thread(_upgrade_from_github_sync)
-    restart = payload.get("restart", True) if isinstance(payload, dict) else True
-    if restart:
-        def _delayed_restart():
-            time.sleep(0.5)
-            try:
-                tunnel_mgr.stop_all()
-            except Exception:
-                pass
-            try:
-                engine.stop()
-            except Exception:
-                pass
-            os._exit(0)
-        threading.Thread(target=spawn_with_request_id(_delayed_restart), daemon=True).start()
-    return res
-
-
-@app.post("/admin/repo/push")
-async def admin_repo_push(payload: dict = Body(default={}), _=Depends(auth)):
-    """Maintainer helper: push core code updates to GitHub (excluding .env and data)."""
-    msg = (payload.get("message") or "").strip() or f"chore: sync update ({time.strftime('%Y-%m-%d %H:%M:%S')})"
-    new_token = (payload.get("github_token") or "").strip()
-    if new_token:
-        _persist_env("GITHUB_TOKEN", new_token)
-        os.environ["GITHUB_TOKEN"] = new_token
-    token = new_token or _read_env_key("GITHUB_TOKEN")
-
-    def _do_push():
-        _ensure_git_repo(token)
-        existing_paths = [p for p in TRACKED_REPO_PATHS if os.path.exists(os.path.join(BASE_DIR, p))]
-        _git(["add", "--", *existing_paths])
-        st = _git(["status", "--porcelain", "--", *existing_paths])
-        committed = False
-        if st.stdout.strip():
-            c_res = _git(["commit", "-m", msg])
-            if c_res.returncode != 0:
-                err_c = re.sub(r"x-access-token:[^@\s]+@", "x-access-token:***@",
-                               (c_res.stderr or c_res.stdout or "").strip())
-                raise HTTPException(500, f"Git commit failed: {err_c[:300]}")
-            committed = True
-        p_res = _git(["push", "origin", "HEAD:main"], timeout=60)
-        if p_res.returncode != 0:
-            err = re.sub(r"x-access-token:[^@\s]+@", "x-access-token:***@",
-                         (p_res.stderr or p_res.stdout or "").strip())
-            raise HTTPException(500, f"Git push failed: {err[:300]}")
-        _UPDATE_CACHE["ts"] = 0.0
-        status = _check_update_sync(force=True)
-        return {
-            "ok": True,
-            "committed": committed,
-            "message": "Committed and pushed to GitHub",
-            "status": status,
-        }
-
-    return await asyncio.to_thread(_do_push)
-
-
 @app.on_event("startup")
 async def _startup():
     from concurrent.futures import ThreadPoolExecutor
     loop = asyncio.get_running_loop()
     loop.set_default_executor(ThreadPoolExecutor(max_workers=1024))
+    log.info("[Proxy] startup %s", describe_effective_proxy()["label"])
     try:
         await asyncio.to_thread(rust_bridge.start, CFG)
     except Exception as exc:  # noqa: BLE001
@@ -8445,10 +8070,6 @@ async def _startup():
         await asyncio.to_thread(proxy_pool.start_all)
     except Exception as exc:  # noqa: BLE001
         log.warning("[Proxy Pool] Startup init error: %s", exc)
-    try:
-        await asyncio.to_thread(tunnel_mgr.start_if_configured)
-    except Exception as exc:  # noqa: BLE001
-        log.warning("[tunnel] Auto-start error: %s", exc)
     if _seed_overload_from_tasks(store.list_tasks(200)):
         log.warning("[Parallel Hedge] Recent tasks saw muse.ai overload; enabling parallel video hedge mode")
     if not CFG.api_key:
@@ -8462,7 +8083,6 @@ async def _startup():
 
 @app.on_event("shutdown")
 def _shutdown():
-    tunnel_mgr.stop_all()
     rust_bridge.stop()
     close_warm_connections()
     store.flush(checkpoint=True)

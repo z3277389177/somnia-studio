@@ -20,7 +20,7 @@ export type ProductionGraphOrchestrationEvidence = Readonly<{
  * Persist the factual production graph projection emitted by one orchestration
  * boundary. The same writer is shared by the normal drive-cycle result and by
  * pre-external phase transitions, so the workflow graph cannot lag behind a
- * long-running provider/media-worker call.
+ * long-running provider call.
  */
 export async function persistProductionGraphEvidence(input: {
 	run: VideoRunRow;

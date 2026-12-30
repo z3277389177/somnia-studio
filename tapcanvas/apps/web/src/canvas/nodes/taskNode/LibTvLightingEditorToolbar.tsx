@@ -3,7 +3,6 @@ import { ColorPicker, Popover, Slider } from '@mantine/core'
 import { IconArrowUp, IconHelp, IconLoader2, IconPhotoPlus, IconRefresh, IconTrash, IconX } from '@tabler/icons-react'
 import { NodeToolbar, Position, useViewport } from '@xyflow/react'
 import type { ImageLightingRigConfig } from '@tapcanvas/image-view-controls'
-import { hostedAssetUrl } from '../../../config/objectStorageAssets'
 import { ManagedImage } from '../../../domain/resource-runtime'
 import {
   findClosestLightDirection,
@@ -38,11 +37,11 @@ type SmartLightingPreset = Readonly<{
   key: string
   label: string
   prompt: string
-  previewUrl: string
+  // 预设缩略图改为纯 CSS 光效色板，不再依赖上游对象存储的预览图。
+  swatch: string
   brightness?: number
   mainDirectionKey?: string
   colorHex?: string
-  referenceUrl?: string
 }>
 
 type LibTvLightingEditorToolbarProps = {
@@ -60,22 +59,20 @@ type LibTvLightingEditorToolbarProps = {
   onSmartPromptChange: (value: string) => void
   onSelectLightingReferenceImage: (file: File) => void
   onRemoveLightingReferenceImage: () => void
-  onLightingReferenceImageUrlChange: (url: string | null) => void
   onReset: () => void
   onClose: () => void
   onApply: () => void
 }
 
-const PRESET_THUMB_BASE = hostedAssetUrl('tapcanvas/lighting-presets')
 const SMART_LIGHTING_PRESETS: SmartLightingPreset[] = [
-  { key: 'overexposed-film', label: '过曝胶片', prompt: '柯达胶片质感', brightness: 100, previewUrl: `${PRESET_THUMB_BASE}/overexposed-film-v1.png` },
-  { key: 'blue-backlight', label: '蓝色逆光', prompt: '', mainDirectionKey: 'low-back', colorHex: '#2d34fa', previewUrl: `${PRESET_THUMB_BASE}/blue-backlight-v1.png` },
-  { key: 'rembrandt', label: '伦勃朗光', prompt: '', mainDirectionKey: 'high-front-left', previewUrl: `${PRESET_THUMB_BASE}/rembrandt-v1.png` },
-  { key: 'cyberpunk', label: '赛博朋克', prompt: '让画面拥有《银翼杀手2045》同款打光，极简背景', previewUrl: `${PRESET_THUMB_BASE}/cyberpunk-v1.png` },
-  { key: 'sunset', label: '落日迷幻', prompt: '', referenceUrl: `${PRESET_THUMB_BASE}/sunset-v1.png`, previewUrl: `${PRESET_THUMB_BASE}/sunset-v1.png` },
-  { key: 'dark-mystery', label: '神秘暗调', prompt: '百叶窗打光，神秘优雅', brightness: 10, previewUrl: `${PRESET_THUMB_BASE}/dark-mystery-v1.png` },
-  { key: 'golden-hour', label: '黄金时刻', prompt: '让画面光影变成“黄金时刻”', previewUrl: `${PRESET_THUMB_BASE}/golden-hour-v1.png` },
-  { key: 'nolan-cold', label: '诺兰冷灰', prompt: '让画面质感变成诺兰同款冷灰色调', previewUrl: `${PRESET_THUMB_BASE}/nolan-cold-v1.png` },
+  { key: 'overexposed-film', label: '过曝胶片', prompt: '柯达胶片质感', brightness: 100, swatch: 'linear-gradient(160deg, #fff7e6, #ffd9a0 55%, #f0b877)' },
+  { key: 'blue-backlight', label: '蓝色逆光', prompt: '', mainDirectionKey: 'low-back', colorHex: '#2d34fa', swatch: 'linear-gradient(160deg, #0b1b4d, #2d34fa 65%, #7c86ff)' },
+  { key: 'rembrandt', label: '伦勃朗光', prompt: '', mainDirectionKey: 'high-front-left', swatch: 'linear-gradient(110deg, #3a2412, #b8742e 55%, #f3c77a)' },
+  { key: 'cyberpunk', label: '赛博朋克', prompt: '让画面拥有《银翼杀手2045》同款打光，极简背景', swatch: 'linear-gradient(120deg, #0b0f1e, #ff2bd6 48%, #00e5ff)' },
+  { key: 'sunset', label: '落日迷幻', prompt: '落日迷幻光效，暖橙逆光与粉紫环境光交织的梦幻氛围', swatch: 'linear-gradient(180deg, #ff9a3c, #ff4f8b 58%, #5b2a86)' },
+  { key: 'dark-mystery', label: '神秘暗调', prompt: '百叶窗打光，神秘优雅', brightness: 10, swatch: 'repeating-linear-gradient(90deg, #05070c 0 6px, #1f2a3a 6px 10px)' },
+  { key: 'golden-hour', label: '黄金时刻', prompt: '让画面光影变成“黄金时刻”', swatch: 'linear-gradient(180deg, #ffb347, #ff8c42 55%, #c96f2b)' },
+  { key: 'nolan-cold', label: '诺兰冷灰', prompt: '让画面质感变成诺兰同款冷灰色调', swatch: 'linear-gradient(160deg, #1f2a36, #7d8fa3 62%, #c9d4df)' },
 ]
 
 const PRIMARY_DIRECTION_KEYS = ['left', 'top', 'right', 'front', 'bottom', 'back'] as const
@@ -165,7 +162,6 @@ export function LibTvLightingEditorToolbar(props: LibTvLightingEditorToolbarProp
       const direction = LIBTV_MAIN_LIGHT_DIRECTIONS.find((candidate) => candidate.key === preset.mainDirectionKey)
       if (direction) selectDirection(direction)
     }
-    if (preset.referenceUrl) props.onLightingReferenceImageUrlChange(preset.referenceUrl)
     props.onControlStateChange((current) => ({
       ...current,
       smartMode: true,
@@ -399,13 +395,10 @@ export function LibTvLightingEditorToolbar(props: LibTvLightingEditorToolbarProp
                     className="tc-libtv-preset-button tc-lighting-toolbar__preset"
                     onClick={() => applyPreset(preset)}
                   >
-                    <ManagedImage
-                      className="tc-lighting-toolbar__preset-image"
-                      src={preset.previewUrl}
-                      alt={preset.label}
-                      priority="visible"
-                      ownerSurface="task-node-candidate"
-                      ownerRequestKey={`lighting-preset:${preset.key}`}
+                    <span
+                      className="tc-lighting-toolbar__preset-swatch"
+                      style={{ background: preset.swatch }}
+                      aria-hidden="true"
                     />
                     <span className="tc-lighting-toolbar__preset-label">{preset.label}</span>
                   </button>

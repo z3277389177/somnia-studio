@@ -11,7 +11,7 @@ import type {
   AssetObjectContract,
   AssetObjectKind,
 } from "./video-orchestrator.asset-object-contract";
-import { buildSourceUnits, compileSourceCoverageSelection } from "./video-orchestrator.source-units";
+import { buildSourceUnits, compileSourceCoverageSelection } from "./test-fixtures/source-coverage-selection";
 
 const GENERATION_CONTRACT = {
   videoModel: "doubao-seedance-2-0-260128",

@@ -2,7 +2,7 @@ import { Loader, Modal } from '@mantine/core'
 import { IconCoins, IconShoppingBag } from '@tabler/icons-react'
 import type { SkillMarketplaceItemDto } from '../../api/server'
 import { SkillLogo } from './SkillLogo'
-import { requestAccountCenter } from '../../portal/accountCenterBridge'
+import { requestPricing } from '../../portal/accountCenterBridge'
 
 type SkillPurchaseConfirmDialogProps = {
 	opened: boolean
@@ -78,7 +78,7 @@ export function SkillPurchaseConfirmDialog({
 					onClick={() => {
 						if (insufficientCredits) {
 							onClose()
-							requestAccountCenter('orders')
+							requestPricing()
 							return
 						}
 						void onConfirm()

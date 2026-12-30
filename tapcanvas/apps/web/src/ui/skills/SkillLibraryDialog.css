@@ -33,8 +33,6 @@
   overflow: hidden;
 }
 
-.tc-skill-library__file-input { display: none; }
-
 .tc-skill-library__sidebar {
   min-width: 0;
   min-height: 0;
@@ -147,8 +145,7 @@
 
 .tc-skill-library__upload,
 .tc-skill-library__primary-action,
-.tc-skill-library__personal-list-button,
-.tc-skill-library__secondary-action {
+.tc-skill-library__personal-list-button {
   height: 34px;
   display: inline-flex;
   align-items: center;
@@ -166,11 +163,9 @@
 .tc-skill-library__upload,
 .tc-skill-library__primary-action,
 .tc-skill-library__personal-list-button { color: #07111f; background: #dbeafe; }
-.tc-skill-library__secondary-action { color: var(--tc-color-text-secondary, #aab7ca); background: rgba(255, 255, 255, 0.07); }
 .tc-skill-library__upload:disabled,
 .tc-skill-library__primary-action:disabled,
-.tc-skill-library__personal-list-button:disabled,
-.tc-skill-library__secondary-action:disabled { cursor: wait; opacity: 0.5; }
+.tc-skill-library__personal-list-button:disabled { cursor: wait; opacity: 0.5; }
 .tc-skill-library__upload-icon, .tc-skill-library__upload-label, .tc-skill-library__action-icon, .tc-skill-library__action-label, .tc-skill-library__personal-list-icon, .tc-skill-library__personal-list-label { flex: 0 0 auto; }
 
 .tc-skill-library__categories {
@@ -212,9 +207,6 @@
 .tc-skill-library__page-button:disabled { opacity: 0.28; cursor: default; }
 .tc-skill-library__page-icon { flex: 0 0 auto; }
 .tc-skill-library__pagination-total { margin-left: 8px; color: var(--tc-color-text-tertiary, #73839a); font-size: 11px; }
-.tc-skill-library__virtual-grid { min-height: 0; height: 100%; flex: 1; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; touch-action: pan-y; }
-.tc-skill-library__virtual-spacer { position: relative; min-width: 0; }
-.tc-skill-library__virtual-row { position: absolute; top: 0; right: 0; left: 0; height: 104px; display: grid; column-gap: 20px; }
 
 .tc-skill-library__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 20px; }
 .tc-skill-library__card { position: relative; min-width: 0; height: 104px; overflow: hidden; border-radius: 6px; color: #fff; background: transparent; }
@@ -294,11 +286,6 @@
 .tc-skill-library__empty-title, .tc-skill-library__empty-copy { display: block; }
 .tc-skill-library__empty-copy { margin-top: 5px; color: var(--tc-color-text-tertiary, #73839a); font-size: 11px; }
 .tc-skill-library__personal-listing { display: flex; align-items: center; gap: 6px; }
-.tc-skill-library__personal-price { width: 126px; }
-.tc-skill-library__personal-toggle { position: relative; width: 38px; height: 22px; padding: 0; border: 0; border-radius: 999px; background: rgba(255, 255, 255, 0.14); cursor: pointer; transition: background 160ms ease; }
-.tc-skill-library__personal-toggle.is-enabled { background: #60a5fa; }
-.tc-skill-library__personal-toggle-knob { position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; display: block; border-radius: 50%; background: #fff; transition: transform 160ms ease; }
-.tc-skill-library__personal-toggle.is-enabled .tc-skill-library__personal-toggle-knob { transform: translateX(16px); }
 .tc-skill-library__personal-menu { position: relative; }
 .tc-skill-library__personal-menu-trigger { width: 32px; height: 32px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 5px; color: var(--tc-color-text-secondary, #aab7ca); background: rgba(255, 255, 255, 0.045); cursor: pointer; }
 .tc-skill-library__personal-menu-trigger:hover { color: #fff; background: rgba(255, 255, 255, 0.07); }
@@ -440,7 +427,7 @@
   .tc-skill-library__detail-price { grid-column: 2; padding-top: 0; }
   .tc-skill-library__detail-title { font-size: 18px; line-height: 24px; }
   .tc-skill-library__detail-footer { align-items: stretch; flex-direction: column; justify-content: center; padding: 10px 0; }
-  .tc-skill-library__primary-action, .tc-skill-library__secondary-action { flex: 1; }
+  .tc-skill-library__primary-action { flex: 1; }
   .tc-skill-library__earnings-summary { grid-template-columns: 1fr; }
   .tc-skill-library__metric { min-height: 64px; border-right: 0; border-bottom: 1px solid var(--tc-color-border-subtle, rgba(226, 232, 240, 0.08)); }
   .tc-skill-library__metric:last-child { border-bottom: 0; }
@@ -450,5 +437,4 @@
 
 @media (prefers-reduced-motion: reduce) {
   .tc-skill-library__card--skeleton { animation: none; }
-  .tc-skill-library__personal-toggle-knob { transition: none; }
 }

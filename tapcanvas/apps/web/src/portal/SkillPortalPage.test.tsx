@@ -37,7 +37,6 @@ vi.mock('./PortalHeader', () => ({ PortalHeader: () => null }))
 vi.mock('./SkillMakerDialog', () => ({
   SkillMakerDialog: ({ opened }: { opened: boolean }) => (opened ? <div data-testid="skill-maker" /> : null),
 }))
-vi.mock('./SkillCasePlayer', () => ({ SkillCasePlayer: () => null }))
 
 import { renderWithMantine } from '../../_test/authTestRender'
 import SkillPortalPage from './SkillPortalPage'

@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { AgentExecutionProvenanceDto } from '../../api/server'
-import type { ExecutionPromptAssembly } from './executionGraph.types'
-import { buildRuntimeKnowledgeReceipt } from './runtimeKnowledgeEvidence'
+import { buildRuntimeKnowledgeReceipt, type ExecutionPromptAssembly } from './runtimeKnowledgeEvidence'
 
 const KNOWLEDGE_HASH = `sha256:${'a'.repeat(64)}`
 const SKILL_HASH = `sha256:${'b'.repeat(64)}`

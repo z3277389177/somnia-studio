@@ -11,6 +11,7 @@ import {
 import { ManagedImage } from '../../domain/resource-runtime/components/ManagedImage'
 import { FOLDER_DEFS, getAssetImageUrl } from '../MaterialLibraryPanel'
 import { useActiveTeamId } from '../team/TeamManagementModal'
+import { resolveCollaborativeTeamId } from '../team/activeTeam'
 import type { LockedStyle } from '../../canvas/projectImageSettingsStore'
 
 // 风格库弹窗的「素材库」来源页：浏览个人/团队素材（文件夹分组+搜索），
@@ -144,6 +145,7 @@ export function StyleMaterialLibraryTab({
   onPick: (lock: LockedStyle) => void
 }) {
   const activeTeamId = useActiveTeamId()
+  const teamId = resolveCollaborativeTeamId(activeTeamId)
   const [scope, setScope] = React.useState<'personal' | 'team'>('personal')
   const [query, setQuery] = React.useState('')
   const [assets, setAssets] = React.useState<MaterialAssetDto[]>([])
@@ -162,16 +164,16 @@ export function StyleMaterialLibraryTab({
   }, [])
 
   React.useEffect(() => {
-    if (scope !== 'team' || !activeTeamId) return
+    if (scope !== 'team' || !teamId) return
     setTeamLoading(true)
     Promise.all([
-      listTeamMaterialAssets({ teamId: activeTeamId }),
-      listMaterialFolders({ teamId: activeTeamId }),
+      listTeamMaterialAssets({ teamId }),
+      listMaterialFolders({ teamId }),
     ])
       .then(([a, f]) => { setTeamAssets(a); setTeamFolders(f) })
       .catch(() => {})
       .finally(() => setTeamLoading(false))
-  }, [scope, activeTeamId])
+  }, [scope, teamId])
 
   const q = query.trim().toLowerCase()
   const currentAssets = scope === 'team' ? teamAssets : assets
@@ -188,7 +190,7 @@ export function StyleMaterialLibraryTab({
 
   return (
     <div className="style-material-tab" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      {activeTeamId && (
+      {teamId && (
         <SegmentedControl
           fullWidth size="xs"
           data={[{ value: 'personal', label: '个人素材' }, { value: 'team', label: '团队素材' }]}

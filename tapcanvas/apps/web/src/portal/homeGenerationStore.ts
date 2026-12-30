@@ -43,7 +43,6 @@ import {
   hasInFlightQueueTurns,
   pickNextQueuedTurn,
   pollIntervalMs,
-  queuePositionOf,
   removeQueueTurn,
   shouldDetachPolling,
   type HomeQueueTurnStatus,
@@ -323,6 +322,8 @@ export function cancelHomeTurn(sessionKey: string, turnId: string): void {
     void interruptAgentsChatTurn({
       sessionKey,
       turnId: turn.publicTurnId ?? turn.turnId,
+      // 用户主动点击「停止」：标记为逻辑任务中断，服务端据此按「已出首 token 正常结算 / 未出首 token 全额退」结算。
+      cancellationScope: 'logical_task',
     }).catch(() => undefined)
     patchTurn(sessionKey, turnId, {
       version,
@@ -347,7 +348,11 @@ export function deleteHomeSessionTurns(sessionKey: string): void {
     clearTurnTimer(turn.turnId)
     releaseStream(turn.turnId)
     if (turn.kind === 'chat' && (turn.status === 'running' || turn.status === 'dispatching')) {
-      void interruptAgentsChatTurn({ sessionKey, turnId: turn.publicTurnId ?? turn.turnId }).catch(() => undefined)
+      void interruptAgentsChatTurn({
+        sessionKey,
+        turnId: turn.publicTurnId ?? turn.turnId,
+        cancellationScope: 'logical_task',
+      }).catch(() => undefined)
     }
   }
   const nextState = { ...useHomeGenerationStore.getState().turnsBySession }
@@ -993,10 +998,6 @@ if (typeof authStore.subscribe === 'function') {
     const prevIdentity = `${prev.token ?? ''}:${prev.user?.sub ?? ''}`
     if (nextIdentity !== prevIdentity) resetHomeGeneration()
   })
-}
-
-export function queuePositionFor(sessionKey: string, turnId: string): number {
-  return queuePositionOf(readTurns(sessionKey), turnId)
 }
 
 export type { PublicConversationMessageDto }

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Node } from '@xyflow/react'
-import { runPreparedWorkflowMediaNode, usePreparedMediaSubmissionStore } from './preparedWorkflowMediaSubmission'
+import { regenerateSavedImage, runPreparedWorkflowMediaNode, usePreparedMediaSubmissionStore } from './preparedWorkflowMediaSubmission'
+import { remoteApplyGuard } from '../canvas/sync/remoteApplyGuard'
 import { requiresWorkflowMediaRecovery, isUnsubmittedWorkflowMedia } from './workflowMediaExecutionState'
 
 const mocks = vi.hoisted(() => ({ read: vi.fn(), call: vi.fn(), family: vi.fn(), save: vi.fn() }))
@@ -145,4 +146,53 @@ describe('prepared media first submission', () => {
     expect(mocks.call).toHaveBeenCalledTimes(1)
     expect(mocks.call.mock.calls[0][1]).toBe('tapcanvas_video_reconcile')
   })
+})
+
+describe('章节图片独立版本', () => {
+  it('提交响应丢失时回读同一父任务的结果，连续点击只提交一次', async () => {
+    const { get, set } = state()
+    const sync = vi.fn(async () => {
+      set(s => ({ nodes: [...s.nodes, { ...node, id: 'new', data: {
+        kind: 'image', status: 'success', imageUrl: 'https://example.org/ok.png',
+        workflowMediaRetry: { mode: 'canvas', canvasNodeId: node.id, taskId: 'prior' },
+      } }] }))
+    })
+    mocks.call.mockRejectedValueOnce(new Error('connection lost'))
+    await Promise.all([1, 2].map(() => regenerateSavedImage(node.id, 'prior', get, sync)))
+    expect(mocks.call).toHaveBeenCalledTimes(1)
+    expect(mocks.call).toHaveBeenCalledWith({ projectId: 'project', chapterId: 'chapter' },
+      'tapcanvas_image_generate_to_canvas', { nodeId: node.id, previousTaskId: 'prior' })
+    expect(sync).toHaveBeenCalledTimes(1)
+  })
+
+  it('提交前切换画布时不派发，提交失败时不把其他版本当成成功', async () => {
+    const { get, set } = state()
+    mocks.save.mockImplementationOnce(async () => { set(() => ({ graphProvenanceKey: 'chapter:other' })) })
+    await expect(regenerateSavedImage(node.id, 'prior', get, vi.fn())).rejects.toThrow('画布已切换')
+    expect(mocks.call).not.toHaveBeenCalled()
+    mocks.call.mockRejectedValueOnce(new Error('暂无可用的图片生成账号'))
+    await expect(regenerateSavedImage(node.id, 'prior', get, vi.fn())).rejects.toThrow('暂无可用')
+    expect(mocks.call).toHaveBeenCalledTimes(1)
+  })
+
+  it('请求被拒绝后不递归拼接上次的节点报错', async () => {
+    const { get, set } = state()
+    const saved = { ...node.data, lastError: '以前的失败' }
+    set(s => ({ nodes: [{ ...s.nodes[0], data: saved }] }))
+    mocks.read.mockResolvedValueOnce(saved).mockResolvedValueOnce(saved)
+    mocks.call.mockRejectedValueOnce(new Error('当前不可用'))
+    await expect(runPreparedWorkflowMediaNode(node.id, get, set)).rejects.toThrow(/^媒体提交请求失败：当前不可用；未重复提交$/)
+  })
+})
+
+it('服务端回读不触发本地编辑自动保存', async () => {
+  const { get, set } = state()
+  mocks.read.mockResolvedValueOnce(node.data).mockResolvedValueOnce({ ...node.data, status: 'success', videoUrl: 'https://example.org/clip.mp4' })
+  const applied: boolean[] = []
+  await runPreparedWorkflowMediaNode(node.id, get, update => {
+    applied.push(remoteApplyGuard.active)
+    set(update)
+  })
+  expect(applied).toEqual([true, true])
+  expect(remoteApplyGuard.active).toBe(false)
 })

@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { buildAgentObservabilityUrl, readAgentCanvasDeepLink } from './agentTaskExecutionLinks'
+import {
+  buildAgentObservabilityUrl,
+  readAgentCanvasDeepLink,
+  resolveAgentObservabilityDashboardUrl,
+} from './agentTaskExecutionLinks'
 
 describe('agent task execution deep links', () => {
   it('opens the observability console with structured scope facts', () => {
@@ -24,6 +28,11 @@ describe('agent task execution deep links', () => {
       nodeId: 'node-1',
       canvasBaseUrl: 'http://127.0.0.1:5175',
     })
+  })
+
+  it('does not fabricate a dead observability dashboard URL when none is configured', () => {
+    expect(buildAgentObservabilityUrl({ traceId: 'trace-1' })).toBe('')
+    expect(resolveAgentObservabilityDashboardUrl()).toBe('')
   })
 
   it('reads only explicit execution-workbench and scope query values', () => {

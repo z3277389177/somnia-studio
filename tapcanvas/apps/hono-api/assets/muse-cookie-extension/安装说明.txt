@@ -1,0 +1,75 @@
+Somnia Muse Cookie 导入扩展 —— 安装说明
+=======================================
+
+这个扩展只做一件事：把你浏览器里 muse.ai 的登录 Cookie（含 HttpOnly 的
+hatch_sess / hatch_vml）复制到剪贴板，或一键导入 Somnia Studio 管理端号池。
+不收集、不上传到任何第三方服务器。
+
+
+一、解压
+--------
+把 somnia-muse-cookie-extension.zip 解压到一个你不会删掉的目录，例如：
+
+    Windows : D:\somnia-muse-cookie-extension
+    macOS   : ~/Documents/somnia-muse-cookie-extension
+
+解压后应能看到 manifest.json、popup.html、popup.js 和本说明四个文件。
+
+
+二、在 Chrome / Edge 里加载
+---------------------------
+Chrome：
+  1. 地址栏输入  chrome://extensions  回车
+  2. 打开右上角的「开发者模式」开关
+  3. 点左上角「加载已解压的扩展程序」
+  4. 选中第 1 步解压出来的那个文件夹（不是里面的单个文件）
+  5. 工具栏出现拼图图标，把「Somnia Muse Cookie 导入」固定到工具栏（可选）
+
+Edge：
+  1. 地址栏输入  edge://extensions  回车
+  2. 打开左下角「开发人员模式」
+  3. 点「加载解压缩的扩展」，其余同上
+
+其他 Chromium 内核浏览器（Brave / Vivaldi 等）步骤类似。
+
+
+三、使用
+--------
+方式 A：一键复制（零配置）
+  1. 在这个浏览器里打开 https://muse.ai/ 并登录，直到能看到聊天界面。
+  2. 在同一个窗口点扩展图标 → 「一键复制 Cookie」。
+  3. 到 Somnia 管理端「Muse 号池」→「导入账号」，选 Cookie Header 方式，粘贴即可。
+
+方式 B：一键导入到 Somnia 管理端
+  1. 管理端「Muse 号池」→ 工具栏「扩展导入」→「生成连接码」→ 复制。
+     连接码 15 分钟内有效，只含导入地址和一次性短时令牌，不含管理 Key。
+  2. 点扩展图标，把连接码粘贴到「一键连接码」框，可填账号标签。
+  3. 点「一键导入到 Somnia 管理端」，看到「✓ 导入成功」后回到管理端刷新列表并测活。
+
+无痕 / InPrivate 窗口：先在 chrome://extensions 的扩展详情里开启「允许在无痕模式下运行」，
+再在登录了 Muse 的那个无痕窗口里点扩展。扩展按当前窗口选择 Cookie 存储区，不会读到别的窗口。
+
+
+四、常见问题
+------------
+Q: 提示「没读到 muse.ai 的 Cookie」或「缺核心项 hatch_sess」
+A: 当前窗口没有完成登录。先打开 https://muse.ai/ 登录到能看到聊天界面再点。
+
+Q: 提示「连接码已过期或无效（401）」
+A: 连接码只有 15 分钟有效。回管理端重新生成一次；确认连接码完整粘贴（以 somnia-ext: 开头）。
+
+Q: 提示「管理端拒绝了导入（403）」
+A: 签发连接码的管理员已被禁用或删除，或请求来源不在允许范围。重新登录管理端后再试。
+
+Q: 提示跨域 / 网络错误
+A: 检查管理端是否能正常打开，以及连接码里的导入地址是否和浏览器地址栏的协议、端口一致
+   （开发环境常见为 http://localhost:5176/api/admin/muse-pool/extension/import）。
+
+Q: 会不会把我的 Cookie 传到别的地方？
+A: 不会。扩展只用 cookies、storage、activeTab 三个权限，代码就在 popup.js 里。
+   它只往你粘贴的连接码里写明的那个 Somnia 管理端地址发一次 POST，没有别的请求。
+
+
+五、卸载
+--------
+chrome://extensions → 找到「Somnia Muse Cookie 导入」→ 移除。

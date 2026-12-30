@@ -4,10 +4,14 @@ from __future__ import annotations
 import base64
 from contextlib import contextmanager
 import ipaddress
+import os
+import re
 import select
 import socket
 import socketserver
 import threading
+import time
+import urllib.request
 from urllib.parse import quote, unquote, urlsplit
 
 
@@ -44,6 +48,101 @@ def split_proxy_url(value: dict) -> dict:
                 "password": unquote(parsed.password or "", errors="strict")}
     except (ValueError, UnicodeError):
         raise ValueError("Invalid proxy URL; use http://user:password@host:port or socks5://user:password@host:port") from None
+
+
+_PROXY_ENV_KEYS = ("MUSE2API_PROXY", "HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy")
+_SYSTEM_PROXY_TTL = 30.0
+_system_proxy_lock = threading.Lock()
+_system_proxy_cache: tuple[float, str] = (0.0, "")
+
+
+def _parse_proxy_value(value: str | None) -> dict | None:
+    """Parse an env/system proxy URL into the account proxy dict shape."""
+    raw = (value or "").strip()
+    if not raw:
+        return None
+    if "://" not in raw:
+        raw = "http://" + raw
+    try:
+        parsed = split_proxy_url({"server": raw})
+        out = {"server": normalize_server(parsed["server"])}
+        if parsed.get("username") or parsed.get("password"):
+            out["username"] = parsed.get("username", "")
+            out["password"] = parsed.get("password", "")
+        return out
+    except ValueError:
+        return None
+
+
+def _system_proxy_value() -> str:
+    """Read the OS proxy configuration (macOS SystemConfiguration on darwin), cached briefly."""
+    global _system_proxy_cache
+    now = time.monotonic()
+    with _system_proxy_lock:
+        cached_at, cached_value = _system_proxy_cache
+        if cached_at and now - cached_at < _SYSTEM_PROXY_TTL:
+            return cached_value
+    value = ""
+    try:
+        proxies = urllib.request.getproxies() or {}
+    except Exception:  # noqa: BLE001
+        proxies = {}
+    for key in ("https", "http", "all"):
+        candidate = proxies.get(key)
+        if isinstance(candidate, str) and candidate.strip():
+            value = candidate.strip()
+            break
+    with _system_proxy_lock:
+        _system_proxy_cache = (now, value)
+    return value
+
+
+def resolve_effective_proxy(account_proxy: dict | None) -> tuple[dict | None, str]:
+    """Resolve the proxy used for an account operation.
+
+    An explicitly configured account proxy always wins (strictly, never downgraded
+    to direct). Otherwise fall back to MUSE2API_PROXY, standard proxy env vars, then
+    the operating system proxy configuration.
+    """
+    if isinstance(account_proxy, dict) and str(account_proxy.get("server") or "").strip():
+        parsed = _parse_proxy_value(str(account_proxy["server"]))
+        if parsed is not None:
+            if account_proxy.get("username") or account_proxy.get("password"):
+                parsed["username"] = account_proxy.get("username", "")
+                parsed["password"] = account_proxy.get("password", "")
+            return parsed, "account"
+        return dict(account_proxy), "account"
+    for key in _PROXY_ENV_KEYS:
+        parsed = _parse_proxy_value(os.environ.get(key))
+        if parsed is not None:
+            return parsed, "env"
+    parsed = _parse_proxy_value(_system_proxy_value())
+    if parsed is not None:
+        return parsed, "system"
+    return None, "direct"
+
+
+def proxy_log_label(proxy: dict | None, source: str) -> str:
+    """Masked proxy description for logs: never includes a username or password."""
+    if not proxy:
+        return "proxy=direct"
+    server = str(proxy.get("server") or "")
+    return f"proxy={source}:{server}"
+
+
+def describe_effective_proxy(account_proxy: dict | None = None) -> dict:
+    proxy, source = resolve_effective_proxy(account_proxy)
+    return {"proxy": proxy, "source": source, "label": proxy_log_label(proxy, source)}
+
+
+_CREDENTIAL_URL_RE = re.compile(r"(?i)([a-z][a-z0-9+.-]*://)[^\s/@]+@")
+_BEARER_RE = re.compile(r"(?i)(bearer\s+)[A-Za-z0-9._~+/=-]+")
+
+
+def sanitize_proxy_text(text: str) -> str:
+    """Strip URL credentials/tokens before logging an upstream or worker error."""
+    cleaned = _CREDENTIAL_URL_RE.sub(r"\1***@", str(text or ""))
+    return _BEARER_RE.sub(r"\1***", cleaned)
 
 
 MAX_ACCOUNTS_PER_PROXY = 5

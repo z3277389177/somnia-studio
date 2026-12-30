@@ -286,12 +286,7 @@ export default function DirectorPetLauncher({ onActivate }: DirectorPetLauncherP
             onClick={collapseChatFromPeek}
           >
             <motion.div className="director-pet__body director-pet__body--chat-peek">
-              <DirectorPetSprite
-                state="peek"
-                reducedMotion={Boolean(prefersReducedMotion)}
-                mirrored
-                paused
-              />
+              <DirectorPetSprite state="peek" mirrored />
             </motion.div>
           </motion.button>
         ) : (
@@ -350,10 +345,7 @@ export default function DirectorPetLauncher({ onActivate }: DirectorPetLauncherP
             >
               <DirectorPetSprite
                 state={spriteState}
-                reducedMotion={Boolean(prefersReducedMotion)}
                 mirrored={wallSide === 'right'}
-                paused={Boolean(wallSide)}
-                preloadStates={wallSide ? [] : DIRECTOR_PET_ACTIVITY_STATES}
               />
             </motion.div>
             <motion.span

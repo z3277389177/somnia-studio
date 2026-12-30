@@ -523,41 +523,7 @@
   letter-spacing: 0.01em;
 }
 
-.somnia-sidebar__meta-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 2px 4px 0;
-  color: var(--somnia-rail-muted);
-  font-size: 11.5px;
-}
-
-.somnia-sidebar.is-collapsed .somnia-sidebar__meta-row {
-  justify-content: center;
-}
-
-.somnia-sidebar__meta-group {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.somnia-sidebar__meta-row .portal-changelog-launcher {
-  width: auto;
-  height: 26px;
-  gap: 6px;
-  padding: 0 6px;
-  border-radius: 7px;
-  color: var(--somnia-rail-muted);
-  font-size: 11.5px;
-}
-
-.somnia-sidebar__meta-row .portal-changelog-launcher:hover {
-  color: var(--somnia-rail-text);
-  background: var(--somnia-rail-surface);
-}
-
-/* 顶部浮动账户区：未登录时右上角并排「登录」「注册」，登录后为头像与积分菜单 */
+/* 顶部浮动账户区：未登录时右上角并排「会员定价」「登录」「注册」，登录后为「签到 + 会员入口 + 头像」 */
 .somnia-shell-floating-auth {
   position: fixed;
   top: 16px;
@@ -565,7 +531,7 @@
   z-index: 60;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .somnia-shell-floating-login,
@@ -611,6 +577,13 @@
 /* 移动端顶栏与抽屉 */
 .somnia-mobile-bar {
   display: none;
+}
+
+.somnia-mobile-bar__actions {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
 }
 
 .somnia-sidebar-backdrop {
@@ -702,6 +675,21 @@
     font-size: 14px;
     font-weight: 660;
     color: #f4f5f7;
+  }
+}
+
+@media (max-width: 639px) {
+  .somnia-mobile-bar__title {
+    display: none;
+  }
+
+  .somnia-mobile-bar {
+    gap: 8px;
+    padding: 0 10px;
+  }
+
+  .somnia-mobile-bar__left {
+    gap: 8px;
   }
 }
 

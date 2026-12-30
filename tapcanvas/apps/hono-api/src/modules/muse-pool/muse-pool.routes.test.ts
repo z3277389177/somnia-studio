@@ -18,13 +18,15 @@ vi.mock("../../platform/node/prisma", async (importOriginal) => ({
 
 const key = "fixture-muse-node-key";
 const secret = "fixture-cookie-value";
-const env: WorkerEnv = {
+const baseEnv: WorkerEnv = {
 	JWT_SECRET: "fixture-session-signing-secret",
 	DB: db as unknown as PrismaClient,
 	CORS_ALLOWED_ORIGINS: "http://localhost:5176",
 	MUSE2API_API_KEY: key,
 	TAPCANVAS_ADMIN_USER_ID: "operator",
 };
+// 单测固定节点和管理 Key 缺省场景，避免从本机环境取值并在断言失败时打印。
+const env: WorkerEnv = { ...baseEnv, MUSE2API_BASE_URL: "http://127.0.0.1:18610", MUSE2API_ADMIN_KEY: "" };
 
 let app: Awaited<ReturnType<typeof createTapCanvasApp>>;
 let sessionToken: string;
@@ -169,6 +171,32 @@ describe("Muse 号池管理员接口", () => {
 		expect(upstream).not.toHaveBeenCalled();
 	});
 
+	it("反代误留 /api 前缀时仍返回 404，调试日志不记录请求，追踪保留状态", async () => {
+		const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+		const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+		try {
+			const path = "/api" + MUSE_POOL_PROXY_PATH + "/accounts";
+			const response = await app.request(path, {
+				method: "POST",
+				headers: { "Content-Type": "application/json", Authorization: "Bearer fixture-auth" },
+				body: JSON.stringify({ cookie_header: secret }),
+			}, { ...env, DEBUG_HTTP_LOG: "1", DEBUG_HTTP_LOG_UNSAFE: "1" });
+			expect(response.status).toBe(404);
+			expect(log.mock.calls.length).toBe(0);
+			const audit = JSON.stringify([warn.mock.calls, error.mock.calls]);
+			expect(audit).not.toContain(secret);
+			expect(audit).not.toContain("fixture-auth");
+			expect(warn.mock.calls.map(([line]) => JSON.parse(line))).toContainEqual(
+				expect.objectContaining({ event: "request_finished", status: 404, path, requestId: response.headers.get("X-Trace-ID") }),
+			);
+		} finally {
+			log.mockRestore();
+			warn.mockRestore();
+			error.mockRestore();
+		}
+	});
+
 	it("名单与诊断字段脱敏，并在 DEBUG_HTTP_LOG_UNSAFE 开启时跳过请求日志", async () => {
 		const upstream = vi.fn().mockResolvedValue(Response.json({
 			accounts: [{
@@ -267,7 +295,7 @@ describe("Muse 号池管理员接口", () => {
 	});
 
 	it.skipIf(process.env.MUSE_POOL_LIVE_TEST !== "1")("只读联调本机 Muse 概览和账号列表", async () => {
-		const liveEnv = { ...env, MUSE2API_API_KEY: process.env.MUSE2API_API_KEY };
+		const liveEnv = { ...baseEnv, MUSE2API_API_KEY: process.env.MUSE2API_API_KEY };
 		for (const path of ["/status", "/accounts"]) {
 			const response = await call(path, {}, liveEnv);
 			expect(response.status, path).toBe(200);

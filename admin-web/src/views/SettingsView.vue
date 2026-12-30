@@ -403,9 +403,9 @@ onMounted(loadSettings)
 <template>
   <div class="page-stack" v-loading="loading">
     <div class="surface-card">
-      <div class="section-header">
-        <div class="section-title">收付款状态</div>
-        <div class="page-toolbar-group">
+      <div class="section-header pay-status-header">
+        <div class="section-title pay-status-title">收付款状态</div>
+        <div class="page-toolbar-group pay-status-actions">
           <el-tag v-if="paymentStatus?.effectiveEnabled" type="success" size="small">有效开收</el-tag>
           <el-tag v-else type="warning" size="small">未开收</el-tag>
           <el-tag v-for="reason in paymentStatus?.blockingReasons || []" :key="reason" type="info" size="small">{{ reason }}</el-tag>
@@ -565,5 +565,7 @@ onMounted(loadSettings)
 .settings-nav__item:hover { background: #f1f5f9; }
 .settings-nav__item.is-active { background: #eff6ff; color: #1d4ed8; font-weight: 600; }
 .settings-form { max-width: 720px; }
+.pay-status-title { white-space: nowrap; flex-shrink: 0; }
+.pay-status-actions { flex-wrap: wrap; justify-content: flex-end; min-width: 0; }
 .priority-chip { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--border-subtle); border-radius: 8px; padding: 4px 8px; font-size: 12px; }
 </style>

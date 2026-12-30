@@ -26,6 +26,7 @@ import {
 } from "../asset/rustfs.client";
 import { registerGeneratedMediaAsset } from "../asset/asset.hosting";
 import { readFirstImageResult, readImageResultCandidate } from "../material/material.image-source";
+import { checkCanvasMediaCapacity } from "../muse-pool/muse-models.service";
 import { authorizedImageRetryUrl } from "./workflow-prepared-video-image-retry";
 import { fetchTaskResultForPolling, isPermanentUpstreamTaskError } from "./task.polling";
 import { activeVideoTaskId, isCurrentVideoTask, videoNodeDataInGraph } from "./video-task-identity";
@@ -73,7 +74,6 @@ import {
 } from "../team/team.service";
 import { resolveTeamCreditsCostForTask } from "../billing/billing.service";
 import { resolveModelDurationOptions } from "./video-orchestrator.model-duration";
-import { probeMediaViaMediaWorker } from "../../platform/media-worker/client";
 import { evaluateWorkflowMediaProbe } from "../execution/execution.media-probe";
 // 视频编排（阶段 A/B/C）：稳定 clipId/slot 派生 + fresh-read 写回工具层。
 import { buildClipId, deriveClipNodeId } from "./video-orchestrator.clip-plan";
@@ -628,7 +628,7 @@ export function isMatchingPreparedWorkflowVideoNode(
     }
     const urls = (value: ReturnType<typeof handles>): string[] | null => {
       const resolved = [
-        ...value.nodeIds.map((id) => imageUrl(nodeById.get(id)?.data ?? {}) || authorizedImageRetryUrl(id, canvasNodes)),
+        ...value.nodeIds.map((id) => authorizedImageRetryUrl(id, canvasNodes) || imageUrl(nodeById.get(id)?.data ?? {})),
         ...value.assetIds.map((id) => assetUrls.get(id) ?? ""),
       ];
       return resolved.every(Boolean) ? resolved : null;
@@ -643,7 +643,7 @@ export function isMatchingPreparedWorkflowVideoNode(
     const frame = canvasNodes.find((node) => node.id === plannedFrameId
       && (node.data.kind === "image" || node.data.kind === "imageEdit")
       && node.data.status === "success");
-    if ((frame ? readFirstImageResult(frame.data)?.url : authorizedImageRetryUrl(plannedFrameId, canvasNodes)) !== submittedFrameUrl) return false;
+    if ((authorizedImageRetryUrl(plannedFrameId, canvasNodes) || (frame && readFirstImageResult(frame.data)?.url)) !== submittedFrameUrl) return false;
   } else if (readTrimmedString(existing.firstFrameUrl) !== submittedFrameUrl) return false;
   return true;
 }
@@ -2427,7 +2427,7 @@ export async function generateVideoToCanvas(input: {
 			});
 		}
 		if (workflowVideoInputMode === "reference_to_video" && frozenGenerationContract?.supportsReferenceImages !== true) {
-			throw new AppError("Selected video model does not declare reference image support", {
+			throw new AppError("所选视频模型不支持参考图，请更换模型", {
         status: 422,
         code: "workflow_video_reference_images_unsupported",
         details: { upstreamRequestAttempted: false, modelKey, workflowVideoInputMode },
@@ -2976,6 +2976,9 @@ export async function generateVideoToCanvas(input: {
         },
       });
     }
+    if (nodeData.mediaTaskExecutionOwner === "canvas_prepared") {
+      await checkCanvasMediaCapacity(input.c.env, "video");
+    }
     const claimed = await persistVideoNodePatch({
       c: input.c,
       fallbackRow: input.row,
@@ -3477,7 +3480,7 @@ export async function generateVideoToCanvas(input: {
     throw videoErr;
   }
   const mediaProbeEvidence = evaluateWorkflowMediaProbe(
-    await probeMediaViaMediaWorker({ url: completed.videoUrl, timeoutMs: 30_000 }),
+    null,
     {
       size: readTrimmedString(nodeData.videoSize) || readTrimmedString(nodeData.size) || null,
       aspectRatio: readTrimmedString(nodeData.aspectRatio) || readTrimmedString(nodeData.aspect) || null,
@@ -3910,7 +3913,7 @@ export async function reconcileVideoNodesForFlow(input: {
       );
       if (status === "succeeded" && extracted.videoUrl) {
         const mediaProbeEvidence = evaluateWorkflowMediaProbe(
-          await probeMediaViaMediaWorker({ url: extracted.videoUrl, timeoutMs: 30_000 }),
+          null,
           {
             size: readTrimmedString(submittedSettings.videoSize) || readTrimmedString(submittedSettings.size) || null,
             aspectRatio: readTrimmedString(submittedSettings.aspectRatio) || readTrimmedString(submittedSettings.aspect) || null,

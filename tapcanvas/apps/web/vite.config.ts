@@ -213,7 +213,6 @@ export default defineConfig(({ command, mode }) => {
 	        '@tapcanvas/canvas-edge-semantics': resolve(__dirname, '../../packages/schemas/canvas-edge-semantics/index.ts'),
 	        '@tapcanvas/character-bible-protocol': resolve(__dirname, '../../packages/schemas/character-bible-protocol/index.ts'),
 	        '@tapcanvas/flow-anchor-bindings': resolve(__dirname, '../hono-api/src/modules/flow/flow.anchor-bindings.ts'),
-	        '@tapcanvas/script-structure-protocol': resolve(__dirname, '../../packages/schemas/script-structure-protocol/index.ts'),
 	        '@tapcanvas/shot-table-protocol': resolve(__dirname, '../../packages/schemas/shot-table-protocol/index.ts'),
 	        '@tapcanvas/video-orchestrator-protocol': resolve(__dirname, '../../packages/schemas/video-orchestrator-protocol/index.ts'),
 	        '@tapcanvas/workflow-kernel-protocol': resolve(__dirname, '../../packages/schemas/workflow-kernel-protocol/index.ts'),

@@ -57,6 +57,14 @@ class Response:
     def json(self):
         return json.loads(self.body.decode("utf-8", "replace"))
 
+    def set_cookie(self, name: str) -> str:
+        for k, v in self.headers:
+            key = k.decode("latin-1") if isinstance(k, bytes) else str(k)
+            val = v.decode("latin-1") if isinstance(v, bytes) else str(v)
+            if key.lower() == "set-cookie" and val.startswith(name + "="):
+                return val
+        return ""
+
 
 class ASGIClient:
     def __init__(self, application):
@@ -120,12 +128,14 @@ class AdminKeyTests(unittest.IsolatedAsyncioTestCase):
         self._saved = {
             "api_key": app.CFG.api_key,
             "admin_key": getattr(app.CFG, "admin_key", ""),
+            "admin_password": getattr(app.CFG, "admin_password", ""),
             "base_dir": app.CFG.base_dir,
             "public_base": app.CFG.public_base,
         }
         self._saved_managed = app.MANAGED_DEPLOYMENT
         app.CFG.api_key = API_KEY
         app.CFG.admin_key = ADMIN_KEY
+        app.CFG.admin_password = ""
         app.CFG.public_base = ""
         app.CFG.base_dir = HOME.name
         app.MANAGED_DEPLOYMENT = False
@@ -170,14 +180,116 @@ class AdminKeyTests(unittest.IsolatedAsyncioTestCase):
         body = r.json()
         self.assertTrue(body["authenticated"])
         self.assertTrue(body["admin_key_required"])
+        r = await self.client.request("GET", "/admin/auth/status")
+        self.assertEqual(r.status_code, 200)
+        body = r.json()
+        self.assertFalse(body["authenticated"])
+        self.assertTrue(body["admin_key_required"])
+        self.assertTrue(body["auth_required"])
 
         r = await self.client.request("GET", "/healthz")
         self.assertEqual(r.status_code, 200)
+
+    async def test_dual_key_web_session_login_logout(self):
+        r = await self.client.request("GET", "/admin/auth/status")
+        self.assertEqual(r.status_code, 200)
+        self.assertFalse(r.json()["authenticated"])
+
+        # 生成 Key 不能用于网页登录，也不能换出会话 cookie
+        r = await self.client.request(
+            "POST", "/admin/auth/login", body=json.dumps({"secret": API_KEY}).encode()
+        )
+        self.assertEqual(r.status_code, 401)
+        self.assertEqual(r.set_cookie("m2a_admin_session"), "")
+
+        # 管理 Key 登录成功，签发 HttpOnly 会话 cookie
+        r = await self.client.request(
+            "POST", "/admin/auth/login",
+            headers={"origin": "http://testserver"},
+            body=json.dumps({"secret": ADMIN_KEY}).encode(),
+        )
+        self.assertEqual(r.status_code, 200)
+        set_cookie = r.set_cookie("m2a_admin_session")
+        self.assertIn("httponly", set_cookie.lower())
+        cookie = set_cookie.split(";", 1)[0]
+
+        r = await self.client.request("GET", "/admin/status", headers={"cookie": cookie})
+        self.assertEqual(r.status_code, 200)
+        r = await self.client.request("GET", "/admin/auth/status", headers={"cookie": cookie})
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(r.json()["authenticated"])
+
+        # 显式携带失败的 Key 头时直接 401，绝不回退 cookie
+        r = await self.client.request(
+            "GET", "/admin/status", headers={"cookie": cookie, "X-API-Key": API_KEY}
+        )
+        self.assertEqual(r.status_code, 401)
+        r = await self.client.request(
+            "GET", "/admin/status",
+            headers={"cookie": cookie, "Authorization": f"Bearer {API_KEY}"},
+        )
+        self.assertEqual(r.status_code, 401)
+        r = await self.client.request(
+            "GET", "/admin/auth/status",
+            headers={"cookie": cookie, "X-API-Key": API_KEY},
+        )
+        self.assertEqual(r.status_code, 401)
+        r = await self.client.request(
+            "GET", "/admin/status", headers={"cookie": cookie, "X-API-Key": ADMIN_KEY}
+        )
+        self.assertEqual(r.status_code, 200)
+
+        # 跨站 cookie 变更被拦截
+        r = await self.client.request(
+            "POST", "/admin/tasks/clear",
+            headers={"cookie": cookie, "origin": "https://evil.example"},
+            body=b"{}",
+        )
+        self.assertEqual(r.status_code, 401)
+
+        # 登出清理 cookie，此后无 cookie 访问管理面 401
+        r = await self.client.request(
+            "POST", "/admin/auth/logout",
+            headers={"cookie": cookie, "origin": "http://testserver"},
+            body=b"{}",
+        )
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("m2a_admin_session=", r.set_cookie("m2a_admin_session"))
+        r = await self.client.request("GET", "/admin/status")
+        self.assertEqual(r.status_code, 401)
+
+        # 配置了 MUSE2API_ADMIN_PASSWORD 时也能用密码登录
+        app.CFG.admin_password = "test-admin-password"
+        r = await self.client.request(
+            "POST", "/admin/auth/login",
+            body=json.dumps({"secret": "test-admin-password"}).encode(),
+        )
+        self.assertEqual(r.status_code, 200)
+        pw_cookie = r.set_cookie("m2a_admin_session").split(";", 1)[0]
+        self.assertTrue(pw_cookie)
+        r = await self.client.request("GET", "/admin/status", headers={"cookie": pw_cookie})
+        self.assertEqual(r.status_code, 200)
+        r = await self.client.request(
+            "POST", "/admin/auth/login", body=json.dumps({"secret": API_KEY}).encode()
+        )
+        self.assertEqual(r.status_code, 401)
 
     async def test_same_value_admin_key_fails_closed(self):
         app.CFG.admin_key = API_KEY
         app._ADMIN_KEY_WARNED.clear()
         r = await self.client.request("GET", "/admin/status", headers={"X-API-Key": API_KEY})
+        self.assertEqual(r.status_code, 401)
+        r = await self.client.request("GET", "/admin/auth/status")
+        self.assertEqual(r.status_code, 401)
+        for secret in (API_KEY, ADMIN_KEY, "anything"):
+            r = await self.client.request(
+                "POST", "/admin/auth/login", body=json.dumps({"secret": secret}).encode()
+            )
+            self.assertEqual(r.status_code, 401, secret)
+            self.assertEqual(r.set_cookie("m2a_admin_session"), "")
+        r = await self.client.request(
+            "POST", "/admin/auth/logout", body=b"{}"
+        )
         self.assertEqual(r.status_code, 401)
         r = await self.client.request("GET", "/v1/models", headers={"X-API-Key": API_KEY})
         self.assertEqual(r.status_code, 200)

@@ -1374,7 +1374,6 @@ export function useImageViewEditor(options: UseImageViewEditorOptions & { nodeId
       onSmartPromptChange={setSmartPrompt}
       onSelectLightingReferenceImage={handleSelectLightingReferenceImage}
       onRemoveLightingReferenceImage={handleRemoveLightingReferenceImage}
-      onLightingReferenceImageUrlChange={setLightingReferenceImageUrl}
       onReset={() => {
         setLightingRig(normalizeImageLightingRig(options.lightingRig))
         setSmartPrompt('')

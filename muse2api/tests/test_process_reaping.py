@@ -105,10 +105,8 @@ class ProcessReapingTests(unittest.TestCase):
             waits_after_kill = [c for c in proc.calls[kill_idx + 1:] if c[0] == "wait"]
             self.assertEqual(len(waits_after_kill), 1)
 
-    def test_docker_files_configure_pid1_reaper(self):
-        compose = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
+    def test_dockerfile_configures_pid1_reaper(self):
         dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
-        self.assertRegex(compose, r"(?m)^\s+init:\s*true\s*$")
         self.assertIn("tini", dockerfile)
         self.assertIn('ENTRYPOINT ["/usr/bin/tini", "--"]', dockerfile)
 

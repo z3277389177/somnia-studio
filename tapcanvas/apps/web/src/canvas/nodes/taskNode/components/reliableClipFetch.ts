@@ -28,12 +28,28 @@ export type FetchClipOptions = {
 }
 
 /**
- * 把任意 http(s) 片段地址包装成服务端 S3 直读代理地址。
+ * 将可能属于对象存储的 http(s) 片段地址包装成服务端 S3 直读代理地址。
  * 非 http(s)(blob:/data: 等本地地址)返回 null —— 直接 fetch 原地址即可。
  */
 export function objectStorageStreamUrl(clipUrl: string): string | null {
   if (!/^https?:\/\//i.test(clipUrl)) return null
+  // Muse 与本地媒体已经是服务端代理地址，未配置对象存储时再走 S3 会反复返回 500。
+  if (isCanvasMediaUrl(clipUrl)) return null
   return `${API_BASE}/assets/storage-stream?url=${encodeURIComponent(clipUrl)}`
+}
+
+function isCanvasMediaUrl(url: string): boolean {
+  return /^https?:\/\/[^/]+\/assets\/(?:muse|local)\//i.test(url)
+}
+
+// 同一开发机的并行画布共享媒体服务。Web Worker 直接跨端口 fetch 会被来源校验拒绝。
+function resolveClipUrl(url: string): string {
+  const here = globalThis.location
+  if (!here || !isCanvasMediaUrl(url) || !['localhost', '127.0.0.1'].includes(here.hostname)) return url
+  const source = new URL(url)
+  if (source.hostname !== here.hostname || source.protocol !== here.protocol || source.port === here.port
+    || !/^\/assets\/(?:muse|local)\//.test(source.pathname)) return url
+  return here.origin + source.pathname + source.search
 }
 
 function isHtmlResponse(res: Response): boolean {
@@ -76,7 +92,7 @@ export async function fetchClip(clipUrl: string, options?: FetchClipOptions): Pr
   // 候选顺序:S3 直读代理 → 原始直链
   const candidates: { url: string; isProxy: boolean }[] = proxied
     ? [{ url: proxied, isProxy: true }, { url: clipUrl, isProxy: false }]
-    : [{ url: clipUrl, isProxy: false }]
+    : [{ url: resolveClipUrl(clipUrl), isProxy: false }]
 
   let lastErr: unknown = new Error(`failed to fetch clip: ${clipUrl}`)
 

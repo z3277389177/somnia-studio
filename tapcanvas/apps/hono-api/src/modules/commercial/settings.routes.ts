@@ -25,7 +25,6 @@ for (const [path, reserved, suspended] of [["/payment-suspension", "payment-glob
 			const stop = suspended === null ? input.suspended === true : suspended;
 			const s = await state(tx, reserved, true);
 			confirm(c, "payment.suspend", reserved, s.revision, { suspended: stop }, input);
-			if (!stop && c.env.ZPAY_CONTROLLED_ACCEPTANCE !== "passed") fail("CONTROLLED_ACCEPTANCE_REQUIRED", "受控联验未通过，不能恢复收款", 409);
 			await execute(tx, `UPDATE system_settings SET suspended=?,reason=?,revision=revision+1,updated_at=now() WHERE scope=?`, [stop, input.reason, reserved]);
 			await audit(tx, c, "payment.suspend", reserved, input.reason, { suspended: s.suspended }, { suspended: stop });
 			const status = await paymentStatus(tx, c.env);

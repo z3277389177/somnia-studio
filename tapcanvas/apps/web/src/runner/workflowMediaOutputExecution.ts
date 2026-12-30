@@ -38,10 +38,10 @@ export class WorkflowMediaExecutionStillActiveError extends Error {
       && !hasProviderTaskReceipt
       && input.attempt.submissionState === 'rejected_pre_upstream'
     const message = imagePreUpstreamRejected
-      ? `工作流执行 ${input.executionId} 仍标记为“${input.executionStatus}”；当前图片有上游提交前拒绝记录，但执行尚未结束，暂不能追加安全重试。已打开执行快照查看持久执行状态。`
+      ? `工作流仍在运行；当前图片有上游提交前拒绝记录，但执行尚未结束，暂不能追加安全重试。已打开执行快照查看持久执行状态。`
       : orphanedImage
-      ? `工作流执行 ${input.executionId} 仍标记为“${input.executionStatus}”；当前图片占位没有供应商 task 回执，无法确认供应商是否已受理，因此本次未重提。已打开执行快照查看持久执行状态。`
-      : `工作流执行 ${input.executionId} 仍标记为“${input.executionStatus}”；本次没有提交新的媒体任务。已打开执行快照查看执行状态。`
+      ? `工作流仍在运行；当前图片占位没有供应商 task 回执，无法确认供应商是否已受理，因此本次未重提。已打开执行快照查看持久执行状态。`
+      : `工作流仍在运行；本次没有提交新的媒体任务。已打开执行快照查看执行状态。`
     super(message)
     this.name = 'WorkflowMediaExecutionStillActiveError'
     this.executionId = input.executionId
@@ -101,16 +101,19 @@ function failedItemRetries(
     || run.outputRefs.nodeId !== run.nodeId || run.outputRefs.executorRef !== expectedExecutor
     || !Array.isArray(run.outputRefs.itemRuns)) return []
   const activeCanvasNodeId = slot.activeAttempt.canvasNodeId
-  const logicalRuntimeNodeId = isRecord(slot.node.data) ? readString(slot.node.data.workflowRuntimeNodeId) : null
+  const logicalRuntimeNodeId = slot.activeAttempt.runtimeNodeId
   return run.outputRefs.itemRuns.flatMap((value) => {
     if (!isRecord(value) || value.status !== 'failed') return []
     const itemId = readString(value.itemId)
     const itemRuntimeNodeId = readString(value.runtimeNodeId)
     const evidence = isRecord(value.evidence) ? value.evidence : null
     if (!itemId || !evidence
-      || itemRuntimeNodeId !== logicalRuntimeNodeId
+      || !itemRuntimeNodeId || !logicalRuntimeNodeId
       || readString(evidence.canvasNodeId) !== activeCanvasNodeId) return []
     const taskId = readString(evidence.taskId)
+    if (slot.activeAttempt.taskId && taskId !== slot.activeAttempt.taskId) return []
+    // 同一素材也可能被另一条管线引用。仅允许同一画布尝试和同一已受理任务的唯一回执。
+    if (itemRuntimeNodeId !== logicalRuntimeNodeId && (!taskId || taskId !== slot.activeAttempt.taskId)) return []
     const preUpstreamVideoFailure = slot.activeAttempt.kind === 'video'
       && evidence.taskId === null
       && evidence.workflowSubmissionState === 'rejected_pre_upstream'
@@ -148,6 +151,7 @@ function failedSingleNodeRetry(
   const taskIdValue = evidence.taskId
   const taskId = readString(taskIdValue)
   if (taskIdValue !== null && !taskId) return null
+  if (activeAttempt.taskId && taskId !== activeAttempt.taskId) return null
   const preUpstreamVideoFailure = activeAttempt.kind === 'video'
     && evidence.workflowSubmissionState === 'rejected_pre_upstream'
     && activeAttempt.submissionState === 'rejected_pre_upstream'
@@ -187,57 +191,45 @@ export function planWorkflowMediaOutputRetry(input: Readonly<{
   throw new Error('没有找到与此画布尝试完全匹配的失败媒体回执；为避免重复提交或扣费，本次未重试。')
 }
 
+/** 仅表示规划时没有回执，不用于提交失败、身份冲突或仍在运行的任务。 */
+export class MissingWorkflowMediaReceiptError extends Error {}
+
 function resolveLatestFailedRun(
   runs: readonly WorkflowNodeRunDto[],
   slot: WorkflowMediaOutputSlot,
 ): WorkflowNodeRunDto {
-  const runtimeNodeId = isRecord(slot.node.data) ? readString(slot.node.data.workflowRuntimeNodeId) : null
+  const { runtimeNodeId, taskId } = slot.activeAttempt
+  if (!runtimeNodeId) throw new Error('素材缺少原始生成记录，请刷新画布后再试。')
   const candidates = runs.flatMap((run): WorkflowNodeRunDto[] => {
-    const output = isRecord(run.outputRefs) ? run.outputRefs : null
-    if (!output || !Array.isArray(output.itemRuns)) return [run]
-    const nested = output.itemRuns.flatMap((outerItem): WorkflowNodeRunDto[] => {
-      if (!isRecord(outerItem) || !isRecord(outerItem.evidence)) return []
-      const pipelineState = outerItem.evidence.pipelineState
-      if (!isRecord(pipelineState) || !isRecord(pipelineState.steps)) return []
-      return Object.values(pipelineState.steps).flatMap((step): WorkflowNodeRunDto[] => {
+    const output = run.outputRefs
+    if (!isRecord(output) || output.executorRef !== 'workflow.pipeline.run/v1') return [run]
+    // once 在节点本身保存步骤，each 在每个外层 item 保存步骤。
+    const scopes = output.executionMode === 'once'
+      ? [{ runtimeNodeId: run.nodeId, evidence: output.evidence }]
+      : Array.isArray(output.itemRuns) ? output.itemRuns : []
+    return scopes.flatMap((scope): WorkflowNodeRunDto[] => {
+      if (!isRecord(scope) || !isRecord(scope.evidence)) return []
+      const state = scope.evidence.pipelineState
+      const id = readString(scope.runtimeNodeId)
+      if (!id || !isRecord(state) || state.protocolVersion !== 'workflow.pipeline.state/v1' || !isRecord(state.steps)) return []
+      return Object.entries(state.steps).flatMap(([key, step]): WorkflowNodeRunDto[] => {
         if (!isRecord(step) || !isRecord(step.outputRefs)
           || (step.status !== 'success' && step.status !== 'failed')) return []
-        const nodeId = readString(step.outputRefs.nodeId)
-        if (!nodeId || !nodeId.startsWith(`${readString(outerItem.runtimeNodeId)}::step::`)) return []
+        const nodeId = `${id}::step::${encodeURIComponent(key)}`
+        if (step.outputRefs.nodeId !== nodeId) return []
         return [{ ...run, nodeId, status: step.status, outputRefs: step.outputRefs }]
       })
     })
-    return [run, ...nested]
   })
-  const matching = candidates.filter((run) => {
-    if (!runtimeNodeId) return false
-    const itemRunMatches = isRecord(run.outputRefs)
-      && run.outputRefs.executionMode === 'each'
-      && run.outputRefs.nodeId === run.nodeId
-      && Array.isArray(run.outputRefs.itemRuns)
-      && run.outputRefs.itemRuns.some((value) => isRecord(value)
-        && value.status === 'failed'
-        && readString(value.runtimeNodeId) === runtimeNodeId
-        && isRecord(value.evidence)
-        && (readString(value.evidence.canvasNodeId) === slot.activeAttempt.canvasNodeId
-          || hasExactInputContractRejection(run)))
-    const singleNodeMediaMatches = isRecord(run.outputRefs)
-      && run.status === 'failed'
-      && run.outputRefs.executionMode === 'once'
-      && run.outputRefs.nodeId === run.nodeId
-      && isRecord(run.outputRefs.evidence)
-      && readString(run.outputRefs.evidence.canvasNodeId) === slot.activeAttempt.canvasNodeId
-    const inputContractMatches = hasExactInputContractRejection(run)
-      && run.nodeId === parentNodeIdForRuntime(runtimeNodeId)
-    return itemRunMatches || singleNodeMediaMatches || inputContractMatches
-  })
-  const failed = matching[matching.length - 1]
-  if (!failed) {
-    throw new Error(runtimeNodeId
-      ? `最新工作流执行中找不到与画布尝试“${slot.activeAttempt.canvasNodeId}”匹配的失败 item 回执（runtimeNodeId=${runtimeNodeId}）；没有提交重试。`
-      : `画布尝试“${slot.activeAttempt.canvasNodeId}”缺少 runtimeNodeId；没有提交重试。`)
-  }
-  return failed
+  const direct = candidates.filter(run => run.nodeId === parentNodeIdForRuntime(runtimeNodeId)
+    && (hasExactInputContractRejection(run) || failedItemRetries(run, slot).length || failedSingleNodeRetry(run, slot)))
+  if (direct.length === 1) return direct[0]!
+  // 共享素材在最新执行里可能仅剩另一引用方的步骤，不能只按对象名或旧执行重放。
+  const alternate = taskId ? candidates.filter(run => failedItemRetries(run, slot).length
+    || failedSingleNodeRetry(run, slot)) : []
+  if (alternate.length === 1) return alternate[0]!
+  if (alternate.length > 1 || direct.length > 1) throw new Error('该素材有多条重试记录，请在执行快照中选择具体任务。')
+  throw new MissingWorkflowMediaReceiptError('原任务的失败记录已变更，请刷新画布确认最新结果。')
 }
 
 function statusReason(status: string): string {
@@ -253,13 +245,12 @@ export async function resumeWorkflowMediaOutputs(
   if (targetNodeIds.length === 0) throw new Error('缺少要恢复的媒体节点。')
   const slots = targetNodeIds.map((targetNodeId) => {
     const slot = resolveWorkflowMediaOutputSlot(nodes, targetNodeId)
-    if (!slot) throw new Error(`节点 ${targetNodeId} 不是带持久工作流身份的图片/视频输出节点。`)
-    const data = isRecord(slot.node.data) ? slot.node.data : {}
-    const sourceExecutionId = readString(data.workflowExecutionId)
-    const runtimeNodeId = readString(data.workflowRuntimeNodeId)
-    const familyId = readString(data.workflowExecutionFamilyId)
+    if (!slot) throw new Error('该素材未关联可恢复的工作流，请刷新画布。')
+    const sourceExecutionId = slot.activeAttempt.executionId
+    const runtimeNodeId = slot.activeAttempt.runtimeNodeId
+    const familyId = slot.activeAttempt.executionFamilyId
     if (!sourceExecutionId || !runtimeNodeId || !familyId) {
-      throw new Error('工作流媒体输出缺少 executionId、familyId 或 runtimeNodeId，无法安全定位原执行。')
+      throw new Error('素材缺少原始生成记录，请刷新画布后再试。')
     }
     return { slot, sourceExecutionId, familyId }
   })
@@ -267,8 +258,11 @@ export async function resumeWorkflowMediaOutputs(
     throw new Error('上游媒体属于不同工作流执行族，无法作为一次恢复提交。')
   }
   const family = await getWorkflowExecutionFamily(slots[0]!.sourceExecutionId, 200)
+  if (family.executionFamilyId && family.executionFamilyId !== slots[0]!.familyId) {
+    throw new Error('素材和当前工作流不一致，请刷新画布。')
+  }
   const latestExecution = await getWorkflowExecution(family.latestExecutionId)
-  if (latestExecution.status === 'queued' || latestExecution.status === 'running') {
+  if (family.activeExecutionCount > 0 || latestExecution.status === 'queued' || latestExecution.status === 'running') {
     throw new WorkflowMediaExecutionStillActiveError({
       executionId: latestExecution.id,
       executionStatus: latestExecution.status,
@@ -288,7 +282,7 @@ export async function resumeWorkflowMediaOutputs(
   if (mediaRetries.length > 0 && plans.some((plan) => !plan.mediaRetries)) {
     throw new Error('上游媒体恢复请求包含不同类型的失败回执，无法作为一次恢复提交。')
   }
-  const retryFrontiers = new Set(mediaRetries.map((retry) => retry.nodeId.split('::item::', 1)[0]))
+  const retryFrontiers = new Set(mediaRetries.map((retry) => retry.nodeId.split(/::(?:item|step)::/u, 1)[0]))
   if (retryFrontiers.size > 1) throw new Error('上游媒体分属不同的恢复节点，无法作为一次恢复提交。')
   const exactRetries = [...new Map(mediaRetries.map((retry) => [JSON.stringify([retry.nodeId, retry.itemId]), retry])).values()]
   return resumeWorkflowExecution(latestExecution.id, {

@@ -133,4 +133,37 @@ describe("loadPublicChatEnabledModelCatalogSummary", () => {
 			}),
 		})]);
 	});
+	it("exposes runtime Muse image resolution objects as selectable image sizes for one-click workflows", async () => {
+		mocks.listModelCatalogModels.mockResolvedValue([]);
+		mocks.listMuseModels.mockResolvedValue([{
+			modelName: "muse-image-2.0",
+			requestModelKey: "muse-image-2.0",
+			routingAliases: [],
+			displayLabel: "muse-image-2.0",
+			kind: "image",
+			enabled: true,
+			runtimeEndpoints: ["image-generation"],
+			pricing: { cost: 1, enabled: true, specCosts: [] },
+			meta: {
+				imageOptions: {
+					defaultAspectRatio: "1:1",
+					aspectRatioOptions: ["1:1", "16:9"],
+					imageSizeOptions: [],
+					resolutionOptions: [{ value: "1K", label: "原图直出" }],
+				},
+			},
+		}]);
+
+		const result = await loadPublicChatEnabledModelCatalogSummary(
+			{ env: {} } as unknown as AppContext,
+			"user-1",
+		);
+
+		expect(result.error).toBeNull();
+		expect(result.summary?.imageModels[0]?.imageOptions).toMatchObject({
+			aspectRatioOptions: ["1:1", "16:9"],
+			imageSizeOptions: [{ value: "1K", label: "1K", priceLabel: null }],
+			resolutionOptions: ["1K"],
+		});
+	});
 });

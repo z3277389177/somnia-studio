@@ -56,6 +56,7 @@ import {
 import { AccountRewardsView } from './AccountRewardsView'
 import { AccountCreditsView } from './AccountCreditsView'
 import { McpIntegrationView } from './McpIntegrationView'
+import { requestPricing } from '../accountCenterBridge'
 import './account-center.css'
 
 export type AccountCenterTabKey = 'profile' | 'rewards' | 'works' | 'likes' | 'messages' | 'credits' | 'orders' | 'mcp' | 'devices' | 'accounts'
@@ -67,7 +68,7 @@ const TABS: Array<{ key: AccountCenterTabKey; label: string; icon: typeof IconUs
   { key: 'likes', label: '我的点赞', icon: IconHeart },
   { key: 'messages', label: '站内消息', icon: IconBell },
   { key: 'credits', label: '积分账单', icon: IconCoins },
-  { key: 'orders', label: '充值与订单', icon: IconShoppingBag },
+  { key: 'orders', label: '我的订单', icon: IconShoppingBag },
   { key: 'mcp', label: 'MCP（作为远程工具）', icon: IconPlugConnected },
   { key: 'devices', label: '登录设备', icon: IconDevices },
   { key: 'accounts', label: '切换账号', icon: IconSwitchHorizontal },
@@ -570,6 +571,7 @@ export default function AccountCenterDialog({
   initialTab,
   onOverviewChange,
   onAddAccount,
+  onOpenPricing,
 }: {
   opened: boolean
   onClose: () => void
@@ -577,6 +579,7 @@ export default function AccountCenterDialog({
   initialTab: AccountCenterTabKey
   onOverviewChange: (overview: AccountOverview) => void
   onAddAccount: () => void
+  onOpenPricing?: () => void
 }): JSX.Element {
   const auth = useAuth()
   const [tab, setTab] = React.useState<AccountCenterTabKey>(initialTab)
@@ -584,6 +587,11 @@ export default function AccountCenterDialog({
   const overviewRef = React.useRef<AccountOverview | null>(initialOverview)
   overviewRef.current = overview
   React.useEffect(() => { if (initialOverview) setOverview(initialOverview) }, [initialOverview])
+  const openPricingFromCenter = React.useCallback(() => {
+    onClose()
+    if (onOpenPricing) onOpenPricing()
+    else requestPricing()
+  }, [onClose, onOpenPricing])
   const refreshOverview = React.useCallback(async () => {
     try { const data = await getAccountOverview(); setOverview(data); onOverviewChange(data) }
     catch (reason: unknown) { toast(reason instanceof Error ? reason.message : '刷新账户信息失败', 'error') }
@@ -643,8 +651,8 @@ export default function AccountCenterDialog({
               ) : null}
               {tab === 'likes' ? <LikesGrid /> : null}
               {tab === 'messages' ? <MessagesView onUnreadChange={updateUnreadCount} /> : null}
-              {tab === 'credits' ? <AccountCreditsView onRecharge={() => setTab('orders')} /> : null}
-              {tab === 'orders' ? <BillingOrdersView onBalanceChanged={() => void refreshOverview()} /> : null}
+              {tab === 'credits' ? <AccountCreditsView onOpenPricing={openPricingFromCenter} /> : null}
+              {tab === 'orders' ? <BillingOrdersView onBalanceChanged={() => void refreshOverview()} onGoPricing={openPricingFromCenter} /> : null}
               {tab === 'mcp' ? <McpIntegrationView /> : null}
               {tab === 'devices' ? <DevicesView onCurrentRevoked={finishLogout} /> : null}
               {tab === 'accounts' ? <AccountsView onAddAccount={onAddAccount} /> : null}

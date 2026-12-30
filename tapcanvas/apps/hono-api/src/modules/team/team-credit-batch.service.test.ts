@@ -424,4 +424,98 @@ describe("credit batch reservation and settlement", () => {
 		expect(harness.ledgers.filter((ledger) => ledger.entry_type === "release")).toHaveLength(1);
 		expect(harness.ledgers.find((ledger) => ledger.entry_type === "release")?.amount).toBe(100);
 	});
+
+	it("releases a reservation only once when abort/finalize callbacks repeat", async () => {
+		const harness = createCreditHarness({
+			nowIso: "2026-07-23T00:00:00.000Z",
+			temporaryExpiresAt: "2026-07-24T00:00:00.000Z",
+		});
+		await reserveTeamCreditBatches(harness.db, {
+			teamId: "team-1",
+			amount: 100,
+			taskId: "task-repeat-release",
+			taskKind: "agents_chat",
+			actorUserId: "user-1",
+			nowIso: "2026-07-23T01:00:00.000Z",
+		});
+		const first = await releaseReservedTeamCreditBatches(harness.db, {
+			teamId: "team-1",
+			amount: 100,
+			taskId: "task-repeat-release",
+			taskKind: "agents_chat",
+			actorUserId: "user-1",
+			nowIso: "2026-07-23T02:00:00.000Z",
+		});
+		const second = await releaseReservedTeamCreditBatches(harness.db, {
+			teamId: "team-1",
+			amount: 100,
+			taskId: "task-repeat-release",
+			taskKind: "agents_chat",
+			actorUserId: "user-1",
+			nowIso: "2026-07-23T03:00:00.000Z",
+		});
+
+		expect(first).toBe(true);
+		expect(second).toBe(false);
+		expect(harness.team).toMatchObject({ credits: 200, credits_frozen: 0 });
+		expect(harness.ledgers.filter((ledger) => ledger.entry_type === "release")).toHaveLength(1);
+		expect(harness.ledgers.find((ledger) => ledger.entry_type === "release")?.amount).toBe(100);
+	});
+
+	it("never deducts or refunds twice when settlement callbacks repeat", async () => {
+		const harness = createCreditHarness({
+			nowIso: "2026-07-23T00:00:00.000Z",
+			temporaryExpiresAt: "2026-07-24T00:00:00.000Z",
+		});
+		await reserveTeamCreditBatches(harness.db, {
+			teamId: "team-1",
+			amount: 100,
+			taskId: "task-repeat-settle",
+			taskKind: "agents_chat",
+			actorUserId: "user-1",
+			nowIso: "2026-07-23T01:00:00.000Z",
+		});
+		const firstDeduct = await deductReservedTeamCreditBatches(harness.db, {
+			teamId: "team-1",
+			amount: 3,
+			taskId: "task-repeat-settle",
+			taskKind: "agents_chat",
+			actorUserId: "user-1",
+			nowIso: "2026-07-23T02:00:00.000Z",
+		});
+		const secondDeduct = await deductReservedTeamCreditBatches(harness.db, {
+			teamId: "team-1",
+			amount: 3,
+			taskId: "task-repeat-settle",
+			taskKind: "agents_chat",
+			actorUserId: "user-1",
+			nowIso: "2026-07-23T02:01:00.000Z",
+		});
+		const leftoverRelease = await releaseReservedTeamCreditBatches(harness.db, {
+			teamId: "team-1",
+			amount: 97,
+			taskId: "task-repeat-settle",
+			taskKind: "agents_chat",
+			actorUserId: "user-1",
+			nowIso: "2026-07-23T02:02:00.000Z",
+		});
+		const repeatRelease = await releaseReservedTeamCreditBatches(harness.db, {
+			teamId: "team-1",
+			amount: 97,
+			taskId: "task-repeat-settle",
+			taskKind: "agents_chat",
+			actorUserId: "user-1",
+			nowIso: "2026-07-23T02:03:00.000Z",
+		});
+
+		expect(firstDeduct).toBe(true);
+		expect(secondDeduct).toBe(false);
+		expect(leftoverRelease).toBe(true);
+		expect(repeatRelease).toBe(false);
+		expect(harness.team).toMatchObject({ credits: 197, credits_frozen: 0 });
+		expect(harness.ledgers.filter((ledger) => ledger.entry_type === "deduct")).toHaveLength(1);
+		expect(harness.ledgers.find((ledger) => ledger.entry_type === "deduct")?.amount).toBe(3);
+		expect(harness.ledgers.filter((ledger) => ledger.entry_type === "release")).toHaveLength(1);
+		expect(harness.ledgers.find((ledger) => ledger.entry_type === "release")?.amount).toBe(97);
+	});
 });

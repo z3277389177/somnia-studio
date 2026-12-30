@@ -1,12 +1,69 @@
 import React from 'react'
+import ReactMarkdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
+import type { Components } from 'react-markdown'
 import { ActionIcon, Box, Center, Divider, Group, ScrollArea, Stack, Text, Tooltip } from '@mantine/core'
 import { IconCopy, IconMessages } from '@tabler/icons-react'
 import type { PublicConversationMessageDto, PublicConversationSessionDto } from '../api/server'
 import { ManagedImage } from '../domain/resource-runtime/components/ManagedImage'
+import { markdownNodeHasImage } from './chat/markdownNesting'
 import { toast } from './toast'
 
 type PublicConversationPanelProps = {
   sessions: PublicConversationSessionDto[]
+}
+
+const SHARE_REMARK_PLUGINS = [remarkGfm]
+
+const SHARE_MARKDOWN_COMPONENTS: Components = {
+  p: ({ node, ...props }) => (
+    markdownNodeHasImage(node)
+      ? <div className="tc-ai-chat-markdown__paragraph" {...(props as Record<string, unknown>)} />
+      : <p className="tc-ai-chat-markdown__paragraph" {...props} />
+  ),
+  a: ({ node: _node, ...props }) => (
+    <a className="tc-ai-chat-markdown__link" target="_blank" rel="noopener noreferrer" {...props} />
+  ),
+  ul: ({ node: _node, className, ...props }) => (
+    <ul className={`tc-ai-chat-markdown__list tc-ai-chat-markdown__list--unordered${className ? ` ${className}` : ''}`} {...props} />
+  ),
+  ol: ({ node: _node, className, ...props }) => (
+    <ol className={`tc-ai-chat-markdown__list tc-ai-chat-markdown__list--ordered${className ? ` ${className}` : ''}`} {...props} />
+  ),
+  li: ({ node: _node, className, ...props }) => (
+    <li className={`tc-ai-chat-markdown__list-item${className ? ` ${className}` : ''}`} {...props} />
+  ),
+  blockquote: ({ node: _node, ...props }) => <blockquote className="tc-ai-chat-markdown__blockquote" {...props} />,
+  h1: ({ node: _node, ...props }) => <h1 className="tc-ai-chat-markdown__heading tc-ai-chat-markdown__heading--h1" {...props} />,
+  h2: ({ node: _node, ...props }) => <h2 className="tc-ai-chat-markdown__heading tc-ai-chat-markdown__heading--h2" {...props} />,
+  h3: ({ node: _node, ...props }) => <h3 className="tc-ai-chat-markdown__heading tc-ai-chat-markdown__heading--h3" {...props} />,
+  h4: ({ node: _node, ...props }) => <h4 className="tc-ai-chat-markdown__heading tc-ai-chat-markdown__heading--h4" {...props} />,
+  code: ({ node: _node, className, children, ...props }) => {
+    const isBlock = String(className || '').includes('language-')
+    return (
+      <code
+        className={`tc-ai-chat-markdown__code ${isBlock ? 'tc-ai-chat-markdown__code--block' : 'tc-ai-chat-markdown__code--inline'} ${className || ''}`.trim()}
+        {...props}
+      >
+        {children}
+      </code>
+    )
+  },
+  pre: ({ node: _node, ...props }) => <pre className="tc-ai-chat-markdown__pre" {...props} />,
+  hr: ({ node: _node, ...props }) => <hr className="tc-ai-chat-markdown__divider" {...props} />,
+  table: ({ node: _node, ...props }) => (
+    <div className="tc-ai-chat-markdown__table-scroll">
+      <table className="tc-ai-chat-markdown__table" {...props} />
+    </div>
+  ),
+  thead: ({ node: _node, ...props }) => <thead className="tc-ai-chat-markdown__table-head" {...props} />,
+  tbody: ({ node: _node, ...props }) => <tbody className="tc-ai-chat-markdown__table-body" {...props} />,
+  tr: ({ node: _node, ...props }) => <tr className="tc-ai-chat-markdown__table-row" {...props} />,
+  th: ({ node: _node, ...props }) => <th className="tc-ai-chat-markdown__table-cell tc-ai-chat-markdown__table-cell--head" {...props} />,
+  td: ({ node: _node, ...props }) => <td className="tc-ai-chat-markdown__table-cell tc-ai-chat-markdown__table-cell--body" {...props} />,
+  img: ({ node: _node, src, alt, ...props }) => (
+    <img className="tc-ai-chat-markdown__image" loading="lazy" referrerPolicy="no-referrer" src={src} alt={alt ?? ''} {...props} />
+  ),
 }
 
 async function copyMessage(message: PublicConversationMessageDto): Promise<void> {
@@ -76,9 +133,17 @@ export function PublicConversationPanel({ sessions }: PublicConversationPanelPro
                             ) : null}
                           </Group>
                           {message.content ? (
-                            <Text className="tc-share-conversation__content" size="sm">
-                              {message.content}
-                            </Text>
+                            isUser ? (
+                              <Text className="tc-share-conversation__content" size="sm">
+                                {message.content}
+                              </Text>
+                            ) : (
+                              <div className="tc-share-conversation__content tc-share-conversation__content--markdown tc-ai-chat-markdown">
+                                <ReactMarkdown remarkPlugins={SHARE_REMARK_PLUGINS} components={SHARE_MARKDOWN_COMPONENTS}>
+                                  {message.content}
+                                </ReactMarkdown>
+                              </div>
+                            )
                           ) : null}
                           {message.assets.length > 0 ? (
                             <div className="tc-share-conversation__assets">

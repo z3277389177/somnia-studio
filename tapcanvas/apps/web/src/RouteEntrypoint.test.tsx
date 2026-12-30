@@ -9,6 +9,13 @@ vi.mock('./utils/mediaPlayback', () => ({
 	installPageMediaLifecycle: () => () => undefined,
 }))
 
+vi.mock('./runtime/PricingRuntime', async () => {
+	const ReactModule = await import('react')
+	return {
+		default: () => ReactModule.createElement('div', { className: 'pricing-runtime-probe' }, 'pricing-runtime-ready'),
+	}
+})
+
 vi.mock('./portal/portalRouteModules', async () => {
 	const ReactModule = await import('react')
 	const { useMantineTheme } = await import('@mantine/core')
@@ -57,5 +64,19 @@ describe('RouteEntrypoint', () => {
 		render(React.createElement(RouteEntrypoint))
 
 		expect(await screen.findByText('mantine-context-ready', {}, { timeout: 10_000 })).not.toBeNull()
+	}, 15_000)
+
+	it('lazy-loads the standalone pricing runtime at /pricing', async () => {
+		window.history.replaceState({}, '', '/pricing')
+		render(React.createElement(RouteEntrypoint))
+
+		expect(await screen.findByText('pricing-runtime-ready', {}, { timeout: 10_000 })).not.toBeNull()
+	}, 15_000)
+
+	it('also accepts the trailing slash form of /pricing/', async () => {
+		window.history.replaceState({}, '', '/pricing/')
+		render(React.createElement(RouteEntrypoint))
+
+		expect(await screen.findByText('pricing-runtime-ready', {}, { timeout: 10_000 })).not.toBeNull()
 	}, 15_000)
 })

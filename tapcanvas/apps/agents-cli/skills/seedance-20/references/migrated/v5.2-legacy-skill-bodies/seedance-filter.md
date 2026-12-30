@@ -38,4 +38,4 @@ Rewrite rules:
 
 Return: likely trigger category, safe rewrite, retained intent, removed terms, and retry variant.
 
-Legacy details moved to `references/migrated/seedance-filter-original.md`.
+Legacy details moved to `[ref:migrated/seedance-filter-original]`.

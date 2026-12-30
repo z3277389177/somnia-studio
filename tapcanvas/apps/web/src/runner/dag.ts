@@ -8,11 +8,11 @@ import { resolveUpstreamRefs } from './resolveUpstreamRefs'
 import { collectUpstreamComposeSources, collectUpstreamComposeAudioTracks } from './collectUpstreamComposeSources'
 import { isReferenceOnlyCanvasEdge } from '@tapcanvas/canvas-edge-semantics'
 import { requiresWorkflowMediaRecovery, usesPreparedWorkflowMediaSubmission, isUnsubmittedWorkflowMedia } from './workflowMediaExecutionState'
-import { runPreparedWorkflowMediaNode, usePreparedMediaSubmissionStore } from './preparedWorkflowMediaSubmission'
-import { resumeWorkflowMediaOutput, resumeWorkflowMediaOutputs } from './workflowMediaOutputExecution'
-import { resolveWorkflowMediaOutputSlot } from '../canvas/workflowMediaAttemptProjection'
+import { regenerateSavedImage, runPreparedWorkflowMediaNode, usePreparedMediaSubmissionStore } from './preparedWorkflowMediaSubmission'
+import { MissingWorkflowMediaReceiptError, resumeWorkflowMediaOutput, resumeWorkflowMediaOutputs } from './workflowMediaOutputExecution'
+import { projectWorkflowMediaAttempts, resolveWorkflowMediaOutputSlot } from '../canvas/workflowMediaAttemptProjection'
 import { createManualMediaDerivative } from './manualMediaDerivative'
-import { getWorkflowExecution, listWorkflowNodeRuns, type WorkflowNodeRunDto } from '../api/server'
+import { getWorkflowExecution, listWorkflowNodeRuns, uploadServerAssetFile, type WorkflowNodeRunDto } from '../api/server'
 import { pickPrimaryImageFromNode } from '../canvas/nodes/taskNode/upstreamReferences'
 
 type Getter = () => any
@@ -37,6 +37,7 @@ function hasSettledTargetClipRuns(runs: readonly WorkflowNodeRunDto[], imageNode
     const outerNodeId = outerRuntimeNodeId.split('::item::', 1)[0]
     const outerRun = runs.find((run) => run.nodeId === outerNodeId)
     const output = asRecord(outerRun?.outputRefs)
+    if (output?.executionMode === 'once') return outerRun?.status === 'success' || outerRun?.status === 'failed'
     if (!output || !Array.isArray(output.itemRuns)) return false
     return output.itemRuns.some((item) => asRecord(item)?.runtimeNodeId === outerRuntimeNodeId
       && (asRecord(item)?.status === 'success' || asRecord(item)?.status === 'failed'))
@@ -46,7 +47,7 @@ function hasSettledTargetClipRuns(runs: readonly WorkflowNodeRunDto[], imageNode
 async function waitForWorkflowRecovery(
   executionId: string,
   ready: (runs: readonly WorkflowNodeRunDto[]) => boolean,
-  assertCurrentScope: () => void,
+  assertCurrentScope: Getter,
 ): Promise<void> {
   const { applyWorkflowNodeRuns } = await import('../canvas/workflowExecutionProjection')
   const deadline = Date.now() + MAX_WORKFLOW_RECOVERY_WAIT_MS
@@ -58,7 +59,15 @@ async function waitForWorkflowRecovery(
     assertCurrentScope()
     applyWorkflowNodeRuns(executionId, runs, execution.status, execution.executionFamilyId)
     if (ready(runs)) return
-    if (execution.status === 'success' || execution.status === 'failed' || execution.status === 'canceled') return
+    if (execution.status === 'success' || execution.status === 'failed' || execution.status === 'canceled') {
+      const provenance = assertCurrentScope().graphProvenanceKey
+      if (typeof provenance === 'string' && provenance.startsWith('chapter:')) {
+        const { syncChapterMediaAttempts } = await import('./syncChapterMediaAttempts')
+        await syncChapterMediaAttempts(provenance.slice('chapter:'.length), executionId, execution.executionFamilyId ?? undefined)
+        assertCurrentScope()
+      }
+      return
+    }
     if (Date.now() >= deadline) throw new WorkflowMediaRecoveryPendingError(executionId, execution.status)
     await new Promise<void>((resolve) => setTimeout(resolve, 1_500))
   }
@@ -110,7 +119,13 @@ function readExplicitVideoImageDependencyIds(node: { data?: Record<string, unkno
 function readNodeRemoteImageUrl(node: Node): string {
   const data = asRecord(node.data)
   const status = typeof data?.status === 'string' ? data.status.toLowerCase() : ''
-  if (status && !['success', 'succeeded', 'completed', 'done'].includes(status)) return ''
+  if (status && !['success', 'succeeded', 'completed', 'done'].includes(status)) {
+    // 新版本失败时只复用投影中有独立成功回执的旧图，不能信任失败节点残留的 URL。
+    const attempts = data?.workflowOutputAttempts
+    if (!['error', 'failed'].includes(status) || !Array.isArray(attempts)) return ''
+    const url = readRemoteAssetUrl(data?.imageUrl)
+    return attempts.some(attempt => attempt.status === 'success' && attempt.assetUrls?.includes(url)) ? url : ''
+  }
   const results = Array.isArray(data?.imageResults) ? data.imageResults : []
   const cells = Array.isArray(data?.storyboardEditorCells) ? data.storyboardEditorCells : []
   return [
@@ -206,7 +221,11 @@ export function buildVideoUpstreamRefPatch(
     const existing = Array.isArray(d.referenceImages)
       ? d.referenceImages.filter((url): url is string => Boolean(readRemoteAssetUrl(url)))
       : []
-    if (referenceUrls.length > 0) patch.referenceImages = Array.from(new Set([...existing, ...referenceUrls]))
+    if (referenceUrls.length > 0) {
+      // 预排片段的引用顺序由节点句柄决定，旧的 URL 快照不能与新版本叠加。
+      patch.referenceImages = Array.from(new Set(d.workflowPreparedOnly && d.workflowVideoInputMode === 'reference_to_video'
+        ? referenceUrls : [...existing, ...referenceUrls]))
+    }
     if (d.lastFrameFromNodeId && !d.lastFrameUrl) {
       const url = imageUrls.get(String(d.lastFrameFromNodeId))
       if (url) patch.lastFrameUrl = url
@@ -220,7 +239,7 @@ export function buildVideoUpstreamRefPatch(
  * 仅对带 firstFrameFromNodeId 或 sourcePrevVideoNodeId 的 video 节点生效。
  */
 function injectVideoUpstreamRefsIfNeeded(id: string, get: Getter, set: Setter): void {
-  const nodes = (get().nodes ?? []) as Node[]
+  const { nodes } = projectWorkflowMediaAttempts(get().nodes, get().edges)
   const node = nodes.find((n) => n.id === id)
   if (!node) return
   const patch = buildVideoUpstreamRefPatch(
@@ -320,7 +339,7 @@ function hasCycle(g: Graph): boolean {
  * videoCompose 节点的浏览器本地拼接执行器。
  *
  * 收集上游视频 → 调用 composeVideosToBlob（动态 import，避免 av-cliper 在非浏览器测试环境加载）
- * → 以 URL.createObjectURL(blob) 回写节点，与 TaskNode.tsx handleComposeDone 保持一致。
+ * → 上传真实成片后将持久化地址写回节点。
  */
 async function runVideoComposeLocal(id: string, get: Getter, set: Setter): Promise<void> {
   const state = get()
@@ -332,7 +351,7 @@ async function runVideoComposeLocal(id: string, get: Getter, set: Setter): Promi
   // 标记为 running
   set((s: any) => ({
     nodes: (s.nodes as Node[]).map((n: Node) =>
-      n.id === id ? ({ ...n, data: { ...n.data, status: 'running', progress: 0 } } as Node) : n,
+      n.id === id ? ({ ...n, data: { ...n.data, status: 'running', progress: 0, lastError: undefined } } as Node) : n,
     ),
   }))
 
@@ -357,33 +376,18 @@ async function runVideoComposeLocal(id: string, get: Getter, set: Setter): Promi
         })),
     })
 
-    // 回写结果——与 TaskNode.tsx handleComposeDone (line 6808) 保持一致：
-    //   URL.createObjectURL(blob) 生成浏览器内存 blob URL（仅当前会话有效，无需上传）
-    const blobUrl = URL.createObjectURL(blob)
-
-    // 读取最新 node data（拼接耗时较长，state 可能已刷新）
-    const freshNode = (get().nodes as Node[]).find((n) => n.id === id)
-    const existingResults: any[] = Array.isArray((freshNode?.data as any)?.videoResults)
-      ? (freshNode!.data as any).videoResults
-      : []
-
-    set((s: any) => ({
-      nodes: (s.nodes as Node[]).map((n: Node) =>
-        n.id === id
-          ? ({
-              ...n,
-              data: {
-                ...n.data,
-                videoUrl: blobUrl,
-                videoResults: [...existingResults, { url: blobUrl, title: '合成视频' }],
-                videoPrimaryIndex: existingResults.length,
-                status: 'success',
-                progress: 100,
-              },
-            } as Node)
-          : n,
-      ),
-    }))
+    const { useUIStore } = await import('../ui/uiStore')
+    const { buildPersistedComposePatch } = await import('../canvas/nodes/taskNode/components/composeWriteback')
+    const projectId = useUIStore.getState().currentProject?.id
+    const fresh = (get().nodes as Node[]).find(node => node.id === id)
+    if (!fresh) throw new Error('成片节点已移除')
+    const file = new File([blob], `compose-${Date.now()}.mp4`, { type: 'video/mp4' })
+    const asset = await uploadServerAssetFile(file, '最终成片', { projectId, taskKind: 'composeVideo' })
+    const durableUrl = readRemoteAssetUrl(asRecord(asset.data)?.url)
+    if (!durableUrl) throw new Error('成片已生成，但未取得持久化地址')
+    const current = (get().nodes as Node[]).find(node => node.id === id)
+    if (!current) throw new Error('成片节点已移除')
+    get().updateNodeData(id, buildPersistedComposePatch(current.data.videoResults, durableUrl))
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err)
     set((s: any) => ({
@@ -595,7 +599,9 @@ export function collectDagRunPlan(
   options?: { force?: boolean },
 ): DagRunPlan {
   const force = options?.force === true
-  const fullGraph = buildGraph(allNodes, allEdges)
+  // 依赖连线指向逻辑卡，已完成的重试可能在单独的尝试节点上。
+  const visible = projectWorkflowMediaAttempts(allNodes, allEdges)
+  const fullGraph = buildGraph(visible.nodes, visible.edges)
   const requiredNodeIds = new Set<string>()
   const skippedNodeIds = new Set<string>()
   const queue: string[] = [targetId]
@@ -632,6 +638,52 @@ export function collectDagRunPlan(
   return { requiredNodeIds, skippedNodeIds }
 }
 
+async function regenerateChapterImage(nodes: Node[], id: string, get: Getter) {
+  const attempt = resolveWorkflowMediaOutputSlot(nodes, id)?.activeAttempt
+  if (!attempt?.taskId || !attempt.executionId || attempt.kind === 'video'
+    || !['success', 'succeeded', 'error', 'failed'].includes(attempt.status)) {
+    throw new Error('图片缺少已结束的任务记录，请刷新画布确认结果')
+  }
+  const provenance = get().graphProvenanceKey
+  if (!provenance?.startsWith('chapter:')) throw new Error('请在原章节画布中重新生成图片')
+  const chapterId = provenance.slice('chapter:'.length)
+  const executionId = attempt.executionId
+  const { syncChapterMediaAttempts } = await import('./syncChapterMediaAttempts')
+  const current = resolveWorkflowMediaOutputSlot(get().nodes, id)?.activeAttempt
+  if (current?.canvasNodeId !== attempt.canvasNodeId || current.taskId !== attempt.taskId || current.status !== attempt.status) {
+    throw new Error('图片版本已更新，请查看最新结果')
+  }
+  await regenerateSavedImage(attempt.canvasNodeId, attempt.taskId, get, async () => {
+    await syncChapterMediaAttempts(chapterId, executionId)
+  })
+}
+
+/** 仅在恢复请求尚未派发且无法定位原回执时，逐个生成绑定原任务的新版本。 */
+async function resumeImageBatch(ids: readonly string[], get: Getter, signal?: AbortSignal) {
+  const nodes = get().nodes as Node[]
+  try {
+    return await resumeWorkflowMediaOutputs(nodes, ids, { exactMediaRetriesOnly: true })
+  } catch (error) {
+    if (!(error instanceof MissingWorkflowMediaReceiptError) || !get().graphProvenanceKey?.startsWith('chapter:')) throw error
+    for (const id of ids) {
+      signal?.throwIfAborted()
+      await regenerateChapterImage(nodes, id, get)
+    }
+    return null
+  }
+}
+
+export async function recoverWorkflowImageBatch(ids: readonly string[], get: Getter, signal?: AbortSignal): Promise<void> {
+  const execution = await resumeImageBatch(ids, get, signal)
+  if (!execution) return
+  const ready = () => ids.every(id => {
+    const attempt = resolveWorkflowMediaOutputSlot(get().nodes, id)?.activeAttempt
+    return attempt?.executionId === execution.id && attempt.status === 'success' && attempt.assetUrls.length > 0
+  })
+  await waitForWorkflowRecovery(execution.id, ready, get)
+  if (!ready()) throw new Error('部分图片尚未取得生成结果，请检查对应素材的状态。')
+}
+
 async function executeNodeDagToTarget(
   targetId: string,
   get: Getter,
@@ -647,26 +699,25 @@ async function executeNodeDagToTarget(
   const targetCoreType = getTaskNodeCoreType(String(asRecord(targetNode.data)?.kind ?? ''))
   if (targetCoreType === 'video') {
     const { requiredNodeIds } = collectDagRunPlan(targetId, allNodes, allEdges, { force: options?.force })
-    const failedUpstreamImages = allNodes.filter((node) => node.id !== targetId
+    const failedUpstreamImages = projectWorkflowMediaAttempts(allNodes, allEdges).nodes.filter((node) => node.id !== targetId
       && requiredNodeIds.has(node.id)
       && getTaskNodeCoreType(String(asRecord(node.data)?.kind ?? '')) === 'image'
       && requiresWorkflowMediaRecovery(node)
       && !hasExecutableNodeAsset(node))
     if (failedUpstreamImages.length > 0) {
-      const execution = await resumeWorkflowMediaOutputs(allNodes, failedUpstreamImages.map((node) => node.id),
-        { exactMediaRetriesOnly: true })
-      await waitForWorkflowRecovery(execution.id, (runs) => hasSettledTargetClipRuns(runs, failedUpstreamImages)
+      const execution = await resumeImageBatch(failedUpstreamImages.map(node => node.id), get)
+      if (execution) await waitForWorkflowRecovery(execution.id, (runs) => hasSettledTargetClipRuns(runs, failedUpstreamImages)
         && failedUpstreamImages.every((node) => hasExecutableNodeAsset(
-          (get().nodes as Node[]).find((current) => current.id === node.id),
+          resolveWorkflowMediaOutputSlot(get().nodes, node.id)?.node,
         )), get)
       const missing = failedUpstreamImages.filter((node) => !hasExecutableNodeAsset(
-        (get().nodes as Node[]).find((current) => current.id === node.id),
+        resolveWorkflowMediaOutputSlot(get().nodes, node.id)?.node,
       ))
       if (missing.length > 0) {
-        throw new Error(`上游工作流恢复 ${execution.id} 已结束，但图片节点仍缺少真实 URL：${missing.map((node) => node.id).join('、')}`)
+        throw new Error('部分参考图尚未生成，请先在角色与场景中检查素材。')
       }
       const currentSlot = resolveWorkflowMediaOutputSlot(get().nodes as Node[], targetId)
-      if (currentSlot?.activeAttempt.executionId === execution.id
+      if (execution && currentSlot?.activeAttempt.executionId === execution.id
         && currentSlot.activeAttempt.status === 'success' && currentSlot.activeAttempt.assetUrls.length > 0) return
       return executeNodeDagToTarget(targetId, get, set, options)
     }
@@ -682,7 +733,17 @@ async function executeNodeDagToTarget(
       }))
       return executeNodeDagToTarget(derivative.node.id, get, set, options)
     }
-    const execution = await resumeWorkflowMediaOutput(allNodes, source.id)
+    const chapterImage = targetCoreType === 'image' && state.graphProvenanceKey?.startsWith('chapter:')
+    if (chapterImage && slot?.activeAttempt.status === 'success' && slot.activeAttempt.assetUrls.length) {
+      return regenerateChapterImage(allNodes, source.id, get)
+    }
+    let execution
+    try {
+      execution = await resumeWorkflowMediaOutput(allNodes, source.id)
+    } catch (error) {
+      if (chapterImage && error instanceof MissingWorkflowMediaReceiptError) return regenerateChapterImage(allNodes, source.id, get)
+      throw error
+    }
     await waitForWorkflowRecovery(execution.id, () => {
       const current = resolveWorkflowMediaOutputSlot(get().nodes as Node[], source.id)
       return current?.activeAttempt.executionId === execution.id
@@ -692,7 +753,7 @@ async function executeNodeDagToTarget(
     if (completedSlot?.activeAttempt.executionId !== execution.id
       || completedSlot.activeAttempt.status !== 'success'
       || completedSlot.activeAttempt.assetUrls.length === 0) {
-      throw new Error(`工作流媒体恢复 ${execution.id} 已结束，但目标媒体没有真实资产 URL。`)
+      throw new Error('素材恢复已结束，暂未取得可用结果，请查看最新生成记录。')
     }
     return
   }

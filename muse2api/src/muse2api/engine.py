@@ -37,7 +37,7 @@ import unicodedata
 
 from muse2api.cdp import CDP, http_json
 from muse2api.noise_client import NOISE_AVAILABLE, NoiseClient, NoiseFallbackError
-from muse2api.proxy import HTTPProxyRelay, request_proxy_context
+from muse2api.proxy import HTTPProxyRelay, request_proxy_context, resolve_effective_proxy
 
 log = logging.getLogger("muse2api")
 
@@ -1993,11 +1993,9 @@ class MuseEngine:
             log.warning("Failed to save rotated cookies for %s: %s", account_id, e)
 
     def ensure_page(self, cookies: dict, expires: dict | None = None, account_id: str | None = None):
-        resolver = getattr(self, "proxy_resolver", None)
         local = self._ensure_local()
         # A lease snapshots routing; a concurrent config edit must never change its exit.
-        proxy = copy.deepcopy(local.proxy_snapshot if hasattr(local, "proxy_snapshot")
-                              else resolver(account_id) if resolver and account_id else None)
+        proxy = copy.deepcopy(local.proxy_snapshot) if hasattr(local, "proxy_snapshot") else self._resolve_proxy(account_id)
         if (self.page is not None
                 and getattr(self._ensure_local(), "proxy_config", None) == proxy
                 and (account_id is None or getattr(self, "current_acc_id", None) == account_id)):
@@ -3214,10 +3212,10 @@ class MuseEngine:
     def _resolve_proxy(self, account_id: str | None) -> dict | None:
         resolver = getattr(self, "proxy_resolver", None)
         local = self._ensure_local()
-        return copy.deepcopy(
-            local.proxy_snapshot if hasattr(local, "proxy_snapshot")
-            else resolver(account_id) if resolver and account_id else None
-        )
+        if hasattr(local, "proxy_snapshot"):
+            return copy.deepcopy(local.proxy_snapshot)
+        raw = resolver(account_id) if resolver and account_id else None
+        return resolve_effective_proxy(raw)[0]
 
     def _noise_runtime_ready(self) -> bool:
         if NOISE_AVAILABLE:

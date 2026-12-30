@@ -203,8 +203,7 @@
 }
 
 .prompt-library-page__scope-button,
-.prompt-library-page__more-button,
-.prompt-detail-page__copy {
+.prompt-library-page__more-button {
   border: 0;
   background: transparent;
   color: #8e8e93;
@@ -1078,68 +1077,15 @@
   backdrop-filter: blur(10px);
 }
 
-.prompt-detail-page__prompt-section {
-  margin-top: 28px;
-  padding: 22px 0 0;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.prompt-detail-page__section-heading {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.prompt-detail-page__section-title-group,
 .prompt-detail-page__source-copy {
   min-width: 0;
 }
 
-.prompt-detail-page__section-kicker {
-  display: block;
-  margin-bottom: 3px;
-  color: #66666b;
-  font-size: 9px;
-  font-weight: 750;
-  letter-spacing: 0.14em;
-}
-
-.prompt-detail-page__section-title,
 .prompt-detail-page__share-title {
   margin: 0;
   color: #efeff0;
   font-size: 16px;
   font-weight: 680;
-}
-
-.prompt-detail-page__copy {
-  height: 32px;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 10px;
-  border-radius: 8px;
-  background: #202022;
-  color: #cfcfd2;
-  font-size: 11px;
-}
-
-.prompt-detail-page__copy:hover {
-  background: #29292b;
-  color: #fff;
-}
-
-.prompt-detail-page__copy-icon {
-  display: block;
-}
-
-.prompt-detail-page__prompt-text {
-  margin: 16px 0 0;
-  color: #c1c1c5;
-  font-size: 14px;
-  line-height: 1.82;
-  white-space: pre-wrap;
 }
 
 .prompt-detail-page__aside {
@@ -1302,123 +1248,6 @@
 .prompt-detail-page__metric-button.is-liked .prompt-detail-page__metric-label,
 .prompt-detail-page__metric-button.is-liked .prompt-detail-page__metric-icon {
   color: #ff7c9a;
-}
-
-.prompt-detail-page__comments {
-  padding: 15px;
-  border: 1px solid rgba(255, 255, 255, 0.085);
-  border-radius: 13px;
-  background: #121213;
-}
-
-.prompt-detail-page__comments-header {
-  display: flex;
-  align-items: baseline;
-  gap: 7px;
-}
-
-.prompt-detail-page__comments-title {
-  margin: 0;
-  font-size: 16px;
-}
-
-.prompt-detail-page__comments-count {
-  color: #747479;
-  font-size: 12px;
-}
-
-.prompt-detail-page__comment-form {
-  margin-top: 12px;
-}
-
-.prompt-detail-page__comment-input {
-  width: 100%;
-  box-sizing: border-box;
-  resize: vertical;
-  padding: 9px 10px;
-  border: 1px solid rgba(255, 255, 255, 0.11);
-  border-radius: 8px;
-  background: #1b1b1d;
-  color: #eeeeef;
-  font: inherit;
-  font-size: 12px;
-}
-
-.prompt-detail-page__comment-input:focus {
-  border-color: rgba(255, 255, 255, 0.32);
-  outline: none;
-}
-
-.prompt-detail-page__comment-submit {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  margin-top: 7px;
-  padding: 7px 10px;
-  border: 0;
-  border-radius: 7px;
-  background: #2b2b2e;
-  color: #ededee;
-  font-size: 11px;
-  cursor: pointer;
-}
-
-.prompt-detail-page__comment-submit:disabled {
-  cursor: not-allowed;
-  opacity: 0.45;
-}
-
-.prompt-detail-page__comment-list {
-  display: grid;
-  gap: 11px;
-  margin-top: 16px;
-}
-
-.prompt-detail-page__comments-empty {
-  margin: 0;
-  color: #747479;
-  font-size: 12px;
-}
-
-.prompt-detail-page__comment {
-  padding-top: 10px;
-  border-top: 1px solid rgba(255, 255, 255, 0.07);
-}
-
-.prompt-detail-page__comment-meta {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  color: #9a9a9f;
-  font-size: 11px;
-}
-
-.prompt-detail-page__comment-meta strong {
-  color: #e4e4e6;
-}
-
-.prompt-detail-page__comment-meta time {
-  color: #67676c;
-}
-
-.prompt-detail-page__comment-meta button {
-  display: inline-grid;
-  place-items: center;
-  margin-left: auto;
-  padding: 2px;
-  border: 0;
-  background: transparent;
-  color: #77777c;
-  cursor: pointer;
-}
-
-.prompt-detail-page__comment p {
-  margin: 5px 0 0;
-  color: #c7c7ca;
-  font-size: 12px;
-  line-height: 1.55;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 
 .prompt-detail-page__metric-label {

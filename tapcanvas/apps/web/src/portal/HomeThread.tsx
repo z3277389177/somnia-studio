@@ -14,9 +14,10 @@ import {
 import { SomniaBrandMark } from '../ui/brand/SomniaBrandMark'
 import { toast } from '../ui/toast'
 import { HomeMedia } from './HomeMedia'
+import { HomeMarkdown } from './HomeMarkdown'
 import type { HomeTurn } from './homeConversation'
 import { formatWaitSeconds } from './homeGenerationQueue'
-import { requestAccountCenter } from './accountCenterBridge'
+import { requestPricing } from './accountCenterBridge'
 
 function AssistantHead(): JSX.Element {
   return (
@@ -116,7 +117,7 @@ function AssistantMessage({ turn, busy, onRetry, onEdit, onQuote, onOpenInCanvas
       <div className="somnia-assistant">
         <AssistantHead />
         {streaming ? (
-          <div className="somnia-assistant__content"><span>{assistant.content}</span></div>
+          <div className="somnia-assistant__content"><HomeMarkdown content={assistant.content} /></div>
         ) : null}
         <div className="somnia-assistant__pending" role="status">
           {!streaming ? <span className="somnia-dots" aria-hidden="true"><i /><i /><i /></span> : null}
@@ -154,7 +155,9 @@ function AssistantMessage({ turn, busy, onRetry, onEdit, onQuote, onOpenInCanvas
       {assistant.content ? (
         <div className="somnia-assistant__content">
           {failed ? <IconAlertCircle className="somnia-assistant__alert" size={16} stroke={1.9} aria-hidden="true" /> : null}
-          <span>{assistant.content}</span>
+          {failed
+            ? <span className="somnia-assistant__plain">{assistant.content}</span>
+            : <HomeMarkdown content={assistant.content} />}
         </div>
       ) : null}
       <HomeMedia assets={assistant.assets} />
@@ -192,7 +195,7 @@ function AssistantMessage({ turn, busy, onRetry, onEdit, onQuote, onOpenInCanvas
           </button>
         ) : null}
         {insufficientBalance ? (
-          <button className="somnia-action somnia-action--primary" type="button" disabled={busy} onClick={() => requestAccountCenter('orders')}>
+          <button className="somnia-action somnia-action--primary" type="button" disabled={busy} onClick={() => requestPricing()}>
             <IconCoins size={14} stroke={1.9} />去充值
           </button>
         ) : null}

@@ -125,6 +125,7 @@ vi.mock("../../platform/node/agents-bridge-autostart", () => ({
 import {
 	buildStablePublicChatTurnId,
 	handlePublicAgentsChatRoute,
+	hasAssistantOutputStarted,
 	isBillableChatTurn,
 	shouldSettleChatTurn,
 } from "./public-agents-chat";
@@ -222,6 +223,36 @@ async function chat(turn: Turn, options: Readonly<{ env?: WorkerEnv; stream?: bo
 	return { status: response.status, body: await response.text() };
 }
 
+// Harness 流式响应：读到指定 SSE 帧后连续触发两次中断，用来覆盖「已出首字结算」与重复中断幂等。
+async function interruptStreamingHarnessChat(
+	turn: Turn,
+	needle: string,
+): Promise<{ body: string; firstInterrupt: boolean; secondInterrupt: boolean }> {
+	const response = await app.request("/chat", {
+		method: "POST",
+		headers: { "content-type": "application/json" },
+		body: chatBody(turn, true),
+	}, HARNESS_ENV);
+	const reader = response.body?.getReader();
+	if (!reader) throw new Error("missing chat response body");
+	const decoder = new TextDecoder();
+	let body = "";
+	let firstInterrupt = false;
+	let secondInterrupt = false;
+	for (;;) {
+		const { done, value } = await reader.read();
+		if (done) break;
+		body += decoder.decode(value, { stream: true });
+		if (!firstInterrupt && body.includes(needle)) {
+			const key = buildInflightChatTurnKey(USER_ID, turn.sessionKey);
+			firstInterrupt = interruptInflightChatTurn(key, turn.publicTurnId, "chat_turn_user_interrupt");
+			secondInterrupt = interruptInflightChatTurn(key, turn.publicTurnId, "chat_turn_user_interrupt");
+		}
+	}
+	body += decoder.decode();
+	return { body, firstInterrupt, secondInterrupt };
+}
+
 function sseResponse(frames: readonly unknown[]): Response {
 	const encoder = new TextEncoder();
 	const chunks = [...frames.map((frame) => `data: ${JSON.stringify(frame)}\n\n`), "data: [DONE]\n\n"];
@@ -258,6 +289,22 @@ function stubBridgeResponse(payload: Record<string, unknown>, logicalTaskId: str
 	)));
 }
 
+const bridgeContentFrame = (delta: string) =>
+	`event: content\ndata: ${JSON.stringify({ delta })}\n\n`;
+const bridgeBlockDeltaFrame = (textDelta: string) =>
+	`event: block\ndata: ${JSON.stringify({ op: "delta", id: "text-main", textDelta })}\n\n`;
+
+// 返回一条持续打开（不主动 close）的 bridge SSE 流，模拟模型正在生成、等待用户中断。
+function hangingBridgeSse(frames: readonly string[] = []): Response {
+	const encoder = new TextEncoder();
+	const stream = new ReadableStream<Uint8Array>({
+		start(controller) {
+			for (const frame of frames) controller.enqueue(encoder.encode(frame));
+		},
+	});
+	return new Response(stream, { status: 200, headers: { "content-type": "text/event-stream" } });
+}
+
 function expectBilling(outcome: "settled" | "released"): void {
 	expect(settleChatBilling).toHaveBeenCalledTimes(outcome === "settled" ? 1 : 0);
 	expect(releaseChatBilling).toHaveBeenCalledTimes(outcome === "released" ? 1 : 0);
@@ -292,6 +339,30 @@ describe("shouldSettleChatTurn", () => {
 		expect(shouldSettleChatTurn({ billable: false, userInterrupted: true, assistantContentStarted: false })).toBe(false);
 		expect(shouldSettleChatTurn({ billable: false, userInterrupted: true, assistantContentStarted: true })).toBe(true);
 		expect(shouldSettleChatTurn({ billable: true, userInterrupted: false, assistantContentStarted: false })).toBe(true);
+	});
+});
+
+describe("hasAssistantOutputStarted", () => {
+	const event = (name: string, data: unknown) => ({ event: name, data }) as Parameters<typeof hasAssistantOutputStarted>[0];
+
+	it("counts non-empty assistant text and produced results as first token", () => {
+		expect(hasAssistantOutputStarted(event("content", { delta: "你" }))).toBe(true);
+		expect(hasAssistantOutputStarted(event("block", { op: "delta", textDelta: "好" }))).toBe(true);
+		expect(hasAssistantOutputStarted(event("block", { op: "start", block: { type: "text", text: "你好" } }))).toBe(true);
+		expect(hasAssistantOutputStarted(event("block", { op: "set", block: { type: "media", items: [] } }))).toBe(true);
+		expect(hasAssistantOutputStarted(event("item.updated", { delta: "好" }))).toBe(true);
+		expect(hasAssistantOutputStarted(event("artifact-update", { artifact: {} }))).toBe(true);
+		expect(hasAssistantOutputStarted(event("result", { response: {} }))).toBe(true);
+	});
+
+	it("ignores empty deltas and non-output lifecycle events", () => {
+		expect(hasAssistantOutputStarted(event("content", { delta: "" }))).toBe(false);
+		expect(hasAssistantOutputStarted(event("block", { op: "delta", textDelta: "" }))).toBe(false);
+		expect(hasAssistantOutputStarted(event("block", { op: "start", block: { type: "text", text: "" } }))).toBe(false);
+		expect(hasAssistantOutputStarted(event("block", { op: "end", id: "text-main" }))).toBe(false);
+		expect(hasAssistantOutputStarted(event("thinking", { text: "请求已发送" }))).toBe(false);
+		expect(hasAssistantOutputStarted(event("tool", { toolName: "Read", phase: "started" }))).toBe(false);
+		expect(hasAssistantOutputStarted(event("done", { reason: "finished" }))).toBe(false);
 	});
 });
 
@@ -522,6 +593,128 @@ describe("public chat turn billing", () => {
 			await pending;
 
 			expectBilling("settled");
+		});
+
+		describe("Agent Harness 与同步路径", () => {
+			it("流式：首 token 前主动停止 → 全额解冻，重复中断只解冻一次", async () => {
+				const turn = nextTurn();
+				const fetchMock = vi.fn(async () => hangingBridgeSse());
+				vi.stubGlobal("fetch", fetchMock);
+				const pending = chat(turn, { env: HARNESS_ENV });
+				await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+
+				const key = buildInflightChatTurnKey(USER_ID, turn.sessionKey);
+				expect(interruptInflightChatTurn(key, turn.publicTurnId, "chat_turn_user_interrupt")).toBe(true);
+				expect(interruptInflightChatTurn(key, turn.publicTurnId, "chat_turn_user_interrupt")).toBe(false);
+				const result = await pending;
+
+				expect(result.body).toContain("turn_interrupted");
+				expectBilling("released");
+			});
+
+			it("流式：首 token（content 增量）已产出后主动停止 → 正常结算，重复中断只结算一次", async () => {
+				const turn = nextTurn();
+				vi.stubGlobal("fetch", vi.fn(async () => hangingBridgeSse([
+					bridgeContentFrame("这是模型已经输出的首字与后续内容。"),
+				])));
+
+				const result = await interruptStreamingHarnessChat(turn, "event: content");
+
+				expect(result.firstInterrupt).toBe(true);
+				expect(result.secondInterrupt).toBe(false);
+				expect(result.body).toContain("turn_interrupted");
+				expectBilling("settled");
+			});
+
+			it("流式：首 token 来自 content-block 增量时同样结算", async () => {
+				const turn = nextTurn();
+				vi.stubGlobal("fetch", vi.fn(async () => hangingBridgeSse([
+					bridgeBlockDeltaFrame("首字"),
+				])));
+
+				const result = await interruptStreamingHarnessChat(turn, "event: block");
+
+				expect(result.firstInterrupt).toBe(true);
+				expect(result.body).toContain("turn_interrupted");
+				expectBilling("settled");
+			});
+
+			it("流式：系统恢复中断（provider_stream_interrupted）仍按失败解冻", async () => {
+				const turn = nextTurn();
+				vi.stubGlobal("fetch", vi.fn(async () => hangingBridgeSse([
+					bridgeContentFrame("已经输出的内容"),
+				])));
+				const response = await app.request("/chat", {
+					method: "POST",
+					headers: { "content-type": "application/json" },
+					body: chatBody(turn, true),
+				}, HARNESS_ENV);
+				const reader = response.body!.getReader();
+				const decoder = new TextDecoder();
+				let body = "";
+				let interrupted = false;
+				for (;;) {
+					const { done, value } = await reader.read();
+					if (done) break;
+					body += decoder.decode(value, { stream: true });
+					if (!interrupted && body.includes("event: content")) {
+						interrupted = true;
+						interruptInflightChatTurn(
+							buildInflightChatTurnKey(USER_ID, turn.sessionKey),
+							turn.publicTurnId,
+							"provider_stream_interrupted",
+						);
+					}
+				}
+
+				expect(body).toContain("turn_interrupted");
+				expectBilling("released");
+			});
+
+			it("非流式：未产出首 token 前主动停止 → 全额解冻", async () => {
+				const turn = nextTurn();
+				const fetchMock = vi.fn(async () => hangingBridgeSse());
+				vi.stubGlobal("fetch", fetchMock);
+				const pending = chat(turn, { env: HARNESS_ENV, stream: false });
+				await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+
+				expect(interruptInflightChatTurn(
+					buildInflightChatTurnKey(USER_ID, turn.sessionKey),
+					turn.publicTurnId,
+					"chat_turn_user_interrupt",
+				)).toBe(true);
+				await pending;
+
+				expectBilling("released");
+			});
+
+			it("非流式：产出首 token 后主动停止 → 正常结算", async () => {
+				const turn = nextTurn();
+				let contentSeen = false;
+				startPublicChatExecutionRecorder.mockResolvedValue({
+					recordBridgeEvent: vi.fn(async (event: { event?: string }) => {
+						if (event?.event === "content") contentSeen = true;
+					}),
+					recordDurableBridgeEvent: vi.fn(async () => ({ seq: 1 })),
+					finishSucceeded: vi.fn(async () => undefined),
+					finishFailed: vi.fn(async () => undefined),
+				});
+				vi.stubGlobal("fetch", vi.fn(async () => hangingBridgeSse([
+					bridgeContentFrame("已经输出的首字与部分内容"),
+				])));
+				const pending = chat(turn, { env: HARNESS_ENV, stream: false });
+				await vi.waitFor(() => expect(contentSeen).toBe(true));
+				await new Promise(resolve => setTimeout(resolve, 20));
+
+				expect(interruptInflightChatTurn(
+					buildInflightChatTurnKey(USER_ID, turn.sessionKey),
+					turn.publicTurnId,
+					"chat_turn_user_interrupt",
+				)).toBe(true);
+				await pending;
+
+				expectBilling("settled");
+			});
 		});
 	});
 

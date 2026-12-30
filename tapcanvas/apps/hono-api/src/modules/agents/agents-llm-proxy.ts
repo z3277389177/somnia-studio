@@ -26,15 +26,14 @@ import {
 	type MusePoolRelay,
 } from "../muse-pool/muse-pool.service";
 import {
-	probeMediaViaMediaWorker,
-	transcodeProxyViaMediaWorkerStrict,
-} from "../../platform/media-worker/client";
-import {
 	buildVideoUnderstandResponsesRequest,
 	type VideoUnderstandOutputMode,
 	type VideoUnderstandingTransport,
 } from "./agents-video-understand.protocol";
-import { createVideoUnderstandingModelInputUrl } from "./agents-video-understand.transport";
+import {
+	createVideoUnderstandingModelInputUrl,
+	prepareVideoUnderstandingProxy,
+} from "./agents-video-understand.transport";
 import {
 	calculateVideoAnalysisDurationQuote,
 	validateVideoAnalysisExecutionLimits,
@@ -571,11 +570,10 @@ export async function handleAgentsLlmVideoUnderstand(
 	let transport: VideoUnderstandingTransport;
 	let modelInputUrl: string;
 	try {
-		const proxy = await transcodeProxyViaMediaWorkerStrict({ videoUrl });
-		const mediaProbe = await probeMediaViaMediaWorker({ videoR2Key: proxy.key });
+		const { proxy, mediaProbe } = await prepareVideoUnderstandingProxy({ videoUrl });
 		const durationSeconds = Number(mediaProbe?.durationSeconds ?? 0);
 		if (!mediaProbe || !Number.isFinite(durationSeconds) || durationSeconds <= 0) {
-			throw new Error("media-worker 未返回可用于前置计价校验的有效视频时长");
+			throw new Error("未获得可用于前置计价校验的有效视频时长");
 		}
 		modelInputUrl = await createVideoUnderstandingModelInputUrl({
 			env: c.env,
@@ -782,6 +780,23 @@ export async function handleAgentsLlmVideoUnderstand(
 	});
 }
 
+export function buildAgentsLlmUpstreamHeaders(input: {
+	relayToken: string;
+	accept: string;
+	body: Record<string, unknown>;
+}): Record<string, string> {
+	const headers: Record<string, string> = {
+		"Content-Type": "application/json",
+		Authorization: `Bearer ${input.relayToken}`,
+		Accept: input.accept,
+	};
+	const tools = Array.isArray(input.body.tools) ? input.body.tools : [];
+	// Muse web assistant has no native function-calling; request muse2api's prompt tool
+	// protocol whenever the Harness provider sends tool definitions.
+	if (tools.length > 0) headers["X-Muse2api-Tool-Protocol"] = "1";
+	return headers;
+}
+
 export async function handleAgentsLlmChatCompletions(
 	c: AppContext,
 	options?: { executionClass?: "primary_proxy" | "auxiliary" },
@@ -901,11 +916,11 @@ export async function handleAgentsLlmChatCompletions(
 			targetUrl,
 			{
 				method: "POST",
-				headers: {
-					"Content-Type": "application/json",
-					Authorization: `Bearer ${relay.token}`,
-					Accept: useResponses || isStream ? "text/event-stream" : "application/json",
-				},
+				headers: buildAgentsLlmUpstreamHeaders({
+					relayToken: relay.token,
+					accept: useResponses || isStream ? "text/event-stream" : "application/json",
+					body: upstreamBody,
+				}),
 				body: JSON.stringify(upstreamBody),
 				signal: fetchSignal,
 			},

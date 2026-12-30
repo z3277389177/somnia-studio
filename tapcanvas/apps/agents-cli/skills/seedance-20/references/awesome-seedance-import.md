@@ -9,7 +9,7 @@
 
 ## Included skills
 
-The import contains the upstream `SKILL.md` and generated reference data for:
+The import contains the upstream `SKILL.md` and generated reference data for the following **sibling top-level skills** (each lives at `tapcanvas/apps/agents-cli/skills/<name>/`, not inside this package):
 
 - `seedance-prompt-library`
 - `seedance-3d-cartoon`
@@ -26,6 +26,6 @@ The import contains the upstream `SKILL.md` and generated reference data for:
 
 ## Maintenance boundary
 
-`references/cases.md` and `seedance-prompt-library/references/style-library.md` are generated upstream artifacts. Do not hand-edit them. To refresh this import, audit the upstream commit first, copy the generated references together with their matching `SKILL.md`, update this record, and rerun the local skill validation/build checks.
+Each genre pack's `references/cases.md` and `seedance-prompt-library/references/style-library.md` are generated upstream artifacts. Do not hand-edit them. To refresh this import, audit the upstream commit first, copy the generated references together with their matching `SKILL.md`, update this record, and rerun the local skill validation/build checks.
 
 The imported material is domain knowledge only. TapCanvas execution still follows the active model/surface contract, `tapcanvas-video-workflow`, `tapcanvas-video-prompt-writer`, real-asset preconditions, and the project's explicit-failure rules.

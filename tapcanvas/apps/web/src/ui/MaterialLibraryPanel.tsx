@@ -8,6 +8,7 @@ import {
 import { useUIStore } from './uiStore'
 import { useRFStore } from '../canvas/store'
 import { useActiveTeamId } from './team/TeamManagementModal'
+import { resolveCollaborativeTeamId } from './team/activeTeam'
 import { PanelCard } from './PanelCard'
 import {
   listMaterialAssets, createMaterialAsset, updateMaterialAsset, deleteMaterialAsset,
@@ -667,7 +668,8 @@ export default function MaterialLibraryPanel({ className, variant = 'floating' }
   const panelOpen = isDrawer ? (assetManagerOpen && assetManagerTab === 'assets') : activePanel === 'project-materials'
 
   const activeTeamId = useActiveTeamId()
-  const teamId = activeTeamId ?? currentProject?.teamId ?? null
+  const teamId = resolveCollaborativeTeamId(activeTeamId)
+    ?? resolveCollaborativeTeamId(currentProject?.teamId)
 
   const [tab, setTab] = React.useState<'project' | 'personal' | 'team'>('project')
   const [favoritesOnly, setFavoritesOnly] = React.useState(false)

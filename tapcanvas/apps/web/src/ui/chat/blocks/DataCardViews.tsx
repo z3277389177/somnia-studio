@@ -1,6 +1,7 @@
 import React from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import type { Components } from 'react-markdown'
 import { serializeSbaChoiceSelection } from '@tapcanvas/storyboard-adventure-protocol'
 
 const CARD_REMARK_PLUGINS = [remarkGfm]
@@ -31,6 +32,7 @@ import {
 } from '@tabler/icons-react'
 import { ManagedImage } from '../../../domain/resource-runtime/components/ManagedImage'
 import { toast } from '../../toast'
+import { markdownNodeHasImage } from '../markdownNesting'
 import { useChatCommandStore } from '../chatCommandStore'
 import { XIAOT_ROLE, getTeamRole } from '../teamRoster'
 import { focusCanvasNode, sendChatAction } from './blockActions'
@@ -44,6 +46,63 @@ import type {
   SceneListPayload,
 } from './types'
 import type { BlockViewProps } from './registry'
+
+const CARD_MARKDOWN_COMPONENTS: Components = {
+  p: ({ node, ...props }) => (
+    markdownNodeHasImage(node)
+      ? <div className="tc-ai-chat-markdown__paragraph" {...(props as Record<string, unknown>)} />
+      : <p className="tc-ai-chat-markdown__paragraph" {...props} />
+  ),
+  a: ({ node: _node, ...props }) => (
+    <a className="tc-ai-chat-markdown__link" target="_blank" rel="noopener noreferrer" {...props} />
+  ),
+  ul: ({ node: _node, className, ...props }) => (
+    <ul className={`tc-ai-chat-markdown__list tc-ai-chat-markdown__list--unordered${className ? ` ${className}` : ''}`} {...props} />
+  ),
+  ol: ({ node: _node, className, ...props }) => (
+    <ol className={`tc-ai-chat-markdown__list tc-ai-chat-markdown__list--ordered${className ? ` ${className}` : ''}`} {...props} />
+  ),
+  li: ({ node: _node, className, ...props }) => (
+    <li className={`tc-ai-chat-markdown__list-item${className ? ` ${className}` : ''}`} {...props} />
+  ),
+  blockquote: ({ node: _node, ...props }) => <blockquote className="tc-ai-chat-markdown__blockquote" {...props} />,
+  h1: ({ node: _node, ...props }) => <h1 className="tc-ai-chat-markdown__heading tc-ai-chat-markdown__heading--h1" {...props} />,
+  h2: ({ node: _node, ...props }) => <h2 className="tc-ai-chat-markdown__heading tc-ai-chat-markdown__heading--h2" {...props} />,
+  h3: ({ node: _node, ...props }) => <h3 className="tc-ai-chat-markdown__heading tc-ai-chat-markdown__heading--h3" {...props} />,
+  h4: ({ node: _node, ...props }) => <h4 className="tc-ai-chat-markdown__heading tc-ai-chat-markdown__heading--h4" {...props} />,
+  code: ({ node: _node, className, children, ...props }) => {
+    const isBlock = String(className || '').includes('language-')
+    return (
+      <code
+        className={`tc-ai-chat-markdown__code ${isBlock ? 'tc-ai-chat-markdown__code--block' : 'tc-ai-chat-markdown__code--inline'} ${className || ''}`.trim()}
+        {...props}
+      >
+        {children}
+      </code>
+    )
+  },
+  pre: ({ node: _node, ...props }) => <pre className="tc-ai-chat-markdown__pre" {...props} />,
+  hr: ({ node: _node, ...props }) => <hr className="tc-ai-chat-markdown__divider" {...props} />,
+  table: ({ node: _node, ...props }) => (
+    <div className="tc-ai-chat-markdown__table-scroll">
+      <table className="tc-ai-chat-markdown__table" {...props} />
+    </div>
+  ),
+  thead: ({ node: _node, ...props }) => <thead className="tc-ai-chat-markdown__table-head" {...props} />,
+  tbody: ({ node: _node, ...props }) => <tbody className="tc-ai-chat-markdown__table-body" {...props} />,
+  tr: ({ node: _node, ...props }) => <tr className="tc-ai-chat-markdown__table-row" {...props} />,
+  th: ({ node: _node, ...props }) => <th className="tc-ai-chat-markdown__table-cell tc-ai-chat-markdown__table-cell--head" {...props} />,
+  td: ({ node: _node, ...props }) => <td className="tc-ai-chat-markdown__table-cell tc-ai-chat-markdown__table-cell--body" {...props} />,
+  img: ({ node: _node, src, alt }) => {
+    const url = String(src || '').trim()
+    if (!url) return null
+    return (
+      <a href={url} target="_blank" rel="noreferrer" className="tc-ai-chat-bubble__asset-link">
+        <ManagedImage className="tc-ai-chat-bubble__asset-image" src={url} alt={String(alt || 'image')} />
+      </a>
+    )
+  },
+}
 
 // ── 小T ↔ 画布数据流通的两个出口 ──
 // 卡片携带 nodeId → 点击聚焦画布节点；卡片携带 action 原话 → 走 chatCommandStore 以用户身份发回对话。
@@ -262,17 +321,7 @@ export function ArtifactCardView({ block }: BlockViewProps<DataBlock>) {
           ) : (
             <ReactMarkdown
               remarkPlugins={CARD_REMARK_PLUGINS}
-              components={{
-                img: ({ node: _node, src, alt }) => {
-                  const url = String(src || '').trim()
-                  if (!url) return null
-                  return (
-                    <a href={url} target="_blank" rel="noreferrer" className="tc-ai-chat-bubble__asset-link">
-                      <ManagedImage className="tc-ai-chat-bubble__asset-image" src={url} alt={String(alt || 'image')} />
-                    </a>
-                  )
-                },
-              }}
+              components={CARD_MARKDOWN_COMPONENTS}
             >
               {documentText}
             </ReactMarkdown>
@@ -399,17 +448,7 @@ export function RoleNoteView({ block }: BlockViewProps<DataBlock>) {
       <div className="tc-ai-role-note__body tc-ai-chat-markdown">
         <ReactMarkdown
           remarkPlugins={CARD_REMARK_PLUGINS}
-          components={{
-            img: ({ node: _node, src, alt }) => {
-              const url = String(src || '').trim()
-              if (!url) return null
-              return (
-                <a href={url} target="_blank" rel="noreferrer" className="tc-ai-chat-bubble__asset-link">
-                  <ManagedImage className="tc-ai-chat-bubble__asset-image" src={url} alt={String(alt || 'image')} />
-                </a>
-              )
-            },
-          }}
+          components={CARD_MARKDOWN_COMPONENTS}
         >
           {markdown}
         </ReactMarkdown>

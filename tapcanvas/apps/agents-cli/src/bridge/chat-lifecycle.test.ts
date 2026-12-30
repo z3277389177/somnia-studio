@@ -140,9 +140,41 @@ test('persists upstream failure details in the user-visible status summary', asy
     }, lease.turnId);
     const status = await new HarnessChatLifecycleStore(root).status('user-1', lease.sessionId);
     assert.equal(status.turn?.state, 'failed');
-    // 用户可见的摘要只以「小 T」开头，不外露底层 SDK 名称。
-    assert.equal(status.turn?.lastConfirmedSummary, '小 T 当前回合失败：403: token quota is not enough');
+    // 用户可见摘要使用可读中文，不外露内部错误代号，并保留脱敏请求 ID。
+    assert.equal(
+      status.turn?.lastConfirmedSummary,
+      '小 T 当前回合失败：模型服务额度或频率受限，请稍后重试（请求 ID：public-chat-turn:1）',
+    );
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+test('maps pool, proxy and incomplete-run failures to readable Chinese summaries', async () => {
+  const { formatHarnessFailureSummary, maskRequestId } = await import('./failure-message.js');
+  assert.equal(
+    formatHarnessFailureSummary({
+      reasonCode: 'deepseek_harness_provider_error',
+      message: '400: {"message":"No enabled accounts, import cookies first"}',
+      requestId: 'public-chat-turn:14da1fd220166dbd00423c86d5f01f3b2b413408fc027b507529a251e77d0952',
+    }),
+    '模型号池暂无可用账号，请稍后重试（请求 ID：public-chat-turn:14da1fd2…7d0952）',
+  );
+  assert.equal(
+    formatHarnessFailureSummary({
+      reasonCode: 'deepseek_harness_provider_error',
+      message: 'All accounts are temporarily busy or cooling down, retry later',
+    }),
+    '模型号池全部账号暂时繁忙或冷却中，请稍后重试',
+  );
+  assert.equal(
+    formatHarnessFailureSummary({ reasonCode: 'deepseek_harness_provider_error', message: 'proxy_err: HTTP CONNECT failed' }),
+    '模型服务网络代理异常，请稍后重试',
+  );
+  assert.equal(
+    formatHarnessFailureSummary({ reasonCode: 'deepseek_harness_turn_incomplete' }),
+    '模型服务未完成本轮回复，请稍后重试',
+  );
+  assert.equal(formatHarnessFailureSummary({ reasonCode: 'deepseek_harness_provider_error' }), '模型服务暂时不可用，请稍后重试');
+  assert.equal(maskRequestId('public-chat-turn:short'), 'public-chat-turn:short');
 });

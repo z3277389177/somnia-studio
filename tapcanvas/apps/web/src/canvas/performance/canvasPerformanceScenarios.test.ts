@@ -23,7 +23,6 @@ describe('canvasPerformanceScenarios', () => {
       multiDragCount: 20,
       autorun: false,
       initialZoom: null,
-      remoteImageUrl: null,
     })
 
     const e2eConfig = parseHarnessConfig('?nodes=1&scenario=text-nodes&zoom=1')

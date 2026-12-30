@@ -25,6 +25,7 @@ type FrozenResponseContract = Readonly<{
   contractHash: string;
   requirementIds: readonly string[];
   successCriteria: readonly string[];
+  blockedResponse?: true;
   workflowReceipt?: Readonly<{
     executionId: string;
     toolName: string;
@@ -53,6 +54,23 @@ function taskRevision(turnContext: JsonObject): number {
   return typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : 0;
 }
 
+function readFrozenMust(must: unknown): Pick<FrozenResponseContract, "requirementIds" | "successCriteria"> | null {
+  if (!Array.isArray(must)) return null;
+  const requirementIds: string[] = [];
+  const successCriteria: string[] = [];
+  const seen = new Set<string>();
+  for (const item of must) {
+    if (!isJsonObject(item)) return null;
+    const id = nonEmptyString(item.id);
+    const statement = nonEmptyString(item.statement);
+    if (!id || !statement || seen.has(id)) return null;
+    seen.add(id);
+    requirementIds.push(id);
+    successCriteria.push(statement);
+  }
+  return requirementIds.length === 0 ? null : { requirementIds, successCriteria };
+}
+
 function readFrozenResponseContract(value: unknown): FrozenResponseContract | null {
   if (!isJsonObject(value) || value.version !== 2) return null;
   const contractHash = nonEmptyString(value.contractHash);
@@ -70,20 +88,36 @@ function readFrozenResponseContract(value: unknown): FrozenResponseContract | nu
     || !Array.isArray(value.must)
   ) return null;
 
-  const requirementIds: string[] = [];
-  const successCriteria: string[] = [];
-  const seen = new Set<string>();
-  for (const item of value.must) {
-    if (!isJsonObject(item)) return null;
-    const id = nonEmptyString(item.id);
-    const statement = nonEmptyString(item.statement);
-    if (!id || !statement || seen.has(id)) return null;
-    seen.add(id);
-    requirementIds.push(id);
-    successCriteria.push(statement);
-  }
-  if (requirementIds.length === 0) return null;
-  return { value, contractHash, requirementIds, successCriteria };
+  const must = readFrozenMust(value.must);
+  return must ? { value, contractHash, ...must } : null;
+}
+
+/**
+ * A frozen intent contract with unresolved blockers cannot execute its
+ * artifact/state-change delivery. The root agent may still return a verified
+ * response describing the blockers and what the user must confirm; that
+ * response is bound to the same frozen contract's must requirements.
+ */
+function readFrozenBlockedResponseContract(value: unknown): FrozenResponseContract | null {
+  if (!isJsonObject(value) || value.version !== 2) return null;
+  const contractHash = nonEmptyString(value.contractHash);
+  const delivery = isJsonObject(value.delivery) ? value.delivery : null;
+  const unresolved = Array.isArray(value.unresolved)
+    ? value.unresolved.filter((item) => nonEmptyString(item))
+    : null;
+  const mode = delivery?.mode;
+  if (
+    !contractHash
+    || !delivery
+    || (mode !== "state_change" && mode !== "async_artifact")
+    || !nonEmptyString(delivery.kind)
+    || !nonEmptyString(delivery.output)
+    || !unresolved
+    || unresolved.length === 0
+  ) return null;
+
+  const must = readFrozenMust(value.must);
+  return must ? { value, contractHash, ...must, blockedResponse: true } : null;
 }
 
 function findWorkflowExecutionReceipt(value: unknown, depth = 0): JsonObject | null {
@@ -350,9 +384,10 @@ export function buildHarnessDeliveryClosure(input: {
     };
   }
 
-  const frozenContract = readFrozenResponseContract(
-    input.turnContext.userIntentContract ?? input.deliveryReport?.expectedDelivery,
-  ) ?? readFrozenWorkflowResponseContract(input.remoteExecutions ?? [], input.text);
+  const frozenSource = input.turnContext.userIntentContract ?? input.deliveryReport?.expectedDelivery;
+  const frozenContract = readFrozenResponseContract(frozenSource)
+    ?? readFrozenWorkflowResponseContract(input.remoteExecutions ?? [], input.text)
+    ?? readFrozenBlockedResponseContract(frozenSource);
   const reportMatches = input.deliveryReport && frozenContract
     && isDeepStrictEqual(input.deliveryReport.expectedDelivery, frozenContract.value)
     && frozenContract.requirementIds.every(id => input.deliveryReport?.requirementIds.includes(id));
@@ -414,7 +449,9 @@ export function buildHarnessDeliveryClosure(input: {
         : criterionEvidenceIds,
       reason: workflowEvidenceId
         ? "The runtime verified a successful terminal workflow receipt and exact equality between its sole authored text output and the emitted final response."
-        : "The Somnia creative engine completed the frozen response requirement and the runtime bound the emitted final response by SHA-256.",
+        : frozenContract.blockedResponse
+          ? "The frozen intent contract has unresolved blockers; the runtime bound the emitted blocker report to the final response by SHA-256."
+          : "The Somnia creative engine completed the frozen response requirement and the runtime bound the emitted final response by SHA-256.",
     })),
     verifiedAt: exitedAt,
   };

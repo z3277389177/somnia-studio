@@ -241,6 +241,24 @@ describe("explicit media retry authorization", () => {
     expect(() => authorizeWorkflowMediaRetries({ sourceExecutionId: "execution-original",
       retries: [{ ...requested, taskId: "task-success" }], outputs: source, workflowDefinition: definition })).toThrow();
 
+    const onceId = `${outerId}::step::generate`;
+    const onceOutput = { ...mediaOutput, nodeId: onceId, itemRuns: mediaOutput.itemRuns.map(item => ({
+      ...item, runtimeNodeId: item.runtimeNodeId.replace(mediaNodeId, onceId),
+    })) };
+    const onceRequest = { ...requested, nodeId: onceId };
+    expect(resolveWorkflowMediaRetryFrontier([onceRequest])).toBe(outerId);
+    expect(authorizeWorkflowMediaRetries({
+      sourceExecutionId: "preview", retries: [onceRequest],
+      outputs: [{ ...source[0]!, outputRefs: { ...source[0]!.outputRefs, executionMode: "once", itemRuns: [],
+        evidence: { pipelineState: { protocolVersion: "workflow.pipeline.state/v1", steps: {
+          generate: { status: "failed", outputRefs: onceOutput },
+        } } },
+      } }],
+      workflowDefinition: { nodes: definition.nodes.map(node => ({ ...node, data: { ...node.data,
+        workflowAtomicSpec: { ...node.data.workflowAtomicSpec, executionMode: "once" },
+      } })), edges: [] },
+    })).toMatchObject([{ ...onceRequest, canvasNodeId: "canvas-failed" }]);
+
     const pipeline = definition.nodes[0]!.data.workflowPipeline;
     const guardedDefinition = { nodes: [{ ...definition.nodes[0]!, data: { ...definition.nodes[0]!.data,
       workflowPipeline: { ...pipeline,

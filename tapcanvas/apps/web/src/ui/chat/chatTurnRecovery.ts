@@ -1,6 +1,7 @@
 import {
   type AgentsChatTurnStatusDto,
 } from '../../api/agentsChatTurn'
+import { appendMaskedRequestId, formatChatFailureMessage, isRunningPlaceholderSummary } from './replyDisposition'
 
 export type ChatTurnRecoveryState = {
   snapshot: AgentsChatTurnStatusDto | null
@@ -107,28 +108,65 @@ export function isLocallySettledTurnMessage(message: {
       || message.logicalTaskStatus === 'cancelled')
 }
 
+function normalizeTerminalSummary(
+  summary: string,
+  reasonCode: string | null | undefined,
+  status: string | null | undefined,
+): { text: string; failed: boolean } {
+  const text = String(summary || '').trim()
+  const failurePrefix = '小 T 当前回合失败：'
+  if (text.startsWith(failurePrefix)) {
+    return {
+      text: `${failurePrefix}${formatChatFailureMessage(text.slice(failurePrefix.length))}`,
+      failed: true,
+    }
+  }
+  const abnormalPrefix = '小 T 当前回合异常终止：'
+  if (text.startsWith(abnormalPrefix)) {
+    return {
+      text: `${abnormalPrefix}${formatChatFailureMessage(text.slice(abnormalPrefix.length))}`,
+      failed: true,
+    }
+  }
+  const failedOrCancelled = status === 'failed' || status === 'cancelled'
+  if (!text || isRunningPlaceholderSummary(text)) {
+    return failedOrCancelled
+      ? { text: `${failurePrefix}${formatChatFailureMessage(reasonCode)}`, failed: true }
+      : { text, failed: false }
+  }
+  if (/^[a-z][a-z0-9_]*$/.test(text) || /^\d{3}\s*:/.test(text) || text.startsWith('{')) {
+    return { text: `${failurePrefix}${formatChatFailureMessage(text)}`, failed: true }
+  }
+  return { text, failed: false }
+}
+
 export function resolveRecoveredChatTurnTerminalText(turn: {
   finalResponse: string | null
   lastConfirmedSummary: string
   reasonCode?: string | null
+  turnId?: string | null
+  status?: string | null
 }): string {
+  const finish = (text: string, failed: boolean): string => (failed ? appendMaskedRequestId(text, turn.turnId) : text)
   if (turn.reasonCode === 'terminal_delivery_chain_invalid') {
-    return '本轮执行失败：持久成功终态缺少完整交付证据（terminal_delivery_chain_invalid）。已生成资产仍会保留。'
+    return finish('本轮执行失败：持久成功终态缺少完整交付证据（terminal_delivery_chain_invalid）。已生成资产仍会保留。', true)
   }
   if (turn.reasonCode === 'async_dependency_terminal') {
-    return '本轮执行失败：异步依赖已失败或取消。已生成资产仍会保留。'
+    return finish('本轮执行失败：异步依赖已失败或取消。已生成资产仍会保留。', true)
   }
   if (turn.reasonCode === 'async_lifecycle_monitor_unavailable') {
-    return '本轮执行失败：异步任务生命周期监控未能持久化，系统没有把它继续显示为运行中。已生成资产仍会保留。'
+    return finish('本轮执行失败：异步任务生命周期监控未能持久化，系统没有把它继续显示为运行中。已生成资产仍会保留。', true)
   }
   if (turn.reasonCode === 'video_production_start_deadline_exceeded') {
-    return '本轮执行失败：视频生产未在截止时间内取得供应商受理回执。已生成资产仍会保留。'
+    return finish('本轮执行失败：视频生产未在截止时间内取得供应商受理回执。已生成资产仍会保留。', true)
   }
   if (turn.reasonCode === 'logical_task_no_progress_timeout') {
-    return '本轮异常流程已自动结束：超过 20 分钟没有新的持久进展。已生成资产仍会保留。'
+    return finish('本轮异常流程已自动结束：超过 20 分钟没有新的持久进展。已生成资产仍会保留。', true)
   }
-  return String(turn.finalResponse || '').trim()
-    || String(turn.lastConfirmedSummary || '').trim()
+  const finalResponse = String(turn.finalResponse || '').trim()
+  if (finalResponse) return finish(finalResponse, false)
+  const normalized = normalizeTerminalSummary(String(turn.lastConfirmedSummary || ''), turn.reasonCode, turn.status)
+  return finish(normalized.text, normalized.failed)
 }
 
 export type RecoveredTerminalMessageProjection = {

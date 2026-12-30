@@ -21,7 +21,7 @@ os.environ.update(
     MUSE2API_AUTO_UPDATE="0",
 )
 
-from muse2api import app, chat_protocol, cli_setup, rtk  # noqa: E402
+from muse2api import app, chat_protocol, rtk  # noqa: E402
 
 
 async def _asgi_req(
@@ -258,62 +258,6 @@ class AgentCompatTests(unittest.TestCase):
         self.assertEqual(name_g, "grep")
         self.assertIn("src/foo.py (79 matches):", comp_g)
         self.assertIn("more matches", comp_g)
-
-    def test_cli_setup_apply_restore_and_docker_guard(self):
-        with tempfile.TemporaryDirectory(prefix="muse-cli-home-") as fake_home, \
-                tempfile.TemporaryDirectory(prefix="muse-cli-data-") as fake_data:
-            # Seed an existing Claude config with trailing comma (JSONC) to verify preservation + restore
-            claude_cfg = Path(fake_home) / ".claude" / "settings.json"
-            claude_cfg.parent.mkdir(parents=True, exist_ok=True)
-            orig_claude = '{\n  "theme": "dark",\n}\n'
-            claude_cfg.write_text(orig_claude, encoding="utf-8")
-
-            with patch.dict(os.environ, {"HOME": fake_home, "MUSE2API_MANAGED_DEPLOYMENT": "0"}), \
-                    patch.object(cli_setup.os.path, "exists", return_value=False):
-                listing = cli_setup.list_cli_tools(fake_data, "http://127.0.0.1:18610", "m2a_test")
-                self.assertTrue(listing["local_supported"])
-                self.assertEqual({t["id"] for t in listing["tools"]}, {"claude", "codex", "deepseek_harness", "hermes", "gemini", "opencode"})
-
-                for tid in ("claude", "codex", "deepseek_harness", "hermes", "gemini", "opencode"):
-                    res_a = cli_setup.apply_cli_tool(tid, fake_data, "http://127.0.0.1:18610", "m2a_test", model="muse-spark")
-                    self.assertTrue(res_a["ok"])
-
-                # Verify connected detection & original theme preserved
-                parsed_claude = json.loads(claude_cfg.read_text(encoding="utf-8"))
-                self.assertEqual(parsed_claude["theme"], "dark")
-                self.assertEqual(parsed_claude["env"]["ANTHROPIC_BASE_URL"], "http://127.0.0.1:18610")
-                listing2 = cli_setup.list_cli_tools(fake_data, "http://127.0.0.1:18610", "m2a_test")
-                for t in listing2["tools"]:
-                    self.assertTrue(t["connected"], f"{t['id']} should be connected")
-                    self.assertTrue(t["has_backup"], f"{t['id']} should have backup")
-
-                # Verify DeepSeek Harness .credentials.yaml, Gemini settings.json, and Hermes api_key ref
-                dsh_creds = Path(fake_home) / ".dsh" / ".credentials.yaml"
-                self.assertTrue(dsh_creds.is_file())
-                self.assertIn("MUSE2API_KEY:", dsh_creds.read_text(encoding="utf-8"))
-                gem_settings = json.loads((Path(fake_home) / ".gemini" / "settings.json").read_text(encoding="utf-8"))
-                self.assertEqual(gem_settings["security"]["auth"]["selectedType"], "gemini-api-key")
-                hermes_yaml = (Path(fake_home) / ".hermes" / "config.yaml").read_text(encoding="utf-8")
-                self.assertIn("api_key: ${OPENAI_API_KEY}", hermes_yaml)
-                with self.assertRaises(ValueError):
-                    cli_setup.apply_cli_tool("gemini", fake_data, "http://127.0.0.1:18610\nEVIL=1", "m2a_test")
-                with self.assertRaises(ValueError):
-                    cli_setup.restore_cli_tool("..\\evil", fake_data)
-
-                # Restore all and confirm original file restored & new files cleaned up
-                for tid in ("claude", "codex", "deepseek_harness", "hermes", "gemini", "opencode"):
-                    cli_setup.restore_cli_tool(tid, fake_data)
-                self.assertEqual(claude_cfg.read_text(encoding="utf-8"), orig_claude)
-                self.assertFalse((Path(fake_home) / ".codex" / "config.toml").exists())
-                self.assertFalse(dsh_creds.exists())
-                self.assertFalse((Path(fake_home) / ".gemini" / "settings.json").exists())
-                self.assertFalse((Path(fake_home) / ".hermes" / "config.yaml").exists())
-
-            # Inside Docker / managed deployment, apply and restore must raise PermissionError
-            with patch.dict(os.environ, {"MUSE2API_MANAGED_DEPLOYMENT": "1"}):
-                self.assertFalse(cli_setup.is_local_cli_setup_supported())
-                with self.assertRaises(PermissionError):
-                    cli_setup.apply_cli_tool("claude", fake_data, "http://127.0.0.1:18610", "m2a_test")
 
 
 if __name__ == "__main__":

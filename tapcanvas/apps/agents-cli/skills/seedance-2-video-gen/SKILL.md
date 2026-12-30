@@ -1,12 +1,13 @@
 ---
 name: seedance-2-video-gen
-description: Seedance 2.0 生视频「方法论」参考：三种模式(文生视频/图生视频/参考生视频)、时长、分辨率、音频、比例、参考图/视频/音频限制等参数知识。仅提供方法论——本项目通过自有 Muse 号池 / 画布生视频工具执行，不直连外部 API、不需要任何外部 API key。
-disable-model-invocation: true
+description: "Seedance 2.x 生视频「方法论」参考：三种模式(文生视频/图生视频/参考生视频)、时长、画幅、音频、参考图限制等参数知识，以及 Timeline 分拍、撞击物理、角色一致性等动态提示词写法。仅提供方法论——本项目通过自有 Muse 号池 / 画布生视频工具执行，不直连外部 API、不需要任何外部 API key。中文触发词: 生视频参数, 视频提示词方法论, Timeline 分拍, 静帧伪动, 图生视频, 参考图, muse-video。"
+disable-model-invocation: false
 knowledge-role: generation
 knowledge-domains:
   - AI视频提示词
 related-skills:
-  - sd2-pe
+  - seedance-20
+  - seedance-25
 ---
 
 # Seedance 2.0 生视频方法论（本地版）
@@ -21,30 +22,32 @@ related-skills:
 
 | 模式 | 用法 | 输入 |
 |---|---|---|
-| **文生视频** | 描述场景直接出视频 | prompt（可选 web 搜索增强时效性内容） |
+| **文生视频** | 描述场景直接出视频 | prompt |
 | **图生视频** | 从图动起来 | 1 张图=首帧动画（首尾帧插值/续写/尾帧续接已于 2026-06-26/07-06 在本项目停用：镜间并发独立+exitState 文字承接；此段仅存档） |
-| **参考生视频** | 多模态混合/编辑 | 图(0–9) + 视频(0–3) + 音频(0–3) + prompt，用自然语言按编号引用输入（续写用法已停用，同上注） |
+| **参考生视频** | 多图参考/风格与身份锁定 | 图(0–4) + prompt，用自然语言按编号引用输入（续写用法已停用，同上注） |
 
 > 当前口径：`storyboardImageNodeId` 是可选图片引用。单状态可用普通 image；确需表达连续变化时可用一张承载 2～3 个有序状态的故事板 image；无关键帧也合法。只有 `bridge_frames` 把它作为真起幅并要求 `lastFrameImageNodeId`。仍禁运行时从已出视频抽帧续写，整章母板、通用设计板、四格以上分镜板和站位图禁止进入视频。
 
 ## 参数方法论
 
-| 参数 | 说明 | 默认 |
+> 下表的取值范围以 Somnia Studio 现行视频模型 `muse-video` / `muse-video-2.0` 的号池目录为准；执行时由服务端 `generationContract` 冻结，本表只供写 prompt 时对齐能力边界。
+
+| 参数 | 说明 | 取值（muse-video-2.0） |
 |---|---|---|
 | **prompt** | 运动意图描述。**写运动方向与物理后果，把动作沿时间轴铺开（Timeline 分拍见下），禁止一句笼统带过**。 | 必填 |
-| **duration** | 4–15 秒。单段越短累积畸变越少（口径澄清：单拍 ≤3s（台词拍除外），单条 clip ≤15s）。 | 5s |
-| **resolution** | 480p / 720p。 | 720p |
-| **audio** | 可自动生成同步的人声/音效/BGM。 | 开 |
-| **aspect** | 16:9 / 9:16 / 1:1 / 4:3 / 3:4 / 21:9 / adaptive。 | 16:9 |
-| **referenceImages** | 图生视频 1–2 张；参考模式 0–9 张。 | 条件 |
-| **referenceVideos** | 参考模式 0–3 个(.mp4/.mov，单段 2–15s，合计 ≤15s)。用于运镜/动作参考。（作为被编辑/续写源视频的用法已于 2026-06-26/07-06 在本项目停用：镜间并发独立+exitState 文字承接；此句仅存档） | 条件 |
-| **referenceAudio** | 参考模式 0–3 个(.wav/.mp3，单段 2–15s，合计 ≤15s)。用于 BGM/音效/配音参考。 | 条件 |
+| **duration** | 时长（秒）。单段越短累积畸变越少（口径澄清：单拍 ≤3s（台词拍除外），单条 clip ≤15s）。 | 4 / 5 / 6 / 8 / 10 / 12 / 15 / 20 / 30 |
+| **resolution** | 分辨率。 | 720p（唯一档位） |
+| **audio** | 原生音频：自动生成同步的人声/音效/BGM。 | 开 |
+| **aspect** | 画幅。 | 21:9 / 16:9 / 4:3 / 1:1 / 3:4 / 9:16 |
+| **referenceImages** | 参考图（身份/场景/道具/风格锁定），只传 `nodeId`/`assetId`。 | 0–4 张 |
+
+> **不支持的输入**：现行模型无「参考视频」「参考音频」输入位。需要迁移参考片的运动/机位时，先用 `tapcanvas_analyze_video` / `tapcanvas_decompose_video` 读出运动路径与机位，再按 Timeline 分拍**转写为文字**；不要尝试传视频/音频引用。
 
 ## 一致性 / 喂图方法论（配合故事板）
 
 - **按需关键帧 + 精选资产**：每镜可不使用关键帧、使用普通单状态 image，或使用一张 2～3 状态故事板 image；再按剧情需要精选核心人物、群像、场景、武器/道具/VFX。整章母板、通用设计板、四格以上网格图和站位图绝不喂视频模型。
 - **产品一致性**：`keep the product appearance completely unchanged, camera movement only, no rotation`；只动相机不动主体；单片段 ≤3s。
-- **角色一致性**：身份板**派生单图**（大头照+全身照）当锚点，每镜带固定外观描述；**禁三视图整图直接喂视频**（ID 漂移/双胞胎风险，与 sd2-pe 口径一致）。
+- **角色一致性**：身份板**派生单图**（大头照+全身照）当锚点，每镜带固定外观描述；**禁三视图整图直接喂视频**（ID 漂移/双胞胎风险）。
 
 ## 动态/运动最佳实践（Timeline 分拍 —— 治「静帧伪动」）
 
@@ -64,7 +67,7 @@ related-skills:
 - **负向必加**（同时治一致性抖动）：`avoid jitter, avoid bent limbs, avoid temporal flicker, no identity drift`。
 - **密度守恒，不设字数下限也不设字数上限**：按 Timeline 分拍把每个时间段的动作、物理后果、运镜、光与声音写足写满；描述密度与时长守恒（长拍写满演进链）。本项目结构化 shots 渲染的长提示词不受任何词数上限约束、不注水、不因“怕长”压缩叙事；单段内宁可写满也不要一句笼统带过。
 - **图生视频**：源图已给外观，**prompt 只写运动/运镜/光，不要重述外观**（减少身份/背景漂移）。
-- **运动/动作参考**：复杂动作优先走 **参考生视频** 传 `referenceVideos`（运动参考片），比静态帧更能逼出真实动作；style 转换时强调 `preserve core motion and timing`。
+- **运动/动作参考**：复杂动作先用 `tapcanvas_analyze_video` / `tapcanvas_decompose_video` 读参考片的运动路径与机位，再按 Timeline 分拍**转写为文字运动链**（起势→接触→受力形变→余波）；style 转换时强调 `preserve core motion and timing`。
 
 ### 动作镜 prompt 模板（可套）
 ```
@@ -79,7 +82,7 @@ N秒，16:9。[环境一句 + 角色锚点一句]。
 
 ### 进阶杠杆（破文字描述的上限）
 
-- **参考视频「运动迁移」（最强杠杆，治真实重量/卸力/连招）**：复杂动作别只靠文字，传 1 段 **3–8s 干净单一动作**的运动参考片到 `referenceVideos`（参考生视频模式）。Seedance 逐帧复制其**运动路径 + 机位 + 编排**到我方角色；**运动由参考片定、风格/外观由文字+参考图定（两套独立系统）**。文字里写 `transfer the motion and camera from the reference video onto 沈砚/虎妖, keep their appearance from the reference images, preserve core motion and timing`。
+- **运动迁移（最强杠杆，治真实重量/卸力/连招）**：复杂动作别只靠文字空想，找一段 **3–8s 干净单一动作**的参考片，用 `tapcanvas_analyze_video` / `tapcanvas_decompose_video` 逐拍读出**运动路径 + 机位 + 编排**，再转写进 prompt 的 Timeline 分拍；**运动由参考片定、风格/外观由文字+参考图定（两套独立系统）**。文字里写 `transfer the motion and camera from the reference onto 沈砚/虎妖, keep their appearance from the reference images, preserve core motion and timing`。
 - **二级运动(secondary motion)必写**：每个动作附带 头发/衣料随力甩动、尘土/碎屑/火星/水花扬起、动作收势 follow-through、巨物移动带起浮尘——Seedance 物理强，写了就有，不写就「漂浮假」。
 - **角色一致性强化**：① 身份锚点(姓名+不可变特征)放 **prompt 最前 20–30 词**，否则切镜会幻觉出新角色；② **参考图宁少勿多**（2 张干净锚点 > 6 张杂图，漂移↓约 60%）；③ 点名**独特特征**（额「王」纹、金瞳、暗银云纹、丹青笔暖金）+ 显式负向 `no missing markings, no mirrored features, no identity drift`。
 - **具体连招 + 环境破坏链**：不写「打斗」，写可执行连招（如「侧滚→反手一笔劈出符墙→借力后撤」）与连锁破坏后果（梁柱断裂→碎瓦多米诺崩落）。
@@ -87,12 +90,12 @@ N秒，16:9。[环境一句 + 角色锚点一句]。
 
 ## 重要限制（与本项目一致）
 
-- **真人写实脸**：官渠 `doubao-seedance-2-0-260128` 已直接支持真人参考图/首帧，正常出片并转存 R2。**项目已不存在 `-face` 模型，禁止输出 `doubao-seedance-2.0-face` 等 -face 变体**；真人镜照常用官渠模型，别因怕审核把人删成纯产品镜。
+- **真人写实脸**：现行 `muse-video` / `muse-video-2.0` 支持真人参考图/首帧。模型键**只用号池目录返回的精确 request-model**（`muse-video` / `muse-video-2.0`），不要输出任何 `doubao-seedance-*`、`seedance-2.0-*`、`-face` 等上游变体名——号池里不存在，会被 `muse_pool_model_disabled` 拒绝。真人镜照常出，别因怕审核把人删成纯产品镜。
 - 默认约束：16:9 避裁切、24fps 对齐电影标准。
 
-## 模型能力速记
+## 模型能力速记（muse-video-2.0）
 
-- 文生/图生/参考生视频；自动音频(人声/音效/BGM)；时长 4–15s；分辨率 480p/720p；比例多档含 adaptive。
+- 文生/图生/参考生视频；原生音频(人声/音效/BGM)；时长 4–30s（4/5/6/8/10/12/15/20/30）；分辨率 720p；画幅 21:9/16:9/4:3/1:1/3:4/9:16；参考图 ≤4 张；无参考视频/音频输入。
 
 ## 参考
-- `references/api-params.md`：完整参数方法论（三模式输入限制、时长/分辨率/音频/比例、最佳实践）。
+- `references/api-params.md`：muse-video-2.0 参数对照表（三模式、时长/画幅/参考图取值、参考图角色、动作模板、本项目链路的任务与错误处理）。

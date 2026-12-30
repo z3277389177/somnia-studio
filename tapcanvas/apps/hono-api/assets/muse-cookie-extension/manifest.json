@@ -1,0 +1,22 @@
+{
+  "manifest_version": 3,
+  "name": "Somnia Muse Cookie 导入",
+  "version": "1.0.0",
+  "description": "一键读取本机浏览器里 muse.ai 的登录 Cookie（含 HttpOnly），复制或导入到 Somnia Studio 管理端号池。",
+  "permissions": [
+    "cookies",
+    "storage",
+    "activeTab"
+  ],
+  "host_permissions": [
+    "https://muse.ai/*",
+    "https://*.muse.ai/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*",
+    "https://*/*"
+  ],
+  "action": {
+    "default_title": "Somnia Muse Cookie 导入",
+    "default_popup": "popup.html"
+  }
+}

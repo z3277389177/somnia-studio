@@ -35,9 +35,6 @@ const routes: RouteRecordRaw[] = [
     ],
   },
   { path: '/dashboard', redirect: '/overview' },
-  { path: '/commerce', redirect: '/growth' },
-  { path: '/content', redirect: '/showcase' },
-  { path: '/system', redirect: '/announcements' },
   { path: '/:pathMatch(.*)*', redirect: '/overview' },
 ]
 

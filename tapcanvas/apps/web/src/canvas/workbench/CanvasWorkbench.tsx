@@ -98,6 +98,19 @@ export default function CanvasWorkbench({ active }: { active: boolean }): JSX.El
     [showNavigator, stage.items, filter, pendingIds])
   const missing = stage.items.filter((item) => item.canGenerate && !item.hasResult && !item.busy && !pendingIds.has(item.id))
   const isScript = stage.id === 'script'
+  const clips = items.filter(item => item.category === 'video')
+  const canCompose = stage.id === 'delivery' && !readOnly && !stage.items.length && clips.length > 0
+    && clips.every(clip => clip.videoUrl && !clip.busy && !pendingIds.has(clip.id))
+  const compose = () => {
+    if (!canCompose) return
+    const store = useRFStore.getState()
+    const nodeId = crypto.randomUUID()
+    store.addNode('taskNode', '最终成片', { nodeId, kind: 'videoCompose', autoLabel: false })
+    for (const clip of clips) {
+      store.onConnect({ source: clip.id, target: nodeId, sourceHandle: null, targetHandle: null })
+    }
+    void run([nodeId])
+  }
   const groups = useMemo(() => groupItems(stage.id, visibleItems, byId), [stage.id, visibleItems, byId])
   // Scenes are self-contained blocks sized by their clip count, so one-clip scenes sit side by side.
   const sceneBlocks = (stage.id === 'clips' || stage.id === 'storyboard') && groups.some((group) => group.label)
@@ -113,7 +126,10 @@ export default function CanvasWorkbench({ active }: { active: boolean }): JSX.El
         <nav className="tc-pipeline-steps" aria-label="制作阶段">
           {stages.map((entry, index) => (
             <button key={entry.id} className="tc-pipeline-step" type="button" data-state={pipelineStageState(entry)}
-              aria-current={entry.id === stage.id ? 'step' : undefined} onClick={() => setChosenStage(entry.id)}>
+              aria-current={entry.id === stage.id ? 'step' : undefined} onClick={() => {
+                if (stage.id !== entry.id) setError('')
+                setChosenStage(entry.id)
+              }}>
               <StepMarker stage={entry} index={index} />
               <span className="tc-pipeline-step__body">
                 <strong className="tc-pipeline-step__name">{entry.label}</strong>
@@ -185,7 +201,11 @@ export default function CanvasWorkbench({ active }: { active: boolean }): JSX.El
               : <React.Fragment key={group.label ?? 'all'}>{content}</React.Fragment>
           }) : <div className="tc-pipeline-stage__empty">
             <span className="tc-pipeline-stage__empty-title">这一步还没有产出</span>
-            <p className="tc-pipeline-stage__empty-description">在左侧选择章节并点击「一键成片」，{stage.label}会自动出现在这里。</p>
+            {canCompose
+              ? <Button size="sm" onClick={compose} leftSection={<IconSparkles size={15} />}>合成视频 · {clips.length} 个片段</Button>
+              : <p className="tc-pipeline-stage__empty-description">{stage.id === 'delivery' && clips.length
+                ? '请先生成所有视频片段，再回到这里合成。'
+                : `在左侧选择章节并点击「一键成片」，${stage.label}会自动出现在这里。`}</p>}
           </div>}
         </div>
       </section>

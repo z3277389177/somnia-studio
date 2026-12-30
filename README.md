@@ -2,21 +2,23 @@
 
 > **第一次上手？** 先读 [上手手册（docs/QUICKSTART.md）](docs/QUICKSTART.md)：环境准备、端口一览、默认管理员 `admin / 123456` 与改密、管理端零代码填 Key（Resend/SMTP、Muse 号池、ZPAY）、建库迁移启动与常见报错排查。
 
-AI 无限画布、对话、生图与生视频创作中转平台。本仓库为当前 Git 版本目录，采用 worktree 并发开发模式。
+AI 无限画布、对话、生图与生视频创作中转平台。本仓库为当前 Git 版本目录，采用 worktree 并发开发模式。`tapcanvas/` 源自开源项目 TapCanvas 的 fork，`muse2api/` 源自 HadesDev99/muse2api，两者均为 MIT 许可并保留原作者版权声明（见「许可证」）；本项目在其上做了品牌收口、直连号池、商业化与清理改造。
 
 ## 目录
 
 | 目录 | 说明 |
 | --- | --- |
-| `tapcanvas/` | 无限画布用户端（`apps/web`，React + TS + Vite）、主后端（`apps/hono-api`，Hono + Prisma + PostgreSQL，直连 Muse 号池）、Agents Bridge（`apps/agents-cli`）、媒体 Worker 与 3D 导演台 |
+| `tapcanvas/` | 无限画布用户端（`apps/web`，React + TS + Vite）、主后端（`apps/hono-api`，Hono + Prisma + PostgreSQL，直连 Muse 号池）、Agents Bridge（`apps/agents-cli`）与 3D 导演台（`apps/director-desk`）；子目录开发约定见 [`tapcanvas/AGENTS.md`](tapcanvas/AGENTS.md) |
 | `admin-web/` | 独立管理端（Vue 3 + TS + Element Plus） |
 | `muse2api/` | HadesDev99/muse2api 纯协议版号池反代（Python FastAPI + Rust Noise worker，热路径零 Chromium），提供 OpenAI 兼容接口；管理面由管理端经 header 管理 Key 转发 |
-| `docs/` | 项目级文档（安全审计与清理报告等） |
+| `docs/` | 项目级文档（上手手册、Docker 部署说明、管理端 API 契约、工作区信息架构规格；历史快照与验收记录归档见 `docs/history/`） |
+| `CHANGELOG.md` | 更新日志：公开仓库 `main` 各发布批次的内容，按时间倒序 |
+| `spec.md` / `roadmap.md` | 规格说明（功能现状清单、边界与验收标准）与路线图（分阶段进度勾选） |
 | `start.sh` / `status.sh` / `stop.sh` | 本地一键启动、状态查看、停止 |
 
 ## Docker 部署（统一栈）
 
-仓库根目录提供统一 `docker-compose.yml`，一次启动 PostgreSQL(pgvector)、Redis、muse2api 号池、Agents Bridge(+HAProxy)、hono-api、后台 Workers、media-worker、用户端与管理端：
+仓库根目录提供统一 `docker-compose.yml`，一次启动 PostgreSQL 15(pgvector)、Redis、muse2api 号池、Agents Bridge(+HAProxy)、hono-api、三个后台 Workers、用户端与管理端：
 
 ```bash
 scripts/docker-deploy.sh init         # 生成/检查 .env：占位或缺失密钥自动替换为随机值（权限 600）
@@ -25,7 +27,7 @@ scripts/docker-deploy.sh ps          # 查看服务状态
 scripts/docker-deploy.sh down        # 停止（保留数据卷）
 ```
 
-访问地址：用户端 `http://localhost:5175`、管理端 `http://localhost:5176`、hono-api `http://localhost:8788`；号池管理面在管理端「服务接入 / Key 管理」与「号池与告警」。详细配置、健康检查、数据卷与待确认项见 [Docker 部署说明](docs/docker-deploy.md)。
+访问地址：用户端 `http://localhost:5175`、管理端 `http://localhost:5176`、hono-api `http://localhost:8788`；号池管理面在管理端「服务接入 / Key 管理」与「号池与告警」。详细配置、健康检查、数据卷与待确认项见 [Docker 部署说明](docs/docker-deploy.md)。Docker 栈与下方宿主机路线端口相同，**不要同时运行**。
 
 ## 本地运行（非 Docker）
 
@@ -34,6 +36,8 @@ scripts/docker-deploy.sh down        # 停止（保留数据卷）
 ./status.sh   # 查看各服务状态
 ./stop.sh     # 停止全部服务
 ```
+
+在 Multica 任务中也可用仓库根目录的 `.multica/environments.toml` 启动跨回合持久预览：`multica env start stack`（全套托管：用户端、API、Bridge、3 个 workers、管理端与托管号池 `muse2api`，端口均由 `MULTICA_PORT` 派生）、`multica env start app`（仅用户端全栈，复用本机 PostgreSQL `:5432`、Redis `:6379` 与 muse2api `:18610`）、`multica env start admin`（独立商业化管理端）或 `multica env start muse`（独立托管号池）；`multica env stop stack` 停止。worktree 缺少 `node_modules` / `.env` 时自动回退到主检出依赖，启动前会自检 PostgreSQL/Redis 连通性并补齐缺失的本地密钥默认值。
 
 启动前在 `admin-web/` 执行 `pnpm install --frozen-lockfile`。在本地 `tapcanvas/apps/hono-api/.env` 中配置 `MUSE2API_BASE_URL` 和 `MUSE2API_API_KEY`，密钥使用 Muse 服务端 `MUSE2API_KEY` 的配置值；管理面另配 `MUSE2API_ADMIN_KEY`（见下文「muse2api 双 Key 管理面」）。管理端默认通过 Vite 的同源 `/api` 代理访问 Hono。管理端直连 Hono 时，用 `CORS_ALLOWED_ORIGINS` 列出实际启用的管理端来源。
 
@@ -46,7 +50,7 @@ Agents Bridge 自身的兜底模型网关由 `AGENTS_API_BASE_URL` / `AGENTS_API
 
 ### 部署形态与环境变量模板
 
-仓库同时提供根目录 `docker-compose.yml`（统一栈）与宿主机脚本部署（本地用根目录的 `start.sh` / `status.sh` / `stop.sh`）。`tapcanvas/` 下的 `pnpm dev`、`compose:*`、`deploy` 脚本已移除（CESH-30）。
+仓库同时提供两条部署路线：Docker 统一栈（根目录 `docker-compose.yml` + `scripts/docker-deploy.sh`，环境变量模板为根目录 `.env.example`）与宿主机直跑（根目录 `start.sh` / `status.sh` / `stop.sh` 或 `.multica/environments.toml`，环境变量模板为 `tapcanvas/apps/hono-api/.env.example`）。`tapcanvas/` 下的 `pnpm dev`、`compose:*`、`deploy` 脚本已移除（CESH-30）；根级统一栈所需的 Dockerfile 与 HAProxy/nginx 配置于 CESH-94 恢复。
 
 `apps/hono-api/.env.example` 与 `apps/web/.env.example` 只给占位值：`TAPCANVAS_ADMIN_PASSWORD` 默认 `123456`（首次登录后请立即改密）；`JWT_SECRET` 与 `SETTINGS_ENCRYPTION_KEY` 留空或保持占位值时，`start.sh` 首次启动会自动生成强随机值写回本机未追踪 `.env`（`chmod 600`，不打印原文）。对象存储与第三方登录当前版本暂未启用，无需配置。管理端「系统设置与渠道配置」保存并发布后立即生效（未发布的配置组回退 `.env`）。
 
@@ -59,13 +63,17 @@ Agents Bridge 自身的兜底模型网关由 `AGENTS_API_BASE_URL` / `AGENTS_API
 
 管理端「服务接入 / Key 管理」可查看 Key 掩码与接入地址；轮换 Key 在部署形态下返回 409 并给出重建步骤。
 
+### 浏览器扩展一键导入 Muse Cookie（CESH-110）
+
+管理端「Muse 号池」工具栏的「扩展导入」弹窗可下载内置的 Chrome MV3 扩展（`hono-api/assets/muse-cookie-extension/`，经 `GET /admin/muse-pool/extension.zip` 实时打包）。在已登录 `muse.ai` 的浏览器里，「一键复制 Cookie」读取当前窗口含 HttpOnly 的 `hatch_sess` / `hatch_vml`，可离线贴进「导入账号」弹窗；「一键导入到 Somnia 管理端」粘贴管理端生成的 15 分钟一键连接码（`somnia-ext:` 前缀）即可直接入库。扩展只持短时单用途令牌，`MUSE2API_ADMIN_KEY` 不出 hono-api。接口契约见 [管理端 API 契约](docs/admin-api-contract.md)「Muse 号池」。
+
 ### 号池对话不可用时
 
-首页对话提示「创作引擎暂时无法回复」，或画布对话提示「找不到聊天输入框」时，先用号池里的账号打开 `https://muse.ai/thread/new`：如果页面显示「Muse已解除关联」，说明上游解除了该账号的 Muse 关联，与代理、Cookie 有效期和本机服务无关。点页面上的「提交工单」申请重新关联，或导入新的可用账号，再到管理端「号池与告警」对该账号点「测试」确认。号池返回的原始原因可在 `logs/tapcanvas-api.log` 的 `[home-direct-chat] upstream failed` 行里查看。
+首页对话提示「创作引擎暂时无法回复」，或画布对话提示「找不到聊天输入框」时，先用号池里的账号打开 `https://muse.ai/thread/new`：如果页面显示「Muse已解除关联」，说明上游解除了该账号的 Muse 关联，与代理、Cookie 有效期和本机服务无关。点页面上的「提交工单」申请重新关联，或用「扩展导入」一键导入新的可用账号，再到管理端「号池与告警」对该账号点「测试」确认。号池返回的原始原因可在 `logs/tapcanvas-api.log` 的 `[home-direct-chat] upstream failed` 行里查看。
 
 ### 用户端界面
 
-用户端沿用原深色商业版界面。左侧导航栏自上而下是「+ 新建对话」、主导航（创作对话 / 我的画布 / 我的资产库 / 作品广场）、灵感区（提示词灵感 / 技能与模板）和底部的「领积分」「更新日志」。登录后导航下方常驻「最近对话」，可切换、重命名与删除；有回合正在进行时暂不可切换或新建。
+用户端沿用原深色商业版界面。左侧导航栏自上而下是「+ 新建对话」、主导航（创作对话 / 我的画布 / 我的资产库 / 作品广场）、灵感区（提示词灵感 / 技能与模板）和底部的「领积分」。登录后导航下方常驻「最近对话」，可切换、重命名与删除；有回合正在进行时暂不可切换或新建。
 
 未登录时门户右上角并排「登录」「注册」；`/login`、`/register`、`/forgot-password` 分别直达登录、注册与忘记密码。登录后账户入口统一在右上角的账户菜单（移动端为顶栏账户菜单）：个人中心、签到、切换账号与退出登录都从这里进入。左下角的「领积分」未登录呼起登录，已登录打开个人中心的「赚取积分」页（签到与邀请）。账号密码登录失败时统一提示「账号或密码错误」。
 
@@ -85,23 +93,7 @@ Agents Bridge 自身的兜底模型网关由 `AGENTS_API_BASE_URL` / `AGENTS_API
 
 用户端使用曜石紫黑、深紫玻璃和暖金材质，覆盖门户、账户中心、登录注册与无限画布。指针经过门户和画布时会点亮局部十字星芒和微尘。画布平移、拖节点或缩放时淡出。系统选择减少动态效果后保留静态星纹。
 
-本地备份标签为 `backup/pre-ui-reskin-031c73a`，特性分支为 `feat/ui-reskin-obsidian-gold`。在本地 `dev` 查找该分支对应的合并提交。有多个合并提交时，把最新的 SHA 放在首位。
-
-```bash
-git log dev --merges --first-parent --oneline --grep='feat/ui-reskin-obsidian-gold'
-```
-
-在 `dev` 上保留历史回退时，用实际 SHA 代入命令。只有一个合并提交时，传入一个 SHA。
-
-```bash
-git revert -m 1 <latest-merge-sha> <earlier-merge-sha>
-```
-
-需要把整个分支恢复至改版前时，先在仓库外备份未提交工作，并确认标签之后的所有变更都可以丢弃，再手动执行。
-
-```bash
-git reset --hard backup/pre-ui-reskin-031c73a
-```
+改版前的本地历史保留在分支 `dev-legacy-backup`（CESH-64 把 `dev` 重置到 `origin/main` 之前的完整旧线，含 `feat/ui-reskin-obsidian-gold` 的两次合并 `fae0e82` / `c58e4bf` 与 `backup/pre-ui-reskin-031c73a` 等全部 `backup/pre-*` 标签）。这些标签与合并提交在当前 `dev` 上不是祖先，`git revert` / `git reset` 回退命令只在该分支上有效，且当前 `dev` 已在此后叠加大量功能改动，整体回退不再现实；如需查看改版前视觉，从 `dev-legacy-backup` 单独检出查看即可。
 
 ### 注册、登录与找回密码
 
@@ -142,13 +134,18 @@ Hono 默认关闭自助注册。在管理端「系统设置与渠道配置 → G
 - 后端不再有 `/codex/*`、`/models/*`、`/model-catalog/*`、`/lark/*`、`/dreamina/*`、`/admin/knowledge*`、`/admin/prompt-library/*`、`/commerce/detail-page-*`、`/assets/external/character-library/*`、`/public/video/understand`、`/public/audio/music` 与 `/ws/asr/realtime`，带着登录态访问返回 404。小说书籍链路的 22 条死接口一并下线，上传、解析、分镜与角色卡不受影响。
 - 环境变量模板不再包含 `CODEX_*`、`PIXELVAULT_*`、`YUNWU_GENERATE_CONTENT_*`；`.env` 里残留这些值不影响启动，可以清掉。
 - 用户端不再有 Codex 节点与 `/preview/:id`、项目面板的即梦绑定、对话与作品广场的麦克风输入、「模型设置」里的 vendorCandidates 勾选；管理端 `/content` 只剩「项目与模板」「技能与节点预设」，`/models` 只剩号池模型与积分定价。
-- 仍在保留的部分：豆包语音合成与配音链路、`seedance-*` 技能包、已下线模块的数据表（观察一版后再删），以及技能案例的 38 段演示视频（仍指向远程文件服务器）。
+- 2026-12-30 批次追加下线（CESH-91 / 92 / 97 / 98 / 99 / 100，详见 [更新日志](CHANGELOG.md)）：用户端的 `/work/*` 路由与 Tapshow 面板、`src/promo/` 邀请弹窗、`IONode` 节点、Agent 诊断面板死代码与 AI 执行台，性能面板改为仅开发环境懒加载；后端的 `media-worker` 整条链路（改走本地 ffmpeg）与 `hono-api/scripts/` 一次性脚本；管理端的邮件群发入口与 Phase A 孤儿页（`/dashboard` 跳转已改为 `/overview`）。全仓不再引用 `file.beqlee.icu` 演示视频与上游对象存储硬编码，未用依赖 `mp4-muxer` 已移除。
+- 仍在保留的部分：豆包语音合成与配音链路、`seedance-*` 技能包（16 个已于 CESH-96 实测适配为可用）与已下线模块的数据表（观察一版后再删）；技能案例的 38 段上游演示视频外链已随 CESH-97 移除。
 
-逐项清单、前后对比与回退命令见 [规格说明](spec.md)「废弃业务模块与死接口摘除、品牌收口（CESH-31）」。清理前的本地 `dev` 留有备份标签 `backup/pre-phase2-cleanup-400abb2`；阶段二清理已由 CESH-40 逐笔 cherry-pick 合入本地 `dev`。
+逐项清单与前后对比见 [规格说明](spec.md)「废弃业务模块与死接口摘除、品牌收口（CESH-31）」，当时的回退命令与合入记录见 [验收记录归档](docs/history/acceptance-logs.md)。清理前的备份标签 `backup/pre-phase2-cleanup-400abb2` 属于 CESH-64 重置前的历史线（现保留于 `dev-legacy-backup`），在当前 `dev` 上不可直接回退。
 
 ## 商业化 Phase A（CESH-48）
 
-管理端新增商业化 Phase A：单管理员与审计、系统设置与渠道配置（邮箱三通道 / ZPAY）、积分包商品版本与锁价、用户端收银台与订单恢复、ZPAY 异步通知与主动查单、积分总账与失败补偿、整单原路退款与人工终态、批量查单、CSV 对账与经营总览、最小紧急下架。公众收款默认关闭，须在隔离环境完成商户受控联验后通过部署开关开放；密钥由 `SETTINGS_ENCRYPTION_KEY` 加密落库，接口只回掩码。实现边界与验证记录见 [规格说明](spec.md)「商业化 Phase A」。
+管理端新增商业化 Phase A：单管理员与审计、系统设置与渠道配置（邮箱三通道 / ZPAY）、积分包商品版本与锁价、用户端收银台与订单恢复、ZPAY 异步通知与主动查单、积分总账与失败补偿、整单原路退款与人工终态、批量查单、CSV 对账与经营总览、最小紧急下架。公众收款默认关闭，须在隔离环境完成商户受控联验后通过部署开关开放；密钥由 `SETTINGS_ENCRYPTION_KEY` 加密落库，接口只回掩码。实现边界见 [规格说明](spec.md)「商业化 Phase A」，接口清单见 [管理端 API 契约](docs/admin-api-contract.md)「商业化 Phase A/B」，验证记录见 [验收记录归档](docs/history/acceptance-logs.md)。
+
+## 专属定价页 /pricing（CESH-81）
+
+首页与门户右上角签到与头像之间新增「会员定价 / 会员 / 充值 / 会员 · 充值」三态主入口，点击进入独立全宽 `/pricing`：分类切换「全部方案 / 积分包 / 周期会员」、三张等高清透明 3D 图标卡片、推荐档暖金高亮与每百积分单价锚点、折叠问答，移动端单列无横向滚动。确认收银台在在线支付未开启时禁用支付并提示，已开启后支持支付宝/微信、二维码/跳转链接、服务端校准倒计时与 PAID/FULFILLED 区分回执。账户中心原「充值与订单」收敛为「我的订单」，账单充值、订单空态与「去充值」统一跳转 `/pricing`；画布入口保留保存保护。详见 [规格说明](spec.md)「Somnia Studio 专属定价页 /pricing 与首页右上角会员入口（CESH-81）」。
 
 ## 充值与会员入口（CESH-59）
 
@@ -157,21 +154,50 @@ Hono 默认关闭自助注册。在管理端「系统设置与渠道配置 → G
 ## 安全约定
 
 - 严禁提交或泄露任何 `.env`、密钥、Cookie 或数据库文件（已在 `.gitignore` 中忽略）。
-- 公开仓库 [z3277389177/somnia-studio](https://github.com/z3277389177/somnia-studio) 只接收经安全复检的干净提交，不推送本地 `dev` 的开发历史。
-- 首次启动的管理员账号、`JWT_SECRET` 等默认值必须在使用前替换，详见 [安全审计与清理报告](docs/security-and-cleanup-report.md)。
+- 公开仓库 [z3277389177/somnia-studio](https://github.com/z3277389177/somnia-studio) 的 `main` 只接收经安全复检的 `dev` 合并：推送前确认 GitHub 无开放 PR、`origin/main..dev` 全量 diff 不含 `.env` / 密钥 / Cookie / 数据库 / 截图 / 构建产物、主仓 `git status --short` 干净，并在本地打 `backup/pre-main-release-<shortsha>` 保护标签（不推送）。只推 `main`，不推 `dev`、`agent/*` 分支与本地备份标签；`origin/backup/muse2api-cdp` 与 `v1.0-cdp-headless` 为 CDP 无头备用存档，严禁覆写。各批次内容见 [更新日志](CHANGELOG.md)。
+- 首次启动的管理员账号、`JWT_SECRET`、`SETTINGS_ENCRYPTION_KEY` 等默认值必须在使用前替换，背景见 [安全审计与清理报告（历史快照）](docs/history/security-and-cleanup-report.md)。
 
 ## 文档
 
+- [更新日志（CHANGELOG）](CHANGELOG.md)（公开仓库 `main` 各发布批次的内容，按时间倒序；2026-12-30 大版本收口发布见首条）
 - [上手手册（QUICKSTART）](docs/QUICKSTART.md)（环境准备、端口、默认管理员、后台填 Key、建库迁移启动与常见报错）
-- [规格说明](spec.md) · [路线图](roadmap.md)（规格里含上游遗留模块去留定案、CESH-30 与 CESH-31 清理记录、验证码邮件品牌模板，路线图里含分阶段清理进度）
+- [Docker 部署说明](docs/docker-deploy.md)（统一栈服务清单、环境变量、健康检查、数据卷、与宿主机路线对照）
+- [管理端 API 契约](docs/admin-api-contract.md)（鉴权约定、号池、用户与积分、商品与团队、统计、商业化 Phase A/B 全部路由）
+- [规格说明](spec.md) · [路线图](roadmap.md)（规格里含上游遗留模块去留定案、CESH-30 与 CESH-31 清理记录、验证码邮件品牌模板；路线图里含分阶段清理进度与各任务勾选）
 - [工作区信息架构规格（方案 A：对话 / 画布 / 资产库分轨）](docs/spec-scheme-a-workspace-ia.md)
-- [安全后门审计与来源/品牌信息清理报告](docs/security-and-cleanup-report.md)
-- [tapcanvas 说明](tapcanvas/README.md) · [muse2api 说明](muse2api/README.md)
+- [tapcanvas 说明](tapcanvas/README.md) · [tapcanvas 开发约定](tapcanvas/AGENTS.md) · [tapcanvas 项目索引](tapcanvas/docs/PROJECT_INDEX.zh-CN.md) · [Public API 说明](tapcanvas/docs/PublicAPI.zh-CN.md) · [muse2api 说明](muse2api/README.md)
+- 历史快照（`docs/history/`）：[验收记录归档](docs/history/acceptance-logs.md)（各任务的单测条数、cherry-pick SHA、实测耗时与合入记录） · [安全后门审计与来源/品牌信息清理报告](docs/history/security-and-cleanup-report.md) · [首页规格](docs/history/spec-home.md) · [管理端规格](docs/history/spec-admin-web.md) · [v1 验收报告](docs/history/v1-acceptance-report.md) · [muse2api CDP 旧规格](docs/history/muse2api-cdp-spec.md)
+
+`tapcanvas/` 是开源项目 TapCanvas 的 fork：目录名、`@tapcanvas/*` 包名、`TAPCANVAS_*` 环境变量前缀与协议字段为兼容性保留；`tapcanvas/docs/` 仅保留项目索引与 Public API 说明两份现行文档，其余上游文档已随 CESH-94 删除。
 
 ## 许可证
 
-仓库内代码来源多元、许可证并存（MIT、Apache-2.0、CC0-1.0），分发前请逐一核对各目录下的 `LICENSE` / `NOTICE` 文件，对照表见 [tapcanvas/README.md](tapcanvas/README.md#许可证)。
+仓库内代码来源多元、许可证并存（MIT、Apache-2.0、CC0-1.0），分发前请逐一核对各目录下的 `LICENSE` / `NOTICE` 文件：`tapcanvas/` 为 MIT（Copyright (c) 2025 Beq，对照表见 [tapcanvas/README.md](tapcanvas/README.md#许可证)），`muse2api/` 为 MIT（Copyright (c) 2026 MUSE2API Authors）。不得删除原始版权与许可声明。
 
 ## 商业化 Phase B（CESH-49）
 
-管理端继续补齐运营与风控治理：十组系统设置（品牌/登录安全/发件/签到邀请预算/计费限流/存储媒体/号池告警/支付/内容字典/任务调度）；全站公告（横幅/首页弹窗/紧急维护、时间窗、游客隔离与关闭策略）；分群站内通知（受众快照、模板、分批投递、停发与撤回未读、送达与有效已读率）；门面版本发布/回滚、作品审核与下架申诉；周期会员（月/季/年锚点发分、跨月末与闰年不漂移、停机补发不重复）与邀请预算并发防超支；号池真实探活分层告警与隔离恢复、模型定价历史与任务成本分析。实现边界、迁移与验证记录见 [规格说明](spec.md)「商业化 Phase B」。已随 CESH-57 合入本地 `dev` 并应用迁移（未推送公开仓库）。
+管理端继续补齐运营与风控治理：十组系统设置（品牌/登录安全/发件/签到邀请预算/计费限流/存储媒体/号池告警/支付/内容字典/任务调度）；全站公告（横幅/首页弹窗/紧急维护、时间窗、游客隔离与关闭策略）；分群站内通知（受众快照、模板、分批投递、停发与撤回未读、送达与有效已读率）；门面版本发布/回滚、作品审核与下架申诉；周期会员（月/季/年锚点发分、跨月末与闰年不漂移、停机补发不重复）与邀请预算并发防超支；号池真实探活分层告警与隔离恢复、模型定价历史与任务成本分析。实现边界与迁移见 [规格说明](spec.md)「商业化 Phase B」，验证记录见 [验收记录归档](docs/history/acceptance-logs.md)。已随 CESH-57 合入本地 `dev` 并应用迁移，并随 CESH-58/59 收口推送公开仓库（`5f56ba2`）。
+
+## 画布 AI 对话稳定性（CESH-73）
+
+修复画布 AI 对话框的 `deepseek_harness_provider_error`：`muse2api` 增加账号代理 → 环境变量 → 系统代理的统一兜底并透传 Rust worker；号池错误区分无启用账号与全部冷却/繁忙；流式首 token 前失败返回真实 HTTP 错误；Hono Harness 工具请求启用 `muse2api` 工具协议，恢复 `report_delivery` 交付链路。失败态不再裸露内部错误码，并清理「小 T 正在执行当前回合」残留；个人团队不再误请求团队素材接口。全部对话入口（号池直连、Hono LLM 代理、`/public/agents/chat`、首页、画布 AI 对话、导演台）已完成实机验收，详见 [规格说明](spec.md)「画布 AI 对话 provider 错误、代理兜底与全对话入口排查（CESH-73）」。
+
+## 用户主动停止对话的退积分规则（CESH-75）
+
+用户主动停止对话时按方案 1 结算：未产出首 token / 有效结果的回合全额退回预扣积分，已产出首 token / 有效文本或结果的回合按原模型单价正常结算；上游失败、超时、异常、判定失败与系统恢复中断仍全额解冻，重复中止 / finalize 回调保持账务幂等。流式与同步非流式路径统一判定，首页停止按钮透传用户逻辑中断标记，详见 [规格说明](spec.md)「用户主动停止对话的退积分规则（CESH-75）」。
+
+## 首页对话 Markdown 排版（CESH-79）
+
+修复首页创作对话中小 T 回复直接显示裸 Markdown 语法的问题：流式与完成态回复接入 `react-markdown` + `remark-gfm`，围栏代码块带语言标识与一键复制；`NeoHomePage.css` 新增曜石紫黑 × 暖金消息排版（可横向滚动的 GFM 表格、暖金左边框引用块、暗色行内代码胶囊、任务列表等）。同时对齐公开分享页与画布文档卡的 Markdown/表格渲染，详见 [规格说明](spec.md)「首页 AI 对话 Markdown 渲染与深色富文本排版（CESH-79）」。
+
+## 画布 AI 对话面板视觉与错误提示（CESH-89）
+
+画布右侧「AI 对话」统一为曜石紫黑 × 暖金视觉：深紫微光用户胶囊、开放式小 T 回复（对齐首页 Markdown 标题/表格/引用/行内代码与可复制代码块）、紧凑折叠的工具调用时间线、暖金微发光输入区。同步失败与状态诊断合并为面板内单一柔和告警条（展开详情/脱敏请求 ID/重试/关闭），回合失败卡片提供中文原因、可复制请求 ID 与「重新生成」，详见 [规格说明](spec.md)「画布右侧「AI 对话」面板曜石紫黑 × 暖金视觉与错误提示重构（CESH-89）」。
+
+## 章节画布一键成片与画布 AI 对话修复（CESH-78）
+
+修复章节画布触发「一键成片 → 生成本章视频节点」时的 `agents_execution_tool_policy_unknown_tool`：受限工具策略改为按章节绑定书籍与否选择 `tapcanvas_book_chapter_get` / `tapcanvas_project_chapter_get`，并补齐 `project_chapter_get` 请求信封回退、Muse 实时目录图片规格归一化与尺寸投影、工作流运行时本地 `ExecutionDO` 固定及节点本机检索工具白名单。画布自由对话、受限章节一键成片与 15 秒开头片段视频节点创建均完成真实浏览器验收，详见 [规格说明](spec.md)「章节画布一键成片受限工具策略失配与画布验收（CESH-78）」。
+
+## 章节画布五步流水线闭环（CESH-103）
+
+章节画布「正文 → 参考图 → 分镜 → 片段 → 最终成片」五步已实测闭环：同一张卡的素材可独立重生成，原图与重试版本按任务终态对账，回执缺失时服务端核对节点、所有者与父任务终态后确定新版本身份，不重复派发；预排视频按已保存节点校验模型能力，并沿同一素材的最新成功图提交，对账期间暂停通用轮询避免二次保存；最终成片经画布同源代理合成 Muse 片段，30 MiB 内由 `/assets/upload` 落本地磁盘并经 `/assets/local/*` 持久播放（更大的文件仍需对象存储直传）。并行实例的章节 / 分镜初始化改用 PostgreSQL 事务锁。详见 [规格说明](spec.md)「章节流水线的素材重试、回执同步与视频预排（CESH-103）」。

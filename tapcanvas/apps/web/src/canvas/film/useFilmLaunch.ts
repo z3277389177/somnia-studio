@@ -168,7 +168,10 @@ export function useFilmLaunch(nodeId: string | null) {
         text: buildChapterFilmChatText(spec) + buildChapterFilmSpecDirective(spec),
         displayText: spec.onlyVideoNodes ? '生成本章视频节点（不自动生成视频）' : CHAPTER_FILM_CHAT_DISPLAY_TEXT,
         requiredSkills: ['tapcanvas-video-workflow'],
-        executionToolPolicy: buildChapterFilmExecutionToolPolicy(),
+        executionToolPolicy: buildChapterFilmExecutionToolPolicy({
+          bookId: currentChapter.bookId,
+          chapterId: currentChapter.chapterId,
+        }),
         canvasNodeId: nodeId,
         freshConversation: true,
         workflowKey: VIDEO_PRODUCTION_WORKFLOW_KEY,

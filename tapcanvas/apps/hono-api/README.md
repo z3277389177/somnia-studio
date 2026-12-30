@@ -1,6 +1,6 @@
-# TapCanvas API（NestJS + Node.js）
+# Somnia Studio API · hono-api（NestJS 宿主 + Hono 路由）
 
-本 API 运行在 NestJS（Express）服务器上，并将现有的 Hono + OpenAPI 路由挂载到同一个 HTTP 服务中。这样可以在标准 Node.js 运行时里继续复用当前的 route / auth / task 逻辑。
+本 API 运行在 NestJS（Express）服务器上，并把 Hono + OpenAPI 路由（`createTapCanvasApp()`）挂载到同一个 HTTP 服务中，在标准 Node.js 运行时里复用 route / auth / task 逻辑。运行依赖 PostgreSQL 15（pgvector，`DATABASE_URL`）与 Redis（`REDIS_URL`）；环境变量模板见 `.env.example`，本地一键启动见仓库根目录 `start.sh` 与 `docs/QUICKSTART.md`。
 
 > **上游架构（CESH-13）**：hono-api 直连自有 Muse 号池（`muse2api`，默认 `http://127.0.0.1:18610`）作为唯一上游，不再依赖原多渠道模型网关（Go 服务，AGPL-3.0，已整体移除）。对话、生图、生视频、模型目录与就绪探测统一走 `MUSE2API_BASE_URL` + `MUSE2API_API_KEY`；模型启停与积分定价由 hono-api 自有数据维护。直连链路的可选集成测试：`MUSE2API_E2E=catalog pnpm test:integration:muse-pool`（只读）；`chat` / `image` / `video` 阶段会真实调用号池并消耗账号额度。下文涉及第三方渠道适配器的条目仅作演进记录，以本说明为准。
 
@@ -12,11 +12,9 @@ BeatSheet 的 `beats[].exitState` 是 `storyEvents` 最后一项 `exitState` 的
 
 ## 开发
 
-### 独立本地数据库（TapCanvas / TapCanvasPro）
+### 本地运行
 
-本地 TapCanvas 使用 `apps/hono-api/.env` 的 `tapcanvas_dsh_local` 数据库、Redis DB 1 和独立 `DSH_HOME`；TapCanvasPro 保留原 `tapcanvas` 数据库及 Redis DB 0。项目文件仍在各自仓库的 `project-data/`，不跨仓库挂载。`DATABASE_URL_DOCKER` / `POSTGRES_DB` 与本地库名一致，Compose 的队列连接读取 `REDIS_URL_DOCKER`，避免容器启动时回到 DB 0。
-
-使用 `pnpm dev:isolated` 启动本地 Bridge、API、异步图片/continuation/Workflow IR worker 与严格 5175 端口 Web。PostgreSQL、Redis 必须先运行，Muse 号池（muse2api）须已在 `MUSE2API_BASE_URL` 就绪；启动器只复用同仓库进程，不迁移、清空数据库或复制项目。日志和 PID 位于 `.data/local-stack/`。本次空库由当前 Prisma schema 初始化，补建 pgvector 知识表并逐项建立历史迁移基线；`db:pg:migrate` 已验证无待执行迁移。没有导入旧账号、项目、媒体任务或工作流执行，启动时仅建立系统管理员、内置工作流和系统目录。启动器不再拉起独立模型网关，模型能力统一由 Muse 号池提供。首次检查使用原生 fetch `cache: no-store`，避免自定义 Cache-Control 请求头触发未获许可的跨域预检。
+本机由仓库根目录 `start.sh` 以 `node dist/main.js` 拉起 `tapcanvas-api`（`:8788`）与 `async-image-worker` / `workflow-runtime-worker` / `inprocess-worker` 三个 worker，复用 PostgreSQL 15（`:5432`）、Redis（`:6379`）与 Muse 号池（`:18610`）；环境变量来自 `apps/hono-api/.env`（模板 `.env.example`，`JWT_SECRET` / `SETTINGS_ENCRYPTION_KEY` 缺失或为占位值时由 `start.sh` 自动生成并 `chmod 600`）。`pnpm dev:isolated` 可在独立端口拉起一套隔离的 Bridge / API / worker / Web 做本地联调（日志与 PID 位于 `.data/local-stack/`），只复用同仓库进程，不迁移、清空数据库或复制项目。模型能力统一由 Muse 号池提供，启动器不拉起独立模型网关。
 
 更换本地 JWT 签名后需重新登录。环境文件及备份包含凭据，不应提交。
 
@@ -35,8 +33,8 @@ pnpm dev
 
 - 默认管理员首次创建时，在同一事务中建立个人积分账户并通过统一积分批次/账本发放 100000 积分；已有账号启动时不重复赠送、不重置余额。
 - 默认管理员仅在新数据库首次初始化时创建，账号为 `admin`，密码为 `123456`；部署到共享网络或公网前必须通过环境变量修改密码。
-- 认证不提供短信链路：短信发送、短信验证码登录和手机号绑定路由已删除；账号密码、邮箱、GitHub 及已关联账号的微信扫码链路按部署配置启用。未关联账号的微信身份会显式拒绝，不会回退到手机绑定。
-- 在线支付、订单、支付回调和自动订阅购买链路已删除；兑换码、管理员额度分配、模型用量计量和管理员手动订阅分配继续保留。
+- 认证不提供短信链路：短信发送、短信验证码登录和手机号绑定路由已删除；当前启用账号密码与邮箱验证码（注册 / 登录 / 找回密码，通道为阿里云 DirectMail / SMTP / Resend），第三方登录（GitHub / 微信）暂未开启，`GET /auth/providers` 对应能力位为 `false`。
+- 在线支付、订单、支付回调、周期会员与对账由商业化 Phase A/B 提供（ZPAY，公众收款默认关闭并由管理端 G08 渠道开关控制，规格与接口契约见仓库根 `spec.md` 与 `docs/admin-api-contract.md`）；未启用卡密 / 兑换码。
 - 原多渠道模型网关（Go 服务，AGPL-3.0）已整体移除：hono-api 直连 Muse 号池（muse2api），仓库不再包含 AGPL-3.0 组件。
 
 模型调用 relay：
@@ -61,67 +59,27 @@ pnpm db:pg:schema
 
 # 3) 执行非覆盖型 seed patches（sql/patch/*.sql）
 pnpm db:pg:seed-patches
-
-# 4) 可选：把本地 sqlite 数据迁移到 Postgres
-pnpm db:migrate:sqlite-to-pg
 ```
 
 说明：
 
-- `db:migrate:sqlite-to-pg` 在导入前会先清空目标 Postgres 表。
+- 当前运行时没有 SQLite 数据库（仅有 `agents-cli` 的本地会话库）；上游早期的 SQLite→Postgres 一次性迁移脚本（`db:migrate:sqlite-to-pg`）已随 CESH-98 删除，Postgres 直接由下方 `schema.sql` / migration 链路建表。
 - 权威 schema 来源仍然是 `apps/hono-api/schema.sql`。
 - `db:pg:schema` 内置安全门：会阻止破坏性 SQL（`DROP/TRUNCATE/DELETE/ALTER ... DROP COLUMN`），只允许增量 schema 变更（`CREATE TABLE/INDEX IF NOT EXISTS`、`ALTER TABLE ... ADD COLUMN`）。
 - 生产链路固定先运行 `db:pg:schema`、再运行 `db:pg:migrate`。同一新增结构若同时进入 `schema.sql` 与 Prisma migration，migration 的 `CREATE TABLE/INDEX` 必须使用 `IF NOT EXISTS`，避免 bootstrap 已创建关系后触发 Prisma `P3018`。
 - `db:pg:seed-patches` 会扫描仓库根 `sql/patch/*.sql`，只允许执行 `INSERT ... ON CONFLICT DO NOTHING` 这类“缺数据时填入、已有数据不覆盖”的 seed patch；不允许 `UPDATE/DELETE/TRUNCATE/DROP/ALTER/CREATE`。
-- 运行时向量知识检索使用 `prisma/migrations/20260805100000_add_agent_knowledge_vectors/migration.sql` 创建 pgvector 扩展与 `agent_knowledge_vectors` 原始表；该表不进入 Prisma Client，必须由 `db:pg:migrate` 执行，`db:pg:schema` 不会代替它。Compose 的主 Postgres 默认使用 `pgvector/pgvector:pg16`，已有部署切换镜像后再执行正常迁移流程。
+- 运行时向量知识检索使用 `prisma/migrations/20260805100000_add_agent_knowledge_vectors/migration.sql` 创建 pgvector 扩展与 `agent_knowledge_vectors` 原始表；该表不进入 Prisma Client，必须由 `db:pg:migrate` 执行，`db:pg:schema` 不会代替它。根级 `docker-compose.yml` 的主 Postgres 为 `pgvector/pgvector:pg15`（与宿主机路线的 `postgresql@15` 同一大版本，CESH-94 对齐），已有部署切换镜像后再执行正常迁移流程。
 - 小T 能力舱使用 `prisma/migrations/20260815093000_agent_capability_attachments/migration.sql` 创建持久装配关系，并由 `prisma/migrations/20260815143000_capability_management_control_plane/migration.sql` 增加单轨路由决策、用户 Skill 开关、能力调用审计与 `project_kind=ai_workflow` 项目分类。它们在每次认证小T对话的工具面装配和能力舱控制面都会读取，因此 `migrate-deploy.mjs` 将这些增量迁移列为已有数据库必须真实执行的 migration；禁止只将其标记为 applied，否则 API 会在运行时显式失败。
 
-### Docker 自动部署时的数据库更新
+### Docker 统一栈的启动链路
 
-根目录 `docker-compose.yml` 会让 `api` 服务在首次启动或相关输入变化时执行这条链路：
+根级 `docker-compose.yml` 的 `api` 服务 CMD 为 `prepare-container-start && node dist/main.js`：`scripts/prepare-container-start.mjs` 按指纹（依赖清单 / 锁文件、`prisma/`、`sql/`、构建脚本）决定是否重跑 `pnpm install --frozen-lockfile`，随后依次执行 `prisma:generate → db:pg:schema → db:pg:migrate → db:pg:seed-patches → sync:system-skills → sync:system-knowledge → sync:skill-marketplace:apply → build`，再 `exec dist/main.js`。`db:pg:schema` 内置安全门，检测到破坏性 SQL 会拒绝启动。
 
-```bash
-pnpm install --frozen-lockfile && pnpm prisma:generate && pnpm db:pg:schema && pnpm db:pg:migrate && pnpm db:pg:seed-patches && pnpm build && node dist/main.js
-```
+### 一键部署
 
-这意味着每次容器启动都会：
+在仓库根目录执行 `scripts/docker-deploy.sh init && scripts/docker-deploy.sh up`（生成 / 检查 `.env`、构建并后台启动 11 个服务：PostgreSQL 15、Redis、muse2api、Agents Bridge + HAProxy、hono-api、三个 worker、用户端与管理端）。服务清单、环境变量、健康检查、数据卷以及与宿主机路线的端口冲突提示见 `docs/docker-deploy.md`。两条路线端口相同，不要同时运行。
 
-1. 重新生成 Prisma Client
-2. 自动应用安全的增量 schema 更新
-3. 如果检测到破坏性 schema 语句则立即失败并拒绝启动
-4. `api` 在独立命名卷为空、依赖清单或锁文件变化、或发现直接依赖缺失时严格执行 `pnpm install --frozen-lockfile`
-5. Web 前端在镜像内按锁文件构建，不读取宿主 `node_modules` 或 `dist`
-
-### 一条命令部署 / 启动（带 Postgres）
-
-在仓库根目录执行：
-
-```bash
-./scripts/dev.sh docker
-```
-
-脚本会自动选择 `docker compose` 或 `docker-compose`，并把 `apps/hono-api/.env` 同时用于 Compose 插值与容器注入。全新克隆缺少该文件时会生成一次性的强随机本地密钥；已有文件只追加缺失启动项、不覆盖既有值，因此既有渠道配置保持不变。应用镜像逐个构建，避免冷启动时的并发构建耗尽 Docker 内存；所有 `.env*` 都被 Docker 构建上下文排除。
-
-需要验证完全冷构建时执行：
-
-```bash
-./scripts/dev.sh docker --fresh-build
-```
-
-如果你的 `.env` 里仍然使用宿主机本地 DSN（`localhost:5432`），可以继续保留给宿主机工具使用，但容器内 DSN 需要单独配置：
-
-```bash
-DATABASE_URL_DOCKER=postgresql://tapcanvas:***@postgres:5432/tapcanvas?schema=public
-```
-
-默认内置服务：
-
-1. `postgres`（持久卷：`hono_api_postgres`）
-2. `redis`
-3. `agents-bridge`
-4. `api` 与后台 Workers
-5. `muse2api`（Muse 号池，可由 Compose 外部提供）
-6. `web`
+开发态 API 不会在启动热路径自动执行全库备份：数据库增长后无界 `pg_dump` 会拉长不可用窗口并可能耗尽宿主磁盘。需要备份时由部署者显式运行 `pnpm db:pg:backup`。
 
 Compose API 健康后，可从宿主机运行真实认证集成测试：
 
@@ -129,67 +87,7 @@ Compose API 健康后，可从宿主机运行真实认证集成测试：
 pnpm test:integration:real-auth
 ```
 
-该测试要求 `.env` 显式提供 `REAL_AUTH_TEST_LOGIN` 或 `REAL_AUTH_TEST_PHONE`，以及
-`REAL_AUTH_TEST_PASSWORD`。测试只请求已经运行在 `127.0.0.1:8788` 的 API，并只读查询
-当前 PostgreSQL 账号身份；不会在测试进程中再创建一套 Hono 应用、恢复 Workflow Queue
-或启动后台任务。API 不可达、认证失败或受保护接口失败都会原地失败，不回退到进程内应用。
-
-版本对齐：
-
-- Compose 中 Postgres 版本是 `16`
-- API 镜像安装了 `pg_dump 16`（`postgresql-client-16`），避免备份时出现版本不匹配
-
-每次 `api` 启动时，部署链路为：
-
-```bash
-pnpm prisma:generate && pnpm db:pg:schema && pnpm db:pg:migrate && pnpm db:pg:seed-patches && pnpm build && node dist/main.js
-```
-
-开发态 API runtime 不会在普通启动热路径自动执行全库备份：数据库增长后，无界 `pg_dump` 会同时延长不可用窗口并可能耗尽宿主磁盘，使 API、worker 和数据库恢复链一起失效。需要备份时由部署者显式运行 `pnpm db:pg:backup`。生产 compose 的一次性 `api-init` 会在 schema/migration 前执行备份，写入持久备份卷，并默认保留最近 30 份；备份、schema bootstrap、Prisma migration 或 seed patch 任一步失败都会阻止新 API 实例就绪。生产环境仍必须把备份卷复制到独立故障域并定期做恢复演练，本机卷不能单独视为灾备。
-
-生产 compose 对 `POSTGRES_PASSWORD`、`JWT_SECRET`、`INTERNAL_WORKER_TOKEN`、`AGENTS_BRIDGE_TOKEN` 与 `MUSE2API_API_KEY` 执行非空启动校验；缺失时显式失败，不使用开发默认值。PostgreSQL 不再发布宿主端口，API 与 agents bridge 的宿主端口仅绑定 `127.0.0.1`；对外流量应经过已有反向代理。浏览器跨域白名单由 `CORS_ALLOWED_ORIGINS` 精确配置，不支持通配凭据源。
-
-补充：
-
-- `api` 服务当前设置了 `restart: unless-stopped` 和 `init: true`，避免单次异常退出把整组长期停住。
-- 首次启动会在空白 `api_node_modules` 卷内按应用锁文件安装依赖；后续只有依赖指纹变化或直接依赖缺失才会重新安装，且锁文件不一致会显式失败。
-- `api` 镜像当前会在构建阶段额外安装 Dreamina CLI，并将其固定放在 `/usr/local/bin/dreamina`；compose 同时显式注入 `DREAMINA_CLI_PATH=/usr/local/bin/dreamina`，供后端 Dreamina runner 直接调用。
-- Dreamina 登录态与每个账号的本地 session 不放在镜像层内，而是落到 `/app/project-data/users/<userId>/integrations/dreamina/accounts/<accountId>/...`；由于 compose 已挂载 `${TAPCANVAS_SHARED_ROOT:-../..}/project-data:/app/project-data`，容器重建后登录态仍会保留。
-
-### Dreamina CLI（Docker 内）
-
-当前 compose 方案里，只有 `api` 服务会安装 Dreamina CLI，`agents-bridge` 不安装。
-
-这样做的原因是：
-
-1. Dreamina CLI 的实际调用发生在 `apps/hono-api` 进程内部，由后端 `spawn("dreamina", ...)` 执行
-2. agents bridge 不直接调用 Dreamina CLI，没有必要增加镜像体积与额外依赖
-3. 官方安装脚本当前仅提供 `Linux x86_64` 二进制；在 Apple Silicon / `arm64` 主机上，compose 需要把 `api` 镜像固定到 `linux/amd64` 才能成功安装并运行 Dreamina CLI
-
-如果你修改了 Dockerfile 或首次启用 Dreamina CLI，需要重新构建 `api` 镜像：
-
-```bash
-docker-compose build api
-docker-compose up -d api
-```
-
-当前 `docker-compose.yml` 已为 `api` 与 `credit-finalizer-worker` 默认设置：
-
-```yaml
-platform: ${TAPCANVAS_API_PLATFORM:-linux/amd64}
-```
-
-也就是说，在 Apple Silicon 机器上会默认通过 Docker 的 `amd64` 仿真来运行 API 镜像；如果未来 Dreamina 官方补充了 `linux arm64` 版本，再把 `TAPCANVAS_API_PLATFORM` 改回原生平台即可。
-
-进入容器检查安装结果：
-
-```bash
-docker-compose exec api dreamina version
-```
-
-如果容器内二进制不可用，Dreamina 账号探活与任务提交会显式失败，不会静默回退到其他 vendor。
-
-如果备份或 schema 安全检查失败，容器启动会被阻止。
+该测试要求 `.env` 显式提供 `REAL_AUTH_TEST_LOGIN` 与 `REAL_AUTH_TEST_PASSWORD`，只请求已经运行在 `127.0.0.1:8788` 的 API，并只读查询当前 PostgreSQL 账号身份；API 不可达、认证失败或受保护接口失败都会原地失败，不回退到进程内应用。
 
 ## AI 对话架构（当前）
 

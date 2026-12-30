@@ -171,6 +171,21 @@ function normalizeStringArray(values: readonly unknown[]): string[] {
 	return out;
 }
 
+function normalizeOptionValues(values: readonly unknown[]): string[] {
+	const seen = new Set<string>();
+	const out: string[] = [];
+	for (const entry of values) {
+		const rawValue = entry && typeof entry === "object" && !Array.isArray(entry)
+			? (entry as Record<string, unknown>).value
+			: entry;
+		const normalized = normalizeNonEmptyString(rawValue);
+		if (!normalized || seen.has(normalized)) continue;
+		seen.add(normalized);
+		out.push(normalized);
+	}
+	return out;
+}
+
 function normalizeOptionalBoolean(value: unknown): boolean | null {
 	return typeof value === "boolean" ? value : null;
 }
@@ -289,9 +304,17 @@ function readImageOptions(
 					list.findIndex((item) => item.value === option.value) === index,
 				)
 		: [];
+	// Runtime Muse image models express their selectable sizes as resolution
+	// objects (`{ value: "1K" }`) while catalog rows use plain strings. Normalize
+	// both shapes and keep the legacy imageSize projection aligned with the web
+	// capability launcher, which falls back to resolutionOptions when no
+	// separate imageSizeOptions exist.
 	const resolutionOptions = Array.isArray(imageOptions.resolutionOptions)
-		? normalizeStringArray(imageOptions.resolutionOptions)
+		? normalizeOptionValues(imageOptions.resolutionOptions)
 		: [];
+	const effectiveImageSizeOptions = imageSizeOptions.length > 0
+		? imageSizeOptions
+		: resolutionOptions.map((value) => ({ value, label: value, priceLabel: null }));
 	const supportsReferenceImages = normalizeOptionalBoolean(
 		imageOptions.supportsReferenceImages,
 	);
@@ -317,7 +340,7 @@ function readImageOptions(
 		defaultAspectRatio,
 		defaultImageSize,
 		aspectRatioOptions,
-		imageSizeOptions,
+		imageSizeOptions: effectiveImageSizeOptions,
 		resolutionOptions,
 		supportsReferenceImages,
 		supportsTextToImage,

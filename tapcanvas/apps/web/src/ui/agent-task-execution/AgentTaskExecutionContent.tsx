@@ -1,6 +1,6 @@
 import React from 'react'
 import { ActionIcon, Badge, Button, Group, Loader, ScrollArea, Stack, Text, Tooltip } from '@mantine/core'
-import { IconExternalLink, IconFocus2, IconRefresh } from '@tabler/icons-react'
+import { IconFocus2, IconRefresh } from '@tabler/icons-react'
 import type { AgentTraceSpanV1 } from '@tapcanvas/agent-observability'
 import {
   fetchAgentDiagnostics,
@@ -8,11 +8,7 @@ import {
   type AgentDiagnosticsResponseDto,
 } from '../../api/server'
 import { useLiveChatRunStore, type LiveChatRunRecord } from '../chat/liveChatRunStore'
-import {
-  buildAgentObservabilityUrl,
-  readAgentCanvasDeepLink,
-  resolveAgentObservabilityDashboardUrl,
-} from './agentTaskExecutionLinks'
+import { readAgentCanvasDeepLink } from './agentTaskExecutionLinks'
 import './AgentTaskExecutionContent.css'
 
 type AgentTaskExecutionContentProps = {
@@ -173,17 +169,6 @@ export default function AgentTaskExecutionContent(props: AgentTaskExecutionConte
   const asyncArtifacts = activeRun?.asyncArtifacts ?? []
   const evidenceCount = asyncArtifacts.filter((artifact) => artifact.status === 'succeeded').length
     + (trace?.publicChatRun?.canvasWrite ? 1 : 0)
-  const observabilityUrl = buildAgentObservabilityUrl({
-    traceId: trace?.traceId ?? preferredTraceId,
-    projectId: projectId ?? activeRun?.projectId ?? null,
-    bookId,
-    chapterId,
-    flowId: flowId ?? activeRun?.flowId ?? null,
-    nodeId: asyncArtifacts[0]?.nodeId ?? trace?.root.scope.nodeId ?? null,
-  }, {
-    dashboardUrl: resolveAgentObservabilityDashboardUrl(),
-    canvasBaseUrl: typeof window === 'undefined' ? null : window.location.origin,
-  })
 
   const focusNode = React.useCallback((nodeId: string) => {
     const target = window as unknown as { __tcFocusNode?: (id: string) => void }
@@ -206,7 +191,7 @@ export default function AgentTaskExecutionContent(props: AgentTaskExecutionConte
             </Badge>
           </Group>
           <Text className="agent-task-execution-subtitle" size="xs" c="dimmed">
-            这里只展示当前画布的执行事实；跨项目质量分析与人工复核统一在 8798。
+            这里只展示当前画布的执行事实。
           </Text>
         </div>
         <Group className="agent-task-execution-toolbar-actions" gap="xs" wrap="nowrap">
@@ -221,15 +206,6 @@ export default function AgentTaskExecutionContent(props: AgentTaskExecutionConte
               <IconRefresh className="agent-task-execution-refresh-icon" size={16} />
             </ActionIcon>
           </Tooltip>
-          <Button
-            className="agent-task-execution-observability-link"
-            size="xs"
-            variant="default"
-            rightSection={<IconExternalLink className="agent-task-execution-external-icon" size={14} />}
-            onClick={() => window.open(observabilityUrl, '_blank', 'noopener,noreferrer')}
-          >
-            完整诊断
-          </Button>
           <Button className="agent-task-execution-return" size="xs" onClick={onReturnToChat}>
             返回小T
           </Button>
@@ -359,7 +335,7 @@ export default function AgentTaskExecutionContent(props: AgentTaskExecutionConte
             <section className="agent-task-execution-section agent-task-execution-log-section">
               <div className="agent-task-execution-section-heading">
                 <Text className="agent-task-execution-section-title" size="sm" fw={650}>最近过程</Text>
-                <Text className="agent-task-execution-section-meta" size="xs" c="dimmed">完整跨服务链路请在 8798 查看</Text>
+                <Text className="agent-task-execution-section-meta" size="xs" c="dimmed">最近 30 条执行过程</Text>
               </div>
               <ScrollArea className="agent-task-execution-log-scroll" h={220} type="auto">
                 <div className="agent-task-execution-logs">

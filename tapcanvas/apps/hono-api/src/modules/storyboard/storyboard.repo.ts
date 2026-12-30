@@ -1,4 +1,4 @@
-import { execute, queryAll, queryOne } from "../../db/db";
+import { execute, queryAll, queryOne, type SqlClient } from "../../db/db";
 import type { PrismaClient } from "../../types";
 import type {
 	StoryboardDiagnosticLogDto,
@@ -69,38 +69,8 @@ let storyboardSchemaEnsuring: Promise<void> | null = null;
 
 const STORYBOARD_SCHEMA_LOCK_NAMESPACE = 42001;
 const STORYBOARD_SCHEMA_LOCK_KEY = 1;
-const SCHEMA_LOCK_RETRY_MS = 25;
 
-function delay(ms: number): Promise<void> {
-	return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-async function withSchemaLock<T>(
-	db: PrismaClient,
-	work: () => Promise<T>,
-): Promise<T> {
-	let locked = false;
-	while (!locked) {
-		const row = await queryOne<{ locked: boolean }>(
-			db,
-			"SELECT pg_try_advisory_lock((?)::integer, (?)::integer) AS locked",
-			[STORYBOARD_SCHEMA_LOCK_NAMESPACE, STORYBOARD_SCHEMA_LOCK_KEY],
-		);
-		locked = row?.locked === true;
-		if (!locked) await delay(SCHEMA_LOCK_RETRY_MS);
-	}
-	try {
-		return await work();
-	} finally {
-		await queryOne(
-			db,
-			"SELECT pg_advisory_unlock((?)::integer, (?)::integer) AS unlocked",
-			[STORYBOARD_SCHEMA_LOCK_NAMESPACE, STORYBOARD_SCHEMA_LOCK_KEY],
-		);
-	}
-}
-
-async function hasIndex(db: PrismaClient, indexName: string): Promise<boolean> {
+async function hasIndex(db: SqlClient, indexName: string): Promise<boolean> {
 	const row = await queryOne<{ count: number }>(
 		db,
 		`SELECT count(*) AS count
@@ -113,7 +83,7 @@ async function hasIndex(db: PrismaClient, indexName: string): Promise<boolean> {
 }
 
 async function ensureIndex(
-	db: PrismaClient,
+	db: SqlClient,
 	indexName: string,
 	sql: string,
 ): Promise<void> {
@@ -224,8 +194,10 @@ export async function ensureStoryboardSchema(db: PrismaClient): Promise<void> {
 		await storyboardSchemaEnsuring;
 		return;
 	}
-	storyboardSchemaEnsuring = withSchemaLock(db, async () => {
-		if (storyboardSchemaEnsured) return;
+	// 连接池中的两次查询可能落到不同会话。事务锁在提交和回滚时都会自动释放。
+	storyboardSchemaEnsuring = db.$transaction(async (db) => {
+		await execute(db, "SELECT pg_advisory_xact_lock((?)::integer, (?)::integer)",
+			[STORYBOARD_SCHEMA_LOCK_NAMESPACE, STORYBOARD_SCHEMA_LOCK_KEY]);
 		await execute(
 			db,
 			`CREATE TABLE IF NOT EXISTS storyboard_assets (
@@ -400,10 +372,10 @@ export async function ensureStoryboardSchema(db: PrismaClient): Promise<void> {
 			`CREATE INDEX idx_storyboard_diagnostic_owner_project_stage
 				ON storyboard_diagnostic_logs(owner_id, project_id, stage, created_at DESC)`,
 		);
-		storyboardSchemaEnsured = true;
 	});
 	try {
 		await storyboardSchemaEnsuring;
+		storyboardSchemaEnsured = true;
 	} finally {
 		storyboardSchemaEnsuring = null;
 	}

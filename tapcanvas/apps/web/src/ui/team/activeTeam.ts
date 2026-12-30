@@ -12,6 +12,13 @@ export function getActiveTeamId(): string | null {
   try { return localStorage.getItem(ACTIVE_TEAM_KEY) } catch { return null }
 }
 
+/** Personal accounts use a sentinel/personal_<uid> id; team material APIs only accept collaboration teams. */
+export function resolveCollaborativeTeamId(teamId: string | null | undefined): string | null {
+  const normalized = String(teamId || '').trim()
+  if (!normalized || normalized === 'personal' || normalized.startsWith('personal_')) return null
+  return normalized
+}
+
 export function getActiveTeamName(): string | null {
   try { return localStorage.getItem(ACTIVE_TEAM_NAME_KEY) } catch { return null }
 }

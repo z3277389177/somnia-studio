@@ -119,7 +119,9 @@ type NodeWorkerEnv = WorkerEnv & {
 	WORKFLOW_NODE_QUEUE_CLOSE?: () => Promise<void>;
 };
 
-export async function createNodeWorkerEnv(): Promise<NodeWorkerEnv> {
+export async function createNodeWorkerEnv(
+	input: Readonly<{ localExecutionDo?: boolean }> = {},
+): Promise<NodeWorkerEnv> {
 	const dbClient = await createRuntimePrismaClient();
 	const env = {
 		DB: dbClient,
@@ -129,7 +131,6 @@ export async function createNodeWorkerEnv(): Promise<NodeWorkerEnv> {
 		COMMERCIAL_ENVIRONMENT: process.env.COMMERCIAL_ENVIRONMENT,
 		PAYMENT_NOTIFY_URL: process.env.PAYMENT_NOTIFY_URL,
 		PAYMENT_RETURN_URL: process.env.PAYMENT_RETURN_URL,
-		ZPAY_CONTROLLED_ACCEPTANCE: process.env.ZPAY_CONTROLLED_ACCEPTANCE,
 		ZPAY_PAYMENT_ORIGINS: process.env.ZPAY_PAYMENT_ORIGINS,
 		SMTP_APPROVED_HOSTS: process.env.SMTP_APPROVED_HOSTS,
 		MUSE_APPROVED_ORIGINS: process.env.MUSE_APPROVED_ORIGINS,
@@ -256,9 +257,9 @@ export async function createNodeWorkerEnv(): Promise<NodeWorkerEnv> {
 		const doInstance = new ExecutionDO(state as any, env as any);
 		return { fetch: (req: Request) => doInstance.fetch(req) };
 	});
-	const remoteWorkflowRuntimeBaseUrl = String(
-		process.env.WORKFLOW_RUNTIME_REMOTE_BASE_URL ?? "",
-	).trim();
+	const remoteWorkflowRuntimeBaseUrl = input.localExecutionDo
+		? ""
+		: String(process.env.WORKFLOW_RUNTIME_REMOTE_BASE_URL ?? "").trim();
 	env.EXECUTION_DO = remoteWorkflowRuntimeBaseUrl
 		? createRemoteWorkflowRuntimeNamespace({
 			baseUrl: remoteWorkflowRuntimeBaseUrl,

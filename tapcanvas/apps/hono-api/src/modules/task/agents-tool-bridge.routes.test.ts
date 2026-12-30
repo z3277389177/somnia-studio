@@ -63,6 +63,14 @@ vi.mock("../project/project.repo", () => ({
 vi.mock("../chapter/chapter.repo", () => ({
 	listChaptersByProjectForOwner: vi.fn(),
 }));
+vi.mock("../chapter/chapter.service", () => ({
+	getChapterForUser: vi.fn(),
+	listProjectChaptersForUser: vi.fn(),
+	updateChapterNarrativeForUser: vi.fn(),
+}));
+vi.mock("../chapter/chapter.canvas-flow.service", () => ({
+	getChapterCanvasFlow: vi.fn(),
+}));
 vi.mock("../agents/agents.service", () => ({
 	getUserAgentPipelineRunById: vi.fn(),
 	getNodeContextBundle: vi.fn(),
@@ -1568,6 +1576,61 @@ describe("registerPublicAgentsToolBridgeRoutes – execution scope", () => {
 				limit: 20,
 			},
 		);
+	});
+
+	it("binds project chapter reads to the authenticated chapter canvas envelope when args omit chapterId", async () => {
+		const router = await buildExecutionRouter();
+		const { getChapterForUser } = await import("../chapter/chapter.service");
+		const { getChapterCanvasFlow } = await import("../chapter/chapter.canvas-flow.service");
+		const chapterId = "41b045fe-575d-4064-a611-2af47d6002b3";
+		vi.mocked(getChapterForUser).mockResolvedValue({
+			id: chapterId,
+			projectId: PROJECT_ID,
+			index: 1,
+			title: "第一章",
+			summary: "章节正文",
+			status: "draft",
+			sortOrder: 10,
+			createdAt: "2026-08-04T00:00:00.000Z",
+			updatedAt: "2026-08-04T00:00:00.000Z",
+		} as never);
+		vi.mocked(getChapterCanvasFlow).mockResolvedValue({
+			revision: 3,
+			flow: {
+				nodes: [{
+					id: `chapter-seed-${chapterId}`,
+					type: "taskNode",
+					position: { x: 0, y: 0 },
+					data: { kind: "text", preset: "chapter-info", chapterText: "章节正文" },
+				}],
+				edges: [],
+			},
+		} as never);
+
+		const response = await router.request(
+			"/agents/tools/execute",
+			{
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					toolName: "tapcanvas_project_chapter_get",
+					canvasProjectId: PROJECT_ID,
+					chapterId,
+					args: {},
+				}),
+			},
+			{ DB: {} },
+		);
+		const body = (await response.json()) as Record<string, unknown>;
+		const data = body.data as Record<string, unknown>;
+		const chapter = data.chapter as Record<string, unknown>;
+
+		expect(response.status).toBe(200);
+		expect(getChapterForUser).toHaveBeenCalledWith(expect.anything(), OWNER, chapterId);
+		expect(getChapterCanvasFlow).toHaveBeenCalledWith(expect.anything(), OWNER, chapterId);
+		expect(data.canvasRevision).toBe(3);
+		expect(chapter.id).toBe(chapterId);
+		expect(data.sourceKind).toBe("manual");
 	});
 
 });

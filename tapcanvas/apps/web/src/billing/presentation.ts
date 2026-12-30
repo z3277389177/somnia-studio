@@ -60,3 +60,109 @@ export function formatCountdown(remainingMs: number): string {
   const seconds = totalSeconds % 60
   return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`
 }
+
+const creditNumber = new Intl.NumberFormat('en-US')
+
+export function formatCredits(value: number): string {
+  return creditNumber.format(Math.max(0, Math.trunc(value)))
+}
+
+export function splitPriceFen(fen: number): { integer: string; fraction: string } {
+  const [integer, fraction] = (Math.max(0, fen) / 100).toFixed(2).split('.')
+  return { integer, fraction: `.${fraction}` }
+}
+
+/** 每百积分单价锚点：元价 × 100 ÷ 总积分；仅有赠送时加「约」。 */
+export function creditUnitRateLabel(p: Product): string {
+  if (productKind(p) !== 'PACK' || p.priceFen <= 0) return ''
+  const total = p.baseCredits + p.bonusCredits
+  if (!Number.isFinite(total) || total <= 0) return ''
+  const per100 = (p.priceFen / 100) * 100 / total
+  if (!Number.isFinite(per100) || per100 <= 0) return ''
+  const label = `¥${per100.toFixed(2)} / 100 积分`
+  return p.bonusCredits > 0 ? `约 ${label}` : label
+}
+
+export function memberCycleUnitLabel(cycle?: string): string {
+  if (cycle === 'monthly') return '1 个月'
+  if (cycle === 'quarterly') return '1 个季度'
+  if (cycle === 'annual') return '1 年'
+  return '1 个周期'
+}
+
+export function productOpeningPeriod(p: Product): string {
+  if (productKind(p) !== 'MEMBER') return productPeriodLabel(p)
+  return `单次开通 ${memberCycleUnitLabel(p.benefits?.billingCycle)}`
+}
+
+export function productPriceSuffix(p: Product): string {
+  if (productKind(p) !== 'MEMBER') return ''
+  const label = cycleLabel(p.benefits?.billingCycle)
+  return label ? `/ ${label}` : ''
+}
+
+export type BenefitItem = { text: string; highlight?: boolean }
+
+export function productCardBenefits(p: Product): BenefitItem[] {
+  if (productKind(p) === 'MEMBER') {
+    const b = p.benefits || {}
+    const items: BenefitItem[] = []
+    if (b.monthlyCredits) items.push({ text: `每期 ${formatCredits(b.monthlyCredits)} 积分` })
+    if (b.dailyGiftCredits) items.push({ text: `每日赠送 ${formatCredits(b.dailyGiftCredits)} 积分` })
+    const capacity = b.concurrencyLimit
+      ? `${b.concurrencyLimit} 个任务并发${b.capacityLabel ? ` · ${b.capacityLabel}容量` : ''}`
+      : b.capacityLabel ? `${b.capacityLabel}容量` : ''
+    if (capacity) items.push({ text: capacity })
+    return items.length ? items : productBenefitLines(p).map((text) => ({ text }))
+  }
+  const items: BenefitItem[] = []
+  if (p.baseCredits > 0) items.push({ text: `${formatCredits(p.baseCredits)} 基础积分` })
+  if (p.bonusCredits > 0) items.push({ text: `额外赠送 ${formatCredits(p.bonusCredits)} 积分`, highlight: true })
+  const validDays = p.validDays ?? p.benefits?.validDays
+  items.push({ text: validDays ? `有效期 ${validDays} 天` : '长期有效' })
+  return items
+}
+
+export function productCheckoutSummary(p: Product): string {
+  if (productKind(p) === 'MEMBER') {
+    const b = p.benefits || {}
+    return [
+      memberCycleUnitLabel(b.billingCycle),
+      b.monthlyCredits ? `每期 ${formatCredits(b.monthlyCredits)} 积分` : '',
+      b.dailyGiftCredits ? `每日赠 ${formatCredits(b.dailyGiftCredits)} 积分` : '',
+    ].filter(Boolean).join(' · ')
+  }
+  const total = p.baseCredits + p.bonusCredits
+  const validDays = p.validDays ?? p.benefits?.validDays
+  const amount = `${formatCredits(total)} 积分${p.bonusCredits > 0 ? `（含赠送 ${formatCredits(p.bonusCredits)} 积分）` : ''}`
+  return `${amount}· ${validDays ? `${validDays} 天` : '长期有效'}`
+}
+
+export function isRecommendedProduct(p: Product): boolean {
+  return productKind(p) === 'PACK' && p.sku === 'pack_pro'
+}
+
+/** planCode 形如 membership:<productId>:<orderId>，用于把当前会员对应到具体商品卡。 */
+export function isCurrentMembershipProduct(
+  p: Product,
+  current: { planCode: string; planName: string } | null | undefined,
+): boolean {
+  if (!current || productKind(p) !== 'MEMBER') return false
+  const [namespace, productId] = current.planCode.split(':')
+  if (namespace === 'membership' && productId) return productId === p.id
+  return current.planName === p.name
+}
+
+export function formatMemberEndDate(value: string): string {
+  const timestamp = Date.parse(value)
+  if (!Number.isFinite(timestamp)) return value || '—'
+  const date = new Date(timestamp)
+  return `${date.getFullYear()}.${String(date.getMonth() + 1).padStart(2, '0')}.${String(date.getDate()).padStart(2, '0')}`
+}
+
+export function formatMemberShortDate(value: string): string {
+  const timestamp = Date.parse(value)
+  if (!Number.isFinite(timestamp)) return value || '—'
+  const date = new Date(timestamp)
+  return `${String(date.getMonth() + 1).padStart(2, '0')}.${String(date.getDate()).padStart(2, '0')}`
+}

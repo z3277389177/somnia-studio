@@ -9,11 +9,11 @@ import {
   IconSparkles,
 } from '@tabler/icons-react'
 import { useAuth } from '../auth/store'
+import PricingEntry from '../billing/PricingEntry'
 import { SomniaBrandMark } from '../ui/brand/SomniaBrandMark'
-import { spaNavigate } from '../utils/spaNavigate'
+import { consumePricingLoginIntent, markPricingLoginIntent, openPricing, spaNavigate } from '../utils/spaNavigate'
 import { preloadPortalRoute } from './portalRouteModules'
 import { usePortalShell } from './PortalShellContext'
-import { ChangelogLauncher } from './changelog/ChangelogLauncher'
 
 const PortalAccountRuntime = React.lazy(() => import('./PortalAccountRuntime'))
 const PortalLoginRuntime = React.lazy(() => import('./PortalLoginRuntime'))
@@ -81,6 +81,17 @@ export function PortalHeader({ active, onNavigate, onRequestLogin }: PortalHeade
     setLoginOpen(true)
   }, [onRequestLogin, portalShell])
 
+  const requestPricing = React.useCallback((): void => {
+    markPricingLoginIntent()
+    requestLogin()
+  }, [requestLogin])
+
+  React.useEffect(() => {
+    // 门户壳层内由 PortalRouter 处理登录续接；独立挂载的顶栏自行续接。
+    if (portalShell.insidePortalShell || !auth.token) return
+    if (consumePricingLoginIntent()) openPricing()
+  }, [auth.token, portalShell.insidePortalShell])
+
   // 在统一左侧导航壳层内，桌面端不重复渲染顶栏，仅在移动端展示精简抽屉顶栏
   if (portalShell.insidePortalShell) {
     return (
@@ -97,15 +108,20 @@ export function PortalHeader({ active, onNavigate, onRequestLogin }: PortalHeade
           <SomniaBrandMark size={24} />
           <span className="somnia-mobile-bar__title">Somnia Studio</span>
         </div>
-        {auth.token ? (
-          <React.Suspense fallback={<span className="neo-portal-header__account-loading" aria-hidden="true" />}>
-            <PortalAccountRuntime onRequestLogin={requestLogin} />
-          </React.Suspense>
-        ) : (
-          <button className="somnia-shell-floating-login" type="button" onClick={requestLogin}>
-            登录
-          </button>
-        )}
+        <div className="somnia-mobile-bar__actions">
+          {auth.token ? (
+            <React.Suspense fallback={<span className="neo-portal-header__account-loading" aria-hidden="true" />}>
+              <PortalAccountRuntime onRequestLogin={requestLogin} />
+            </React.Suspense>
+          ) : (
+            <>
+              <PricingEntry authenticated={false} onClick={requestPricing} />
+              <button className="somnia-shell-floating-login" type="button" onClick={requestLogin}>
+                登录
+              </button>
+            </>
+          )}
+        </div>
       </header>
     )
   }
@@ -146,15 +162,17 @@ export function PortalHeader({ active, onNavigate, onRequestLogin }: PortalHeade
         </nav>
 
         <div className="neo-portal-header__actions">
-          <ChangelogLauncher />
           {auth.token ? (
             <React.Suspense fallback={<span className="neo-portal-header__account-loading" aria-hidden="true" />}>
               <PortalAccountRuntime onRequestLogin={requestLogin} />
             </React.Suspense>
           ) : (
-            <button className="neo-portal-header__login" type="button" onClick={requestLogin}>
-              登录
-            </button>
+            <>
+              <PricingEntry authenticated={false} onClick={requestPricing} />
+              <button className="neo-portal-header__login" type="button" onClick={requestLogin}>
+                登录
+              </button>
+            </>
           )}
         </div>
       </header>

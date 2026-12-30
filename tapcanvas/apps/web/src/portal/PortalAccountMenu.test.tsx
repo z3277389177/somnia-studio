@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import React from 'react'
-import { act, cleanup, fireEvent, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
@@ -46,13 +46,16 @@ import { renderWithMantine } from '../../_test/authTestRender'
 import { requestAccountCenter } from './accountCenterBridge'
 import { PortalAccountMenu } from './PortalAccountMenu'
 
-function overview(checkIn: { checkedInToday: boolean; balance: number }) {
+function overview(
+  checkIn: { checkedInToday: boolean; balance: number },
+  extra: { membership?: { planCode: string; planName: string; startAt: string; endAt: string; billingCycle: 'monthly'; monthlyCredits: number; dailyGiftCredits: number; concurrencyLimit: number; capacityLabel: string } | null; guestRestricted?: boolean } = {},
+) {
   return {
     profile: { id: 'user-1', login: 'creator', name: 'Creator', avatarUrl: null, bio: null, email: 'creator@example.com', phone: null, guest: false, createdAt: '' },
     credits: { balance: checkIn.balance, frozen: 0 },
     unreadCount: 0,
-    membership: { enabled: true, configured: true, current: null, plans: [] },
-    guestRestricted: false,
+    membership: { enabled: true, configured: true, current: extra.membership ?? null, plans: [] },
+    guestRestricted: extra.guestRestricted ?? false,
     checkIn: {
       configured: true,
       enabled: true,
@@ -115,5 +118,64 @@ describe('PortalAccountMenu', () => {
 
     await screen.findByTestId('account-center')
     expect(screen.getAllByTestId('account-center')).toHaveLength(1)
+  })
+
+  it('places the member entry between check-in and avatar with member plan and expiry on hover', async () => {
+    window.history.replaceState({}, '', '/home')
+    mocks.getAccountOverview.mockResolvedValue(overview({ checkedInToday: false, balance: 50 }, {
+      membership: {
+        planCode: 'membership:m1:o1', planName: '月度会员',
+        startAt: '2026-12-29T08:00:00.000Z', endAt: '2027-01-29T08:00:00.000Z',
+        billingCycle: 'monthly', monthlyCredits: 1200, dailyGiftCredits: 10, concurrencyLimit: 2, capacityLabel: '标准',
+      },
+    }))
+    renderWithMantine(<PortalAccountMenu onRequestLogin={vi.fn()} />)
+
+    const entry = await screen.findByRole('button', { name: '会员 · 充值' })
+    expect(entry.getAttribute('title')).toContain('月度会员')
+    expect(entry.getAttribute('title')).toContain('2027.')
+    const actions = entry.closest('.neo-portal-account-actions')
+    expect(actions).not.toBeNull()
+    const ordered = Array.from(actions!.querySelectorAll('.neo-portal-check-in, .pricing-entry, .neo-portal-header__avatar-button'))
+    expect(ordered).toHaveLength(3)
+    expect(ordered[0].className).toContain('neo-portal-check-in')
+    expect(ordered[1]).toBe(entry)
+    expect(ordered[2].className).toContain('neo-portal-header__avatar-button')
+  })
+
+  it('navigates to pricing from the entry through the provided canvas-safe action', async () => {
+    mocks.getAccountOverview.mockResolvedValue(overview({ checkedInToday: true, balance: 70 }))
+    const onOpenPricing = vi.fn()
+    renderWithMantine(<PortalAccountMenu onRequestLogin={vi.fn()} onOpenPricing={onOpenPricing} />)
+
+    fireEvent.click(await screen.findByRole('button', { name: '会员 / 充值' }))
+
+    expect(onOpenPricing).toHaveBeenCalledTimes(1)
+  })
+
+  it('closes the account menu before navigating to pricing from the menu command', async () => {
+    window.history.replaceState({}, '', '/home')
+    mocks.getAccountOverview.mockResolvedValue(overview({ checkedInToday: true, balance: 70 }))
+    renderWithMantine(<PortalAccountMenu onRequestLogin={vi.fn()} />)
+
+    await screen.findByRole('button', { name: '今日已签到' })
+    fireEvent.click(screen.getByRole('button', { name: /账户菜单/ }))
+    const commandLabel = await screen.findByText('会员 / 充值', { selector: '.neo-account-card__command-label' })
+    fireEvent.click(commandLabel.closest('button')!)
+
+    expect(window.location.pathname).toBe('/pricing')
+    await waitFor(() => expect(screen.queryByText('账户中心')).toBeNull())
+  })
+
+  it('sends restricted guests to personal login instead of pricing', async () => {
+    mocks.getAccountOverview.mockResolvedValue(overview({ checkedInToday: false, balance: 0 }, { guestRestricted: true }))
+    const onRequestLogin = vi.fn()
+    const onOpenPricing = vi.fn()
+    renderWithMantine(<PortalAccountMenu onRequestLogin={onRequestLogin} onOpenPricing={onOpenPricing} />)
+
+    fireEvent.click(await screen.findByRole('button', { name: '会员 / 充值' }))
+
+    expect(onRequestLogin).toHaveBeenCalledTimes(1)
+    expect(onOpenPricing).not.toHaveBeenCalled()
   })
 })

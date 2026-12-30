@@ -58,7 +58,6 @@ import ProjectPanel from './ui/ProjectPanel'
 import AssetManagerDrawer from './ui/AssetManagerDrawer'
 import CanvasStyleLibraryPanel from './ui/styleLibrary/CanvasStyleLibraryPanel'
 import CanvasCharacterLibraryPanel from './ui/assets/CanvasCharacterLibraryPanel'
-import TapshowPanel from './ui/TapshowPanel'
 import PendingUploadsBar from './ui/PendingUploadsBar'
 import ModelPanel from './ui/ModelPanel'
 import HistoryPanel from './ui/HistoryPanel'
@@ -67,10 +66,7 @@ import TaskInboxPanel from './ui/TaskInboxPanel'
 import ExecutionPanel from './ui/ExecutionPanel'
 import ParamModal from './ui/ParamModal'
 import PreviewModal from './ui/PreviewModal'
-import { PublishModal } from './ui/PublishModal'
 import { LoginModal } from './auth/LoginModal'
-import TapshowDetailPage from './ui/TapshowDetailPage'
-import TapshowAuthorPage from './ui/TapshowAuthorPage'
 import ShareFullPage from './ui/ShareFullPage'
 import McpDocPage from './ui/docs/McpDocPage'
 import AiChatDialog from './ui/chat/AiChatDialog'
@@ -87,7 +83,6 @@ import AgentAdminWorkbenchPanel from './ui/AgentAdminWorkbenchPanel'
 import { useAgentCanvasDeepLink } from './ui/agent-task-execution/useAgentCanvasDeepLink'
 import { StudioProjectNameEditor } from './ui/StudioProjectNameEditor'
 import { PortalAccountMenu } from './portal/PortalAccountMenu'
-import { requestAccountCenter } from './portal/accountCenterBridge'
 import { compileAgentWorkflow } from './canvas/agentWorkflowExecution'
 import { compileVideoWorkflow } from './canvas/videoWorkflowExecution'
 import { AGENT_WORKFLOW_KEY } from '@tapcanvas/workflow-kernel-protocol'
@@ -115,7 +110,7 @@ import {
 } from './canvas/workflowExecutionProjectionData'
 import { hasPendingUploads } from './ui/pendingUploadGuard'
 import { buildStudioUrl, isDocsMcpRoute, isGithubOauthCallbackRoute, isStudioRoute, type StudioOwnerType } from './utils/appRoutes'
-import { navigateBackOr, spaNavigate, spaReplace } from './utils/spaNavigate'
+import { isPricingPath, navigateBackOr, openPricing, spaNavigate, spaReplace } from './utils/spaNavigate'
 import {
   EMPTY_STUDIO_ROUTE_SCOPE,
   parseStudioRouteScope,
@@ -136,14 +131,16 @@ import { createCanvasSaveCoordinator } from './canvas/persistence/createCanvasSa
 import { CanvasEmptyOverlay } from './canvas/components/CanvasEmptyOverlay'
 import { StoryboardOnboardingWizard } from './canvas/components/StoryboardOnboardingWizard'
 import { VideoRunIndicator } from './canvas/components/VideoRunIndicator'
-import { useReferralCampaign } from './promo/useReferralCampaign'
-import ReferralInfoModal from './promo/ReferralInfoModal'
-import CanvasPerformanceHarness from './canvas/performance/CanvasPerformanceHarness'
 import DirectorPetLauncher from './ui/DirectorPetLauncher'
 import { CanvasShareTransferMenu } from './ui/CanvasShareTransferMenu'
 
 const WorkflowDevelopmentHarnessLazy = import.meta.env.DEV
   ? React.lazy(() => import('./canvas/development/WorkflowDevelopmentHarness'))
+  : null
+
+// 性能面板只在 DEV（或构建期显式置 VITE_ENABLE_CANVAS_PERFORMANCE_HARNESS=1）时按需加载，不进生产首包。
+const CanvasPerformanceHarnessLazy = import.meta.env.DEV || import.meta.env.VITE_ENABLE_CANVAS_PERFORMANCE_HARNESS === '1'
+  ? React.lazy(() => import('./canvas/performance/CanvasPerformanceHarness'))
   : null
 
 const FEATURE_TOUR_VERSION = 'v2'
@@ -282,7 +279,6 @@ function CanvasApp({
   const [refresh, setRefresh] = React.useState(0)
   const [featureTourOpen, setFeatureTourOpen] = React.useState(false)
   const [execLogOpen, setExecLogOpen] = React.useState(false)
-  const [publishModalOpen, setPublishModalOpen] = React.useState(false)
   const [canvasLoginModalOpen, setCanvasLoginModalOpen] = React.useState(false)
   const [execId, setExecId] = React.useState<string | null>(null)
   const pinnedWorkflowExecutionId = useRFStore(s => s.nodes.flatMap((node) => {
@@ -353,8 +349,6 @@ function CanvasApp({
   const [headerPointsLoading, setHeaderPointsLoading] = React.useState(false)
   const [annotationModeActive, setAnnotationModeActive] = React.useState(false)
   const [headerAdminWorkbenchOpen, setHeaderAdminWorkbenchOpen] = React.useState(false)
-  const [referralModalOpen, setReferralModalOpen] = React.useState(false)
-  const { data: referralCampaign } = useReferralCampaign()
   const [hasCanvasNodes, setHasCanvasNodes] = React.useState(() => useRFStore.getState().nodes.length > 0)
   const [storyboardWizardOpen, setStoryboardWizardOpen] = React.useState(false)
   const [nodeLabelById, setNodeLabelById] = React.useState<Record<string, string>>(() => buildNodeLabelById(useRFStore.getState().nodes))
@@ -1182,6 +1176,17 @@ function CanvasApp({
     }
   }
 
+  // 画布进入定价页沿用保存保护：先落盘未保存内容，失败留在画布，成功后再带来源跳转。
+  const navigateToPricing = async (): Promise<void> => {
+    if (hasPendingUploads() && !window.confirm('还有文件正在上传，离开后图片可能暂时看不到。确定继续吗？')) return
+    const uiState = useUIStore.getState()
+    if (uiState.isDirty || !uiState.currentFlow.id) {
+      const saved = await doSave()
+      if (!saved) return
+    }
+    openPricing({ label: '画布' })
+  }
+
   const handleRunWorkflow = async (
     requestedTriggerNodeId?: string,
     stopAfterNodeId?: string,
@@ -1814,9 +1819,9 @@ function CanvasApp({
 						className="app-credit-recharge-entry"
 						size="xs"
 						variant="light"
-						onClick={() => requestAccountCenter('orders')}
+						onClick={() => { void navigateToPricing() }}
 					>
-						充值 / 会员
+						会员 / 充值
 					</Button>
                 </>
               ) : null}
@@ -1845,13 +1850,6 @@ function CanvasApp({
               </Tooltip>
               <Button className="app-save-button" size="xs" onClick={doSave} disabled={!isDirty} loading={saving} data-tour="save-button">{$('保存')}</Button>
               <CanvasShareTransferMenu
-                onPublish={() => {
-                  if (!auth.token) {
-                    setCanvasLoginModalOpen(true)
-                    return
-                  }
-                  setPublishModalOpen(true)
-                }}
                 onCopyShareLink={handleCopyShareLink}
                 onExportCanvas={handleExportCanvas}
                 onImportCanvas={handleImportCanvas}
@@ -1876,7 +1874,10 @@ function CanvasApp({
               />
               <ProjectConfigChip showRoleSkillConfig={Boolean(auth.user)} />
               {auth.token ? (
-                <PortalAccountMenu onRequestLogin={() => setCanvasLoginModalOpen(true)} />
+                <PortalAccountMenu
+                  onRequestLogin={() => setCanvasLoginModalOpen(true)}
+                  onOpenPricing={() => { void navigateToPricing() }}
+                />
               ) : (
                 <Button
                   className="app-account-login"
@@ -1897,7 +1898,6 @@ function CanvasApp({
         <CanvasCharacterLibraryPanel />
         <ProjectPanel />
         <AssetManagerDrawer />
-        <TapshowPanel />
         <PendingUploadsBar />
         <ModelPanel />
         <HistoryPanel
@@ -1948,10 +1948,6 @@ function CanvasApp({
         )}
       </BodyPortal>
       <ParamModal />
-      <ReferralInfoModal
-        opened={referralModalOpen}
-        onClose={() => setReferralModalOpen(false)}
-      />
       <AgentAdminWorkbenchPanel
         className="app-agent-admin-workbench-panel"
         opened={headerAdminWorkbenchOpen}
@@ -1961,18 +1957,6 @@ function CanvasApp({
         canEditProject={isAdmin || isProjectOwner}
         adminCapabilities={isAdmin}
         onClose={() => setHeaderAdminWorkbenchOpen(false)}
-      />
-      <PublishModal
-        opened={publishModalOpen}
-        onClose={() => setPublishModalOpen(false)}
-        projectId={currentProject?.id || null}
-        projectName={currentProject?.name || '未命名'}
-        ownerType={studioOwnerContext?.ownerType === 'project' || studioOwnerContext?.ownerType === 'chapter'
-          ? studioOwnerContext.ownerType
-          : currentProject?.id ? 'project' : null}
-        ownerId={studioOwnerContext?.ownerType === 'project' || studioOwnerContext?.ownerType === 'chapter'
-          ? studioOwnerContext.ownerId
-          : currentProject?.id ?? null}
       />
       <LoginModal
         opened={canvasLoginModalOpen}
@@ -1984,32 +1968,6 @@ function CanvasApp({
     <PreviewModal />
     </>
   )
-}
-
-/** /work/:projectId 作品详情页（排除作者主页 /work/u/:login）。社区能力并入工作空间后的规范路径。 */
-function matchWorkDetailRoute(): { projectId: string } | null {
-  if (typeof window === 'undefined') return null
-  const m = (window.location.pathname || '').match(/^\/work\/(?!u\/)([^/]+)\/?$/)
-  return m ? { projectId: decodeURIComponent(m[1]) } : null
-}
-
-/** /work/u/:login 作者主页。 */
-function matchWorkAuthorRoute(): { login: string } | null {
-  if (typeof window === 'undefined') return null
-  const m = (window.location.pathname || '').match(/^\/work\/u\/([^/]+)\/?$/)
-  return m ? { login: decodeURIComponent(m[1]) } : null
-}
-
-/** 旧 /tapshow* 链接重定向到新路径（独立 /tapshow 页已下线，能力并入工作空间）。 */
-function legacyTapshowRedirectTarget(): string | null {
-  if (typeof window === 'undefined') return null
-  const path = window.location.pathname || ''
-  if (path === '/tapshow' || path === '/tapshow/') return '/'
-  const author = path.match(/^\/tapshow\/u\/([^/]+)\/?$/)
-  if (author) return `/work/u/${author[1]}`
-  const detail = path.match(/^\/tapshow\/([^/]+)\/?$/)
-  if (detail) return `/work/${detail[1]}`
-  return null
 }
 
 function isShareRoute(): boolean {
@@ -2139,13 +2097,26 @@ export default function App(): JSX.Element {
     return () => window.removeEventListener('popstate', onPop)
   }, [])
 
-  if (typeof window !== 'undefined' && window.location.pathname === '/billing/return') {
-    return <main style={{ maxWidth: 720, margin: '48px auto', padding: 24 }}><BillingOrdersView returnOnly /></main>
+  if (typeof window !== 'undefined' && isPricingPath(window.location.pathname)) {
+    return (
+      <React.Suspense fallback={<CanvasLoadingScreen fixed />}>
+        <PricingPageLazy />
+      </React.Suspense>
+    )
   }
-  const performanceHarnessEnabled = import.meta.env.DEV
-    || import.meta.env.VITE_ENABLE_CANVAS_PERFORMANCE_HARNESS === '1'
-  if (performanceHarnessEnabled && window.location.pathname === '/__canvas-performance') {
-    return <CanvasPerformanceHarness />
+  if (typeof window !== 'undefined' && window.location.pathname === '/billing/return') {
+    return (
+      <main style={{ maxWidth: 720, margin: '48px auto', padding: 24 }}>
+        <BillingOrdersView returnOnly onGoPricing={() => openPricing({ href: '/home', label: '首页' })} />
+      </main>
+    )
+  }
+  if (CanvasPerformanceHarnessLazy && window.location.pathname === '/__canvas-performance') {
+    return (
+      <React.Suspense fallback={<CanvasLoadingScreen fixed />}>
+        <CanvasPerformanceHarnessLazy />
+      </React.Suspense>
+    )
   }
   if (WorkflowDevelopmentHarnessLazy && window.location.pathname === '/__workflow-development') {
     return (
@@ -2155,19 +2126,6 @@ export default function App(): JSX.Element {
     )
   }
 
-  // 旧 /tapshow* 链接同步重写到 /work*（再由下方 work 匹配渲染），bare /tapshow → 首页
-  const legacyRedirect = legacyTapshowRedirectTarget()
-  if (legacyRedirect) {
-    spaReplace(legacyRedirect)
-  }
-  const workAuthorRoute = matchWorkAuthorRoute()
-  if (workAuthorRoute) {
-    return <TapshowAuthorPage login={workAuthorRoute.login} />
-  }
-  const workDetailRoute = matchWorkDetailRoute()
-  if (workDetailRoute) {
-    return <TapshowDetailPage id={workDetailRoute.projectId} />
-  }
   if (isShareRoute()) {
     return <ShareFullPage />
   }
@@ -2249,3 +2207,4 @@ export default function App(): JSX.Element {
 const ChapterCanvasFullPageLazy = React.lazy(async () => ({
   default: ChapterCanvasFullPage,
 }))
+const PricingPageLazy = React.lazy(() => import('./billing/PricingPage'))

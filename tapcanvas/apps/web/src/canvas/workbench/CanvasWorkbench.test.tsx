@@ -229,6 +229,15 @@ describe('CanvasWorkbench behavior', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
+  it('对账号失效显示中文提示，切换阶段后不保留上一步的错误', async () => {
+    actions.generate.mockRejectedValueOnce(new Error('Session expired (HTTP 401)'))
+    renderPipeline()
+    fireEvent.click(within(characterCard()).getByRole('button', { name: '生成' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('请联系管理员检查账号登录状态')
+    fireEvent.click(screen.getByRole('button', { name: /最终成片/ }))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
   it('keeps readonly results inspectable without generation or editing controls', () => {
     useUIStore.setState({ viewOnly: true })
     renderPipeline()
@@ -343,4 +352,18 @@ describe('CanvasWorkspace cube switch', () => {
     expect(container.querySelector('.tc-workspace-face--pipeline')).toHaveAttribute('aria-hidden', 'false')
     expect(container.querySelector('.test-canvas')).toBe(canvas)
   })
+})
+
+it('缺少成片节点时仅在片段就绪后提供真实合成入口', async () => {
+  const addNode = vi.fn()
+  const onConnect = vi.fn()
+  useRFStore.setState({ nodes: fixtureNodes().filter(node => node.id === 'video'), addNode, onConnect })
+  renderPipeline()
+  fireEvent.click(screen.getByRole('button', { name: /最终成片/ }))
+  fireEvent.click(screen.getByRole('button', { name: /合成视频 · 1 个片段/ }))
+  const target = addNode.mock.calls[0][2].nodeId
+  expect(addNode).toHaveBeenCalledWith('taskNode', '最终成片', expect.objectContaining({ kind: 'videoCompose' }))
+  expect(onConnect).toHaveBeenCalledWith(expect.objectContaining({ source: 'video', target }))
+  expect(actions.generate).toHaveBeenCalledWith([target], expect.any(AbortSignal))
+  await waitFor(() => expect(screen.queryByRole('button', { name: '停止后续生成' })).not.toBeInTheDocument())
 })

@@ -38,7 +38,6 @@ function fallbackSizeForNode(node: Node): NodeSize {
     return { w: 420, h: 240 }
   }
   if (type === 'groupNode') return { w: 240, h: 160 }
-  if (type === 'ioNode') return { w: 104, h: 36 }
   return { w: 220, h: 120 }
 }
 

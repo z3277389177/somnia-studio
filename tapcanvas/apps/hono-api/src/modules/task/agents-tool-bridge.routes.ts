@@ -1,3 +1,4 @@
+import { preparedMediaArgs } from "./prepared-media-args";
 import { bindWorkflowUserIntentToTrigger } from "../execution/execution.workflow-user-intent";
 import { createRoute, z } from "@hono/zod-openapi";
 import {
@@ -2291,7 +2292,9 @@ export function registerPublicAgentsToolBridgeRoutes(publicApiRouter: OpenAPIHon
     }
 
     if (body.toolName === "tapcanvas_project_chapter_get") {
-      const chapterId = readTrimmedString(body.args.chapterId);
+      // 章节画布会话的请求信封已绑定 chapterId；args 省略时沿用同一授权范围，
+      // 与 book_chapter_get 的 scoped 回退保持一致，避免模型只凭上下文读取时参数失配。
+      const chapterId = readTrimmedString(body.args.chapterId) || rawChapterId;
       if (!chapterId) {
         throw new AppError("chapterId is required", {
           status: 400,
@@ -4923,7 +4926,7 @@ export function registerPublicAgentsToolBridgeRoutes(publicApiRouter: OpenAPIHon
         devBypass,
         flowId,
         row,
-        bodyArgs: imageGenerateArgs,
+        bodyArgs: await preparedMediaArgs(c, requestUserId, mapFlowRowToDto(row).data, imageGenerateArgs, "image"),
         ...(chapterCanvasId ? { chapterId: chapterCanvasId } : {}),
         ...(body.toolCallId ? { toolCallId: body.toolCallId } : {}),
       });
@@ -4960,7 +4963,7 @@ export function registerPublicAgentsToolBridgeRoutes(publicApiRouter: OpenAPIHon
         devBypass,
         flowId,
         row,
-        bodyArgs: body.args,
+        bodyArgs: await preparedMediaArgs(c, requestUserId, mapFlowRowToDto(row).data, body.args, "video"),
         ...(chapterCanvasId ? { chapterId: chapterCanvasId } : {}),
       });
       return c.json(

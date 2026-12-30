@@ -127,32 +127,8 @@ export interface StatusConfig {
   public_base?: string
 }
 
-export interface TunnelStatus {
-  status: "stopped" | "downloading" | "starting" | "waiting_dns" | "running" | "error" | string
-  mode: "quick" | "domain" | string
-  public_url?: string
-  api_base_url?: string
-  hostname?: string
-  dns_ready?: boolean
-  cf_authenticated?: boolean
-  cf_login_status?: "idle" | "downloading" | "waiting" | "error" | string
-  cf_login_url?: string
-  cf_login_error?: string
-  allow_remote_admin?: boolean
-  auto_start?: boolean
-  local_target?: string
-  binary_installed?: boolean
-  binary_path?: string
-  binary_source?: "env" | "managed" | "system" | "missing" | string
-  download_bytes?: number
-  download_total?: number
-  connected_at?: number | null
-  pid?: number | null
-  error?: string
-  logs?: string[]
-}
-
 export interface AdminStatusResponse {
+  version?: string
   accounts?: Account[]
   stats?: PoolStats
   generation_queue?: GenerationQueueSettings
@@ -167,7 +143,6 @@ export interface AdminStatusResponse {
   warm_noise_conns?: number
   max_concurrency?: number
   base_url?: string
-  tunnel?: TunnelStatus
   config?: StatusConfig
 }
 
@@ -264,33 +239,6 @@ export interface MediaItem {
   mtime?: number
 }
 
-export interface RepoCommit {
-  sha: string
-  message: string
-  date?: string
-  url: string
-}
-
-export interface RepoStatus {
-  repo_url: string
-  repo_ref?: string
-  has_git?: boolean
-  local_version?: string
-  local_sha?: string
-  remote_version?: string
-  remote_sha?: string
-  remote_msg?: string
-  has_update?: boolean
-  up_to_date?: boolean | null
-  local_dirty?: boolean
-  check_error?: string
-  managed_deployment?: boolean
-  highlights?: string[]
-  highlights_en?: string[]
-  highlights_vi?: string[]
-  recent_commits?: RepoCommit[]
-}
-
 export interface AutoImportRow {
   index: number
   email: string
@@ -333,20 +281,4 @@ export interface InviteRow {
   invite_link?: string | null
   checked_at?: number | null
   error?: string | null
-}
-
-export interface CliToolEntry {
-  id: string
-  name: string
-  protocol: string
-  config_path: string
-  installed: boolean
-  connected: boolean
-  has_backup: boolean
-  snippet: string
-}
-
-export interface CliToolsResponse {
-  local_supported: boolean
-  tools: CliToolEntry[]
 }

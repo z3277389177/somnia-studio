@@ -36,6 +36,29 @@ describe('fetchClip', () => {
     vi.unstubAllGlobals()
   })
 
+  it.each(['muse', 'local'])('直接读取 %s 代理的真实片段，不尝试对象存储', async prefix => {
+    vi.stubGlobal('location', new URL('http://localhost:41000'))
+    const url = 'http://localhost:41000/assets/' + prefix + '/clip.mp4'
+    fetchMock.mockResolvedValueOnce(videoResponse())
+    await fetchClip(url)
+    expect(fetchMock.mock.calls.map(call => call[0])).toEqual([url])
+  })
+
+  it('本机跨端口合成经画布同源代理读取，并保留查询参数', async () => {
+    vi.stubGlobal('location', new URL('http://localhost:41120'))
+    fetchMock.mockResolvedValueOnce(videoResponse())
+    await fetchClip('http://localhost:41000/assets/muse/clip.mp4?v=1')
+    expect(fetchMock.mock.calls.map(call => call[0])).toEqual(['http://localhost:41120/assets/muse/clip.mp4?v=1'])
+  })
+
+  it('不改写其他主机的同名媒体路径', async () => {
+    vi.stubGlobal('location', new URL('http://localhost:41120'))
+    const url = 'https://media.example.org/assets/muse/clip.mp4'
+    fetchMock.mockResolvedValueOnce(videoResponse())
+    await fetchClip(url)
+    expect(fetchMock.mock.calls.map(call => call[0])).toEqual([url])
+  })
+
   it('uses the S3 proxy first and returns it when it serves a video', async () => {
     fetchMock.mockResolvedValueOnce(videoResponse())
     const res = await fetchClip('https://tanvas-ai.tos-cn-guangzhou.volces.com/tapcanvas/legacy/gen/videos/a.mp4', { sleep: fastSleep })

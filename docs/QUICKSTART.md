@@ -88,7 +88,7 @@
    - 回调地址必须与部署 `.env` 的 `PAYMENT_NOTIFY_URL` / `PAYMENT_RETURN_URL` **完全一致**，且为 HTTPS、不带查询参数。
    - 网关地址固定为 `https://zpayz.cn`。
 3. 点 **「测试连通性」**（`VERIFIED` 才能发布启用）；再 **「保存草稿」→「发布」**。
-4. 公众收款还需要部署侧 `ZPAY_CONTROLLED_ACCEPTANCE=passed` 与唯一管理员身份校验通过；管理端顶部「收付款状态」会列出当前阻塞原因，可按提示补齐。商品与积分包在 **「商品与权益」** 配置并发布；首次可点 **「生成默认示例套餐（草稿）」** 一键生成基础/进阶积分包与月度会员草稿（幂等防重复，不会自动上架），改价后逐个发布即可。
+4. 公众收款由管理端 G08 的渠道总开关与顶部「收付款状态」的全局/渠道停收开关直接控制，并需唯一管理员身份校验通过；管理端顶部「收付款状态」会列出当前阻塞原因，可按提示补齐。未配置商户号 pid 或密钥时不会放行真实下单（下单与支付尝试会返回清晰提示，不会向外部发无效请求）。商品与积分包在 **「商品与权益」** 配置并发布；首次可点 **「生成默认示例套餐（草稿）」** 一键生成基础/进阶积分包与月度会员草稿（幂等防重复，不会自动上架），改价后逐个发布即可。
 
 #### ZPAY 正式开通 5 步检查表
 
@@ -96,7 +96,7 @@
 - [ ] **2. 连通性测试并发布**：点「测试连通性」通过后「保存草稿」→「发布」。
 - [ ] **3. 上架至少 1 个商品**：在「商品与权益」生成或新建商品，确认价格与退款条款后点「发布」，至少 1 个商品处于在售。
 - [ ] **4. 解除停收开关**：确认管理端顶部「收付款状态」不再显示 `CHANNEL_SUSPENDED` / `GLOBAL_SUSPENDED` 等阻塞原因，管理员账号唯一且身份校验通过。
-- [ ] **5. 小额受控实测**：用测试账号完成一笔小额真实支付并核对到账，然后仅在部署侧 `.env` 设置 `ZPAY_CONTROLLED_ACCEPTANCE=passed` 并重启 API，才正式开放公众收款。
+- [ ] **5. 小额受控实测**：用测试账号完成一笔小额真实支付并核对到账；停收开关解除且渠道已启用后公众即可下单支付。
 
 > 切勿把任何真实密钥写进仓库文件或本文档；所有密钥在管理端仅显示掩码，并使用 `.env` 的 `SETTINGS_ENCRYPTION_KEY` 加密落库。
 
@@ -156,6 +156,32 @@ cd ../../..
 - 启动后访问用户端 `http://localhost:5175`、管理端 `http://localhost:5176`（号池与接入 Key 在管理端「号池与告警」「服务接入 / Key 管理」维护，`muse2api` 的号池管理面由管理端转发）；`/readyz` 返回 `transport: "noise"`、`rust_worker: true`、`browser_running: false` 即为纯协议就绪。
 
 > 生产环境反向代理需要把 `/api`、`/public`、`/assets/local`、`/assets/muse` 同源转发到 8788，并保留 Host / 来源校验所需的头。
+
+### 5.4 Multica 托管预览（跨回合保活）
+
+仓库根目录提供 `.multica/environments.toml`，在 Multica 任务里可直接启动由 daemon 托管的预览环境（任务结束后继续在线，TTL 24h）：
+
+```bash
+multica env start stack   # 全套：web / API / Bridge / 3 个 workers / 管理端 / 托管号池 muse2api
+multica env start app     # 仅用户端全栈（复用本机 muse2api :18610）
+multica env start admin   # 独立管理端（默认代理本机 127.0.0.1:8788，可用 SOMNIA_ADMIN_API_TARGET 覆盖）
+multica env start muse    # 独立托管号池 muse2api（复用主检出账号快照）
+multica env list          # 查看在线环境与日志路径
+multica env stop stack    # 停止整套托管环境
+```
+
+端口从 `MULTICA_PORT` 派生（同一环境独占 10 个连续端口）：
+
+| 环境 | 服务端口 |
+| --- | --- |
+| `stack` | 用户端 `+0`、API `+1`、Bridge `+2`、workflow 控制端口 `+3`、管理端 `+4`、托管 muse2api `+5`、Rust Noise worker `+6` |
+| `app` | 用户端 `+0`、API `+1`、Bridge `+2`、workflow 控制端口 `+3` |
+| `admin` | 管理端 `+0`（`/api` 代理默认指向 `127.0.0.1:8788`，可用 `SOMNIA_ADMIN_API_TARGET` 覆盖） |
+| `muse` | muse2api `+0`（`/readyz` 为就绪探针）、Rust Noise worker `+1` |
+
+`stack` 中管理端 `/api` 代理自动指向同组 `API_PORT`，`tapcanvas-api` 的 `MUSE2API_BASE_URL` 与兜底网关 `AGENTS_API_BASE_URL` 自动指向同组托管号池，全程不依赖固定端口。托管号池使用独立数据目录 `/tmp/somnia-multica-muse-<MUSE_PORT>`，首次启动从主检出只读快照当前账号池（sqlite/accounts.json 与小 JSON 配置），不写入主检出的号池数据库，也不会停止本机已运行的 `:18610` 实例。
+
+启动前置自检：PostgreSQL `:5432` / Redis `:6379` 复用已在线实例（未运行且数据目录存在时自动拉起）；`hono-api/.env` 缺少 `JWT_SECRET` / `SETTINGS_ENCRYPTION_KEY` 时本地生成并隐藏值；`admin-web/.env` 缺失时从 `.env.example` 生成；独立 worktree 缺少 gitignored 的 `node_modules` / `.env` / `dist` 时，`scripts/multica-env.sh` 自动回退到同一仓库主检出的依赖与构建产物，缺失时按需 `pnpm install` / `pnpm build`；脚本不会打印任何 `.env`、密钥或 Cookie 内容。
 
 ---
 

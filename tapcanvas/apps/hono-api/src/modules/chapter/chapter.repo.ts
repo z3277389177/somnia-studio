@@ -1,4 +1,4 @@
-import { execute, queryAll, queryOne } from "../../db/db";
+import { execute, queryAll, queryOne, type SqlClient } from "../../db/db";
 import type { PrismaClient } from "../../types";
 import { ensureStoryboardSchema } from "../storyboard/storyboard.repo";
 import type { ChapterStyleProfileOverride } from "./chapter.schemas";
@@ -30,64 +30,8 @@ const CHAPTER_SCHEMA_LOCK_NAMESPACE = 42001;
 const CHAPTER_SCHEMA_LOCK_KEY = 2;
 const CHAPTER_CREATE_LOCK_NAMESPACE = 42001;
 const CHAPTER_CREATE_LOCK_KEY = 21;
-const SCHEMA_LOCK_RETRY_MS = 25;
 
-function delay(ms: number): Promise<void> {
-	return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-async function withChapterSchemaLock<T>(
-	db: PrismaClient,
-	work: () => Promise<T>,
-): Promise<T> {
-	let locked = false;
-	while (!locked) {
-		const row = await queryOne<{ locked: boolean }>(
-			db,
-			"SELECT pg_try_advisory_lock((?)::integer, (?)::integer) AS locked",
-			[CHAPTER_SCHEMA_LOCK_NAMESPACE, CHAPTER_SCHEMA_LOCK_KEY],
-		);
-		locked = row?.locked === true;
-		if (!locked) await delay(SCHEMA_LOCK_RETRY_MS);
-	}
-	try {
-		return await work();
-	} finally {
-		await queryOne(
-			db,
-			"SELECT pg_advisory_unlock((?)::integer, (?)::integer) AS unlocked",
-			[CHAPTER_SCHEMA_LOCK_NAMESPACE, CHAPTER_SCHEMA_LOCK_KEY],
-		);
-	}
-}
-
-async function withProjectChapterCreateLock<T>(
-	db: PrismaClient,
-	projectId: string,
-	work: () => Promise<T>,
-): Promise<T> {
-	let locked = false;
-	while (!locked) {
-		const row = await queryOne<{ locked: boolean }>(
-			db,
-			"SELECT pg_try_advisory_lock((?)::integer, hashtext(?)) AS locked",
-			[CHAPTER_CREATE_LOCK_NAMESPACE + CHAPTER_CREATE_LOCK_KEY, projectId],
-		);
-		locked = row?.locked === true;
-		if (!locked) await delay(SCHEMA_LOCK_RETRY_MS);
-	}
-	try {
-		return await work();
-	} finally {
-		await queryOne(
-			db,
-			"SELECT pg_advisory_unlock((?)::integer, hashtext(?)) AS unlocked",
-			[CHAPTER_CREATE_LOCK_NAMESPACE + CHAPTER_CREATE_LOCK_KEY, projectId],
-		);
-	}
-}
-
-async function hasIndex(db: PrismaClient, indexName: string): Promise<boolean> {
+async function hasIndex(db: SqlClient, indexName: string): Promise<boolean> {
 	const row = await queryOne<{ count: number }>(
 		db,
 		`SELECT count(*) AS count
@@ -100,7 +44,7 @@ async function hasIndex(db: PrismaClient, indexName: string): Promise<boolean> {
 }
 
 async function ensureIndex(
-	db: PrismaClient,
+	db: SqlClient,
 	indexName: string,
 	sql: string,
 ): Promise<void> {
@@ -114,9 +58,10 @@ export async function ensureChapterSchema(db: PrismaClient): Promise<void> {
 		await chapterSchemaEnsuring;
 		return;
 	}
-	chapterSchemaEnsuring = withChapterSchemaLock(db, async () => {
-		if (chapterSchemaEnsured) return;
-		await ensureStoryboardSchema(db);
+	// 连接池中的两次查询可能落到不同会话。事务锁在提交和回滚时都会自动释放。
+	chapterSchemaEnsuring = ensureStoryboardSchema(db).then(() => db.$transaction(async (db) => {
+		await execute(db, "SELECT pg_advisory_xact_lock((?)::integer, (?)::integer)",
+			[CHAPTER_SCHEMA_LOCK_NAMESPACE, CHAPTER_SCHEMA_LOCK_KEY]);
 		await execute(
 			db,
 			`CREATE TABLE IF NOT EXISTS chapters (
@@ -167,10 +112,10 @@ export async function ensureChapterSchema(db: PrismaClient): Promise<void> {
 			`ALTER TABLE chapters
 				ADD COLUMN IF NOT EXISTS source_book_chapter INTEGER`,
 		);
-		chapterSchemaEnsured = true;
-	});
+	}));
 	try {
 		await chapterSchemaEnsuring;
+		chapterSchemaEnsured = true;
 	} finally {
 		chapterSchemaEnsuring = null;
 	}
@@ -235,9 +180,11 @@ export async function createChapterRow(input: {
 	nowIso: string;
 }): Promise<ChapterRow> {
 	await ensureChapterSchema(input.db);
-	await withProjectChapterCreateLock(input.db, input.projectId, async () => {
+	await input.db.$transaction(async (tx) => {
+		await execute(tx, "SELECT pg_advisory_xact_lock((?)::integer, hashtext(?))",
+			[CHAPTER_CREATE_LOCK_NAMESPACE + CHAPTER_CREATE_LOCK_KEY, input.projectId]);
 		const maxRow = await queryOne<{ max_index: number | null; max_sort: number | null }>(
-			input.db,
+			tx,
 			`SELECT
 			   MAX(chapter_index) AS max_index,
 			   MAX(sort_order) AS max_sort
@@ -249,7 +196,7 @@ export async function createChapterRow(input: {
 		const nextIndex = Math.max(1, Number(maxRow?.max_index || 0) + 1);
 		const nextSort = Math.max(10, Number(maxRow?.max_sort || 0) + 10);
 		await execute(
-			input.db,
+			tx,
 			`INSERT INTO chapters (
 				id, owner_id, project_id, chapter_index, title, summary, status,
 				sort_order, legacy_chunk_index, created_at, updated_at

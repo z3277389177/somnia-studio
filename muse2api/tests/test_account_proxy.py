@@ -296,8 +296,8 @@ def browser_checks():
 
 def ui_checks(engine):
     """Test the actual dashboard form without touching the running installation."""
-    env = dict(os.environ, MUSE2API_CDP_PORT="19312")
-    server = subprocess.Popen([sys.executable, "-m", "uvicorn", "app:app", "--host", "127.0.0.1",
+    env = dict(os.environ, MUSE2API_CDP_PORT="19312", PYTHONPATH=str(ROOT / "src"))
+    server = subprocess.Popen([sys.executable, "-m", "uvicorn", "muse2api.app:app", "--host", "127.0.0.1",
                                "--port", "18611", "--lifespan", "off"], cwd=ROOT, env=env,
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     page = None

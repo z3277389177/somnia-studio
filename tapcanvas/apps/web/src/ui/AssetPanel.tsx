@@ -44,9 +44,9 @@ import {
   IconFileUpload,
   IconDots,
   IconArrowRight,
+  IconArrowsMaximize,
 } from '@tabler/icons-react'
 import { useRFStore } from '../canvas/store'
-import { hostedAssetUrl } from '../config/objectStorageAssets'
 import { useProjectImageSettingsStore } from '../canvas/projectImageSettingsStore'
 import { loadChaptersAsGroups } from '../canvas/chapterGroupImport'
 import {
@@ -307,8 +307,6 @@ function getProjectMaterialData(asset: ServerAssetDto): ProjectMaterialAssetData
     source: typeof data.source === 'string' ? data.source : undefined,
   }
 }
-
-const ASSET_FULLSCREEN_ICON_URL = hostedAssetUrl('ui/icons/asset-fullscreen-icon-v2-20260511.png')
 
 const PROJECT_TEXT_REQUIRED_MESSAGE = '当前项目还没有上传文本，请先上传或替换项目文本。'
 const PROJECT_TEXT_INVALID_MESSAGE = '当前项目文本索引不存在或已失效，请重新上传项目文本后再操作。'
@@ -2332,13 +2330,10 @@ export default function AssetPanel({ variant = 'floating' }: { variant?: 'floati
                         aria-label="弹窗查看当前项目素材"
                         onClick={openProjectMaterialsFullscreen}
                       >
-                        <ManagedImage
+                        <IconArrowsMaximize
                           className="asset-panel-fullscreen-icon"
-                          src={ASSET_FULLSCREEN_ICON_URL}
-                          alt="弹窗查看当前项目素材"
-                          priority="critical"
-                          ownerSurface="asset-library"
-                          style={{ width: 20, height: 20, flexShrink: 0 }}
+                          size={20}
+                          stroke={1.7}
                         />
                       </ActionIcon>
                     </Tooltip>

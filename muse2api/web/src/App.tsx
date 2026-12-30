@@ -11,11 +11,9 @@ import {
   Moon,
   Package,
   Play,
-  Radio,
   Settings,
   Sun,
   Users,
-  X,
 } from "lucide-react"
 import { Toaster, toast } from "sonner"
 
@@ -28,7 +26,6 @@ import { GuidedLoginDialog } from "@/components/dialogs/GuidedLoginDialog"
 import { ImportCookieDialog } from "@/components/dialogs/ImportCookieDialog"
 import { InviteDialog } from "@/components/dialogs/InviteDialog"
 import { MediaPreviewDialog, type MediaPreviewItem } from "@/components/dialogs/MediaPreviewDialog"
-import { UpdateDialog, getRepoStateInfo } from "@/components/dialogs/UpdateDialog"
 import { DocsTab } from "@/components/tabs/DocsTab"
 import { MediaTab } from "@/components/tabs/MediaTab"
 import { PlaygroundTab } from "@/components/tabs/PlaygroundTab"
@@ -36,22 +33,13 @@ import { PoolTab } from "@/components/tabs/PoolTab"
 import { ProxiesTab } from "@/components/tabs/ProxiesTab"
 import { SettingsTab } from "@/components/tabs/SettingsTab"
 import { TasksTab } from "@/components/tabs/TasksTab"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { createApiClient } from "@/lib/api"
 import { buildDiagnosticReport } from "@/lib/diagnostics"
-import {
-  checkDesktopUpdate,
-  installDesktopUpdate,
-  isDesktopApp,
-  listenDesktopOpenUpdate,
-  type DesktopUpdateInfo,
-  type DesktopUpdateProgress,
-} from "@/lib/desktop"
-import { loadInitialLang, persistLang, translate, translateServerMessage, type TextKey } from "@/lib/i18n"
+import { loadInitialLang, persistLang, translate, type TextKey } from "@/lib/i18n"
 import { usePersistedState } from "@/lib/storage"
 import type {
   Account,
@@ -64,17 +52,15 @@ import type {
   PoolStats,
   ProxyPoolEntry,
   ProxyPoolResponse,
-  RepoStatus,
   RuntimeSettings,
   StatusConfig,
   TaskItem,
-  TunnelStatus,
 } from "@/lib/types"
 import { copyToClipboard } from "@/lib/utils"
 
 const KEY_STORE = "muse2api_key"
 const THEME_STORE = "muse2api_theme"
-const DISMISSED_SHA_STORE = "muse2api_dismissed_sha"
+const REPO_URL = "https://github.com/z3277389177/somnia-studio"
 const ALL_ADMIN_TABS: readonly AdminTab[] = [
   "pool",
   "proxies",
@@ -130,8 +116,8 @@ export function App() {
   const [queueSettings, setQueueSettings] = useState<GenerationQueueSettings | null>(null)
   const [runtimeSettings, setRuntimeSettings] = useState<RuntimeSettings | null>(null)
   const [statusConfig, setStatusConfig] = useState<StatusConfig | null>(null)
-  const [tunnelStatus, setTunnelStatus] = useState<TunnelStatus | null>(null)
   const [statusMeta, setStatusMeta] = useState<{
+    version?: string
     transport?: string
     rustWorker?: boolean
     noiseAvailable?: boolean
@@ -149,15 +135,6 @@ export function App() {
   const [tasks, setTasks] = useState<TaskItem[]>([])
   const [media, setMedia] = useState<MediaItem[]>([])
 
-  const [repoStatus, setRepoStatus] = useState<RepoStatus | null>(null)
-  const [desktopMode] = useState(() => isDesktopApp())
-  const [desktopUpdate, setDesktopUpdate] = useState<DesktopUpdateInfo | null>(null)
-  const [desktopProgress, setDesktopProgress] = useState<DesktopUpdateProgress | null>(null)
-  const [desktopUpdateError, setDesktopUpdateError] = useState("")
-  const [dismissedSha, setDismissedSha] = useState(() => safeReadStorage(DISMISSED_SHA_STORE))
-  const [checkingUpdate, setCheckingUpdate] = useState(false)
-  const [upgrading, setUpgrading] = useState(false)
-
   // Dialogs
   const [importCookieOpen, setImportCookieOpen] = useState(false)
   const [guidedOpen, setGuidedOpen] = useState(false)
@@ -166,7 +143,6 @@ export function App() {
   const [invitesOpen, setInvitesOpen] = useState(false)
   const [proxyEditAccount, setProxyEditAccount] = useState<Account | null>(null)
   const [addProxyOpen, setAddProxyOpen] = useState(false)
-  const [updateDialogOpen, setUpdateDialogOpen] = useState(false)
   const [previewItem, setPreviewItem] = useState<MediaPreviewItem | null>(null)
   const [confirmState, setConfirmState] = useState<ConfirmState | null>(null)
   const [promptState, setPromptState] = useState<TextPromptState | null>(null)
@@ -175,7 +151,6 @@ export function App() {
   const langRef = useRef(lang)
   const activeTabRef = useRef(activeTab)
   const authOkRef = useRef(authOK)
-  const upgradingRef = useRef(false)
 
   keyRef.current = apiKey
   langRef.current = lang
@@ -278,23 +253,6 @@ export function App() {
     }
   }, [api])
 
-  const loadTunnel = useCallback(async () => {
-    try {
-      const d = await api<TunnelStatus>("/admin/tunnel")
-      if (d && typeof d.mode === "string") setTunnelStatus(d)
-    } catch {
-      // Ignore
-    }
-  }, [api])
-
-  const handleTunnelChange = useCallback(
-    (next: TunnelStatus) => {
-      setTunnelStatus(next)
-      void loadApikey()
-    },
-    [loadApikey]
-  )
-
   const loadStatus = useCallback(async (): Promise<boolean> => {
     try {
       const d = await api<AdminStatusResponse>("/admin/status")
@@ -303,6 +261,7 @@ export function App() {
       if (d.runtime_settings) setRuntimeSettings(d.runtime_settings)
       if (d.config) setStatusConfig(d.config)
       setStatusMeta({
+        version: d.version,
         transport: d.transport,
         rustWorker: Boolean(d.rust_worker),
         noiseAvailable: Boolean(d.noise_available),
@@ -312,7 +271,6 @@ export function App() {
       })
       setMediaCount(d.media_count ?? 0)
       if (typeof d.base_url === "string") setBaseUrl(d.base_url)
-      if (d.tunnel && typeof d.tunnel.mode === "string") setTunnelStatus(d.tunnel)
 
       if (d.rust_worker) {
         const active = Number(d.rust_active_tasks || 0)
@@ -342,64 +300,15 @@ export function App() {
     }
   }, [api])
 
-  const loadRepoStatus = useCallback(
-    async (force = false) => {
-      setCheckingUpdate(true)
-      try {
-        const jobs: Array<Promise<void>> = []
-        if (desktopMode) {
-          setDesktopUpdateError("")
-          jobs.push(
-            checkDesktopUpdate()
-              .then((info) => {
-                setDesktopUpdate(info)
-                if (force) {
-                  toast.info(
-                    info.available && info.version
-                      ? `${translate(langRef.current, "upd_available")} (v${info.version})`
-                      : translate(langRef.current, "upd_latest")
-                  )
-                }
-              })
-              .catch((err) => {
-                const msg = err instanceof Error ? err.message : "Error"
-                setDesktopUpdateError(msg)
-                if (force) toast.error(msg)
-              })
-          )
-        }
-        jobs.push(
-          api<RepoStatus>(`/admin/update/check${force ? "?force=true" : ""}`)
-            .then((s) => {
-              setRepoStatus(s)
-              if (force && !desktopMode) {
-                const info = getRepoStateInfo(s, (k) => translate(langRef.current, k))
-                if (info.tone === "success") toast.success(info.label)
-                else toast.info(info.label)
-              }
-            })
-            .catch(() => {
-              // Ignore unauth or network error
-            })
-        )
-        await Promise.all(jobs)
-      } finally {
-        setCheckingUpdate(false)
-      }
-    },
-    [api, desktopMode]
-  )
-
   const refreshAll = useCallback(async () => {
     const merged = await loadStatus()
     if (!merged) await loadPool()
-    const jobs: Array<Promise<unknown>> = [loadProxies(), loadApikey(), loadRepoStatus(false)]
+    const jobs: Array<Promise<unknown>> = [loadProxies(), loadApikey()]
     const cur = activeTabRef.current
     if (cur === "tasks") jobs.push(loadTasks())
     if (cur === "media" || cur === "play") jobs.push(loadMedia())
-    if (cur === "settings") jobs.push(loadTunnel())
     await Promise.all(jobs)
-  }, [loadStatus, loadPool, loadProxies, loadApikey, loadRepoStatus, loadTasks, loadMedia, loadTunnel])
+  }, [loadStatus, loadPool, loadProxies, loadApikey, loadTasks, loadMedia])
 
   const checkAuthStatus = useCallback(async () => {
     setBootError(false)
@@ -479,108 +388,13 @@ export function App() {
     setTasks([])
     setMedia([])
     setRealApiKey("")
-    setTunnelStatus(null)
     setAuthOK(false)
     toast.success(tr("auth_logged_out"))
   }
 
-  const executeUpgrade = useCallback(async () => {
-    if (upgradingRef.current) return
-    upgradingRef.current = true
-    setUpgrading(true)
-    setUpdateDialogOpen(true)
-    if (desktopMode) {
-      setDesktopUpdateError("")
-      setDesktopProgress({ phase: "downloading", downloaded: 0, total: null })
-      try {
-        await installDesktopUpdate((p) => setDesktopProgress(p))
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : "Error"
-        setDesktopUpdateError(msg)
-        toast.error(msg)
-        upgradingRef.current = false
-        setUpgrading(false)
-        setDesktopProgress(null)
-      }
-      return
-    }
-    try {
-      const r = await api<{ message?: string }>("/admin/update/upgrade", {
-        method: "POST",
-        body: { restart: true },
-      })
-      toast.success(translateServerMessage(r.message || "OK", langRef.current))
-      let tries = 0
-      const waitReady = async () => {
-        tries += 1
-        try {
-          const hr = await fetch(`/healthz?t=${Date.now()}`, { cache: "no-store" })
-          if (hr.ok) {
-            window.location.reload()
-            return
-          }
-        } catch {
-          // Still restarting
-        }
-        if (tries < 20) window.setTimeout(waitReady, 1000)
-        else window.location.reload()
-      }
-      window.setTimeout(waitReady, 2500)
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Error")
-      upgradingRef.current = false
-      setUpgrading(false)
-    }
-  }, [api, desktopMode])
-
-  const requestUpgrade = useCallback(() => {
-    if (upgradingRef.current) return
-    if (desktopMode) {
-      if (!desktopUpdate?.available) return
-      setConfirmState({
-        title: tr("confirm_title"),
-        message: tr("confirm_upgrade", {
-          repo: repoStatus?.repo_url || "https://github.com/HadesDev99/muse2api",
-          ref: desktopUpdate.version ? `v${desktopUpdate.version}` : "latest",
-        }),
-        confirmLabel: tr("upd_btn_upgrade"),
-        cancelLabel: tr("btn_cancel"),
-        // Hand off asynchronously so ConfirmDialog closes right away and reveals UpdateDialog progress.
-        onConfirm: () => {
-          void executeUpgrade()
-        },
-      })
-      return
-    }
-    if (repoStatus?.managed_deployment) {
-      toast.warning(tr("upd_managed_note"))
-      return
-    }
-    setConfirmState({
-      title: tr("confirm_title"),
-      message: tr("confirm_upgrade", {
-        repo: repoStatus?.repo_url || "https://github.com/HadesDev99/muse2api",
-        ref: repoStatus?.repo_ref || "main",
-      }),
-      confirmLabel: tr("upd_btn_upgrade"),
-      cancelLabel: tr("btn_cancel"),
-      onConfirm: () => {
-        void executeUpgrade()
-      },
-    })
-  }, [desktopMode, desktopUpdate, repoStatus, tr, executeUpgrade])
-
   useEffect(() => {
     void checkAuthStatus()
   }, [checkAuthStatus])
-
-  useEffect(() => {
-    if (!desktopMode) return
-    return listenDesktopOpenUpdate(() => {
-      setUpdateDialogOpen(true)
-      void loadRepoStatus(true)
-    })
-  }, [desktopMode, loadRepoStatus])
 
   useEffect(() => {
     const onVis = () => {
@@ -594,7 +408,7 @@ export function App() {
     document.addEventListener("visibilitychange", onVis)
 
     const pollTimer = window.setInterval(() => {
-      if (document.hidden || upgradingRef.current) return
+      if (document.hidden) return
       if (authOkRef.current === null) {
         void checkAuthStatus()
         return
@@ -607,16 +421,11 @@ export function App() {
       if (activeTabRef.current === "proxies") void loadProxies()
     }, 8000)
 
-    const repoTimer = window.setInterval(() => {
-      if (!document.hidden && !upgradingRef.current && authOkRef.current === true) void loadRepoStatus(false)
-    }, 60000)
-
     return () => {
       document.removeEventListener("visibilitychange", onVis)
       window.clearInterval(pollTimer)
-      window.clearInterval(repoTimer)
     }
-  }, [checkAuthStatus, loadStatus, loadPool, loadTasks, loadProxies, loadRepoStatus])
+  }, [checkAuthStatus, loadStatus, loadPool, loadTasks, loadProxies])
 
   const switchTab = (tab: AdminTab) => {
     setPreviewItem(null)
@@ -631,7 +440,6 @@ export function App() {
     if (tab === "proxies") void loadProxies()
     if (tab === "tasks") void loadTasks()
     if (tab === "media" || tab === "play") void loadMedia()
-    if (tab === "settings") void loadTunnel()
   }
 
   if (authOK === null) {
@@ -666,10 +474,6 @@ export function App() {
       </TooltipProvider>
     )
   }
-
-  const repoInfo = getRepoStateInfo(repoStatus, tr, desktopMode ? desktopUpdate : null)
-  const updateId = desktopMode ? desktopUpdate?.version || "" : repoStatus?.remote_sha || ""
-  const showUpdateBar = repoInfo.notify && Boolean(updateId) && updateId !== dismissedSha
 
   const navGroups: Array<{
     label: string
@@ -713,19 +517,13 @@ export function App() {
           </span>
           <span>muse2api</span>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            setUpdateDialogOpen(true)
-            void loadRepoStatus(false)
-          }}
-          className="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-mono text-muted-foreground hover:bg-accent hover:text-foreground transition-colors cursor-pointer"
+        <div
+          className="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-mono text-muted-foreground"
           data-testid="version-pill"
         >
           <Package className="size-3" />
-          <span>{repoStatus?.local_version ? `v${repoStatus.local_version}` : "v2"}</span>
-          {showUpdateBar && <span className="size-1.5 rounded-full bg-amber-500" />}
-        </button>
+          <span>{statusMeta.version ? `v${statusMeta.version}` : "v?"}</span>
+        </div>
       </div>
 
       <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5" aria-label="Main">
@@ -782,40 +580,13 @@ export function App() {
           />
         </div>
 
-        {(tunnelStatus?.status === "running" || tunnelStatus?.status === "waiting_dns") && (
-          <button
-            type="button"
-            onClick={() => switchTab("settings")}
-            data-testid="sidebar-tunnel-pill"
-            className={`flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 transition-colors cursor-pointer ${
-              tunnelStatus.status === "running"
-                ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/15"
-                : "border-amber-500/35 bg-amber-500/10 text-amber-700 dark:text-amber-300 hover:bg-amber-500/15"
-            }`}
-          >
-            <span className="flex items-center gap-1.5 truncate">
-              <Radio className="size-3.5 shrink-0" />
-              <span className="truncate">
-                {tunnelStatus.status === "running"
-                  ? tr("tunnel_sidebar_on")
-                  : tr("tunnel_sidebar_dns")}
-              </span>
-            </span>
-            <span
-              className={`size-2 rounded-full shrink-0 ${
-                tunnelStatus.status === "running" ? "bg-emerald-500" : "bg-amber-500"
-              }`}
-            />
-          </button>
-        )}
-
         <div className="flex items-center justify-between px-1 text-muted-foreground">
           <span className="inline-flex items-center gap-1.5">
             <span className={`size-1.5 rounded-full ${livePaused ? "bg-amber-500" : "bg-emerald-500"}`} />
             <span>{livePaused ? tr("live_paused") : tr("live_on")}</span>
           </span>
           <a
-            href={repoStatus?.repo_url || "https://github.com/HadesDev99/muse2api"}
+            href={REPO_URL}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-1 hover:text-foreground"
@@ -891,54 +662,6 @@ export function App() {
           </header>
 
           <main className="mx-auto w-full max-w-[1440px] flex-1 p-4 space-y-4 lg:p-6">
-            {showUpdateBar && (
-              <div
-                data-testid="update-banner"
-                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-500/35 bg-blue-500/10 px-4 py-2.5 text-xs"
-              >
-                <div className="flex flex-wrap items-center gap-2">
-                  <Badge variant="info">
-                    {`v${(desktopMode ? desktopUpdate?.version : repoStatus?.remote_version) || "?"}`}
-                  </Badge>
-                  <span className="font-medium">{tr("upd_available")}</span>
-                  {!desktopMode && repoStatus?.remote_sha && (
-                    <code className="font-mono text-muted-foreground">{repoStatus.remote_sha}</code>
-                  )}
-                </div>
-                <div className="flex items-center gap-1.5">
-                  {(desktopMode || !repoStatus?.managed_deployment) && (
-                    <Button type="button" size="xs" disabled={upgrading} onClick={requestUpgrade}>
-                      {tr("upd_btn_upgrade")}
-                    </Button>
-                  )}
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="xs"
-                    onClick={() => setUpdateDialogOpen(true)}
-                  >
-                    {tr("upd_btn_details")}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-xs"
-                    onClick={() => {
-                      setDismissedSha(updateId)
-                      try {
-                        localStorage.setItem(DISMISSED_SHA_STORE, updateId)
-                      } catch {
-                        // Ignore
-                      }
-                    }}
-                    aria-label="Dismiss"
-                  >
-                    <X className="size-3.5" />
-                  </Button>
-                </div>
-              </div>
-            )}
-
             {visitedTabs.has("pool") && (
               <div className={activeTab === "pool" ? "" : "hidden"} data-tab-panel="pool">
                 <PoolTab
@@ -1035,9 +758,6 @@ export function App() {
                 <DocsTab
                   baseUrl={baseUrl}
                   toolProtocolEnabled={Boolean(runtimeSettings?.tool_protocol)}
-                  repoUrl={repoStatus?.repo_url}
-                  repoRef={repoStatus?.repo_ref}
-                  api={api}
                   tr={tr}
                 />
               </div>
@@ -1053,8 +773,6 @@ export function App() {
                   runtimeSettings={runtimeSettings}
                   statusConfig={statusConfig}
                   maxConcurrency={statusMeta.maxConcurrency}
-                  tunnel={tunnelStatus}
-                  lang={lang}
                   api={api}
                   tr={tr}
                   onKeyRotated={(newKey) => {
@@ -1078,12 +796,11 @@ export function App() {
                   onQueueSaved={async () => {
                     await loadStatus()
                   }}
-                  onTunnelChange={handleTunnelChange}
                   onConfirm={setConfirmState}
                   onCopyDiagnostics={async () => {
                     try {
                       const report = buildDiagnosticReport({
-                        version: repoStatus?.local_version,
+                        version: statusMeta.version,
                         lang,
                         transport: statusMeta.transport,
                         rustWorker: statusMeta.rustWorker,
@@ -1197,22 +914,6 @@ export function App() {
           item={previewItem}
           tr={tr}
           onClose={() => setPreviewItem(null)}
-        />
-
-        <UpdateDialog
-          open={updateDialogOpen}
-          status={repoStatus}
-          isDesktop={desktopMode}
-          desktopUpdate={desktopUpdate}
-          desktopProgress={desktopProgress}
-          desktopError={desktopUpdateError}
-          checking={checkingUpdate}
-          upgrading={upgrading}
-          lang={lang}
-          tr={tr}
-          onOpenChange={setUpdateDialogOpen}
-          onCheckNow={() => loadRepoStatus(true)}
-          onUpgradeNow={requestUpgrade}
         />
 
         <ConfirmDialog state={confirmState} onClose={() => setConfirmState(null)} />

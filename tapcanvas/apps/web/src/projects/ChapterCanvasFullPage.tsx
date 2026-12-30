@@ -1,6 +1,6 @@
 import React from 'react'
 import { AppShell, Box, Group, ActionIcon, Tooltip } from '@mantine/core'
-import { IconArrowLeft, IconHome, IconDeviceFloppy, IconCheck, IconShare2, IconLayoutColumns, IconActivityHeartbeat } from '@tabler/icons-react'
+import { IconArrowLeft, IconHome, IconDeviceFloppy, IconCheck, IconLayoutColumns, IconActivityHeartbeat } from '@tabler/icons-react'
 import { useUIStore } from '../ui/uiStore'
 import { useIsAdmin } from '../auth/isAdmin'
 import AgentAdminWorkbenchPanel from '../ui/AgentAdminWorkbenchPanel'
@@ -29,7 +29,6 @@ import { RoleSkillConfigLauncher } from '../ui/chat/RoleSkillConfigModal'
 import { ChapterCreativeSettingsPopover } from '../ui/chapter/ChapterCreativeSettingsPopover'
 import DirectorPetLauncher from '../ui/DirectorPetLauncher'
 import PreviewModal from '../ui/PreviewModal'
-import { PublishModal } from '../ui/PublishModal'
 import { ToastHost } from '../ui/toast'
 import { useAuth } from '../auth/store'
 import ChapterCanvasPage from './ChapterCanvasPage'
@@ -82,7 +81,6 @@ export default function ChapterCanvasFullPage({
   const [effectiveBookId, setEffectiveBookId] = React.useState<string | null>(bookId)
   const saveRef = React.useRef<(() => Promise<void>) | null>(null)
   const [saveState, setSaveState] = React.useState<'idle' | 'saving' | 'saved'>('idle')
-  const [publishModalOpen, setPublishModalOpen] = React.useState(false)
   const [executionLogId, setExecutionLogId] = React.useState<string | null>(null)
   const savedTimerRef = React.useRef<number | null>(null)
 
@@ -325,11 +323,6 @@ export default function ChapterCanvasFullPage({
                   {saveState === 'saved' ? <IconCheck size={18} /> : <IconDeviceFloppy size={18} />}
                 </ActionIcon>
               </Tooltip>
-              <Tooltip label="发布到作品广场">
-                <ActionIcon variant="subtle" aria-label="发布" onClick={() => setPublishModalOpen(true)}>
-                  <IconShare2 size={18} />
-                </ActionIcon>
-              </Tooltip>
             </Group>
           </Group>
         </div>
@@ -371,17 +364,6 @@ export default function ChapterCanvasFullPage({
         />
       ) : null}
       <PreviewModal />
-      <PublishModal
-        opened={publishModalOpen}
-        onClose={() => setPublishModalOpen(false)}
-        projectId={projectId}
-        projectName={activeMeta?.projectName || ''}
-        sourceName={activeMeta?.chapterTitle || ''}
-        sourceLabel={`${activeMeta?.projectName || '未命名项目'} · 章节`}
-        ownerType="chapter"
-        ownerId={chapterId}
-        sourceChapterTitle={activeMeta?.chapterTitle || ''}
-      />
     </AppShell>
   )
 }

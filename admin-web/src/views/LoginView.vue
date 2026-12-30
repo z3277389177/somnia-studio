@@ -30,7 +30,7 @@ async function handleSubmit() {
     ElMessage.success('登录成功')
     const redirect = typeof route.query.redirect === 'string' && route.query.redirect.startsWith('/')
       ? route.query.redirect
-      : '/dashboard'
+      : '/overview'
     await router.replace(redirect)
   } catch (err) {
     ElMessage.error(err instanceof Error ? err.message : '登录失败')

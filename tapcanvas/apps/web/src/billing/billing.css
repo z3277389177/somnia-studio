@@ -4,7 +4,8 @@
 .billing-group { display: flex; flex-direction: column; gap: 8px; }
 .billing-group__head { margin-top: 2px; }
 .billing-group__title { color: var(--tc-color-text-primary); font-size: 13px; font-weight: 600; }
-.billing-empty { display: flex; min-height: 88px; align-items: center; justify-content: center; color: var(--mantine-color-dimmed); font-size: 12px; background: var(--tc-color-surface-inline); border-radius: 6px; }
+.billing-empty { display: flex; min-height: 88px; align-items: center; justify-content: center; gap: 10px; color: var(--mantine-color-dimmed); font-size: 12px; background: var(--tc-color-surface-inline); border-radius: 6px; }
+.billing-empty--orders { flex-direction: column; padding: 16px; }
 .billing-product-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
 .billing-product { display: flex; min-height: 148px; flex-direction: column; align-items: flex-start; gap: 4px; padding: 12px; color: var(--tc-color-text-primary); background: var(--tc-color-surface-raised); border: 1px solid var(--tc-color-border-subtle); border-radius: 8px; text-align: left; cursor: pointer; transition: border-color 140ms ease, background 140ms ease; }
 .billing-product:hover { border-color: var(--tc-color-border-strong); }
@@ -18,6 +19,7 @@
 .billing-product__benefits { display: flex; flex-direction: column; gap: 2px; margin: 6px 0 0; padding: 0; list-style: none; color: var(--tc-color-text-secondary); font-size: 11px; }
 .billing-method { max-width: 220px; }
 .billing-pay-actions { padding-top: 2px; }
+.billing-pay-hint { align-self: center; }
 .billing-checkout { display: flex; flex-direction: column; gap: 12px; padding: 14px; background: var(--tc-color-surface-inline); border: 1px solid var(--tc-color-border-subtle); border-radius: 8px; }
 .billing-checkout__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
 .billing-checkout__identity { display: flex; min-width: 0; flex-direction: column; gap: 2px; }

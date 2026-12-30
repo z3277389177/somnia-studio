@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Somnia Muse Cookie 导入</title>
+<style>
+  :root{color-scheme:dark}
+  *{box-sizing:border-box}
+  body{
+    width:380px;margin:0;padding:16px 18px 18px;
+    background:#0d1117;color:#e6edf3;
+    font:13px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",
+         "Microsoft YaHei",sans-serif;
+  }
+  h1{font-size:15px;margin:0 0 3px;display:flex;align-items:center;gap:7px}
+  h1 .dot{width:8px;height:8px;border-radius:50%;background:#a78bfa}
+  h1 .ver{margin-left:auto;font-size:11px;color:#8b949e;font-weight:400}
+  .sub{color:#8b949e;font-size:11.5px;margin:0 0 14px}
+  label{display:block;font-size:11.5px;color:#8b949e;margin:11px 0 4px}
+  input,textarea{
+    width:100%;padding:8px 10px;border-radius:7px;border:1px solid #30363d;
+    background:#161b22;color:#e6edf3;font-size:12.5px;resize:none;
+    font-family:ui-monospace,SFMono-Regular,Consolas,monospace;
+  }
+  input:focus,textarea:focus{outline:none;border-color:#a78bfa}
+  .btn{
+    width:100%;margin-top:12px;padding:11px;border:0;border-radius:8px;
+    background:linear-gradient(180deg,#8b5cf6,#7c3aed);color:#fff;
+    font-size:13.5px;font-weight:600;cursor:pointer;
+  }
+  .btn.ghost{background:#21262d;color:#e6edf3;border:1px solid #30363d;font-weight:500}
+  .btn:hover{filter:brightness(1.08)}
+  .btn:disabled{opacity:.55;cursor:default;filter:none}
+  .toggle{margin-top:10px;font-size:11.5px;color:#8b949e}
+  .toggle a{color:#a78bfa;cursor:pointer;text-decoration:none}
+  #manual{display:none;margin-top:4px}
+  #manual.show{display:block}
+  #log{margin-top:14px;font-size:12px;white-space:pre-wrap;word-break:break-all;
+    font-family:ui-monospace,Consolas,monospace;display:none}
+  #log.show{display:block}
+  .ok{color:#3fb950}.bad{color:#f85149}.warn{color:#d29922}
+  .foot{margin-top:14px;padding-top:11px;border-top:1px solid #21262d;
+    font-size:11px;color:#6e7681;line-height:1.7}
+</style>
+</head>
+<body>
+  <h1><span class="dot"></span>Somnia Muse Cookie 导入<span class="ver">v1.0.0</span></h1>
+  <p class="sub">把当前浏览器里 muse.ai 的登录态，复制或一键同步到 Somnia 管理端。</p>
+
+  <button id="copy" class="btn ghost">一键复制 Cookie</button>
+
+  <label>一键连接码</label>
+  <textarea id="connect" rows="2" placeholder="粘贴管理端「扩展导入」弹窗生成的一键连接码" spellcheck="false"></textarea>
+
+  <label>账号标签（可选）</label>
+  <input id="label" placeholder="例如 muse-main" spellcheck="false">
+
+  <div class="toggle">没有连接码？<a id="manualToggle">手动填写管理端地址与令牌</a></div>
+  <div id="manual">
+    <label>导入地址（importUrl）</label>
+    <input id="importUrl" placeholder="http://localhost:5176/api/admin/muse-pool/extension/import" spellcheck="false">
+    <label>令牌（token）</label>
+    <input id="token" placeholder="管理端生成的 15 分钟令牌" spellcheck="false">
+  </div>
+
+  <button id="go" class="btn">一键导入到 Somnia 管理端</button>
+
+  <div id="log"></div>
+
+  <div class="foot">
+    本扩展只做一件事：用浏览器的 <code>chrome.cookies</code> 接口读取 muse.ai 的
+    Cookie（含 HttpOnly 的会话项），复制到剪贴板或 POST 到你填写的 Somnia 管理端地址。
+    不收集、不上传到任何第三方服务器。
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

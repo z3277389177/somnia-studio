@@ -24,7 +24,9 @@ vi.mock("./task-status.repo", async (importOriginal) => ({
 	...taskStatusMocks,
 }));
 
+import * as service from "./task.service";
 import {
+	pollAsyncImageRelayToTerminal,
 	ASYNC_IMAGE_DISPATCH_PROVIDER,
 	buildAsyncImageDispatchContract,
 	buildAsyncImageFailedResult,
@@ -242,4 +244,27 @@ describe("async image durable dispatch", () => {
 		});
 		expect(queueMocks.enqueueAsyncImageTask).toHaveBeenCalledTimes(1);
 	});
+});
+
+it("已受理生图的单次查询超时只重查原任务，确定的拒绝直接报错", async () => {
+	vi.useFakeTimers();
+	const job = queueJob();
+	const initial = buildAsyncImageRunningResult(job, new Date().toISOString());
+	const poll = vi.spyOn(service, "fetchMuseImageTaskResult")
+		.mockRejectedValueOnce(Object.assign(new Error("超时"), { code: "muse_request_timeout" }))
+		.mockResolvedValueOnce({ ...initial, status: "succeeded", assets: [{ type: "image", url: "https://example.org/a.png" }] })
+		.mockRejectedValueOnce(new Error("明确拒绝"));
+	try {
+		const run = () => pollAsyncImageRelayToTerminal(workerEnv(), job, initial, new Date().toISOString());
+		const done = expect(run()).resolves.toMatchObject({ status: "succeeded" });
+		await vi.advanceTimersByTimeAsync(4000);
+		await done;
+		expect(poll.mock.calls.map(call => call[2])).toEqual([job.taskId, job.taskId]);
+		const rejected = expect(run()).rejects.toThrow("明确拒绝");
+		await vi.advanceTimersByTimeAsync(2000);
+		await rejected;
+	} finally {
+		poll.mockRestore();
+		vi.useRealTimers();
+	}
 });

@@ -54,10 +54,10 @@
   padding: 10px 18px 6px;
 }
 
-/* 登录后右上角常驻账户菜单，对话态顶栏为它让出位置（窄屏不显示该菜单） */
+/* 登录后右上角常驻「签到 + 会员入口 + 头像」，对话态顶栏按实际宽度为整组让出位置（窄屏不显示该菜单） */
 @media (min-width: 961px) {
   .tc-portal-shell--authed .somnia-topbar {
-    padding-right: 118px;
+    padding-right: 244px;
   }
 }
 
@@ -930,11 +930,16 @@
   display: flex;
   align-items: flex-start;
   gap: 8px;
+  width: 100%;
+  min-width: 0;
   color: rgba(244, 245, 247, 0.92);
   font-size: 15px;
   line-height: 1.75;
-  white-space: pre-wrap;
   word-break: break-word;
+}
+
+.somnia-assistant__plain {
+  white-space: pre-wrap;
 }
 
 .somnia-assistant.is-failed .somnia-assistant__content {
@@ -945,6 +950,351 @@
   flex: 0 0 auto;
   margin-top: 4px;
   color: var(--somnia-gold);
+}
+
+/* ===== 小 T 回复的 Markdown 排版（曜石紫黑 × 暖金） ===== */
+.somnia-markdown {
+  --somnia-md-text: rgba(244, 245, 247, 0.92);
+  --somnia-md-muted: rgba(189, 177, 201, 0.86);
+  --somnia-md-gold: rgba(230, 184, 106, 0.86);
+  width: 100%;
+  min-width: 0;
+  color: var(--somnia-md-text);
+  font-size: 15px;
+  line-height: 1.78;
+  letter-spacing: 0.004em;
+  overflow-wrap: anywhere;
+}
+
+.somnia-markdown > :first-child {
+  margin-top: 0;
+}
+
+.somnia-markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.somnia-markdown__paragraph {
+  margin: 0 0 0.82em;
+  white-space: normal;
+}
+
+.somnia-markdown__heading {
+  margin: 1.1em 0 0.5em;
+  color: #f8f3ff;
+  font-weight: 680;
+  line-height: 1.38;
+  letter-spacing: 0.005em;
+}
+
+.somnia-markdown__heading--h1 {
+  color: #fbf4e8;
+  font-size: 1.34em;
+}
+
+.somnia-markdown__heading--h2 {
+  color: #f8f1ff;
+  font-size: 1.2em;
+}
+
+.somnia-markdown__heading--h3 {
+  font-size: 1.08em;
+}
+
+.somnia-markdown__heading--h4 {
+  color: rgba(244, 245, 247, 0.95);
+  font-size: 1em;
+}
+
+.somnia-markdown__heading--h5,
+.somnia-markdown__heading--h6 {
+  color: var(--somnia-md-muted);
+  font-size: 0.94em;
+  letter-spacing: 0.03em;
+}
+
+.somnia-markdown__strong {
+  color: #ffffff;
+  font-weight: 680;
+}
+
+.somnia-markdown__emphasis {
+  color: #efe8fb;
+  font-style: italic;
+}
+
+.somnia-markdown__strike {
+  color: var(--somnia-md-muted);
+  text-decoration-color: rgba(230, 184, 106, 0.45);
+}
+
+.somnia-markdown__link {
+  color: var(--tc-color-gold);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: rgba(230, 184, 106, 0.42);
+  text-underline-offset: 3px;
+  transition: color 140ms ease, text-decoration-color 140ms ease;
+}
+
+.somnia-markdown__link:hover {
+  color: var(--tc-color-gold-hover);
+  text-decoration-color: rgba(243, 204, 134, 0.85);
+}
+
+.somnia-markdown__blockquote {
+  margin: 0 0 0.9em;
+  padding: 7px 14px 7px 15px;
+  border-left: 2px solid rgba(230, 184, 106, 0.62);
+  border-radius: 0 8px 8px 0;
+  background: linear-gradient(90deg, rgba(230, 184, 106, 0.075), rgba(184, 168, 251, 0.025) 72%, transparent);
+  color: rgba(235, 228, 244, 0.88);
+}
+
+.somnia-markdown__blockquote > :last-child {
+  margin-bottom: 0;
+}
+
+.somnia-markdown__list {
+  margin: 0 0 0.82em;
+  padding-left: 1.45em;
+}
+
+.somnia-markdown__list .somnia-markdown__list {
+  margin: 0.28em 0 0.12em;
+}
+
+.somnia-markdown__list-item {
+  margin: 0.28em 0;
+  padding-left: 0.12em;
+}
+
+.somnia-markdown__list-item::marker {
+  color: var(--somnia-md-gold);
+  font-variant-numeric: tabular-nums;
+}
+
+.somnia-markdown__list-item > p {
+  margin: 0;
+}
+
+/* GFM 任务列表：去掉项目符号，复选框与正文对齐 */
+.somnia-markdown__list-item:has(> input[type="checkbox"]),
+.somnia-markdown__list-item.task-list-item {
+  margin-left: -1.2em;
+  list-style: none;
+}
+
+.somnia-markdown__list-item input[type="checkbox"] {
+  width: 14px;
+  height: 14px;
+  margin: 0 0.5em 0 0;
+  border: 1px solid rgba(184, 168, 251, 0.38);
+  border-radius: 4px;
+  background: rgba(20, 16, 30, 0.72);
+  vertical-align: -0.16em;
+  appearance: none;
+  -webkit-appearance: none;
+  opacity: 1;
+}
+
+.somnia-markdown__list-item input[type="checkbox"]:checked {
+  border-color: rgba(230, 184, 106, 0.72);
+  background-color: rgba(230, 184, 106, 0.18);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.2 5 8.7 9.5 3.6' fill='none' stroke='%23f3cc86' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 10px 10px;
+}
+
+.somnia-markdown__inline-code {
+  padding: 0.12em 0.42em;
+  border: 1px solid rgba(184, 168, 251, 0.16);
+  border-radius: 6px;
+  background: rgba(14, 12, 21, 0.78);
+  color: #e9dcff;
+  font-family: var(--tc-font-mono);
+  font-size: 0.88em;
+  white-space: normal;
+}
+
+.somnia-code-block {
+  max-width: 100%;
+  margin: 0 0 0.95em;
+  overflow: hidden;
+  border: 1px solid rgba(184, 168, 251, 0.17);
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(28, 23, 39, 0.92), rgba(14, 12, 21, 0.94));
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22);
+}
+
+.somnia-code-block__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 7px 5px 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.055);
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.somnia-code-block__lang {
+  min-width: 0;
+  overflow: hidden;
+  color: rgba(230, 184, 106, 0.88);
+  font-family: var(--tc-font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.somnia-code-block__copy {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: rgba(189, 177, 201, 0.9);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 540;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.somnia-code-block__copy:hover {
+  border-color: rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.07);
+  color: #f6f2ff;
+}
+
+.somnia-code-block__copy.is-copied {
+  color: var(--tc-color-gold);
+}
+
+.somnia-code-block__pre,
+.somnia-markdown__pre {
+  margin: 0;
+  padding: 12px 14px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(184, 168, 251, 0.28) transparent;
+  color: #e8e0f4;
+  font-family: var(--tc-font-mono);
+  font-size: 12.8px;
+  line-height: 1.65;
+  tab-size: 2;
+  white-space: pre;
+  word-break: normal;
+  overflow-wrap: normal;
+}
+
+.somnia-markdown__pre {
+  margin-bottom: 0.9em;
+  border: 1px solid rgba(184, 168, 251, 0.17);
+  border-radius: 12px;
+  background: rgba(14, 12, 21, 0.92);
+}
+
+.somnia-code-block__pre code {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  white-space: inherit;
+}
+
+.somnia-markdown__table-scroll {
+  max-width: 100%;
+  margin: 0 0 1em;
+  overflow-x: auto;
+  border: 1px solid rgba(184, 168, 251, 0.15);
+  border-radius: 12px;
+  background: rgba(20, 16, 30, 0.55);
+  scrollbar-width: thin;
+  scrollbar-color: rgba(230, 184, 106, 0.3) transparent;
+}
+
+.somnia-markdown__table {
+  width: 100%;
+  border-collapse: collapse;
+  border-spacing: 0;
+  font-size: 13.5px;
+  line-height: 1.62;
+}
+
+.somnia-markdown__table-head {
+  background: linear-gradient(180deg, rgba(184, 168, 251, 0.12), rgba(184, 168, 251, 0.055));
+}
+
+.somnia-markdown__table-row {
+  transition: background 120ms ease;
+}
+
+.somnia-markdown__table-body .somnia-markdown__table-row:nth-child(even) {
+  background: rgba(255, 255, 255, 0.018);
+}
+
+.somnia-markdown__table-body .somnia-markdown__table-row:hover {
+  background: rgba(230, 184, 106, 0.06);
+}
+
+.somnia-markdown__table-cell {
+  padding: 8px 11px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.055);
+  text-align: left;
+  vertical-align: top;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.somnia-markdown__table-cell--head {
+  border-bottom: 1px solid rgba(184, 168, 251, 0.16);
+  color: #f6f0ff;
+  font-size: 12.5px;
+  font-weight: 640;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.somnia-markdown__table-cell--body {
+  color: rgba(242, 238, 248, 0.9);
+}
+
+.somnia-markdown__table-body .somnia-markdown__table-row:last-child .somnia-markdown__table-cell {
+  border-bottom: 0;
+}
+
+.somnia-markdown__table-cell .somnia-markdown__inline-code {
+  font-size: 0.88em;
+}
+
+.somnia-markdown__divider {
+  height: 1px;
+  margin: 1.15em 0;
+  border: 0;
+  background: linear-gradient(90deg, transparent, rgba(184, 168, 251, 0.28) 18%, rgba(230, 184, 106, 0.26) 82%, transparent);
+}
+
+.somnia-markdown__image {
+  display: block;
+  max-width: min(100%, 480px);
+  max-height: 420px;
+  height: auto;
+  margin: 4px 0;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 12px;
+  background: #0b0c0f;
+  object-fit: contain;
 }
 
 /* 等待态：柔和的三点脉动；生图/生视频另带骨架占位 */

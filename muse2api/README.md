@@ -1,384 +1,177 @@
-# MUSE2API
+# muse2api · Somnia Studio 纯协议号池
 
-<p align="center">
-  <img src="https://img.shields.io/badge/Version-2.1.3-brightgreen" alt="Version 2.1.3" />
-  <img src="https://img.shields.io/badge/Python-3.11%2B-blue?logo=python" alt="Python Version" />
-  <img src="https://img.shields.io/badge/Rust-Tokio%20Noise%20Worker-orange?logo=rust" alt="Rust Worker" />
-  <img src="https://img.shields.io/badge/FastAPI-0.115%2B-009688?logo=fastapi" alt="FastAPI" />
-  <img src="https://img.shields.io/badge/Docker-Ready-2496ED?logo=docker" alt="Docker" />
-  <img src="https://img.shields.io/badge/API-OpenAI%20%7C%20Anthropic%20%7C%20Gemini%20%7C%20MCP-green" alt="OpenAI, Anthropic, Gemini, and MCP Compatible" />
-  <img src="https://img.shields.io/badge/License-MIT-lightgrey" alt="License" />
-</p>
+Somnia Studio（织梦工坊）的 Muse 号池反代服务：把 muse.ai 的多模态能力（带推理流的对话、Muse Image 2 生图/改图、Muse Video 2 带原声视频）封装为 **OpenAI / Anthropic / Gemini 兼容 API 网关**。热路径全部经 **Rust Tokio Noise Worker（`muse-noise-worker`）** 以 `Noise_XX_25519_AESGCM_SHA256` 加密协议直连 muse.ai，**不启动 Chromium**；持久化用 SQLite（直写 `DELETE` 日志模式 + `synchronous=FULL`）并带原子镜像备份。
 
-Chuyển đổi toàn bộ năng lực đa phương thức của **[muse.ai](https://muse.ai/)** (hội thoại AI kèm luồng suy luận, tạo/sửa ảnh Muse Image 2, tạo video Muse Video 2 có âm thanh đồng bộ) thành **API Gateway tương thích OpenAI, Anthropic, Gemini và MCP**.
+本模块基于开源 MIT 项目改造（上游谱系见文末），**完整保留 [LICENSE](LICENSE) 版权声明**。
 
-Muse2API dùng **Rust Tokio Noise Worker (`muse-noise-worker`)** kết nối trực tiếp tới máy chủ Muse qua giao thức mã hóa `Noise_XX_25519_AESGCM_SHA256` (không chạy Chromium trên đường nóng), kết hợp **SQLite bền vững + bộ lập lịch chỉ mục `O(1)/O(log N)`**, **kho Proxy WireGuard 1 tiến trình (`wiremux` Rust) / HTTP / SOCKS5** và **Cloudflare Tunnel tích hợp sẵn**. Container giảm khoảng **88% RAM**, chịu tải **1000+ yêu cầu đồng thời** và quản lý mượt hàng chục nghìn tài khoản.
+## 在 Somnia Studio 中的定位
 
-> **Giao diện Tiếng Việt & English sạch 100%** (mặc định Tiếng Việt, chuyển đổi trực tiếp trên Web Admin hoặc ứng dụng Desktop macOS / Windows), phát triển độc lập từ nền tảng ban đầu của [czg86389-hub/muse2api](https://github.com/czg86389-hub/muse2api).
+| 项 | 说明 |
+|---|---|
+| 服务地址 | `127.0.0.1:18610`（根 `start.sh` 以 `PYTHONPATH=muse2api/src` 直跑 `uvicorn muse2api.app:app`） |
+| 内部引擎 | Rust Noise Worker `127.0.0.1:18619`，由应用启动钩子自动拉起；未编译时回退 Python Noise 层 |
+| 上游消费方 | `hono-api` 经 `MUSE2API_BASE_URL` 调用 `/v1/*`；管理端「Muse 号池」经 hono-api 转发 `/admin/*` |
+| 原生管理台 | `http://127.0.0.1:18610/admin` 仍保留可用（React 单文件 `admin.html`），Somnia 日常管理面走管理端 |
+| 传输层 | 固定 `MUSE2API_TRANSPORT=noise`（纯协议主线 `origin/main`；CDP 浏览器版仅存于 `origin/backup/muse2api-cdp` 与 Tag `v1.0-cdp-headless`，严禁覆写） |
 
----
-
-## Tính năng nổi bật (v2.1.3)
-
-- **Rust Tokio Noise Worker & Đường nóng không Chromium**: Hội thoại SSE, tạo/sửa ảnh và tạo video chạy trực tiếp qua bể kết nối WebSocket Noise giữ ấm, tự khởi động lại khi lỗi, hỗ trợ tải tư liệu tới 150 MiB và chỉ dùng Chromium khi đăng nhập có hướng dẫn, tự động nhập hàng loạt hoặc dự phòng.
-- **Hạn mức & Dung lượng Video theo giây chuẩn chu kỳ tuần (`v2.1.0`)**: Đo trực tiếp thời lượng thật từ phần header file MP4/WebM (không nạp cả file vào RAM), bám đúng mốc `weekly_reset_at` của từng tài khoản từ Meta (tự tịnh tiến khi tắt máy qua ngày reset và tự phát hiện server reset sớm giữa tuần). Bộ điều phối ưu tiên tài khoản tiêu ít giây nhất; tab Pool hiển thị thẻ **Dung lượng video 7 ngày** theo giây khả dụng trên tổng sức chứa, số giây sắp hồi trong 24 giờ tới, cảnh báo sắp chạm trần và ô chỉnh trần mặc định `120s/acc`.
-- **Studio chạy song song & Media đa phương thức**: Hỗ trợ `muse-image-2.0` (2K) và `muse-video-2.0` (clip đơn **4 đến 30 giây**, 720p, 24fps, âm thanh gốc, đủ 6 tỉ lệ khung hình, thẻ `@Image1` / `@Video1` / `@Audio1`, chế độ `edit` / `extend`). Studio hỗ trợ chạy song song `1 đến 20` luồng, nhập nhiều dòng prompt theo lô và tách riêng ngân sách chờ hàng đợi với thời gian xử lý thực để không cắt sớm job xếp hàng lâu.
-- **Tương thích trọn bộ AI Coding Agent, SDK & MCP**: Hỗ trợ `/v1/chat/completions`, `/v1/responses` (+ `/compact` + `function_call`), `/v1/messages` (+ `/count_tokens`), Gemini gốc `/v1beta/models` (`:generateContent`, `:streamGenerateContent`) và MCP Server `POST /mcp` / Stdio (`ask_muse`, `muse_generate_image`, `muse_edit_image`, `muse_generate_video`, `muse_quota`). Tích hợp Tool Calling bảo vệ nonce theo phiên, xuất JSON chuẩn lược đồ (`json_schema`), tách luồng suy luận (`reasoning_content` / `thinking`), bộ nhớ đệm phiên chat nhiều lượt (`ThreadCache`), nén đầu ra tool RTK và cài 1 chạm cho 6 AI CLI trong tab Tài liệu. Xem báo cáo thực tế **13 Agent & 5 SDK đạt 100% PASS** tại [docs/AGENT_COMPATIBILITY_REPORT.md](docs/AGENT_COMPATIBILITY_REPORT.md).
-- **Kho Proxy 4 lớp chất lượng & Cloudflare Tunnel tích hợp**: Hỗ trợ WireGuard `.conf` ghép kênh trong 1 tiến trình Rust duy nhất qua **[wiremux](https://github.com/HadesDev99/wiremux)** (chỉ ~1 MB binary, ~4 đến 6 MB RAM cho hàng chục đến cả trăm tunnel, tra cứu DNS trực tiếp trong tunnel, hot-reload không rớt kết nối, hỗ trợ cả HTTP lẫn SOCKS5) cùng proxy HTTP/SOCKS5 bên ngoài, kiểm tra IP 4 lớp kèm tự cách ly và chuyển tài khoản sang proxy sạch, tùy chỉnh `1 đến 1000` tài khoản mỗi proxy. Tích hợp Quick Tunnel 1 chạm và Custom Domain OAuth (mặc định chỉ mở API, chặn truy cập trang quản trị từ xa).
-- **Lưu trữ bền vững & Cài đặt nóng không cần khởi động lại**: Mặc định dùng SQLite chế độ ghi thẳng `DELETE` (`synchronous=FULL`) chống hỏng file trên Docker VirtioFS kèm bản sao lưu nguyên tử `muse2api.accounts.backup.json` tự phục hồi; Reset VM và đọc hạn mức thuần HTTP; toàn bộ cài đặt vận hành (bao gồm `max_concurrency` `1 đến 1000`, `queue_timeout`, Tool Calling, MCP, RTK) chỉnh nóng và lưu bền vững tại `data/runtime-settings.json`.
-- **Gia cố bảo mật mặc định**: So khớp API Key thời gian hằng số (`hmac.compare_digest`), header `X-Content-Type-Options: nosniff` + `Content-Security-Policy: default-src 'none'; sandbox` trên `/v1/media/*`, chặn đọc tệp cục bộ / SSRF mặc định, khóa quyền `chmod 600` cho `.env`, và Docker mặc định chỉ lắng nghe `127.0.0.1`.
-- **Truy vết yêu cầu theo Request ID**: Mọi phản hồi HTTP (`/v1/*`, `/admin/*`, `/healthz`, `/readyz`) phản hồi lại `X-Request-ID` (lấy từ header vào sau khi làm sạch, nếu thiếu sẽ tự sinh); log có dạng `[request_id]` xuyên suốt request/exception, tác vụ ảnh/video bất đồng bộ (`request_id` trong task object) và được chuyển tiếp sang `rust-worker` qua header + trường JSON để truy vết toàn chuỗi theo một ID.
-
----
-
-## Kiến trúc & Cấu trúc thư mục
+## 目录结构
 
 ```text
-Client (OpenAI / Anthropic / Gemini SDK / Coding Agents / MCP / Web Studio)
-        │
-        ▼
-FastAPI Gateway (:18610) + SQLite (data/muse2api.db + atomic backup)
-        ├──► Rust Tokio Noise Worker (127.0.0.1:18619) ──► Noise WS Pool ──► muse.ai
-        ├──► WireGuard / HTTP / SOCKS5 Proxy Pool (wiremux 1-process :18801..18820)
-        ├──► Built-in Cloudflare Tunnel (cloudflared, API-only remote guard)
-        └──► Chromium CDP (chỉ dùng khi Guided Login / Auto-Import / Fallback)
+src/muse2api/        # FastAPI 网关：调度、SQLite 存储、代理池、Noise 客户端、内置 MCP Server
+│   └── static/      # admin.html（由 web/ 编译出的单文件管理台）与 guided_login.html
+rust-worker/         # Rust Tokio Noise Worker sidecar（muse-noise-worker）
+web/                 # 管理台源码：React + Vite + Tailwind + shadcn/ui
+skills/muse2api/     # Agent Skill（SKILL.md，编译时内嵌进 admin.html，管理台构建依赖）
+tools/build_admin.py # 单文件管理台构建脚本
+docs/                # 技术说明（生成队列机制）
+tests/               # 离线测试（pytest 用例 + 独立脚本）
 ```
 
-```text
-.
-├── src/muse2api/        # Backend Python (FastAPI, scheduler, SQLite store, proxy pool, tunnel, MCP)
-│   └── static/          # Tệp tĩnh và admin.html đơn tệp biên dịch từ web/
-├── rust-worker/         # Sidecar Rust Tokio Noise Worker (muse-noise-worker)
-├── web/                 # Giao diện quản trị React + Vite + Tailwind + shadcn/ui
-├── desktop/             # Ứng dụng Desktop Tauri v2 cho macOS và Windows
-├── skills/muse2api/     # Bộ Agent Skill công khai (SKILL.md nhúng sẵn vào admin.html)
-├── docs/                # Tài liệu kỹ thuật (báo cáo Agent, hàng đợi, phiên bản)
-├── deploy/              # Cấu hình triển khai systemd và Nginx
-├── tools/               # Công cụ build admin.html và quy trình release SemVer qua PR
-└── tests/               # Bộ kiểm thử offline (Python, Node.js, Rust, Chromium layout)
-```
-
----
-
-## Triển khai nhanh
-
-### Ứng dụng Desktop (macOS & Windows, cài 1 chạm)
-
-Tải bộ cài `.dmg` (macOS Apple Silicon) hoặc `.exe` / `.msi` (Windows x64) tại [GitHub Releases](https://github.com/HadesDev99/muse2api/releases/latest). App hỗ trợ tự cập nhật trực tiếp bên trong ứng dụng; xem hướng dẫn chi tiết tại [desktop/README.md](desktop/README.md).
-
-- **Video hướng dẫn cài đặt và sử dụng từ A đến Z (1080p, 4 phút 37 giây, tiếng Việt)**: [Tải hoặc xem muse2api-tutorial-vi.mp4](https://github.com/HadesDev99/muse2api/releases/download/v2.0.1/muse2api-tutorial-vi.mp4)
-
-### Cách 1: Docker Compose (Khuyên dùng cho máy chủ / VPS)
-
-Dockerfile đa tầng thuần Rust tự biên dịch sẵn cả **`muse-noise-worker`** lẫn **`wiremux`** trong một container (không cần cài Go):
+## 本机启动
 
 ```bash
-git clone https://github.com/HadesDev99/muse2api.git
-cd muse2api
-cp .env.example .env && chmod 600 .env
-# Sửa MUSE2API_KEY trong .env thành khóa mạnh của riêng bạn
-docker compose up -d --build
+# 1. Python 虚拟环境（根 start.sh 约定使用 muse2api/.venv）
+python3 -m venv muse2api/.venv
+muse2api/.venv/bin/pip install -r muse2api/requirements.txt
+
+# 2. 编译 Rust Noise Worker（未编译会回退 Python Noise 层，并发能力下降）
+(cd muse2api/rust-worker && cargo build --release)
+
+# 3. 配置密钥（双 Key 必须不同值，见下节）
+cp muse2api/.env.example muse2api/.env && chmod 600 muse2api/.env
+
+# 4. 由仓库根统一拉起（含 PostgreSQL / Redis / muse2api / Bridge / API / 用户端 / 管理端）
+./start.sh
 ```
 
-Kiểm tra trạng thái worker (`rust_worker: true`):
+就绪探针：
 
 ```bash
 curl -s http://127.0.0.1:18610/readyz
+# 纯协议就绪标志：transport: "noise"、rust_worker: true、browser_running: false
 ```
 
-Mở bảng quản trị tại `http://127.0.0.1:18610/admin` (hoặc qua SSH tunnel trên VPS: `ssh -L 18610:127.0.0.1:18610 user@your-vps`). Lần đầu truy cập, trang quản trị sẽ hướng dẫn đặt **mật khẩu/PIN quản trị** (hoặc đăng nhập trực tiếp bằng `MUSE2API_KEY`).
+容器部署走仓库根 `docker-compose.yml` 的 `muse2api` 服务（构建上下文 `./muse2api`，数据卷 `data/muse2api:/app/data`，仅绑定 `127.0.0.1:18610`）。Multica 任务中可用 `multica env start muse` 启动独立托管号池。
 
-> **Lưu ý mạng mặc định**: `docker-compose.yml` chỉ gắn `127.0.0.1:18610:18610` để tránh lộ trang quản trị ra Internet. Dùng Cloudflare Tunnel tích hợp sẵn (chế độ chỉ API) hoặc reverse proxy Caddy/Nginx có TLS khi mở API ra ngoài.
+## 鉴权：双 Key 严格隔离
 
-### Cách 2: Cài trực tiếp trên Linux / macOS (Không dùng Docker)
+| Key | 用途 | 前缀 |
+|---|---|---|
+| `MUSE2API_KEY` | `/v1/*`、`/v1beta/*`、`/mcp` 生成侧凭证 | `m2a_` |
+| `MUSE2API_ADMIN_KEY` | `/admin/*` 管理侧凭证，必须与上者不同值 | `adm_` |
+
+- 生成 Key 调 `/admin/*`、管理 Key 调 `/v1/*` 一律 401；两 Key 同值时 `/admin/*` 整体 fail-closed。
+- 未配置 `MUSE2API_ADMIN_KEY` 时回退为共用 `MUSE2API_KEY`（仅开发/回滚形态）。
+- 原生管理台可用管理 Key 或 `MUSE2API_ADMIN_PASSWORD` 登录（HttpOnly 会话 `m2a_admin_session`）。
+- `MUSE2API_MANAGED_DEPLOYMENT=1`（Somnia 默认）锁定管理台在线轮换 API Key，Key 统一由 `.env` 管理并重启生效。
+- hono-api 侧需将 `MUSE2API_API_KEY` / `MUSE2API_ADMIN_KEY` 配置为同值（见根 `README.md`「muse2api 双 Key 管理面」）。
+
+## API 速览
+
+所有端点接受 `Authorization: Bearer <MUSE2API_KEY>` 或 `x-api-key`（Gemini 端点另接受 `x-goog-api-key`）。完整接口规格见 [skills/muse2api/SKILL.md](skills/muse2api/SKILL.md)。
 
 ```bash
-# 1. Gói hệ thống (Ubuntu / Debian)
-sudo apt-get update && sudo apt-get install -y chromium ffmpeg fonts-wqy-zenhei python3 python3-pip python3-venv curl
-
-# 2. Môi trường Python
-git clone https://github.com/HadesDev99/muse2api.git /opt/muse2api
-cd /opt/muse2api
-python3 -m venv venv && source venv/bin/activate
-pip install -r requirements.txt
-cp .env.example .env && chmod 600 .env
-
-# 3. Biên dịch Rust Noise Worker (khuyến nghị để mở khóa 1000+ concurrency)
-(cd rust-worker && cargo build --release)
-
-# 4. Chạy nền qua systemd
-sudo cp deploy/muse2api.service /etc/systemd/system/
-sudo systemctl daemon-reload && sudo systemctl enable --now muse2api
-```
-
-*(Nếu chưa cài Rust, dịch vụ tự chạy bằng tầng Python Noise `src/muse2api/noise_client.py`.)* Mẫu cấu hình Nginx chống timeout SSE nằm tại [deploy/nginx.example.conf](deploy/nginx.example.conf). Khi triển khai trên VPS đứng sau Nginx/Caddy, đổi `--host 0.0.0.0` trong `deploy/muse2api.service` thành `--host 127.0.0.1` để không mở trực tiếp cổng `18610` ra Internet.
-
-### Khuyến nghị bảo mật khi mở API ra Internet (Gateway tách Key)
-
-Các đường dẫn `/v1/*` chỉ dùng `MUSE2API_KEY`; `/admin/*` dùng khóa quản trị riêng `MUSE2API_ADMIN_KEY` (phải khác `MUSE2API_KEY`; nếu chưa cấu hình sẽ fallback về `MUSE2API_KEY` để tương thích ngược). Khi chia sẻ API cho ứng dụng ngoài, giữ Muse2API nghe trên `127.0.0.1:18610` và đặt lớp Caddy/Nginx kiểm tra `MUSE_FRONT_KEY` riêng ở ngoài, chỉ chuyển tiếp `/v1/*`, `/v1beta/*`, `/mcp` và chặn toàn bộ `/admin/*`:
-
-```caddyfile
-api.example.com {
-  @media {
-    method GET HEAD
-    path /v1/media/*
-  }
-  handle @media {
-    reverse_proxy 127.0.0.1:18610
-  }
-  @authed {
-    path /v1/* /v1beta/* /mcp
-    header Authorization "Bearer {$MUSE_FRONT_KEY}"
-  }
-  handle @authed {
-    reverse_proxy 127.0.0.1:18610 {
-      header_up Authorization "Bearer {$MUSE2API_KEY}"
-      flush_interval -1
-      transport http {
-        read_timeout 720s
-      }
-    }
-  }
-  handle {
-    respond 404
-  }
-}
-```
-
----
-
-## Quản trị Pool tài khoản, Proxy & Tunnel
-
-Ngay trên giao diện `/admin`:
-
-1. **Thêm tài khoản Muse (tab Tài khoản)**:
-   - **Đăng nhập Muse (Khuyên dùng)**: mở trình duyệt cô lập truyền màn hình trực tiếp lên web để đăng nhập và tự thu trọn bộ cookie (gồm cả `httpOnly`).
-   - **Nhập tự động hàng loạt**: dán danh sách `email|password|2FA` (hoặc `email|password|2FA|cookies`) để đăng nhập và gán proxy tự động.
-   - **Nhập Cookie thủ công**: dán chuỗi `hatch_sess=...` hoặc nhiều dòng `nhãn | chuỗi cookie`.
-2. **Kho Proxy tích hợp (tab Proxy)**:
-   - Nhập tệp WireGuard `.conf` (chạy chung 1 tiến trình `wiremux` trên dải cổng loopback `18801` đến `18820`, chặn trùng `PrivateKey`) hoặc HTTP/SOCKS5 (`tên | socks5://user:pass@host:port`).
-   - Tự kiểm tra chất lượng IP 4 lớp, tự cách ly proxy lỗi vùng và phân bổ cân bằng `1 đến 1000` tài khoản mỗi proxy (không âm thầm chạy trực tiếp khi proxy chết).
-3. **Public Tunnel (tab Cài đặt)**:
-   - Bật **Quick Tunnel** 1 chạm hoặc nối **Custom Domain** qua Cloudflare OAuth; mặc định chỉ mở `/v1/*`, `/v1beta/*`, `/mcp` và chặn toàn bộ `/admin/*` từ Internet.
-
----
-
-## Ví dụ gọi API
-
-> **Cài nhanh trọn bộ tài liệu dạng Agent Skill** (cho Claude Code, Codex, Cursor, Antigravity):
-> ```bash
-> mkdir -p ~/.claude/skills/muse2api && curl -fsSL https://raw.githubusercontent.com/HadesDev99/muse2api/main/skills/muse2api/SKILL.md -o ~/.claude/skills/muse2api/SKILL.md
-> ```
-
-Mọi endpoint đều chấp nhận `Authorization: Bearer <MUSE2API_KEY>` hoặc `x-api-key: <MUSE2API_KEY>` (riêng Gemini `/v1beta` nhận thêm `x-goog-api-key`).
-
-### 1. Hội thoại (OpenAI `/v1/chat/completions`, `/v1/responses` & Anthropic `/v1/messages`)
-
-```bash
-# OpenAI Chat Completions (SSE streaming)
-curl -X POST "http://127.0.0.1:18610/v1/chat/completions" \
-  -H "Authorization: Bearer $MUSE2API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "model": "muse-spark",
-    "messages": [{"role": "user", "content": "Viết hàm kiểm tra số nguyên tố bằng Python"}],
-    "stream": true
-  }'
+# OpenAI Chat Completions（SSE 流式）
+curl -X POST http://127.0.0.1:18610/v1/chat/completions \
+  -H "Authorization: Bearer $MUSE2API_KEY" -H "Content-Type: application/json" \
+  -d '{"model":"muse-spark","stream":true,"messages":[{"role":"user","content":"你好"}]}'
 
 # Anthropic Messages
-curl -X POST "http://127.0.0.1:18610/v1/messages" \
-  -H "x-api-key: $MUSE2API_KEY" \
-  -H "anthropic-version: 2023-06-01" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "model": "claude-sonnet-4",
-    "max_tokens": 1024,
-    "messages": [{"role": "user", "content": "Giải thích ngắn gọn cơ chế khóa hàng đợi"}]
-  }'
+curl -X POST http://127.0.0.1:18610/v1/messages \
+  -H "x-api-key: $MUSE2API_KEY" -H "anthropic-version: 2023-06-01" -H "Content-Type: application/json" \
+  -d '{"model":"claude-sonnet-4","max_tokens":1024,"messages":[{"role":"user","content":"你好"}]}'
+
+# 生图（推荐异步任务流，避免网关超时）
+curl -X POST http://127.0.0.1:18610/v1/images/tasks \
+  -H "Authorization: Bearer $MUSE2API_KEY" -H "Content-Type: application/json" \
+  -d '{"model":"muse-image-2.0","prompt":"戴宇航员头盔的柴犬","size":"16:9","response_format":"url"}'
+# 轮询 GET /v1/images/tasks/<id>，取文件 GET /v1/images/tasks/<id>/content
+
+# 生视频（muse-video-2.0，4–30 秒，带原声，支持 @Image1 / @Video1 / @Audio1 引用与 edit / extend）
+curl -X POST http://127.0.0.1:18610/v1/videos \
+  -H "Authorization: Bearer $MUSE2API_KEY" -H "Content-Type: application/json" \
+  -d '{"model":"muse-video-2.0","prompt":"海边日落慢镜头","duration":10,"size":"16:9"}'
+# 轮询 GET /v1/videos/<task_id>，取 MP4：GET /v1/videos/<task_id>/content
 ```
 
-### 2. Gemini gốc (`/v1beta/models`) & MCP Server (`POST /mcp`)
+另支持：OpenAI Responses `/v1/responses`（含 `/compact`、`function_call`）、Anthropic `/v1/messages/count_tokens`、Gemini 原生 `/v1beta/models`（`:generateContent` / `:streamGenerateContent`）、同步生图 `/v1/images/generations`、多图编辑 `/v1/images/edits`、内置 MCP Server `POST /mcp`（`MUSE2API_MCP_ENABLED=1` 时）。
 
-```bash
-# Gemini native generateContent
-curl -X POST "http://127.0.0.1:18610/v1beta/models/gemini-2.5-pro:generateContent" \
-  -H "x-goog-api-key: $MUSE2API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"contents": [{"role": "user", "parts": [{"text": "Xin chào Muse2API"}]}]}'
-```
+参考素材限制：每次最多 10 个文件，单文件 40 MiB，合计 100 MiB；默认禁止服务器本地路径与 `127.0.0.1` 等私有地址 URL（防 SSRF），本地图片请编码为 Data URL。
 
-MCP Server tích hợp sẵn tại `POST /mcp` (và CLI `PYTHONPATH=src python -m muse2api.mcp_server`) cung cấp 5 công cụ JSON-RPC 2.0: `ask_muse`, `muse_generate_image`, `muse_edit_image`, `muse_generate_video`, `muse_quota` (tham khảo ý tưởng từ [shroomgaze/muse-app](https://github.com/shroomgaze/muse-app), MIT).
+## 链路追踪
 
-### 3. Tạo ảnh & Chỉnh sửa ảnh (`muse-image-2.0`)
+所有 HTTP 响应（`/v1/*`、`/admin/*`、`/healthz`、`/readyz`）回传 `X-Request-ID`：取自请求头（清洗后），缺省自动生成；日志以 `[request_id]` 贯穿请求与异常，异步生图/视频任务在 task 对象中携带 `request_id`，并经 header + JSON 字段透传到 `rust-worker`。hono-api 侧可用同一 ID 检索「系统 → 请求追踪」。
 
-```bash
-# Khuyên dùng luồng bất đồng bộ để tránh timeout proxy
-curl -X POST "http://127.0.0.1:18610/v1/images/tasks" \
-  -H "Authorization: Bearer $MUSE2API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "model": "muse-image-2.0",
-    "prompt": "Chú chó Shiba mặc đồ phi hành gia, ánh sáng điện ảnh, sắc nét",
-    "size": "16:9",
-    "response_format": "url"
-  }'
-# Sau đó poll GET /v1/images/tasks/<id> và tải tệp qua GET /v1/images/tasks/<id>/content
-```
+## 主要环境变量
 
-Cũng hỗ trợ đồng bộ qua `POST /v1/images/generations` và chỉnh sửa nhiều ảnh qua `POST /v1/images/edits` (JSON `images[]` hoặc multipart).
+运维参数大多可在原生管理台「设置」热改并持久化到 `data/runtime-settings.json`。完整注释见 [.env.example](.env.example)。
 
-### 4. Tạo video (`muse-video-2.0`, 4 đến 30 giây, âm thanh gốc)
-
-```bash
-# Bước 1: Tạo tác vụ video (6 tỉ lệ: 21:9, 16:9, 4:3, 1:1, 3:4, 9:16; hỗ trợ video_mode edit/extend)
-curl -X POST "http://127.0.0.1:18610/v1/videos" \
-  -H "Authorization: Bearer $MUSE2API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "model": "muse-video-2.0",
-    "prompt": "Cảnh hoàng hôn trên biển với @Image1, máy quay lia chậm điện ảnh",
-    "images": [{"url": "https://example.com/start.png"}],
-    "duration": 10,
-    "size": "16:9"
-  }'
-
-# Bước 2: Kiểm tra tiến độ và tải tệp MP4
-curl "http://127.0.0.1:18610/v1/videos/<task_id>" -H "Authorization: Bearer $MUSE2API_KEY"
-curl -L "http://127.0.0.1:18610/v1/videos/<task_id>/content" -H "Authorization: Bearer $MUSE2API_KEY" -o output.mp4
-```
-
-### 5. Giới hạn tư liệu tham chiếu & Kiểm tra sức khỏe
-
-| Hạng mục | Giới hạn |
-|---|---|
-| Số lượng & Dung lượng | Tối đa 10 tệp mỗi yêu cầu; mỗi tệp tối đa 40 MiB; tổng tối đa 100 MiB |
-| Ảnh | `jpg`, `png`, `gif`, `webp`, `heic`, `heif`, `avif` |
-| Video | `mp4`, `mov`, `webm`, `3gp` (thời lượng tối đa 120 giây) |
-| Âm thanh | `mp3`, `wav`, `m4a`, `ogg`, `flac`, `aac`, `opus` |
-| Tài liệu | `pdf`, `doc`, `docx`, `txt`, `md`, `csv`, `json` |
-
-> **Lưu ý SSRF**: Mặc định không chấp nhận đường dẫn tệp máy chủ hay URL `127.0.0.1` trong `images[].url`. Hãy mã hóa ảnh cục bộ thành Data URL (`data:image/png;base64,...`).
-
-- `GET /healthz`: Kiểm tra tiến trình còn sống (không cần key).
-- `GET /readyz`: Số tài khoản sẵn sàng ảnh/video, tác vụ đang chờ, kênh truyền tải và trạng thái Rust worker.
-
----
-
-## Biến môi trường chính
-
-Hầu hết thông số vận hành bên dưới còn có thể chỉnh nóng và lưu bền vững ngay trong tab **Cài đặt** (`/admin`, `GET/PUT /admin/runtime-settings`) mà không cần khởi động lại. Xem đầy đủ chú thích trong [.env.example](.env.example).
-
-| Tên biến | Mặc định | Mô tả |
+| 变量 | Somnia 默认 | 说明 |
 |---|---|---|
-| `MUSE2API_KEY` | Tự sinh | Khóa xác thực API `/v1/*` (tiền tố `m2a_`) |
-| `MUSE2API_ADMIN_KEY` | Trống (fallback `MUSE2API_KEY`) | Khóa quản trị riêng cho `/admin/*` (tiền tố `adm_`, phải khác `MUSE2API_KEY`) |
-| `MUSE2API_RUST_DOWNLOAD_STREAMS` | `4` | Số luồng Range song song khi tải video lớn qua Rust worker (`1` để tắt) |
-| `MUSE2API_HOST` / `MUSE2API_PORT` | `0.0.0.0` / `18610` | Địa chỉ và cổng lắng nghe HTTP của FastAPI |
-| `MUSE2API_PUBLIC_BASE` | Trống | URL công khai bên ngoài (ví dụ `https://api.yourdomain.com`) |
-| `MUSE2API_TRANSPORT` | `auto` | Kênh kết nối: `auto` (ưu tiên Noise, dự phòng Chromium), `noise`, hoặc `browser` |
-| `MUSE2API_RUST_WORKER` / `..._PORT` | `1` / `18619` | Bật/tắt và cổng loopback nội bộ của Rust Tokio Noise Worker |
-| `MUSE2API_CONCURRENCY` | `8` (`1000` Docker) | Số tác vụ đồng thời tối đa (chỉnh nóng `1 đến 1000` trong Cài đặt) |
-| `MUSE2API_IMAGE_TIMEOUT` / `VIDEO` / `CHAT` | `240` / `600` / `300` | Giới hạn thời gian xử lý từng loại tác vụ (giây) |
-| `MUSE2API_DB_PATH` | `data/muse2api.db` | Đường dẫn tệp cơ sở dữ liệu SQLite |
-| `MUSE2API_MAX_TASKS` | `500` (`2000` Docker) | Số bản ghi tác vụ tối đa giữ trong lịch sử |
-| `MUSE2API_MEDIA_RETENTION_DAYS` | `0` (`3` Docker) | Số ngày giữ tệp media (`0` = giữ vĩnh viễn) |
-| `MUSE2API_TOOL_PROTOCOL` | `0` (`1` Docker) | Bật giao thức Tool Calling cho AI Agent (hoặc header `X-Muse2api-Tool-Protocol`) |
-| `MUSE2API_STREAM_REASONING` | `1` | Tách luồng suy luận sang `reasoning_content` / `thinking` |
-| `MUSE2API_THREAD_CACHE` / `AUTO_DELETE_THREADS` | `1` / `1` | Bộ nhớ đệm hội thoại nhiều lượt và tự xóa chat tạm trên Muse |
-| `MUSE2API_MCP_ENABLED` | `1` | Bật MCP server tích hợp tại `POST /mcp` |
-| `MUSE2API_WG_PORT_START` / `END` | `18801` / `18820` | Dải cổng loopback cho WireGuard `wiremux` |
-| `MUSE2API_WIREMUX_BIN` | Tự tìm | Đường dẫn tệp thực thi `wiremux` (tự nhận diện `PATH` hoặc `/usr/local/bin/wiremux`) |
-| `MUSE2API_BUSY_RETRIES` / `VIDEO_HEDGE` | `3` / `1` (`0` Docker) | Số lần thử lại khi 503 và chế độ chạy dự phòng 2 tài khoản video |
-| `MUSE2API_REF_IMAGE_LOCAL_FILES` / `PRIVATE_FETCH` | `0` / `0` | Rào chắn chống đọc tệp máy chủ và chống SSRF (giữ `0` trên production) |
-| `MUSE2API_MANAGED_DEPLOYMENT` | `0` (`1` Docker) | Đặt `1` để khóa nút nâng cấp Git trực tuyến trong container |
+| `MUSE2API_KEY` / `MUSE2API_ADMIN_KEY` | 必填 / 必填 | 生成 Key（`m2a_`）/ 管理 Key（`adm_`），必须不同值 |
+| `MUSE2API_TRANSPORT` | `noise` | 固定纯协议，不走 Chromium |
+| `MUSE2API_RUST_WORKER` / `..._PORT` | `1` / `18619` | Rust Worker 开关与 loopback 端口 |
+| `MUSE2API_CONCURRENCY` | `64` | 最大并发任务数（可热改 `1–1000`） |
+| `MUSE2API_IMAGE_TIMEOUT` / `VIDEO` / `CHAT` | `240` / `600` / `300` | 各类任务超时（秒） |
+| `MUSE2API_ACCOUNT_BREAKER` | `1` | 账号连续失败熔断 |
+| `MUSE2API_TOOL_PROTOCOL` | `0` | 全局启用 Tool Call 协议（或按请求头 `X-Muse2api-Tool-Protocol`） |
+| `MUSE2API_STREAM_REASONING` | `1` | 推理流分流为 `reasoning_content` / `thinking` |
+| `MUSE2API_THREAD_CACHE` | `1` | 多轮会话侧链 thread 缓存 |
+| `MUSE2API_MCP_ENABLED` | `0` | 内置 MCP Server，Somnia 生产关闭 |
+| `MUSE2API_MANAGED_DEPLOYMENT` | `1` | 锁定在线轮换 Key |
+| `MUSE2API_WG_PORT_START` / `END` | `18801` / `18820` | WireGuard 代理 tunnel loopback 端口区间 |
+| `MUSE2API_REF_IMAGE_LOCAL_FILES` / `PRIVATE_FETCH` | `0` / `0` | 参考图安全开关（根 compose 为拉取内网素材置 `PRIVATE_FETCH=1`） |
 
----
-
-## Tài liệu liên quan
-
-| Tài liệu | Nội dung |
-|---|---|
-| [skills/muse2api/SKILL.md](skills/muse2api/SKILL.md) | Đặc tả API đầy đủ cho AI Agent, SDK và script tự động hóa |
-| [docs/AGENT_COMPATIBILITY_REPORT.md](docs/AGENT_COMPATIBILITY_REPORT.md) | Báo cáo kiểm thử thực tế 13 AI Coding Agent, 5 SDK và Claude Desktop MCP |
-| [desktop/README.md](desktop/README.md) | Hướng dẫn ứng dụng Desktop macOS/Windows, tự cập nhật và quy trình release SemVer |
-| [docs/GENERATION_QUEUE.md](docs/GENERATION_QUEUE.md) | Cơ chế hàng đợi độc lập, `queue_timeout` và tách ngân sách polling trên Studio |
-| [docs/VERSION_REPORTING.md](docs/VERSION_REPORTING.md) | Cơ chế kiểm tra phiên bản, `BUILD_SHA` và nâng cấp thủ công |
-| [CONTRIBUTING.md](CONTRIBUTING.md) | Cấu trúc repo, chạy kiểm thử và quy trình mở Pull Request |
-| [SECURITY.md](SECURITY.md) | Nguyên tắc lưu trữ cục bộ, bảo mật triển khai và báo cáo lỗ hổng |
-
----
-
-## Vận hành thực tế (Nâng cấp, Sao lưu & Xử lý sự cố)
-
-### Nâng cấp an toàn không mất dữ liệu
-
-- **Ứng dụng Desktop**: bấm vào thẻ phiên bản ở góc trên thanh bên (hoặc biểu tượng khay hệ thống > **Kiểm tra cập nhật**) rồi chọn **Cập nhật và khởi động lại**. Toàn bộ `.env`, DB và proxy nằm ngoài gói ứng dụng nên được giữ nguyên.
-- **Docker Compose**: kéo mã mới rồi build lại container (`data/` và `.env` được mount riêng):
-  ```bash
-  git pull --ff-only origin main
-  docker compose up -d --build
-  ```
-- **Linux systemd**: `git pull --ff-only origin main`, cài lại phụ thuộc nếu đổi (`pip install -r requirements.txt`), biên dịch lại `rust-worker` nếu cần rồi chạy `sudo systemctl restart muse2api`.
-
-### Sao lưu & Khôi phục
-
-Toàn bộ trạng thái cần sao lưu nằm trong `.env` và thư mục `data/` (gồm `muse2api.db`, bản gương nguyên tử `muse2api.accounts.backup.json`, `proxies.json`, `wireguard/`, `runtime-settings.json`, `admin_auth.json`). Với Desktop, thư mục dữ liệu nằm tại `~/Library/Application Support/com.muse2api.desktop` (macOS) hoặc `%APPDATA%\com.muse2api.desktop` (Windows). Để khôi phục, dừng dịch vụ, chép lại `.env` cùng thư mục `data/` rồi khởi động lại.
-
-### Xử lý sự cố thường gặp
-
-- **macOS báo ứng dụng không xác minh / Gatekeeper**: chạy `xattr -cr /Applications/Muse2API.app` hoặc mở trong **System Settings > Privacy & Security > Open Anyway**.
-- **Windows SmartScreen chặn khi mở bộ cài**: bấm **More info** rồi chọn **Run anyway**.
-- **Cổng `18610` đã bị chiếm**: đổi `MUSE2API_PORT` trong `.env` (Desktop tự dò cổng trống kế tiếp từ `18610` đến `18640`).
-- **Kiểm tra nhanh trạng thái worker và log**: gọi `curl -s http://127.0.0.1:18610/readyz` để kiểm tra `rust_worker: true`, xem log bằng `docker compose logs -f muse2api`, `journalctl -u muse2api -f` hoặc `logs/desktop.log` trong thư mục dữ liệu Desktop.
-
----
-
-## Kiểm thử
-
-Chạy toàn bộ bộ kiểm thử offline chuẩn trước khi commit hoặc mở PR (không cần tài khoản thật hay mạng ngoài):
+## 测试与构建
 
 ```bash
-# Toàn bộ chuỗi kiểm thử (version sync, admin.html, bản dịch, lỗi API, Studio polling, Rust worker, 25 bộ test Python)
-python3 tools/release.py check --skip-layout --use-current-python
+cd muse2api
+python3 tools/build_admin.py --check   # 校验 admin.html 与 web/ 源码同步（改动 web/ 或 SKILL.md 后需重建）
 
-# Chạy kèm kiểm thử giao diện thật trên Chromium (5 cỡ màn hình, VI/EN)
-python3 tools/release.py check --use-current-python
+# pytest 用例必须逐文件运行：上游各测试模块在 import 前各自设置隔离的临时 HOME / Key，
+# 合并进同一 pytest 进程会因模块缓存互相污染而出现假 401。先列出含用例的模块，再逐个运行。
+for f in $(python -m pytest tests --collect-only -q -p no:cacheprovider 2>/dev/null | grep -o '^tests/test_[a-z0-9_]*\.py' | sort -u); do
+  python -m pytest "$f" -q -p no:cacheprovider || break
+done
+# 其余 tests/test_*.py 是独立脚本（无需 pytest，按 `python tests/<file>.py` 单独运行），已在 conftest.py 的 collect_ignore 中列出
+
+node tests/test_admin_api_error_messages.mjs
+node tests/test_studio_poll.mjs
+(cd rust-worker && cargo test)
+
+# 管理台真机布局回归（需本机 Chrome/Chromium 与 ffmpeg）
+python3 tests/test_admin_layout.py
 ```
 
----
+开发依赖：`pip install -e ".[dev]"`（`pytest`、`httpx`）。
 
-## Cam kết bảo mật & Miễn trừ trách nhiệm
+## 数据与安全
 
-- **Lưu trữ cục bộ 100%**: Cookie, cấu hình WireGuard/proxy, lịch sử tác vụ và tệp media nằm hoàn toàn trong `data/` trên máy của bạn, không gửi dữ liệu đo đạc về máy chủ trung gian. `.gitignore` đã chặn sẵn `.env`, `data/*.db*`, `data/accounts.json`, `data/proxies.json`, `data/wireguard/`, `data/media/*` và `*.key` / `*.pem`.
-- **Không liên kết thương hiệu**: Muse2API là dự án mã nguồn mở độc lập theo giấy phép MIT, không liên kết hay được tài trợ bởi muse.ai, OpenAI, Anthropic hay Google.
-- **Mục đích học tập và nghiên cứu**: Mã nguồn, tài liệu và video hướng dẫn phục vụ nghiên cứu kỹ thuật, kiểm thử nội bộ và tự động hóa cá nhân; phần mềm cung cấp theo nguyên trạng (MIT "AS IS") và người dùng tự chịu trách nhiệm tuân thủ Điều khoản dịch vụ cùng quy định pháp luật hiện hành.
+- 需备份的状态全部在 `.env` 与 `data/`（`muse2api.db`、原子镜像 `muse2api.accounts.backup.json`、`proxies.json`、`wireguard/`、`runtime-settings.json`、`admin_auth.json`）；恢复时停服、回拷两处再启动。
+- `.gitignore` 已覆盖 `.env`、`data/*.db*`、`data/accounts.json`、`data/proxies.json`、`data/wireguard/`、`data/media/*` 与 `*.key` / `*.pem`，**严禁提交或泄露**。
+- 安全加固默认开启：常量时间比对 API Key、`/v1/media/*` 带 `nosniff` 与沙箱 CSP、`.env` 自动 `chmod 600`、防本地文件读取与 SSRF。
+- 代理兜底顺序：账号独立代理 → 环境代理 → 系统代理，并透传给 Rust worker。
 
-> *For educational and technical research purposes only. Independent open-source project under the MIT License, not affiliated with or endorsed by muse.ai, OpenAI, Anthropic, or Google. Provided "AS IS" without warranty of any kind.*
+## 上游来源与许可
 
----
+本模块以 [MIT License](LICENSE)（Copyright (c) 2026 MUSE2API Authors）发布，与 muse.ai、OpenAI、Anthropic、Google 无关联；按"原样"提供，使用者自行遵守服务条款与当地法规。
 
-## Ghi nhận đóng góp (Upstream Contributors)
+代码谱系：[czg86389-hub/muse2api](https://github.com/czg86389-hub/muse2api) → [HadesDev99/muse2api](https://github.com/HadesDev99/muse2api) v2.1.3（Rust Noise Worker、双 Key、SQLite 持久化、原生管理台），Somnia 在此基础上加入双 Key 原生登录会话、`X-Request-Id` 链路追踪与代理兜底。
 
-Cảm ơn các nhà phát triển từ kho gốc [czg86389-hub/muse2api](https://github.com/czg86389-hub/muse2api):
+感谢上游贡献者：
 
-- **[@cpt-kenvie](https://github.com/cpt-kenvie)** (PR [#2](https://github.com/czg86389-hub/muse2api/pull/2)): Sửa lỗi Docker Compose đọc `.env`
-- **[@djs-91](https://github.com/djs-91)** (PR [#9](https://github.com/czg86389-hub/muse2api/pull/9)): Sửa lỗi Base URL khi chưa cấu hình `MUSE2API_PUBLIC_BASE`
-- **[@toby-bridges](https://github.com/toby-bridges)** (PR [#8](https://github.com/czg86389-hub/muse2api/pull/8)): Tương thích giao diện tiếng Trung, xác nhận tệp đính kèm và phát hiện Stop
-- **[@LF2023](https://github.com/LF2023)** (PR [#18](https://github.com/czg86389-hub/muse2api/pull/18)): Sửa lỗi bắt nhầm ảnh bìa tĩnh thay cho video
-- **[@wuliaolaozi](https://github.com/wuliaolaozi)** (PR [#27](https://github.com/czg86389-hub/muse2api/pull/27)): Đọc hạn mức đa ngôn ngữ
-- **[@CarloCPP](https://github.com/CarloCPP)** (PR [#6](https://github.com/czg86389-hub/muse2api/pull/6), [#26](https://github.com/czg86389-hub/muse2api/pull/26)): Đóng góp Tampermonkey userscript và đơn giản hóa cookie bắt buộc
-- **[@gr219](https://github.com/gr219)** (PR [#31](https://github.com/czg86389-hub/muse2api/pull/31)): Hỗ trợ đa ngôn ngữ cho trang quản trị và tiện ích Chrome
-- **[@Yeadon8888](https://github.com/Yeadon8888)** (PR [#32](https://github.com/czg86389-hub/muse2api/pull/32), [#60](https://github.com/czg86389-hub/muse2api/pull/60)): Hỗ trợ nhiều ảnh tham chiếu có thứ tự và giữ cookie xoay vòng
-- **[@pandalaohe](https://github.com/pandalaohe)** (PR [#24](https://github.com/czg86389-hub/muse2api/pull/24)): Chính sách bảo mật tệp nội bộ / URL riêng tư và chống DNS rebinding
-- **[@QuartzWarrior](https://github.com/QuartzWarrior)** (PR [#25](https://github.com/czg86389-hub/muse2api/pull/25)): Proxy HTTP độc lập cho từng tài khoản và bộ kiểm thử cách ly
-- **[@Roins-hub](https://github.com/Roins-hub)** (PR [#40](https://github.com/czg86389-hub/muse2api/pull/40)): Tương thích ô nhập mới của Muse và tư liệu video/âm thanh/tài liệu
-- **[@WXJJ0520](https://github.com/WXJJ0520)** (PR [#48](https://github.com/czg86389-hub/muse2api/pull/48)): Khoanh vùng nút gửi trong composer hiện tại và kiểm thử Chromium
-- **[@ALight777](https://github.com/ALight777)** (PR [#51](https://github.com/czg86389-hub/muse2api/pull/51), [#55](https://github.com/czg86389-hub/muse2api/pull/55), [#57](https://github.com/czg86389-hub/muse2api/pull/57), [#58](https://github.com/czg86389-hub/muse2api/pull/58)): Cách ly kho cookie theo cửa sổ, hàng đợi riêng, báo cáo phiên bản chính xác và ảnh thu nhỏ video
-- **[@Aster110](https://github.com/Aster110)** (PR [#66](https://github.com/czg86389-hub/muse2api/pull/66), [#67](https://github.com/czg86389-hub/muse2api/pull/67)): Hướng dẫn VPS RAM nhỏ và ước lượng usage (`MUSE2API_ESTIMATE_USAGE`)
-- **[@hikenshi](https://github.com/hikenshi)** (Issue [#68](https://github.com/czg86389-hub/muse2api/issues/68)): Phát hiện và xử lý triệt để tiến trình zombie Chromium / `chrome_crashpad` trong Docker
-
----
-
-## Giấy phép
-
-Dự án phát hành theo giấy phép [MIT License](LICENSE).
+- [@cpt-kenvie](https://github.com/cpt-kenvie)（PR [#2](https://github.com/czg86389-hub/muse2api/pull/2)）：修复 Docker Compose 读取 `.env`
+- [@djs-91](https://github.com/djs-91)（PR [#9](https://github.com/czg86389-hub/muse2api/pull/9)）：未配置 `MUSE2API_PUBLIC_BASE` 时的 Base URL 回退
+- [@toby-bridges](https://github.com/toby-bridges)（PR [#8](https://github.com/czg86389-hub/muse2api/pull/8)）：中文界面兼容、附件确认与 Stop 检测
+- [@LF2023](https://github.com/LF2023)（PR [#18](https://github.com/czg86389-hub/muse2api/pull/18)）：修复静态封面误判为视频
+- [@wuliaolaozi](https://github.com/wuliaolaozi)（PR [#27](https://github.com/czg86389-hub/muse2api/pull/27)）：多语言额度解析
+- [@CarloCPP](https://github.com/CarloCPP)（PR [#6](https://github.com/czg86389-hub/muse2api/pull/6)、[#26](https://github.com/czg86389-hub/muse2api/pull/26)）：Tampermonkey 脚本与必需 Cookie 精简
+- [@gr219](https://github.com/gr219)（PR [#31](https://github.com/czg86389-hub/muse2api/pull/31)）：管理台多语言
+- [@Yeadon8888](https://github.com/Yeadon8888)（PR [#32](https://github.com/czg86389-hub/muse2api/pull/32)、[#60](https://github.com/czg86389-hub/muse2api/pull/60)）：有序多参考图与 Cookie 轮换保持
+- [@pandalaohe](https://github.com/pandalaohe)（PR [#24](https://github.com/czg86389-hub/muse2api/pull/24)）：本地文件 / 私有 URL 安全策略与 DNS rebinding 防护
+- [@QuartzWarrior](https://github.com/QuartzWarrior)（PR [#25](https://github.com/czg86389-hub/muse2api/pull/25)）：账号级 HTTP 代理与隔离测试
+- [@Roins-hub](https://github.com/Roins-hub)（PR [#40](https://github.com/czg86389-hub/muse2api/pull/40)）：Muse 新输入框与视频/音频/文档素材兼容
+- [@WXJJ0520](https://github.com/WXJJ0520)（PR [#48](https://github.com/czg86389-hub/muse2api/pull/48)）：composer 发送按钮定位与 Chromium 测试
+- [@ALight777](https://github.com/ALight777)（PR [#51](https://github.com/czg86389-hub/muse2api/pull/51)、[#55](https://github.com/czg86389-hub/muse2api/pull/55)、[#57](https://github.com/czg86389-hub/muse2api/pull/57)、[#58](https://github.com/czg86389-hub/muse2api/pull/58)）：窗口级 Cookie 隔离、独立队列、版本上报与视频缩略图
+- [@Aster110](https://github.com/Aster110)（PR [#66](https://github.com/czg86389-hub/muse2api/pull/66)、[#67](https://github.com/czg86389-hub/muse2api/pull/67)）：小内存 VPS 指南与 usage 估算
+- [@hikenshi](https://github.com/hikenshi)（Issue [#68](https://github.com/czg86389-hub/muse2api/issues/68)）：Chromium 僵尸进程 / `chrome_crashpad` 处理

@@ -9,7 +9,7 @@ const audioNode: Node = {
   data: {
     kind: 'audio',
     audioType: 'voice_card',
-    audioUrl: 'https://file.beqlee.icu/voice-a.mp3',
+    audioUrl: 'https://media.example.com/voice-a.mp3',
   },
 }
 
@@ -24,7 +24,7 @@ describe('collectUpstreamComposeAudioTracks', () => {
   it('collects an ordinary executable audio edge', () => {
     const edge: Edge = { id: 'audio-edge', source: 'voice-a', target: 'compose-a' }
     expect(collectUpstreamComposeAudioTracks('compose-a', [audioNode, composeNode], [edge]))
-      .toEqual([{ url: 'https://file.beqlee.icu/voice-a.mp3', volume: 1, loop: false }])
+      .toEqual([{ url: 'https://media.example.com/voice-a.mp3', volume: 1, loop: false }])
   })
 
   it('does not mix a reference-only voice provenance edge', () => {

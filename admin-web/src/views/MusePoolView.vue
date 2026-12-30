@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
-import { Plus, Refresh, Search } from '@element-plus/icons-vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { Connection, CopyDocument, Plus, Refresh, Search } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   clearMuseAccountCooldown,
+  createMuseExtensionToken,
   deleteMuseAccount,
+  downloadMuseExtensionZip,
   fetchMuseAccountQuota,
   fetchMusePoolQuota,
   getMuseKeepaliveStatus,
@@ -18,6 +20,7 @@ import {
   triggerMuseAllKeepalive,
   updateMuseAccountCookies,
   type MuseAccount,
+  type MuseExtensionToken,
   type MuseKeepaliveStatus,
   type MuseNodeInfo,
   type MusePoolStatusResponse,
@@ -64,6 +67,66 @@ const editForm = reactive({
 const cookieVisible = ref(false)
 const cookieTarget = ref<MuseAccount | null>(null)
 const cookieHeaderInput = ref('')
+
+// 浏览器扩展导入弹窗（CESH-110）
+const extVisible = ref(false)
+const extBusy = ref<'download' | 'token' | null>(null)
+const extToken = ref<MuseExtensionToken | null>(null)
+const extRemaining = ref(0)
+let extTimer: ReturnType<typeof setInterval> | null = null
+
+function clearExtCountdown() {
+  if (extTimer) clearInterval(extTimer)
+  extTimer = null
+}
+
+function startExtCountdown(expiresAt: string) {
+  clearExtCountdown()
+  const tick = () => {
+    extRemaining.value = Math.max(0, Math.ceil((Date.parse(expiresAt) - Date.now()) / 1000))
+  }
+  tick()
+  extTimer = setInterval(tick, 1000)
+}
+
+const extCountdownText = computed(() => {
+  const m = Math.floor(extRemaining.value / 60)
+  const s = extRemaining.value % 60
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
+})
+
+async function handleDownloadExtension() {
+  extBusy.value = 'download'
+  try {
+    await downloadMuseExtensionZip()
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : '下载失败')
+  } finally {
+    extBusy.value = null
+  }
+}
+
+async function handleGenerateExtToken() {
+  extBusy.value = 'token'
+  try {
+    extToken.value = await createMuseExtensionToken()
+    startExtCountdown(extToken.value.expiresAt)
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : '生成连接码失败')
+  } finally {
+    extBusy.value = null
+  }
+}
+
+async function copyExtCode() {
+  if (!extToken.value) return
+  try {
+    await navigator.clipboard.writeText(extToken.value.connectCode)
+    ElMessage.success('连接码已复制')
+  } catch {
+    ElMessage.warning('复制失败，请手动选择复制')
+  }
+}
 
 const accounts = computed(() => poolStatus.value?.accounts || [])
 
@@ -366,7 +429,11 @@ async function handleTestDraftProxy() {
 }
 
 async function handleDelete(acc: MuseAccount) {
-  await ElMessageBox.confirm(`确认删除账号「${acc.label || acc.id}」？`, '删除账号', { type: 'warning' })
+  try {
+    await ElMessageBox.confirm(`确认删除账号「${acc.label || acc.id}」？`, '删除账号', { type: 'warning' })
+  } catch {
+    return
+  }
   await runAccountAction(
     `del:${acc.id}`,
     () => deleteMuseAccount(acc.id, selectedNodeId.value || undefined),
@@ -375,6 +442,7 @@ async function handleDelete(acc: MuseAccount) {
 }
 
 onMounted(loadData)
+onBeforeUnmount(clearExtCountdown)
 </script>
 
 <template>
@@ -413,6 +481,7 @@ onMounted(loadData)
           探测额度
         </el-button>
         <el-button type="primary" :icon="Plus" @click="importVisible = true">导入账号</el-button>
+        <el-button :icon="Connection" @click="extVisible = true">扩展导入</el-button>
         <el-button :icon="Refresh" @click="loadData">刷新</el-button>
       </div>
     </div>
@@ -470,14 +539,14 @@ onMounted(loadData)
 
       <div class="section-body">
         <el-table :data="filteredAccounts" stripe style="width: 100%">
-          <el-table-column label="账号" min-width="170">
+          <el-table-column label="账号" min-width="140">
             <template #default="{ row }">
               <div style="font-weight: 600">{{ row.label || row.id }}</div>
               <div class="mono-text" style="color: var(--text-muted)">{{ row.id }}</div>
             </template>
           </el-table-column>
 
-          <el-table-column label="状态" width="100">
+          <el-table-column label="状态" width="90">
             <template #default="{ row }">
               <el-tag :type="accountStateTag(row).type" size="small">
                 {{ accountStateTag(row).text }}
@@ -485,7 +554,7 @@ onMounted(loadData)
             </template>
           </el-table-column>
 
-          <el-table-column label="启停" width="76">
+          <el-table-column label="启停" width="68">
             <template #default="{ row }">
               <el-switch
                 :model-value="row.enabled"
@@ -495,7 +564,7 @@ onMounted(loadData)
             </template>
           </el-table-column>
 
-          <el-table-column label="代理" min-width="180">
+          <el-table-column label="代理" min-width="104">
             <template #default="{ row }">
               <template v-if="row.proxy?.server">
                 <div class="mono-text">{{ row.proxy.server }}</div>
@@ -507,7 +576,7 @@ onMounted(loadData)
             </template>
           </el-table-column>
 
-          <el-table-column label="额度" min-width="160">
+          <el-table-column label="额度" min-width="120">
             <template #default="{ row }">
               <template v-if="row.quota?.found">
                 <div class="tabular-nums">
@@ -525,7 +594,7 @@ onMounted(loadData)
             </template>
           </el-table-column>
 
-          <el-table-column label="视频冷却" width="132">
+          <el-table-column label="视频冷却" width="96">
             <template #default="{ row }">
               <span v-if="row.video_cooldown_left && row.video_cooldown_left > 0" class="tabular-nums" style="color: #f59e0b; font-weight: 600">
                 {{ formatSecondsLeft(row.video_cooldown_left) }}
@@ -539,7 +608,7 @@ onMounted(loadData)
             </template>
           </el-table-column>
 
-          <el-table-column label="熔断" width="140">
+          <el-table-column label="熔断" width="160">
             <template #default="{ row }">
               <template v-if="row.consecutive_failures || hasBreakerCooldown(row) || row.probe_result">
                 <div
@@ -555,7 +624,7 @@ onMounted(loadData)
                 <div
                   v-if="row.cooldown_reason"
                   class="mono-text"
-                  style="color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap"
+                  style="color: var(--text-muted); white-space: normal; word-break: break-word; line-height: 1.4"
                   :title="row.cooldown_reason"
                 >
                   {{ row.cooldown_reason }}
@@ -573,20 +642,20 @@ onMounted(loadData)
             </template>
           </el-table-column>
 
-          <el-table-column label="Cookie / 过期" min-width="165">
+          <el-table-column label="Cookie / 过期" min-width="120">
             <template #default="{ row }">
               <div class="tabular-nums">{{ row.cookie_count ?? 0 }} 条 · {{ row.one_tap_ready ? 'One-Tap' : '常规' }}</div>
               <div class="mono-text" style="color: var(--text-muted)">{{ formatDateTime(row.expires_at) }}</div>
             </template>
           </el-table-column>
 
-          <el-table-column label="使用" width="76" align="right">
+          <el-table-column label="使用" width="56" align="right">
             <template #default="{ row }">
               <span class="tabular-nums">{{ formatNumber(row.use_count ?? 0) }}</span>
             </template>
           </el-table-column>
 
-          <el-table-column label="操作" width="260" fixed="right">
+          <el-table-column label="操作" width="172" fixed="right">
             <template #default="{ row }">
               <el-space wrap :size="4">
                 <el-button size="small" link type="primary" :loading="actionBusy === `test:${row.id}`" @click="handleTestAccount(row)">
@@ -734,5 +803,63 @@ onMounted(loadData)
         <el-button type="primary" :loading="Boolean(actionBusy?.startsWith('cookie:'))" @click="handleSaveCookies">更新</el-button>
       </template>
     </el-dialog>
+
+    <!-- 浏览器扩展导入弹窗 -->
+    <el-dialog v-model="extVisible" title="浏览器扩展导入" width="520px" @closed="clearExtCountdown(); loadData()">
+      <div class="ext-section">
+        <div class="ext-section__title">安装扩展</div>
+        <el-button :loading="extBusy === 'download'" @click="handleDownloadExtension">下载扩展 ZIP</el-button>
+        <ol class="ext-steps">
+          <li>解压到固定目录</li>
+          <li>打开 <code>chrome://extensions</code>，开启「开发者模式」</li>
+          <li>点「加载已解压的扩展程序」，选中解压目录</li>
+        </ol>
+      </div>
+
+      <el-divider />
+
+      <div class="ext-section">
+        <div class="ext-section__title">一键连接码</div>
+        <el-button v-if="!extToken || extRemaining <= 0" type="primary" :loading="extBusy === 'token'" @click="handleGenerateExtToken">
+          {{ extToken ? '重新生成' : '生成连接码' }}
+        </el-button>
+        <template v-if="extToken && extRemaining > 0">
+          <el-input :model-value="extToken.connectCode" readonly>
+            <template #append>
+              <el-button :icon="CopyDocument" @click="copyExtCode">复制</el-button>
+            </template>
+          </el-input>
+          <div class="ext-countdown">剩余 {{ extCountdownText }}</div>
+        </template>
+        <p class="ext-hint">也可用扩展内「一键复制 Cookie」贴到「导入账号」的 Cookie Header。</p>
+      </div>
+    </el-dialog>
   </div>
 </template>
+
+<style scoped>
+.ext-section__title {
+  font-weight: 600;
+  margin-bottom: 10px;
+}
+.ext-steps {
+  margin: 12px 0 0;
+  padding-left: 20px;
+  color: var(--text-muted);
+  line-height: 1.9;
+}
+.ext-steps code {
+  font-family: ui-monospace, Consolas, monospace;
+  color: var(--text-primary);
+}
+.ext-countdown {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.ext-hint {
+  margin: 14px 0 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+</style>

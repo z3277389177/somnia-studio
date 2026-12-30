@@ -143,11 +143,15 @@ class BackendAuditFixTests(unittest.TestCase):
             gen.close()
             self.assertTrue(producer_exited.wait(timeout=2.0), "producer thread deadlocked on full queue")
 
-    def test_admin_update_and_repo_endpoints_require_auth(self):
-        st1, _ = _asgi_call("GET", "/admin/update/check")
-        st2, _ = _asgi_call("GET", "/admin/repo/status")
-        self.assertEqual(st1, 401)
-        self.assertEqual(st2, 401)
+    def test_online_upgrade_routes_are_removed(self):
+        # 在线升级会覆盖本地改造，相关路由必须不存在（带有效 Key 也不行）
+        hdr = {"Authorization": "Bearer audit-secret-key"}
+        for method, path in (
+            ("GET", "/admin/update/check"), ("GET", "/admin/repo/status"),
+            ("POST", "/admin/update/upgrade"), ("POST", "/admin/repo/pull"), ("POST", "/admin/repo/push"),
+        ):
+            st, _ = _asgi_call(method, path, hdr, b"{}")
+            self.assertEqual(st, 404, f"{method} {path} should not exist")
 
     def test_images_edits_invalid_json_returns_400_not_500(self):
         hdr = {"Authorization": "Bearer audit-secret-key", "Content-Type": "application/json"}
@@ -224,7 +228,7 @@ class BackendAuditFixTests(unittest.TestCase):
             rust_bridge._EVER_SPAWNED = orig_ever
             rust_bridge._LAST_RESTART_AT = orig_last
 
-    def test_browser_fallback_telemetry_and_root_app_shim(self):
+    def test_browser_fallback_telemetry(self):
         before = app.engine.browser_fallback_stats()["total"]
         app.engine._record_browser_fallback("video", "ws timeout", account_id="acc_demo")
         after = app.engine.browser_fallback_stats()
@@ -234,8 +238,6 @@ class BackendAuditFixTests(unittest.TestCase):
         ready = app.readyz()
         self.assertEqual(ready["browser_fallback_count"], after["total"])
         self.assertIn("browser_fallbacks", ready)
-        shim = (ROOT / "app.py").read_text(encoding="utf-8")
-        self.assertIn("from muse2api.app import app", shim)
 
 
 if __name__ == "__main__":

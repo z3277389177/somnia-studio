@@ -143,6 +143,6 @@ export async function paymentStatus(db: SqlClient, env: Record<string, unknown>,
 	if (lock) await state(db, "payment-zpay", true);
 	const cfg = await effective(db, "payment-zpay"); const site = await effective(db, "site");
 	const admins = await queryOne<{ n: number }>(db, `SELECT count(*) n FROM users WHERE role='admin' AND disabled=0 AND guest=0 AND deleted_at IS NULL`);
-	const reasons = [admins?.n !== 1 && "ADMIN_IDENTITY_UNVERIFIED", !cfg.values.enabled && "CHANNEL_DISABLED", global.suspended && "GLOBAL_SUSPENDED", channel.suspended && "CHANNEL_SUSPENDED", site.values.maintenance && "MAINTENANCE", env.ZPAY_CONTROLLED_ACCEPTANCE !== "passed" && "CONTROLLED_ACCEPTANCE_REQUIRED"].filter(Boolean) as string[];
+	const reasons = [admins?.n !== 1 && "ADMIN_IDENTITY_UNVERIFIED", !cfg.values.enabled && "CHANNEL_DISABLED", (!cfg.values.pid || !cfg.refs.key) && "CHANNEL_CREDENTIALS_MISSING", global.suspended && "GLOBAL_SUSPENDED", channel.suspended && "CHANNEL_SUSPENDED", site.values.maintenance && "MAINTENANCE"].filter(Boolean) as string[];
 	return { effectiveEnabled: reasons.length === 0, blockingReasons: reasons, global, channel, cfg, environment: environment(env) };
 }

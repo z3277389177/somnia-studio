@@ -8,7 +8,7 @@ The root skill should route. Sub-skills should decide. References should carry d
 |---|---|---|
 | Root router | `SKILL.md` | Always. Owns the Fast Lane, the gates, the Sequence Gate, and the Load Map - nothing dense. |
 | Sub-skills | 28 `skills/seedance-*/SKILL.md` | When the task is that skill's job. Each is medium-weight: intent, contracts, and routing, not databases. |
-| References | 58 `references/*.md` | On demand, named by a gate or a Load Map row. Most are cheap; a few are heavy (below). |
+| References | the `references/` library (`references/*.md` + `references/vocab/*.md`) | On demand, named by a gate or a Load Map row. Most are cheap; a few are heavy (below). |
 
 Do not move large databases back into active sub-skill bodies, and do not load a heavy reference by default.
 
@@ -18,7 +18,7 @@ Most references are small lookup tables loaded freely. A few are heavy and must 
 
 - [`directing-engine.md`](directing-engine.md) - the directorial reasoning core (the Read, the Coherence Principle, the Director's Voice, the long-form spine). Loaded when scenes need distinct treatment or a voice must hold across clips; for a single clip, apply its coherence rule inline from memory instead.
 - [`directing-engine-genre-library.md`](directing-engine-genre-library.md) - 33 fully worked genre examples. Loaded only when the user wants a worked example in a specific genre, via the genre/examples Load Map row, never by the always-on Direction step.
-- [`api-status.md`](api-status.md), [`platform-surface-matrix.md`](platform-surface-matrix.md), [`api-workflow.md`](api-workflow.md) - dated, volatile platform facts. Loaded only behind the source gate, and kept fresh (see the freshness rule below).
+- [`api-status.md`](api-status.md), [`platform-surface-matrix.md`](platform-surface-matrix.md), [`api-workflow.md`](api-workflow.md) - dated, volatile **external-platform** facts. Loaded only when the user explicitly asks about an external platform (Dreamina, Volcengine/Ark, Runway, fal, a provider/router); in Somnia Studio the Muse pool catalog is the execution truth, so these are never loaded for execution.
 - [`pro-filmmaking-standards.md`](pro-filmmaking-standards.md) - the professional production spine. Loaded only behind the professional gate.
 
 ## Genre-content ownership
@@ -37,4 +37,4 @@ Dated platform references must not drift far behind `api-status.md`'s `last_veri
 
 ## V6 Sequence Disclosure
 
-Root `SKILL.md` owns only the Sequence Gate and invariants. `skills/seedance-sequence` owns global planning and current-clip compilation. `skills/seedance-continuation` owns accepted-footage continuation and re-anchoring. Dense state details live in `references/sequence-project-state.md`, `references/continuation-handoff.md`, and `references/prompt-compiler.md`.
+Root `SKILL.md` owns only the Sequence Gate and invariants. `skills/seedance-sequence` owns global planning and current-clip compilation. `skills/seedance-continuation` owns accepted-footage continuation and re-anchoring. Dense state details live in `[ref:sequence-project-state]`, `[ref:continuation-handoff]`, and `[ref:prompt-compiler]`.

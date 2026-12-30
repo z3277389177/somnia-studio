@@ -512,26 +512,6 @@
   border-top: 1px solid var(--tc-color-border-subtle, rgba(212, 215, 220, 0.08));
 }
 
-.workflow-node-inspector__reference-picker {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 34px;
-  align-items: center;
-  gap: 8px;
-}
-
-.workflow-node-inspector__reference-picker-select {
-  min-width: 0;
-}
-
-.workflow-node-inspector__reference-picker-add {
-  width: 34px;
-  height: 34px;
-}
-
-.workflow-node-inspector__reference-picker-option {
-  font-size: 12px;
-}
-
 .workflow-node-inspector__reference-item-header {
   display: flex;
   align-items: flex-start;
@@ -544,17 +524,6 @@
   min-width: 0;
   flex-direction: column;
   gap: 2px;
-}
-
-.workflow-node-inspector__reference-item-actions {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 4px;
-}
-
-.workflow-node-inspector__reference-item-unmount {
-  flex: 0 0 auto;
 }
 
 .workflow-node-inspector__reference-item-state {

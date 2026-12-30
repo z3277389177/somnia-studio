@@ -35,4 +35,4 @@ Rules:
 
 Prompt pattern: `[Character A] says: "short line." Quiet [environment ambience], [specific SFX], [music/rhythm cue]. Lip movement synchronized to the spoken line; camera and body motion remain simple enough to preserve sync.`
 
-Legacy details moved to `references/migrated/seedance-audio-original.md`.
+Legacy details moved to `[ref:migrated/seedance-audio-original]`.

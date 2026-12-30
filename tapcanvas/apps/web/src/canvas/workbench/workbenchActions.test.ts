@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { generateWorkbenchTargets } from './workbenchActions'
 
 const mocks = vi.hoisted(() => ({
-  persist: vi.fn(), run: vi.fn(), setGraph: vi.fn(),
+  persist: vi.fn(), run: vi.fn(), batch: vi.fn(), setGraph: vi.fn(),
   ui: {
     viewOnly: false, currentProject: { id: 'project' }, currentFlow: { id: 'flow' },
     currentChapter: null as { projectId: string; chapterId: string } | null,
@@ -15,7 +15,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../../ui/uiStore', () => ({ useUIStore: { getState: () => mocks.ui } }))
 vi.mock('../store', () => ({ useRFStore: { getState: () => mocks.graph, setState: mocks.setGraph } }))
 vi.mock('../persistence/canvasDispatchSaveBarrier', () => ({ persistCanvasBeforeDispatch: mocks.persist }))
-vi.mock('../../runner/dag', () => ({ runNodeDagToTarget: mocks.run }))
+vi.mock('../../runner/dag', () => ({ runNodeDagToTarget: mocks.run, recoverWorkflowImageBatch: mocks.batch }))
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -99,7 +99,7 @@ describe('pipeline media actions', () => {
 
   it('reports failure while retaining independent successful targets', async () => {
     mocks.run.mockRejectedValueOnce(new Error('供应商返回具体失败')).mockResolvedValueOnce(undefined)
-    await expect(generateWorkbenchTargets(['image', 'video'])).rejects.toThrow('image：供应商返回具体失败')
+    await expect(generateWorkbenchTargets(['image', 'video'])).rejects.toThrow('素材：供应商返回具体失败')
     expect(mocks.run).toHaveBeenCalledTimes(2)
   })
 
@@ -139,4 +139,16 @@ describe('pipeline media actions', () => {
     expect(mocks.graph.beginRunToken).not.toHaveBeenCalled()
     expect(mocks.graph.endRunToken).not.toHaveBeenCalled()
   })
+})
+
+it('同一层级的失败素材一次恢复，单卡报错用素材名并隐藏工作流标识', async () => {
+  for (const node of mocks.graph.nodes.slice(0, 2)) node.data = {
+    kind: 'image', status: 'error', label: '角色卡', workflowExecutionFamilyId: 'family',
+    workflowRuntimeNodeId: `pipeline::step::images::item::${node.id}`,
+  }
+  await generateWorkbenchTargets(['image', 'video'])
+  expect(mocks.batch).toHaveBeenCalledWith(['image', 'video'], expect.any(Function), undefined)
+  expect(mocks.run).not.toHaveBeenCalled()
+  mocks.run.mockRejectedValueOnce(new Error('workflow-asset:internal::family::example'))
+  await expect(generateWorkbenchTargets(['image'])).rejects.toThrow(/^角色卡：生成未完成，请刷新画布查看最新结果后重试。$/)
 })

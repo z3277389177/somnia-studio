@@ -152,16 +152,10 @@ export function listAdminUsers(query: { q?: string; page?: number; pageSize?: nu
   })
 }
 
-export function updateAdminUser(userId: string, patch: { role?: 'admin' | null; disabled?: boolean }) {
+export function updateAdminUser(userId: string, patch: { disabled?: boolean }) {
   return apiRequest<AdminUserDto>(`/admin/users/${encodeURIComponent(userId)}`, {
     method: 'PATCH',
     body: patch,
-  })
-}
-
-export function deleteAdminUser(userId: string) {
-  return apiRequest<void>(`/admin/users/${encodeURIComponent(userId)}`, {
-    method: 'DELETE',
   })
 }
 
@@ -221,20 +215,6 @@ export function listAdminCreditGrants(query: {
   return apiRequest<{ items: AdminCreditGrantRecord[]; total: number; page: number; pageSize: number }>(
     '/admin/users/credit-grants',
     { query },
-  )
-}
-
-export function listEmailCampaignRecipients(page = 1, pageSize = 20) {
-  return apiRequest<{ items: Array<{ id: string; email: string; login: string }>; total: number; page: number; pageSize: number }>(
-    '/admin/users/email-campaign/recipients',
-    { query: { page, pageSize } },
-  )
-}
-
-export function sendEmailCampaign(subject: string, body: string) {
-  return apiRequest<{ total: number; sent: number; failed: number; skippedNoEmail: number }>(
-    '/admin/users/email-campaign',
-    { method: 'POST', body: { subject, body } },
   )
 }
 

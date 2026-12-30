@@ -1,7 +1,14 @@
 import React from 'react'
 import { ActionIcon, Button, Group, Loader, Text, Tooltip } from '@mantine/core'
 import { IconArrowLeft, IconLayoutGrid, IconPhoto, IconZoomIn, IconZoomOut } from '@tabler/icons-react'
-import type { SlicedGridFrame } from '../../../../utils/imageGridSlicer'
+
+type SlicedGridFrame = {
+  index: number
+  blob: Blob
+  objectUrl: string
+  width: number
+  height: number
+}
 
 type GridSplitViewProps = {
   layout: { cols: number; rows: number }

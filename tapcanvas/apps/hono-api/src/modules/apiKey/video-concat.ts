@@ -35,10 +35,6 @@ import {
 	validateVideoConcatTransitions,
 	type VideoConcatJoinMode,
 } from "./video-concat.policy";
-import {
-	concatVideosViaMediaWorker,
-	muxAudioViaMediaWorker,
-} from "../../platform/media-worker/client";
 
 const execFileAsync = promisify(execFile);
 
@@ -344,24 +340,6 @@ export async function muxAudioOntoVideo(
 	const originalVolume = clampVolume(input.originalVolume, 0.3, 1);
 	const audioVolume = clampVolume(input.audioVolume, 1, 2);
 
-	// 优先走 media-worker(Go)；失败回退本地 ffmpeg（下方原实现）。
-	const viaWorker = await muxAudioViaMediaWorker({
-		videoUrl,
-		audioUrl,
-		mode: input.mode,
-		originalVolume,
-		audioVolume,
-		userId,
-	});
-	if (viaWorker) {
-		return {
-			url: viaWorker.url,
-			key: viaWorker.key,
-			bytes: viaWorker.bytes,
-			durationSec: viaWorker.durationSec,
-		};
-	}
-
 	const workspace = await createTaskWorkspace("video-mux");
 	const workDir = workspace.path;
 	try {
@@ -535,26 +513,7 @@ export async function concatVideosFromUrls(
 		throw new Error("Object storage is not configured");
 	}
 
-	// 优先走 media-worker(Go)：下载/探测/重编码全在 worker 容器，api 堆零媒体字节。
 	// 拼接策略先由纯结构 policy 冻结；默认 hard_cut + 不自动平均调色。
-	const viaWorker = await concatVideosViaMediaWorker({
-		clips: specs,
-		userId,
-		targetAspect,
-		xfadeSeconds: policy.xfadeSeconds,
-		colorMatch: policy.colorMatch,
-	});
-	if (viaWorker) {
-		return {
-			url: viaWorker.url,
-			key: viaWorker.key,
-			clipCount: viaWorker.clipCount,
-			bytes: viaWorker.bytes,
-			joinMode: policy.joinMode,
-			xfadeSeconds: policy.xfadeSeconds,
-			colorMatch: policy.colorMatch,
-		};
-	}
 	if (options?.allowLocalMediaProcessing !== true) {
 		throw new Error("media_worker_video_concat_unavailable");
 	}

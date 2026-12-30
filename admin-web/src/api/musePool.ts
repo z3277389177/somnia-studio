@@ -1,4 +1,4 @@
-import { apiRequest } from './http'
+import { ApiError, apiRequest, resolveUrl } from './http'
 
 export interface MuseProxyInput {
   server: string
@@ -331,4 +331,41 @@ export function getMuseApiKey() {
  */
 export function rotateMuseApiKey() {
   return apiRequest<MuseApiKeyRotateResult>(`${PREFIX}/apikey/rotate`, { method: 'POST' })
+}
+
+// ---------------- 浏览器扩展导入（CESH-110） ----------------
+
+/** POST /extension/token：15 分钟有效的短时令牌与一键连接码，仅用于扩展导入接口。 */
+export interface MuseExtensionToken {
+  token: string
+  expiresAt: string
+  importUrl: string
+  connectCode: string
+}
+
+export const MUSE_EXTENSION_ZIP_FILENAME = 'somnia-muse-cookie-extension.zip'
+
+/** origin 为扩展回传 Cookie 的目标管理端源，默认当前页面源（兼容 :5176 / :41004 / :41014 与 HTTPS 域名）。 */
+export function createMuseExtensionToken(origin: string = window.location.origin) {
+  return apiRequest<MuseExtensionToken>(`${PREFIX}/extension/token`, {
+    method: 'POST',
+    body: { origin },
+  })
+}
+
+export function getMuseExtensionDownloadUrl() {
+  return resolveUrl(`${PREFIX}/extension.zip`)
+}
+
+/** 扩展安装包需登录态，走同源 fetch 取回后以附件保存，避免 401 时打开 JSON 页面。 */
+export async function downloadMuseExtensionZip() {
+  const res = await fetch(getMuseExtensionDownloadUrl(), { credentials: 'include' })
+  if (res.status === 401) throw new ApiError('登录已过期，请刷新页面后重试', 401)
+  if (!res.ok) throw new ApiError(`下载失败 (${res.status})`, res.status)
+  const href = URL.createObjectURL(await res.blob())
+  const anchor = document.createElement('a')
+  anchor.href = href
+  anchor.download = MUSE_EXTENSION_ZIP_FILENAME
+  anchor.click()
+  URL.revokeObjectURL(href)
 }

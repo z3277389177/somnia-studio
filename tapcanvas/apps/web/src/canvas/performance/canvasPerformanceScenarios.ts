@@ -1,5 +1,4 @@
 import type { Edge, Node } from '@xyflow/react'
-import { hostedAssetUrl } from '../../config/objectStorageAssets'
 import type { TaskNodeData } from '../nodes/taskNodeSchema'
 import { workflowPortHandleId } from '../workflowCanvasPorts'
 import { WORKFLOW_ICON_NODE_SIZE } from '../workflowNodeGeometry'
@@ -91,7 +90,6 @@ export type HarnessConfig = {
   multiDragCount: number
   autorun: boolean
   initialZoom: number | null
-  remoteImageUrl: string | null
 }
 
 function parseIntegerParam(
@@ -160,10 +158,6 @@ export function parseHarnessConfig(search: string): HarnessConfig {
     initialZoom = parsed
   }
 
-  const remoteImageUrl = params.get('remoteImage') === '1'
-    ? hostedAssetUrl('tapcanvas/lighting-presets/overexposed-film-v1.png')
-    : null
-
   return {
     nodeCount,
     scenario,
@@ -172,7 +166,6 @@ export function parseHarnessConfig(search: string): HarnessConfig {
     multiDragCount,
     autorun: params.get('autorun') === '1',
     initialZoom,
-    remoteImageUrl,
   }
 }
 
@@ -180,14 +173,11 @@ export function resolveUiEdgeRouteForMode(edgeMode: HarnessEdgeMode): 'smooth' |
   return edgeMode === 'orth' ? 'orth' : 'smooth'
 }
 
-export function buildPerformanceImageNodes(
-  nodeCount: number,
-  remoteImageUrl: string | null = null,
-): PerformanceNode[] {
+export function buildPerformanceImageNodes(nodeCount: number): PerformanceNode[] {
   return Array.from({ length: nodeCount }, (_, index) => {
     const column = index % GRID_COLUMNS
     const row = Math.floor(index / GRID_COLUMNS)
-    const imageUrl = remoteImageUrl || HARNESS_IMAGES[index % HARNESS_IMAGES.length]
+    const imageUrl = HARNESS_IMAGES[index % HARNESS_IMAGES.length]
     return {
       id: `performance-image-${index + 1}`,
       type: 'taskNode',
@@ -476,7 +466,7 @@ export function buildHarnessGraph(config: HarnessConfig): Readonly<{
     ? buildPerformanceWorkflowNodes(config.nodeCount)
     : config.scenario === 'text-nodes'
       ? buildPerformanceTextNodes(config.nodeCount)
-      : buildPerformanceImageNodes(config.nodeCount, config.remoteImageUrl)
+      : buildPerformanceImageNodes(config.nodeCount)
   const edges = buildPerformanceEdges(nodes, config.edgeMode, config.edgeCount)
   return { nodes, edges }
 }

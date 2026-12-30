@@ -16,7 +16,6 @@ import { useAuth } from '../auth/store'
 import { SomniaBrandMark } from '../ui/brand/SomniaBrandMark'
 import { spaNavigate } from '../utils/spaNavigate'
 import { requestAccountCenter } from './accountCenterBridge'
-import { ChangelogLauncher } from './changelog/ChangelogLauncher'
 import { openHomeConversation, startHomeConversation, useHomeSessionsStore } from './homeSessionsStore'
 import type { PortalRoute } from './PortalHeader'
 import { preloadPortalRoute } from './portalRouteModules'
@@ -233,13 +232,6 @@ export function PortalSidebar({
             </span>
             {!collapsed ? <span className="somnia-sidebar__reward-badge">签到·邀请</span> : null}
           </button>
-
-          <div className="somnia-sidebar__meta-row">
-            <div className="somnia-sidebar__meta-group">
-              <ChangelogLauncher />
-              {!collapsed ? <span>更新日志</span> : null}
-            </div>
-          </div>
         </div>
       </aside>
     </>

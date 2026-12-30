@@ -1,3 +1,4 @@
+import { imagePreviewOrigin } from '../imagePreviewOrigin'
 import React from 'react'
 import { ActionIcon, Tooltip } from '@mantine/core'
 import { IconZoomIn, IconUpload, IconPanoramaHorizontal } from '@tabler/icons-react'
@@ -352,7 +353,7 @@ function ImageContent(props: ImageContentProps) {
                     ownerNodeId={nodeId}
                     ownerSurface="task-node-main-image"
                     ownerRequestKey={`task-node-main:${nodeId}`}
-                    crossOrigin="anonymous"
+                    crossOrigin={imagePreviewOrigin(activeImageUrl)}
                     draggable={false}
                     loading={previewLoading}
                     decoding={imageDecoding}
@@ -829,7 +830,7 @@ function ImageContent(props: ImageContentProps) {
                   ownerNodeId={nodeId}
                   ownerSurface="task-node-candidate"
                   ownerRequestKey={`task-node-variant:${nodeId}:${index}`}
-                  crossOrigin="anonymous"
+                  crossOrigin={imagePreviewOrigin(r.url)}
                   style={{ width: '100%', height: '100%', display: 'block', objectFit: 'contain' }}
                 />
               </button>
