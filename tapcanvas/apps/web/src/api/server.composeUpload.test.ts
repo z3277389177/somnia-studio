@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { uploadServerAssetFile } from './server'
 
 describe('最终成片上传', () => {
-  afterEach(() => vi.unstubAllGlobals())
+  afterEach(() => { vi.unstubAllGlobals() })
 
   it('服务端可接收的成片走本地兼容接口，保留项目和任务类型', async () => {
     const url = 'http://localhost:41000/assets/local/clip.mp4'
