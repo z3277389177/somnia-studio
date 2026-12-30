@@ -29,6 +29,13 @@ describe('resolvePortalPageRoute', () => {
     expect(resolvePortalPageRoute('/prompts/prompt-1/extra')).toBeNull()
   })
 
+  it('routes the character & world workbench at /world only', () => {
+    expect(resolvePortalPageRoute('/world')).toBe('world')
+    expect(resolvePortalPageRoute('/world/')).toBe('world')
+    expect(resolvePortalPageRoute('/world/extra')).toBeNull()
+    expect(resolvePortalPageRoute('/worlds')).toBeNull()
+  })
+
   it('opens the login overlay view for the auth entry routes without falling through to the workspace', () => {
     expect(resolvePortalAuthEntry('/login')).toBe('login')
     expect(resolvePortalAuthEntry('/register/')).toBe('register')

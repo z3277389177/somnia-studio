@@ -26,6 +26,7 @@ vi.mock('./portal/portalRouteModules', async () => {
 	const loadProbe = async () => ({ default: MantineContextProbe })
 	return {
 		loadAssetLibraryPage: loadProbe,
+		loadWorldPage: loadProbe,
 		loadCanvasHubPage: loadProbe,
 		loadNeoHomePage: loadProbe,
 		loadNeoTvPage: loadProbe,
