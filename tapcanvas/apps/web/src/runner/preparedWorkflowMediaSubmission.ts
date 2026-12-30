@@ -4,6 +4,7 @@ import { callPreparedMediaTool, readPreparedMediaNode, type PreparedMediaScope }
 import { getWorkflowExecutionFamily } from '../api/server'
 import { useUIStore } from '../ui/uiStore'
 import { persistCanvasBeforeDispatch } from '../canvas/persistence/canvasDispatchSaveBarrier'
+import { remoteApplyGuard } from '../canvas/sync/remoteApplyGuard'
 import { rebaseValue } from '../canvas/persistence/flowConflictRebase'
 import { isUnsubmittedWorkflowMedia } from './workflowMediaExecutionState'
 
@@ -40,9 +41,9 @@ async function submitAndObserve(id: string, get: Getter, set: Setter): Promise<v
   const read = async () => {
     const data = await readPreparedMediaNode(scope, id)
     currentNodeData()
-    set(state => ({ nodes: state.nodes.map(node => node.id === id
+    remoteApplyGuard.run(() => set(state => ({ nodes: state.nodes.map(node => node.id === id
       ? { ...node, data: rebaseValue(readBaseline, node.data, data) as Node['data'] }
-      : node) }))
+      : node) })))
     readBaseline = data
     return data
   }
@@ -51,7 +52,7 @@ async function submitAndObserve(id: string, get: Getter, set: Setter): Promise<v
   if (JSON.stringify(currentNodeData()) !== savedSnapshot) {
     throw new Error('媒体节点在保存后又发生了编辑，本次未提交；请完成编辑后生成')
   }
-  set(state => ({ nodes: state.nodes.map(node => node.id === id ? { ...node, data: initialData } : node) }))
+  remoteApplyGuard.run(() => set(state => ({ nodes: state.nodes.map(node => node.id === id ? { ...node, data: initialData } : node) })))
   readBaseline = initialData
   let data = initialData
   const node = get().nodes.find(candidate => candidate.id === id)

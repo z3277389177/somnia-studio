@@ -1,5 +1,6 @@
 import type { Node } from '@xyflow/react'
 import { useRFStore } from '../canvas/store'
+import { usePreparedMediaSubmissionStore } from './preparedWorkflowMediaSubmission'
 import { isWorkflowOwnedMediaNodeData } from './mediaTaskRuntime'
 import { syncGenericVideoNodeOnce, syncImageNodeOnce } from './remoteRunner'
 
@@ -69,14 +70,16 @@ type PollCandidates = Readonly<{
   genericImageIds: string[]
 }>
 
-function collectPollCandidates(nodes: readonly Node[]): PollCandidates {
+export function collectPollCandidates(nodes: readonly Node[]): PollCandidates {
+  // 预排任务正在通过精确回执对账时，通用轮询不能再发一次查询。刷新页面后仍可接手。
+  const pending = usePreparedMediaSubmissionStore.getState().pending
   const genericVideoIds: string[] = []
   const genericImageIds: string[] = []
 
   for (let index = 0; index < nodes.length; index += 1) {
     const node = nodes[index]!
     const nodeId = trimmedString(node.id)
-    if (!nodeId) continue
+    if (!nodeId || pending.has(nodeId)) continue
     const data = asNodeDataRecord(node)
     const status = trimmedString(data.status)
     if (status !== 'running' && status !== 'queued') continue

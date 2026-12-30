@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Node } from '@xyflow/react'
 import { regenerateSavedImage, runPreparedWorkflowMediaNode, usePreparedMediaSubmissionStore } from './preparedWorkflowMediaSubmission'
+import { remoteApplyGuard } from '../canvas/sync/remoteApplyGuard'
 import { requiresWorkflowMediaRecovery, isUnsubmittedWorkflowMedia } from './workflowMediaExecutionState'
 
 const mocks = vi.hoisted(() => ({ read: vi.fn(), call: vi.fn(), family: vi.fn(), save: vi.fn() }))
@@ -182,4 +183,16 @@ describe('章节图片独立版本', () => {
     mocks.call.mockRejectedValueOnce(new Error('当前不可用'))
     await expect(runPreparedWorkflowMediaNode(node.id, get, set)).rejects.toThrow(/^媒体提交请求失败：当前不可用；未重复提交$/)
   })
+})
+
+it('服务端回读不触发本地编辑自动保存', async () => {
+  const { get, set } = state()
+  mocks.read.mockResolvedValueOnce(node.data).mockResolvedValueOnce({ ...node.data, status: 'success', videoUrl: 'https://example.org/clip.mp4' })
+  const applied: boolean[] = []
+  await runPreparedWorkflowMediaNode(node.id, get, update => {
+    applied.push(remoteApplyGuard.active)
+    set(update)
+  })
+  expect(applied).toEqual([true, true])
+  expect(remoteApplyGuard.active).toBe(false)
 })
