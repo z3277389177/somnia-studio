@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import React from 'react'
-import { cleanup, fireEvent, screen } from '@testing-library/react'
+import { cleanup, fireEvent, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
@@ -41,6 +41,7 @@ vi.mock('./SkillMakerDialog', () => ({
 import { renderWithMantine } from '../../_test/authTestRender'
 import SkillPortalPage from './SkillPortalPage'
 import { PortalShellContext } from './PortalShellContext'
+import { clearHomeComposerSeed, peekHomeComposerSeed } from './homeSessionsStore'
 
 function renderPage(requestLogin: () => void) {
   return renderWithMantine(
@@ -57,6 +58,7 @@ describe('SkillPortalPage sign-in gating', () => {
 
   afterEach(() => {
     cleanup()
+    clearHomeComposerSeed()
     vi.clearAllMocks()
   })
 
@@ -86,5 +88,23 @@ describe('SkillPortalPage sign-in gating', () => {
 
     expect(screen.getByTestId('skill-maker')).toBeTruthy()
     expect(requestLogin).not.toHaveBeenCalled()
+  })
+
+  it('pins builtin SOP skills, opens the case player and brings a case into a new conversation', async () => {
+    mocks.token = 'cookie-session'
+    renderPage(vi.fn())
+
+    const cards = screen.getAllByRole('article')
+    expect(cards[0]).toHaveTextContent('视频提示词诊断与优化')
+    expect(cards[0]).toHaveTextContent('置顶')
+    expect(cards[0]).toHaveTextContent('内置 SOP')
+
+    fireEvent.click(within(cards[0]).getByRole('button', { name: '查看案例' }))
+    expect(await screen.findByText('代表案例')).toBeInTheDocument()
+    expect(screen.getByText('雨夜巷口回头镜头', { selector: '.skill-case-player__title' })).toBeInTheDocument()
+    expect(screen.getByText('先写主体与动作，再补镜头焦段和运动')).toBeInTheDocument()
+
+    fireEvent.click(screen.getAllByRole('button', { name: '带入新对话' })[0])
+    expect(peekHomeComposerSeed()?.prompt).toContain('视频提示词诊断与优化')
   })
 })
