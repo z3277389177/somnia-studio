@@ -13,7 +13,7 @@ export async function projectChapterImageReceipts(db: PrismaClient, ownerId: str
 		const data = node.data as Record<string, unknown> | undefined;
 		if (!data || (data.kind !== "image" && data.kind !== "imageEdit")
 			|| typeof data.status !== "string"
-			|| !(isProviderTaskPendingStatus(data.status)
+			|| !(isProviderTaskPendingStatus(data.status) || ["waiting_external", "processing", "pending"].includes(data.status)
 				|| (data.status === "error" && data.workflowSubmissionState === "submitting" && !data.taskId))
 			|| data.imageUrl || (Array.isArray(data.imageResults) && data.imageResults.length)
 			|| typeof data.workflowEffectId !== "string" || !data.workflowEffectId.trim()
@@ -34,7 +34,14 @@ export async function projectChapterImageReceipts(db: PrismaClient, ownerId: str
 	for (const [index, taskId] of claims) {
 		const row = byId.get(taskId);
 		if (!row) continue;
-		const parsed = TaskResultSchema.safeParse(JSON.parse(row.result));
+		let receipt: unknown;
+		try {
+			receipt = JSON.parse(row.result);
+		} catch {
+			// 单条损坏的旧回执不能阻断整个章节的加载和其他任务的对账。
+			continue;
+		}
+		const parsed = TaskResultSchema.safeParse(receipt);
 		if (!parsed.success) {
 			console.warn("[chapter] 图片回执格式不正确", { taskId });
 			continue;
@@ -42,7 +49,11 @@ export async function projectChapterImageReceipts(db: PrismaClient, ownerId: str
 		const result = parsed.data;
 		if (result.id !== taskId || result.status !== row.status) continue;
 		const node = nodes[index]!;
-		const data = { ...(node.data as Record<string, unknown>), taskId, imageTaskId: taskId };
+		const data: Record<string, unknown> = { ...(node.data as Record<string, unknown>), taskId, imageTaskId: taskId };
+		delete data.lastError;
+		delete data.error;
+		delete data.errorMessage;
+		delete data.providerStatus;
 		if (result.status === "failed") {
 			const message = buildProviderTaskFailureMessage(result) || "图片生成失败，请重试";
 			nodes[index] = { ...node, data: { ...data, status: "error", providerStatus: "failed",

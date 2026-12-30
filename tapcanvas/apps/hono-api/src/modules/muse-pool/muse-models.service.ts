@@ -462,7 +462,7 @@ export type MusePoolReadinessDto = {
 	executableModelCount: number;
 };
 
-async function readPoolAccountCount(env: WorkerEnv, relay: MusePoolRelay): Promise<number> {
+async function readPoolCapacity(env: WorkerEnv, relay: MusePoolRelay) {
 	const response = await muse2apiFetch(
 		{ env } as never,
 		`${relay.baseUrl}/readyz`,
@@ -480,7 +480,8 @@ async function readPoolAccountCount(env: WorkerEnv, relay: MusePoolRelay): Promi
 			details: { upstreamStatus: response.status },
 		});
 	}
-	const payload = await response.json().catch(() => null) as { accounts?: unknown } | null;
+	const payload = await response.json().catch(() => null) as { accounts?: unknown; idle_image_accounts?: number; idle_video_accounts?: number;
+		busy_accounts?: number; queued_tasks?: number } | null;
 	const accounts = Number(payload?.accounts);
 	if (!Number.isInteger(accounts) || accounts < 0) {
 		throw new AppError("Muse 号池就绪状态响应结构无效", {
@@ -488,7 +489,20 @@ async function readPoolAccountCount(env: WorkerEnv, relay: MusePoolRelay): Promi
 			code: "muse_pool_readiness_invalid",
 		});
 	}
-	return accounts;
+	return { ...payload, accounts };
+}
+
+/** 全部账号不可用时不要先占用预排节点。繁忙或已有队列时仍由号池正常调度。 */
+export async function checkCanvasMediaCapacity(env: WorkerEnv, kind: "image" | "video") {
+	const relay = readMusePoolRelay(env);
+	if (!relay) return;
+	const capacity = await readPoolCapacity(env, relay);
+	const idle = kind === "image" ? capacity.idle_image_accounts : capacity.idle_video_accounts;
+	if (capacity.accounts === 0 || (idle === 0 && capacity.busy_accounts === 0 && capacity.queued_tasks === 0)) {
+		throw new AppError(`暂无可用的${kind === "image" ? "图片" : "视频"}生成账号，请联系管理员检查登录状态和额度后重试`, {
+			status: 409, code: "canvas_media_pool_unavailable", details: { upstreamRequestAttempted: false },
+		});
+	}
 }
 
 export async function getMusePoolReadiness(env: WorkerEnv): Promise<MusePoolReadinessDto> {
@@ -508,7 +522,7 @@ export async function getMusePoolReadiness(env: WorkerEnv): Promise<MusePoolRead
 	try {
 		[models, accountCount] = await Promise.all([
 			listMuseModels(env),
-			readPoolAccountCount(env, relay),
+			readPoolCapacity(env, relay).then(pool => pool.accounts),
 		]);
 	} catch (error) {
 		return notReady(
