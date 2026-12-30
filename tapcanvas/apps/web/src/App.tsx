@@ -58,6 +58,7 @@ import ProjectPanel from './ui/ProjectPanel'
 import AssetManagerDrawer from './ui/AssetManagerDrawer'
 import CanvasStyleLibraryPanel from './ui/styleLibrary/CanvasStyleLibraryPanel'
 import CanvasCharacterLibraryPanel from './ui/assets/CanvasCharacterLibraryPanel'
+import VisualDirectionStudio from './canvas/components/VisualDirectionStudio/VisualDirectionStudio'
 import PendingUploadsBar from './ui/PendingUploadsBar'
 import ModelPanel from './ui/ModelPanel'
 import HistoryPanel from './ui/HistoryPanel'
@@ -1904,6 +1905,7 @@ function CanvasApp({
         <TemplatePanel className="app-template-panel" />
         <CanvasStyleLibraryPanel />
         <CanvasCharacterLibraryPanel />
+        <VisualDirectionStudio />
         <ProjectPanel />
         <AssetManagerDrawer />
         <PendingUploadsBar />

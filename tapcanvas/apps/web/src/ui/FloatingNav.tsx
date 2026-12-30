@@ -1,7 +1,7 @@
 import React from 'react'
 import { AsyncDialogLoading } from './AsyncLoadingFeedback'
 import { ActionIcon, Badge, Tooltip, useMantineColorScheme } from '@mantine/core'
-import { IconActivity, IconCpu, IconHistory, IconPalette, IconPlus, IconTopologyStar3, IconUsersGroup } from '@tabler/icons-react'
+import { IconActivity, IconColumns3, IconCpu, IconHistory, IconPalette, IconPlus, IconTopologyStar3, IconUsersGroup } from '@tabler/icons-react'
 
 import { useUIStore } from './uiStore'
 import { useRFStore } from '../canvas/store'
@@ -201,6 +201,17 @@ export default function FloatingNav({ className }: { className?: string }): JSX.
               setActivePanel(activePanel === 'character-library' ? null : 'character-library')
             }}
             active={activePanel === 'character-library'}
+            activeStyle={activeItemStyle}
+          />
+          <FloatingNavItem
+            label="视觉方向"
+            disabled={viewOnly || !currentProjectId}
+            icon={<IconColumns3 className="floating-nav-item-icon" size={18} />}
+            tooltipLabel="视觉方向工作室 · 定妆板"
+            onClick={() => {
+              setActivePanel(activePanel === 'visual-direction-studio' ? null : 'visual-direction-studio')
+            }}
+            active={activePanel === 'visual-direction-studio'}
             activeStyle={activeItemStyle}
           />
           <FloatingNavItem
