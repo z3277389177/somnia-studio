@@ -13175,9 +13175,25 @@ body.tc-director-console-open .tc-ai-chat {
     .app-chapter-canvas-entry,
     .app-tidy-button,
     .app-share-transfer-menu,
-    .app-header-divider
+    .app-header-divider,
+    .neo-portal-check-in
   ) {
     display: none !important;
+  }
+
+  .app-header .app-home-logo {
+    width: 40px;
+    height: 40px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .app-header .app-project-input {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 0;
+    max-width: 96px;
   }
 
   .app-header-actions :is(.app-credit-balance, .app-save-button, .app-account-login) {
