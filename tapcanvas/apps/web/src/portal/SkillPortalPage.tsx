@@ -151,7 +151,6 @@ export default function SkillPortalPage(): JSX.Element {
           <header className="skill-portal-heading">
             <div className="skill-portal-heading__copy">
               <h1 className="skill-portal-heading__title">技能</h1>
-              <p className="skill-portal-heading__description">为创作 Agent 装配专业方法与工作流，让同一个想法更快抵达可执行结果。</p>
             </div>
             <label className="skill-portal-search">
               <IconSearch className="skill-portal-search__icon" size={16} />
@@ -167,7 +166,6 @@ export default function SkillPortalPage(): JSX.Element {
           </nav>
 
           {error ? <div className="skill-portal-state is-error" role="alert">{error}</div> : null}
-          {!auth.token ? <div className="skill-portal-state">公开 Skill 可以浏览；登录后可创建、安装和启用自己的 Skill。</div> : null}
           {notice ? <div className="skill-portal-state is-success" role="status">{notice}</div> : null}
           {auth.token && !loading && !error && items.length === 0 ? <div className="skill-portal-state">当前筛选下没有 Skill</div> : null}
 

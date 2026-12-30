@@ -334,7 +334,6 @@ function HomeWorkspace({
               </div>
               <header className="somnia-home-heading">
                 <h1 className="somnia-home-title" id="somnia-home-title">你好，今天想要<em>创作</em>什么？</h1>
-                <p className="somnia-home-subtitle">一句话灵感，开启对话、生图、生视频与无限画布创作</p>
               </header>
             </div>
           )}
@@ -569,7 +568,6 @@ function HomeWorkspace({
                 </span>
                 <span className="somnia-entry-card__copy">
                   <span className="somnia-entry-card__title">新建画布创作</span>
-                  <span className="somnia-entry-card__sub">节点式无限画布，掌控每一步</span>
                 </span>
                 <IconArrowRight className="somnia-entry-card__arrow" size={16} stroke={1.8} aria-hidden="true" />
               </button>
@@ -584,7 +582,6 @@ function HomeWorkspace({
                 </span>
                 <span className="somnia-entry-card__copy">
                   <span className="somnia-entry-card__title">作品广场 / 剧本创作</span>
-                  <span className="somnia-entry-card__sub">剧本分镜与作品广场工作流</span>
                 </span>
                 <IconArrowRight className="somnia-entry-card__arrow" size={16} stroke={1.8} aria-hidden="true" />
               </button>

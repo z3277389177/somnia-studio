@@ -27,6 +27,9 @@ vi.mock('../api/server', () => ({ API_BASE: '/api' }))
 vi.mock('../domain/resource-runtime/components/ManagedImage', () => ({
   ManagedImage: ({ src, alt }: { src?: string; alt?: string }) => <img src={src} alt={alt} />,
 }))
+vi.mock('../auth/LoginModal', () => ({
+  LoginModal: ({ opened }: { opened: boolean }) => opened ? <div data-testid="login-modal" /> : null,
+}))
 
 import { renderWithMantine } from '../../_test/authTestRender'
 import { clearPricingOrigin, readPricingOrigin } from '../utils/spaNavigate'
@@ -302,15 +305,52 @@ describe('PricingPage', () => {
     expect(window.location.search).toBe('')
   })
 
-  it('gates guests behind login without calling billing APIs', async () => {
+  it('shows live products, credit examples and the full FAQ to guests, and opens login on purchase', async () => {
     authState.token = null
     authState.user = null
-    const calls = installFetch(() => undefined)
+    const calls = installFetch((call) => {
+      if (call.url.endsWith('/site/plans')) {
+        return jsonResponse({
+          products: [basic, pro, member],
+          methods: ['alipay'],
+          channels: { alipay: true, wxpay: false },
+          enabled: true,
+          disabledReason: null,
+          examples: [
+            { key: 'chat', label: '1 次文本对话', credits: 8 },
+            { key: 'image', label: '1 张图', credits: 30 },
+            { key: 'video_15s', label: '15s 视频', credits: 120 },
+          ],
+        })
+      }
+      return undefined
+    })
 
     renderWithMantine(<PricingPage />)
 
-    expect(screen.getByText('登录个人账户后查看会员与积分方案')).toBeInTheDocument()
-    expect(calls).toHaveLength(0)
+    expect(await screen.findByText('基础积分包')).toBeInTheDocument()
+    expect(screen.getByText('进阶积分包')).toBeInTheDocument()
+    expect(screen.getByText('月度会员')).toBeInTheDocument()
+    expect(screen.getByText('1 次文本对话 ≈ 8 积分')).toBeInTheDocument()
+    expect(screen.getByText('1 张图 ≈ 30 积分')).toBeInTheDocument()
+    expect(screen.getByText('15s 视频 ≈ 120 积分')).toBeInTheDocument()
+    expect(screen.getByText('约可生成 33 张图')).toBeInTheDocument()
+    expect(screen.getByText('约可生成 183 张图')).toBeInTheDocument()
+    expect(screen.getByText('约可生成 40 张图')).toBeInTheDocument()
+    expect(screen.getByText('登录后查看余额')).toBeInTheDocument()
+    expect(screen.getByText('积分是先冻结还是直接扣除？')).toBeInTheDocument()
+    expect(screen.getByText('什么情况下可以退款？')).toBeInTheDocument()
+    expect(screen.getByText('一次创作大约消耗多少积分？')).toBeInTheDocument()
+    expect(screen.queryByText('登录个人账户后查看会员与积分方案')).toBeNull()
+
+    const purchaseButtons = screen.getAllByRole('button', { name: '登录后购买' })
+    expect(purchaseButtons).toHaveLength(3)
+    fireEvent.click(purchaseButtons[0])
+    expect(await screen.findByTestId('login-modal')).toBeInTheDocument()
+    expect(screen.queryByText('确认订单')).toBeNull()
+
+    expect(calls.every((call) => call.url.endsWith('/site/plans'))).toBe(true)
+    expect(calls.some((call) => call.url.includes('/billing/'))).toBe(false)
     expect(mocks.getAccountOverview).not.toHaveBeenCalled()
   })
 })

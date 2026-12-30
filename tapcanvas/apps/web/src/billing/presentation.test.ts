@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { orderPayable, type Product } from './billingApi'
 import {
+  creditExampleText,
   creditUnitRateLabel,
   formatCountdown,
   formatCredits,
@@ -13,6 +14,7 @@ import {
   productBenefitLines,
   productCardBenefits,
   productCheckoutSummary,
+  productImageEstimate,
   productOpeningPeriod,
   productPeriodLabel,
   productPriceSuffix,
@@ -119,5 +121,15 @@ describe('pricing page presentation', () => {
     expect(formatMemberEndDate('2027-01-29T08:00:00.000Z')).toMatch(/2027\.0[12]\.\d{2}/)
     expect(formatMemberShortDate('2027-01-29T08:00:00.000Z')).toMatch(/0[12]\.\d{2}/)
     expect(formatMemberEndDate('bad')).toBe('bad')
+  })
+
+  it('formats credit consumption examples and image estimates per product', () => {
+    expect(creditExampleText({ key: 'image', label: '1 张图', credits: 30 })).toBe('1 张图 ≈ 30 积分')
+    expect(creditExampleText({ key: 'video_15s', label: '15s 视频', credits: 150 })).toBe('15s 视频 ≈ 150 积分')
+    expect(productImageEstimate(pack, 30)).toBe(36)
+    expect(productImageEstimate(member, 30)).toBe(40)
+    expect(productImageEstimate(pack, null)).toBeNull()
+    expect(productImageEstimate(pack, 0)).toBeNull()
+    expect(productImageEstimate({ ...pack, baseCredits: 10, bonusCredits: 0 }, 30)).toBeNull()
   })
 })

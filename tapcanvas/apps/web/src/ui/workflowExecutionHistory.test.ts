@@ -27,7 +27,7 @@ describe('workflowExecutionHistory', () => {
 
     expect(focus?.nodeId).toBe('approval')
     expect(workflowFocusNodePrefix(focus?.status ?? 'queued')).toBe('等待在')
-    expect(workflowNodeRunStatusLabel(focus?.status ?? 'queued')).toBe('等待外部结果')
+    expect(workflowNodeRunStatusLabel(focus?.status ?? 'queued')).toBe('处理中，请稍候')
   })
 
   it('prefers an exact failed node over all other node states', () => {

@@ -1,3 +1,5 @@
+import { toast } from '../ui/toast'
+
 /**
  * 首页发起对话 → 画布自动发送的挂起 prompt。
  *
@@ -94,12 +96,15 @@ export function takeHomePendingPrompt(currentProjectId: string): Pick<PendingPro
     if (!normalizedProjectId) return null
     const now = Date.now()
     const entries = readPendingPromptEntries()
+    const requestedEntry = entries[normalizedProjectId]
+    const requestedExpired = Boolean(requestedEntry) && now - requestedEntry.createdAt > MAX_AGE_MS
     const freshEntries = Object.fromEntries(
       Object.entries(entries).filter(([, candidate]) => now - candidate.createdAt <= MAX_AGE_MS),
     )
     const entry = freshEntries[normalizedProjectId]
     if (!entry) {
       persistPendingPromptEntries(freshEntries)
+      if (requestedExpired) toast('上次的创作请求已过期，请重新发送', 'info')
       return null
     }
     delete freshEntries[normalizedProjectId]

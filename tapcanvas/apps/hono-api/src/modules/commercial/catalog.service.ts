@@ -1,11 +1,11 @@
 import { z } from "zod";
 import type { AppContext } from "../../types";
-import { queryOne, execute, type SqlClient } from "../../db/db";
+import { queryAll, queryOne, execute, type SqlClient } from "../../db/db";
 import { getMyTeam } from "../team/team.service";
 import { normalizeBillingModelKey } from "../billing/billing.models";
 import { fetchMusePoolModels } from "../muse-pool/muse-pool.service";
 import { audit, canonical, confirm, fail, fingerprint, once, type Confirmation, type Tx } from "./security";
-import { effective } from "./settings.service";
+import { effective, paymentStatus } from "./settings.service";
 
 const memberBenefits = z.object({ billingCycle: z.enum(["monthly", "quarterly", "annual"]), durationDays: z.number().int().min(1).max(400), monthlyCredits: z.number().int().min(1).max(1_000_000_000), dailyGiftCredits: z.number().int().min(0).max(1_000_000_000), concurrencyLimit: z.number().int().min(1).max(1000), timezone: z.string().max(64).default("Asia/Shanghai"), capacityLabel: z.string().max(40).default("") }).strict();
 export const productInput = z.object({ sku: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/), name: z.string().min(1).max(100).refine(v => !/[&=\x00-\x1f\x7f]/.test(v) && !["支付", "充值"].includes(v)), kind: z.enum(["PACK", "MEMBER"]).default("PACK"), priceFen: z.number().int().min(1).max(2_147_483_647), baseCredits: z.number().int().min(0).max(1_000_000_000).default(0), bonusCredits: z.number().int().min(0).max(1_000_000_000).default(0), validDays: z.number().int().min(1).max(3650).optional(), terms: z.string().min(1).max(2000), sort: z.number().int().default(0), benefits: memberBenefits.partial().optional() }).strict();
@@ -81,4 +81,67 @@ export async function createQuote(c: AppContext, buyer: string, input: QuoteInpu
 	const snapshot = { ...input, modelKey, unitCredits: price.credits, priceVersion: price.id, maxCredits, walletId: wallet };
 	await execute(db, `INSERT INTO task_quotes(id,team_id,buyer_id,price_id,inputs_digest,snapshot,max_credits,expires_at,logical_task_id,state) VALUES(?,?,?,?,?,?::jsonb,?,?,?,'LOCKED')`, [id, wallet, buyer, price.id, fingerprint(c, input), canonical(snapshot), maxCredits, expiresAt, logicalTaskId || null]);
 	return { quoteId: id, priceVersion: price.id, maxCredits, expiresAt, walletId: wallet };
+}
+
+export type SitePlanExample = { key: "chat" | "image" | "video_15s"; label: string; credits: number };
+
+function classifyCreditModel(modelKey: string): "text" | "image" | "video" {
+	const key = normalizeBillingModelKey(modelKey).toLowerCase();
+	if (/image|img|draw|paint/i.test(key)) return "image";
+	if (/video|vid|motion/i.test(key)) return "video";
+	return "text";
+}
+
+function positiveCredits(value: unknown): number | null {
+	const numeric = Number(value);
+	return Number.isFinite(numeric) && numeric > 0 ? Math.ceil(numeric) : null;
+}
+
+/** 从正向启用的模型积分价派生公开消耗示例，不暴露模型键与内部成本。 */
+export async function buildCreditExamples(db: SqlClient): Promise<SitePlanExample[]> {
+	const [baseRows, specRows] = await Promise.all([
+		queryAll<{ model_key: string; cost: number; enabled: number }>(db, `SELECT model_key,cost,enabled FROM model_credit_costs WHERE enabled=1 AND cost>0`),
+		queryAll<{ model_key: string; spec_key: string; cost: number; enabled: number }>(db, `SELECT model_key,spec_key,cost,enabled FROM model_credit_cost_specs WHERE enabled=1 AND cost>0`),
+	]);
+	const best: Record<"text" | "image" | "video", number | null> = { text: null, image: null, video: null };
+	const videoModels = new Set<string>();
+	for (const row of baseRows) {
+		const credits = positiveCredits(row.cost);
+		if (credits === null) continue;
+		const kind = classifyCreditModel(row.model_key);
+		if (best[kind] === null || credits < best[kind]!) best[kind] = credits;
+		if (kind === "video") videoModels.add(normalizeBillingModelKey(row.model_key));
+	}
+	let specVideo15s: number | null = null;
+	for (const row of specRows) {
+		if (!videoModels.has(normalizeBillingModelKey(row.model_key))) continue;
+		if (!/^video:[^:]+:15s$/i.test(row.spec_key.trim())) continue;
+		const credits = positiveCredits(row.cost);
+		if (credits === null) continue;
+		if (specVideo15s === null || credits < specVideo15s) specVideo15s = credits;
+	}
+	const video15s = specVideo15s ?? best.video;
+	const examples: SitePlanExample[] = [];
+	if (best.text !== null) examples.push({ key: "chat", label: "1 次文本对话", credits: best.text });
+	if (best.image !== null) examples.push({ key: "image", label: "1 张图", credits: best.image });
+	if (video15s !== null) examples.push({ key: "video_15s", label: "15s 视频", credits: video15s });
+	return examples;
+}
+
+export async function getSitePlans(c: AppContext) {
+	const [status, products, examples] = await Promise.all([
+		paymentStatus(c.env.DB, c.env),
+		queryAll<Product>(c.env.DB, `SELECT * FROM billing_products WHERE state='LIVE' ORDER BY sort_weight,sku`),
+		buildCreditExamples(c.env.DB),
+	]);
+	const channels = { alipay: Boolean(status.cfg.values.alipayEnabled), wxpay: Boolean(status.cfg.values.wxpayEnabled) };
+	const methods: string[] = [channels.alipay ? "alipay" : "", channels.wxpay ? "wxpay" : ""].filter(Boolean);
+	return {
+		products: products.map(productDto),
+		methods,
+		channels,
+		enabled: status.effectiveEnabled,
+		disabledReason: status.blockingReasons[0] || null,
+		examples,
+	};
 }

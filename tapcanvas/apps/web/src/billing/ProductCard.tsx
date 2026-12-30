@@ -8,6 +8,7 @@ import {
   creditUnitRateLabel,
   formatCredits,
   productCardBenefits,
+  productImageEstimate,
   productKind,
   productOpeningPeriod,
   productPriceSuffix,
@@ -18,6 +19,8 @@ type ProductCardProps = {
   product: Product
   recommended?: boolean
   current?: boolean
+  guest?: boolean
+  imageCredits?: number | null
   onSelect: (product: Product) => void
   onViewRights?: () => void
 }
@@ -28,18 +31,20 @@ export function productArtwork(product: Product): string {
   return packBasicCoin
 }
 
-export function productCardActionLabel(product: Product, current = false): string {
+export function productCardActionLabel(product: Product, current = false, guest = false): string {
+  if (guest) return '登录后购买'
   if (current) return '查看会员权益'
   if (productKind(product) === 'MEMBER') return `开通${product.name}`
   return `充值 ${formatCredits(product.baseCredits + product.bonusCredits)} 积分`
 }
 
-export function ProductCard({ product, recommended = false, current = false, onSelect, onViewRights }: ProductCardProps): JSX.Element {
+export function ProductCard({ product, recommended = false, current = false, guest = false, imageCredits, onSelect, onViewRights }: ProductCardProps): JSX.Element {
   const kind = productKind(product)
   const price = splitPriceFen(product.priceFen)
   const suffix = productPriceSuffix(product)
   const rateLine = kind === 'MEMBER' ? productOpeningPeriod(product) : creditUnitRateLabel(product)
   const benefits = productCardBenefits(product)
+  const imageEstimate = guest ? productImageEstimate(product, imageCredits) : null
   const classes = [
     'pricing-card',
     recommended ? 'pricing-card--best' : '',
@@ -87,12 +92,15 @@ export function ProductCard({ product, recommended = false, current = false, onS
           </li>
         ))}
       </ul>
+      {imageEstimate ? (
+        <p className="pricing-card__rate pricing-card__estimate">约可生成 {formatCredits(imageEstimate)} 张图</p>
+      ) : null}
       <button
         type="button"
         className={`pricing-card__action pricing-btn${recommended ? ' pricing-btn--solid' : ''}${kind === 'MEMBER' ? ' pricing-btn--vip' : ''}`}
         onClick={handleAction}
       >
-        {productCardActionLabel(product, current)}
+        {productCardActionLabel(product, current, guest)}
       </button>
     </article>
   )

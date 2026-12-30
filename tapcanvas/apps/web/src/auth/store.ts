@@ -156,3 +156,60 @@ export const useAuth = create<AuthState>((set, get) => ({
 export function hasAuthSession(): boolean {
   return useAuth.getState().token === SESSION_MARKER
 }
+
+const PENDING_REF_KEY = 'tapcanvas:pendingRef'
+const REF_CODE_PATTERN = /^[A-HJ-NP-Z2-9]{6}$/
+
+export function normalizeRefCode(raw: string | null | undefined): string {
+  const code = String(raw ?? '').trim().toUpperCase()
+  return REF_CODE_PATTERN.test(code) ? code : ''
+}
+
+export function readPendingRefCode(): string {
+  if (typeof window === 'undefined') return ''
+  try {
+    return normalizeRefCode(window.sessionStorage.getItem(PENDING_REF_KEY))
+  } catch {
+    return ''
+  }
+}
+
+/** 捕获 URL 上的 ?ref= 并暂存 sessionStorage（同时从地址栏移除），返回当前待用邀请码。 */
+export function capturePendingRefCodeFromUrl(): string {
+  if (typeof window === 'undefined') return ''
+  try {
+    const url = new URL(window.location.href)
+    const code = normalizeRefCode(url.searchParams.get('ref'))
+    if (code) {
+      window.sessionStorage.setItem(PENDING_REF_KEY, code)
+      url.searchParams.delete('ref')
+      window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`)
+      return code
+    }
+  } catch {
+    // URL 或 storage 不可用时退回已暂存值
+  }
+  return readPendingRefCode()
+}
+
+/** 以注册表单填写的邀请码为准同步 sessionStorage；为空时清空。 */
+export function persistPendingRefCode(raw: string | null | undefined): string {
+  if (typeof window === 'undefined') return ''
+  const code = normalizeRefCode(raw)
+  try {
+    if (code) window.sessionStorage.setItem(PENDING_REF_KEY, code)
+    else window.sessionStorage.removeItem(PENDING_REF_KEY)
+  } catch {
+    // ignore
+  }
+  return code
+}
+
+export function clearPendingRefCode(): void {
+  if (typeof window === 'undefined') return
+  try {
+    window.sessionStorage.removeItem(PENDING_REF_KEY)
+  } catch {
+    // ignore
+  }
+}

@@ -73,6 +73,15 @@ describe('RouteEntrypoint', () => {
 		expect(await screen.findByText('pricing-runtime-ready', {}, { timeout: 10_000 })).not.toBeNull()
 	}, 15_000)
 
+	it('renders a clean 404 for unknown portal paths instead of falling through to the workspace', async () => {
+		window.history.replaceState({}, '', '/projetcs')
+		render(React.createElement(RouteEntrypoint))
+
+		expect(screen.getByRole('main', { name: '页面不存在' })).not.toBeNull()
+		expect(screen.getByRole('button', { name: '返回首页' })).not.toBeNull()
+		expect(screen.getByRole('button', { name: '我的画布' })).not.toBeNull()
+	})
+
 	it('also accepts the trailing slash form of /pricing/', async () => {
 		window.history.replaceState({}, '', '/pricing/')
 		render(React.createElement(RouteEntrypoint))

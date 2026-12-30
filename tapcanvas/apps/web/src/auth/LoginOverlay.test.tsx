@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   resetPasswordWithEmailCode: vi.fn(),
   setAuth: vi.fn(),
   toast: vi.fn(),
+  capturePendingRefCodeFromUrl: vi.fn(),
 }))
 
 vi.mock('../api/server', () => ({
@@ -27,9 +28,15 @@ vi.mock('../api/server', () => ({
   loginWithCredentials: vi.fn(),
   loginWithEmailCode: vi.fn(),
 }))
-vi.mock('./store', () => ({
-  useAuth: (selector: (state: { setAuth: typeof mocks.setAuth }) => unknown) => selector({ setAuth: mocks.setAuth }),
-}))
+vi.mock('./store', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./store')>()
+  return {
+    ...actual,
+    useAuth: (selector: (state: { setAuth: typeof mocks.setAuth }) => unknown) => selector({ setAuth: mocks.setAuth }),
+    clearPendingRefCode: mocks.clearPendingRefCode,
+    capturePendingRefCodeFromUrl: mocks.capturePendingRefCodeFromUrl,
+  }
+})
 vi.mock('../ui/toast', () => ({ toast: mocks.toast }))
 
 const OPEN = {
@@ -67,6 +74,7 @@ async function fillRegistration(): Promise<void> {
 describe('LoginOverlay', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mocks.capturePendingRefCodeFromUrl.mockReturnValue('')
     mocks.getAuthProviders.mockResolvedValue(OPEN)
     mocks.fetchHomepageDecoration.mockResolvedValue({ loginVideos: [] })
     mocks.requestEmailCode.mockResolvedValue({ expiresInSeconds: 600, devCode: '246810' })

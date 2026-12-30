@@ -149,7 +149,6 @@ function AssetPreview({ item, onClose, actions }: Readonly<{
         <div className="asset-preview__meta">
           <span className="asset-preview__tag">{assetLibraryTag(item)}</span>
           <p className="asset-preview__caption" title={caption}>{caption}</p>
-          <span className="asset-preview__hint">媒体链接限时有效，请尽快下载保存</span>
           <time className="asset-preview__time" dateTime={item.createdAt}>{formatDate(item.createdAt)}</time>
         </div>
         <div className="asset-preview__actions">
@@ -165,9 +164,27 @@ function AssetPreview({ item, onClose, actions }: Readonly<{
   )
 }
 
+function useDesktopBarSafeArea(): boolean {
+  const [desktop, setDesktop] = React.useState(() => (
+    typeof window !== 'undefined'
+    && typeof window.matchMedia === 'function'
+    && window.matchMedia('(min-width: 961px)').matches
+  ))
+  React.useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return
+    const query = window.matchMedia('(min-width: 961px)')
+    const update = (): void => setDesktop(query.matches)
+    update()
+    query.addEventListener?.('change', update)
+    return () => query.removeEventListener?.('change', update)
+  }, [])
+  return desktop
+}
+
 // 我的资产库：当前用户上传的参考图与生成的图片 / 视频，统一筛选、预览并带进对话或画布。
 export default function AssetLibraryPage(): JSX.Element {
   const token = useAuth((state) => state.token)
+  const desktopBarSafeArea = useDesktopBarSafeArea()
   const [filter, setFilter] = React.useState<AssetLibraryFilter>('all')
   const [keyword, setKeyword] = React.useState('')
   const [preview, setPreview] = React.useState<AssetLibraryItem | null>(null)
@@ -202,7 +219,7 @@ export default function AssetLibraryPage(): JSX.Element {
       <PortalHeader active="assets" onRequestLogin={requestLogin} />
       <div className="tc-portal-scroll-area">
         <main className="asset-library">
-          <header className="asset-library__bar">
+          <header className="asset-library__bar" style={desktopBarSafeArea ? { paddingRight: 280 } : undefined}>
             <h1 className="asset-library__title">我的资产库</h1>
             {token ? (
               <>

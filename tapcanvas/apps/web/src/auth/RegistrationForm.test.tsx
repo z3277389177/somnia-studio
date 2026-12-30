@@ -2,8 +2,9 @@
 
 import React from 'react'
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RegistrationForm } from './RegistrationForm'
+import { clearPendingRefCode } from './store'
 import { renderWithMantine } from '../../_test/authTestRender'
 
 const { registerWithEmailCode, requestEmailCode } = vi.hoisted(() => ({
@@ -23,8 +24,14 @@ async function fillRegistrationForm(): Promise<void> {
 }
 
 describe('RegistrationForm', () => {
+  beforeEach(() => {
+    window.history.replaceState({}, '', '/home')
+    clearPendingRefCode()
+  })
+
   afterEach(() => {
     cleanup()
+    clearPendingRefCode()
     vi.clearAllMocks()
   })
 
@@ -89,5 +96,47 @@ describe('RegistrationForm', () => {
     fireEvent.click(screen.getByRole('button', { name: '注册' }))
 
     await screen.findByText('验证码不正确或已过期')
+  })
+
+  it('captures ?ref= from the URL, prefills the invite input and keeps it for the registration header', async () => {
+    window.history.replaceState({}, '', '/home?ref=abc234')
+    requestEmailCode.mockResolvedValue({ expiresInSeconds: 600, devCode: '246810' })
+    registerWithEmailCode.mockImplementation(async () => {
+      expect(window.sessionStorage.getItem('tapcanvas:pendingRef')).toBe('ABC234')
+      return { authenticated: true, welcomeCreditsGranted: 50, user: { sub: 'user-1', login: 'new@example.com' } }
+    })
+    const onRegistered = vi.fn()
+    renderWithMantine(<RegistrationForm onRegistered={onRegistered} />)
+
+    const inviteInput = screen.getByLabelText('邀请码') as HTMLInputElement
+    await waitFor(() => expect(inviteInput.value).toBe('ABC234'))
+    expect(window.location.search).toBe('')
+
+    await fillRegistrationForm()
+    fireEvent.click(screen.getByRole('button', { name: '注册' }))
+
+    await waitFor(() => expect(registerWithEmailCode).toHaveBeenCalled())
+    expect(window.sessionStorage.getItem('tapcanvas:pendingRef')).toBe('ABC234')
+    expect(onRegistered).toHaveBeenCalledTimes(1)
+  })
+
+  it('lets a manually entered invite code override the captured value and rejects an invalid one', async () => {
+    requestEmailCode.mockResolvedValue({ expiresInSeconds: 600, devCode: '246810' })
+    registerWithEmailCode.mockResolvedValue({ authenticated: true, welcomeCreditsGranted: 50, user: { sub: 'user-1', login: 'new@example.com' } })
+    renderWithMantine(<RegistrationForm onRegistered={vi.fn()} />)
+
+    await fillRegistrationForm()
+    fireEvent.change(screen.getByLabelText('邀请码'), { target: { value: 'zzzz' } })
+    fireEvent.click(screen.getByRole('button', { name: '注册' }))
+
+    await screen.findByText('请输入 6 位有效邀请码')
+    expect(registerWithEmailCode).not.toHaveBeenCalled()
+
+    fireEvent.change(screen.getByLabelText('邀请码'), { target: { value: 'xyz789' } })
+    expect((screen.getByLabelText('邀请码') as HTMLInputElement).value).toBe('XYZ789')
+    fireEvent.click(screen.getByRole('button', { name: '注册' }))
+
+    await waitFor(() => expect(registerWithEmailCode).toHaveBeenCalled())
+    expect(window.sessionStorage.getItem('tapcanvas:pendingRef')).toBe('XYZ789')
   })
 })
