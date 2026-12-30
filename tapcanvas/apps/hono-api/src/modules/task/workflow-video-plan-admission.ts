@@ -9,6 +9,7 @@ import {
 	type FrozenWorkflowVideoDurationPlan,
 } from "../execution/execution.video-workflow-contract";
 import { resolveModelMediaOptions } from "./video-orchestrator.model-duration";
+import { describeShotDurationError, readShotDurationStrategy } from "./video-orchestrator.clip-plan";
 import { projectVideoAspectRatio, type VideoFrameSizeOption } from "./video-frame-domain";
 
 function readTrimmedString(value: unknown): string {
@@ -222,6 +223,37 @@ export async function freezeWorkflowVideoPlanAtAdmission(input: Readonly<{
 			: null;
 	const hasRequestedClipDurations = requestedClipDurationsValue !== undefined
 		&& (!Array.isArray(requestedClipDurationsValue) || requestedClipDurationsValue.length > 0);
+	// 章级「镜头时长策略」：随 film-spec 冻结后由受理注入 trigger；缺省不介入。
+	const shotDurationStrategyRaw = input.triggerPayload?.shotDurationStrategy;
+	const shotDurationStrategy = readShotDurationStrategy(shotDurationStrategyRaw);
+	if (shotDurationStrategyRaw !== undefined && shotDurationStrategy === undefined) {
+		throw new AppError("不支持的镜头时长策略，仅支持均匀（uniform）、快切（fast_cut）、慢叙（slow_narrative）或自定义秒数（custom）", {
+			status: 400, code: "workflow_video_shot_duration_strategy_invalid",
+			details: { shotDurationStrategy: shotDurationStrategyRaw },
+		});
+	}
+	const customShotSecondsValue = input.triggerPayload?.customShotSeconds;
+	const customShotSeconds = typeof customShotSecondsValue === "number" ? customShotSecondsValue : undefined;
+	if (shotDurationStrategy === "custom" && !(Number.isInteger(customShotSeconds) && customShotSeconds! > 0)) {
+		throw new AppError("自定义镜头时长策略需要正整数秒数 customShotSeconds", {
+			status: 400, code: "workflow_video_custom_shot_seconds_required",
+		});
+	}
+	if (shotDurationStrategy !== "custom" && customShotSecondsValue !== undefined) {
+		throw new AppError("只有自定义秒数策略才允许填写 customShotSeconds", {
+			status: 400, code: "workflow_video_custom_shot_seconds_unexpected",
+		});
+	}
+	if (shotDurationStrategy !== undefined && !hasTargetDuration) {
+		throw new AppError("镜头时长策略需要同时提供目标时长 targetDurationSeconds", {
+			status: 400, code: "workflow_video_shot_duration_strategy_requires_target",
+		});
+	}
+	if (shotDurationStrategy !== undefined && hasRequestedClipDurations) {
+		throw new AppError("镜头时长策略与逐镜时长 requestedClipDurationsSeconds 不能同时指定", {
+			status: 400, code: "workflow_video_shot_duration_strategy_conflict",
+		});
+	}
 	if (hasTargetDuration && (!Number.isInteger(targetDurationSeconds) || targetDurationSeconds <= 0)) {
 		throw new AppError("targetDurationSeconds must be a positive integer", { status: 400, code: "workflow_video_target_duration_invalid" });
 	}
@@ -281,15 +313,38 @@ export async function freezeWorkflowVideoPlanAtAdmission(input: Readonly<{
 		frameSizeOptions: mediaOptions.frameSizeOptions,
 	});
 	const durationPlan = hasTargetDuration
-		? freezeWorkflowVideoDurationPlan({
-			targetDurationSeconds,
-			modelKey,
-			durationOptions: mediaOptions.durationOptions,
-			maxReferenceImages: mediaOptions.maxReferenceImages,
-			supportsReferenceImages: mediaOptions.supportsReferenceImages,
-			supportsFirstLastFrame: mediaOptions.supportsFirstLastFrame,
-			...(requestedClipDurationsSeconds ? { explicitDurations: requestedClipDurationsSeconds as number[] } : {}),
-		})
+		? (() => {
+			try {
+				return freezeWorkflowVideoDurationPlan({
+					targetDurationSeconds,
+					modelKey,
+					durationOptions: mediaOptions.durationOptions,
+					maxReferenceImages: mediaOptions.maxReferenceImages,
+					supportsReferenceImages: mediaOptions.supportsReferenceImages,
+					supportsFirstLastFrame: mediaOptions.supportsFirstLastFrame,
+					...(requestedClipDurationsSeconds ? { explicitDurations: requestedClipDurationsSeconds as number[] } : {}),
+					...(shotDurationStrategy ? { shotDurationStrategy, customShotSeconds } : {}),
+				});
+			} catch (error: unknown) {
+				const described = describeShotDurationError(error, {
+					strategy: shotDurationStrategy,
+					customShotSeconds,
+					durationOptions: mediaOptions.durationOptions,
+				});
+				if (described) {
+					throw new AppError(described, {
+						status: 400,
+						code: "workflow_video_shot_duration_unsupported",
+						details: { shotDurationStrategy, customShotSeconds, targetDurationSeconds, durationOptions: mediaOptions.durationOptions },
+					});
+				}
+				throw error;
+			}
+		})()
+		: null;
+	// 自定义秒数等价于用户逐镜指定：把派生出的逐镜时长一并冻结进 trigger，供交付合同节点复核。
+	const strategyClipDurations = shotDurationStrategy && !requestedClipDurationsSeconds
+		? durationPlan?.providerSubmissionTopology?.minimumClipDurations
 		: null;
 	const nextTriggerPayload = {
 		...(input.triggerPayload ?? {}),
@@ -303,8 +358,9 @@ export async function freezeWorkflowVideoPlanAtAdmission(input: Readonly<{
 		...(mediaSelection.aspectRatio ? { videoAspectRatio: mediaSelection.aspectRatio } : {}),
 		...(hasTargetDuration ? {
 			targetDurationSeconds,
-			...(requestedClipCount === null ? {} : { requestedClipCount }),
-			...(requestedClipDurationsSeconds ? { requestedClipDurationsSeconds } : {}),
+			...(requestedClipCount === null && !strategyClipDurations ? {} : { requestedClipCount: requestedClipCount ?? strategyClipDurations!.length }),
+			...(requestedClipDurationsSeconds ? { requestedClipDurationsSeconds }
+				: strategyClipDurations ? { requestedClipDurationsSeconds: [...strategyClipDurations] } : {}),
 			[WORKFLOW_VIDEO_DURATION_PLAN_TRIGGER_FIELD]: durationPlan,
 		} : {}),
 	};

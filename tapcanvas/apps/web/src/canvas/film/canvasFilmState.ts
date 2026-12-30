@@ -267,7 +267,7 @@ export function resolveCanvasFilmContext(input: CanvasFilmScopeInput): CanvasFil
   }
 }
 
-export type CanvasFilmHubTab = 'chapter' | 'script' | 'idea' | 'novel'
+export type CanvasFilmHubTab = 'chapter' | 'script' | 'idea' | 'novel' | 'trace'
 
 /**
  * 为一键成片面板自动挑选最符合当前画布上下文的默认模式，减少用户切换成本。

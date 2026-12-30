@@ -59,6 +59,7 @@ import {
 	type AssetReferenceRole,
 } from "../task/video-orchestrator.asset-object-contract";
 import { resolveVideoProviderDurationTopology } from "../task/video-orchestrator.provider-submission-topology";
+import { readShotDurationStrategy, type ShotDurationStrategy } from "../task/video-orchestrator.clip-plan";
 import { parseVideoGenerationContract } from "../task/video-orchestrator.generation-contract";
 import {
 	assertExactWorkflowClipAssetObjectContracts,
@@ -205,11 +206,15 @@ export type WorkflowVideoDurationPlan = Readonly<{
 	modelKey: string;
 	durationOptions: readonly number[];
 	maxDurationSeconds: number;
+	/** 章级「镜头时长策略」；用户显式选择时随受理冻结，缺省不介入。 */
+	shotDurationStrategy?: ShotDurationStrategy;
+	/** 仅 shotDurationStrategy=custom：用户指定的每镜秒数。 */
+	customShotSeconds?: number;
 	providerSubmissionTopology?: Readonly<{
 		targetDurationSeconds: number;
 		expectedClipCount: number;
 		minimumClipDurations: readonly number[];
-		source: "user_clip_durations" | "user_clip_count" | "model_max_duration";
+		source: "user_clip_durations" | "user_clip_count" | "model_max_duration" | "shot_duration_strategy";
 	}>;
 }>;
 
@@ -739,6 +744,8 @@ function positiveIntegerList(value: unknown): number[] {
  * Freezes only the user-authorized total duration and the live provider window.
  * The BeatSheet agent owns semantic clip boundaries; admission must not turn a
  * provider maximum into a story structure or a fixed clip count.
+ * 例外：用户显式给了逐镜时长或章级「镜头时长策略」时，物理提交拓扑是用户选择的直接
+ * 后果，随计划一起冻结，供交付合同与提交前校验强制执行。
  */
 export function freezeWorkflowVideoDurationPlan(input: Readonly<{
 	maxReferenceImages?: number | null;
@@ -750,6 +757,8 @@ export function freezeWorkflowVideoDurationPlan(input: Readonly<{
 	modelKey: string;
 	durationOptions: readonly number[];
 	explicitDurations?: readonly number[];
+	shotDurationStrategy?: ShotDurationStrategy;
+	customShotSeconds?: number;
 }>): FrozenWorkflowVideoDurationPlan {
 	const modelKey = readString(input.modelKey);
 	const durationOptions = positiveIntegerList(input.durationOptions);
@@ -760,6 +769,12 @@ export function freezeWorkflowVideoDurationPlan(input: Readonly<{
 		.some((value) => value !== undefined && value !== null && typeof value !== "boolean")) {
 		throw new Error("workflow_video_duration_plan_capabilities_invalid");
 	}
+	if (input.shotDurationStrategy === "custom" && !(
+		typeof input.customShotSeconds === "number" && Number.isInteger(input.customShotSeconds) && input.customShotSeconds > 0
+	)) {
+		throw new Error("workflow_video_duration_plan_custom_shot_seconds_required");
+	}
+	const strategy = input.shotDurationStrategy;
 	const feasibility = resolveVideoProviderDurationTopology({
 		targetDurationSeconds: input.targetDurationSeconds,
 		durationOptions,
@@ -768,7 +783,7 @@ export function freezeWorkflowVideoDurationPlan(input: Readonly<{
 				explicitDurations: input.explicitDurations,
 				requestedClipCount: input.explicitDurations.length,
 			}
-			: {}),
+			: strategy ? { shotDurationStrategy: strategy, customShotSeconds: input.customShotSeconds } : {}),
 	});
 	return {
 		protocolVersion: "tapcanvas.workflow-video-duration-plan/v2",
@@ -778,11 +793,13 @@ export function freezeWorkflowVideoDurationPlan(input: Readonly<{
 		durationOptions,
 		maxDurationSeconds: Math.max(...durationOptions),
 		policy: "agent_semantic_duration_budget",
+		...(strategy ? { shotDurationStrategy: strategy } : {}),
+		...(strategy === "custom" ? { customShotSeconds: Math.trunc(Number(input.customShotSeconds)) } : {}),
 		...(input.maxReferenceImages !== undefined ? { maxReferenceImages: input.maxReferenceImages } : {}),
 		...(input.supportsTextToVideo !== undefined ? { supportsTextToVideo: input.supportsTextToVideo } : {}),
 		...(input.supportsReferenceImages !== undefined ? { supportsReferenceImages: input.supportsReferenceImages } : {}),
 		...(input.supportsFirstLastFrame !== undefined ? { supportsFirstLastFrame: input.supportsFirstLastFrame } : {}),
-		...(input.explicitDurations?.length ? { providerSubmissionTopology: feasibility } : {}),
+		...(input.explicitDurations?.length || strategy ? { providerSubmissionTopology: feasibility } : {}),
 	};
 }
 
@@ -794,6 +811,7 @@ export function parseFrozenWorkflowVideoDurationPlan(
 	const modelKey = readString(value.modelKey);
 	const durationOptions = positiveIntegerList(value.durationOptions);
 	const maxDurationSeconds = value.maxDurationSeconds;
+	const shotDurationStrategy = readShotDurationStrategy(value.shotDurationStrategy);
 	if (
 		value.protocolVersion !== "tapcanvas.workflow-video-duration-plan/v2"
 		|| value.policy !== "agent_semantic_duration_budget"
@@ -805,6 +823,13 @@ export function parseFrozenWorkflowVideoDurationPlan(
 		|| typeof maxDurationSeconds !== "number"
 		|| maxDurationSeconds !== Math.max(...durationOptions)
 		|| (value.sourceExtent !== undefined && value.sourceExtent !== "opening")
+		|| (value.shotDurationStrategy !== undefined && shotDurationStrategy === undefined)
+		|| (shotDurationStrategy === "custom" && (
+			typeof value.customShotSeconds !== "number"
+			|| !Number.isInteger(value.customShotSeconds)
+			|| value.customShotSeconds <= 0
+		))
+		|| (shotDurationStrategy !== "custom" && value.customShotSeconds !== undefined)
 	) return null;
 	const rawTopology = isRecord(value.providerSubmissionTopology)
 		? value.providerSubmissionTopology
@@ -817,13 +842,15 @@ export function parseFrozenWorkflowVideoDurationPlan(
 	if (rawTopology && (
 		rawTopology.targetDurationSeconds !== targetDurationSeconds
 		|| rawTopology.expectedClipCount !== explicitDurations.length
-		|| rawTopology.source !== "user_clip_durations"
+		|| (rawTopology.source !== "user_clip_durations" && rawTopology.source !== "shot_duration_strategy")
 		|| explicitDurations.length === 0
 	)) return null;
 	if (value.maxReferenceImages !== undefined && value.maxReferenceImages !== null
 		&& (typeof value.maxReferenceImages !== "number" || !Number.isInteger(value.maxReferenceImages) || value.maxReferenceImages < 0)) return null;
 	if ([value.supportsTextToVideo, value.supportsReferenceImages, value.supportsFirstLastFrame]
 		.some((capability) => capability !== undefined && capability !== null && typeof capability !== "boolean")) return null;
+	// 有策略时按策略确定性重算（保留 shot_duration_strategy 拓扑来源与自定义秒数校验），
+	// 否则沿旧路径用显式逐镜时长回放。
 	const canonical = freezeWorkflowVideoDurationPlan({
 		...(value.maxReferenceImages !== undefined ? { maxReferenceImages: value.maxReferenceImages as number | null } : {}),
 		...(value.supportsTextToVideo !== undefined ? { supportsTextToVideo: value.supportsTextToVideo as boolean | null } : {}),
@@ -833,9 +860,14 @@ export function parseFrozenWorkflowVideoDurationPlan(
 		...(value.sourceExtent === "opening" ? { sourceExtent: "opening" as const } : {}),
 		modelKey,
 		durationOptions,
-		...(explicitDurations.length ? { explicitDurations } : {}),
+		...(shotDurationStrategy
+			? { shotDurationStrategy, customShotSeconds: value.customShotSeconds as number | undefined }
+			: explicitDurations.length ? { explicitDurations } : {}),
 	});
 	if (canonical.maxDurationSeconds !== maxDurationSeconds) return null;
+	// 策略重算结果必须与冻结的逐镜时长逐字一致，否则说明计划被篡改或目录已变化。
+	if (rawTopology && canonical.providerSubmissionTopology
+		&& canonical.providerSubmissionTopology.minimumClipDurations.join(",") !== explicitDurations.join(",")) return null;
 	return canonical;
 }
 
@@ -1400,6 +1432,10 @@ export function buildVideoDeliveryContract(input: Readonly<{
 				targetDurationSeconds: input.durationPlan.targetDurationSeconds,
 				durationOptions: input.durationPlan.durationOptions,
 				requestedClipCount: input.requestedClipCount ?? null,
+				...(input.durationPlan.shotDurationStrategy ? {
+					shotDurationStrategy: input.durationPlan.shotDurationStrategy,
+					customShotSeconds: input.durationPlan.customShotSeconds,
+				} : {}),
 			});
 	const canvasFacts = projectCanvasFactsForDeliveryContract(input.canvasFacts);
 	// Freeze quote addresses only. The author determines which source passages are speech.
@@ -1418,6 +1454,10 @@ export function buildVideoDeliveryContract(input: Readonly<{
 				targetDurationSeconds: input.durationPlan.targetDurationSeconds,
 				...(input.durationPlan.sourceExtent === "opening" ? { sourceExtent: "opening" } : {}),
 			}),
+		...(input.durationPlan.shotDurationStrategy ? {
+			shotDurationStrategy: input.durationPlan.shotDurationStrategy,
+			...(input.durationPlan.customShotSeconds !== undefined ? { customShotSeconds: input.durationPlan.customShotSeconds } : {}),
+		} : {}),
 		generationContract: {
 			videoModel: input.durationPlan.modelKey,
 			maxReferenceImages: input.durationPlan.maxReferenceImages ?? null,
@@ -1467,6 +1507,8 @@ export function parseWorkflowVideoDeliveryDurationPlan(deliveryContract: unknown
 	const providerSubmissionTopology = isRecord(generationContract?.providerSubmissionTopology)
 		? generationContract.providerSubmissionTopology
 		: null;
+	const shotDurationStrategy = readShotDurationStrategy(deliveryContract.shotDurationStrategy);
+	const customShotSeconds = deliveryContract.customShotSeconds;
 	if (
 		(targetDurationSeconds !== null && (
 			typeof targetDurationSeconds !== "number"
@@ -1481,6 +1523,10 @@ export function parseWorkflowVideoDeliveryDurationPlan(deliveryContract: unknown
 		|| [supportsTextToVideo, supportsReferenceImages, supportsFirstLastFrame]
 			.some((capability) => capability !== undefined && capability !== null && typeof capability !== "boolean")
 		|| clipPlanningPolicy !== "agent_semantic_duration_budget"
+		|| (deliveryContract.shotDurationStrategy !== undefined && shotDurationStrategy === undefined)
+		|| (customShotSeconds !== undefined && (
+			typeof customShotSeconds !== "number" || !Number.isInteger(customShotSeconds) || customShotSeconds <= 0
+		))
 	) {
 		throw new Error("Frozen delivery contract has an invalid semantic video duration window");
 	}
@@ -1498,7 +1544,7 @@ export function parseWorkflowVideoDeliveryDurationPlan(deliveryContract: unknown
 			|| !Array.isArray(minimumClipDurations)
 			|| minimumClipDurations.length !== expectedClipCount
 			|| minimumClipDurations.some((value) => typeof value !== "number" || !Number.isInteger(value) || value <= 0)
-			|| (source !== "user_clip_durations" && source !== "user_clip_count" && source !== "model_max_duration")
+			|| (source !== "user_clip_durations" && source !== "user_clip_count" && source !== "model_max_duration" && source !== "shot_duration_strategy")
 		) {
 			throw new Error("Frozen delivery contract has an invalid provider submission topology");
 		}
@@ -1516,6 +1562,8 @@ export function parseWorkflowVideoDeliveryDurationPlan(deliveryContract: unknown
 		modelKey,
 		durationOptions,
 		maxDurationSeconds,
+		...(shotDurationStrategy ? { shotDurationStrategy } : {}),
+		...(shotDurationStrategy && typeof customShotSeconds === "number" ? { customShotSeconds } : {}),
 		...(supportsTextToVideo !== undefined ? { supportsTextToVideo: supportsTextToVideo as boolean | null } : {}),
 		...(supportsReferenceImages !== undefined ? { supportsReferenceImages: supportsReferenceImages as boolean | null } : {}),
 		...(supportsFirstLastFrame !== undefined ? { supportsFirstLastFrame: supportsFirstLastFrame as boolean | null } : {}),
@@ -1526,7 +1574,7 @@ export function parseWorkflowVideoDeliveryDurationPlan(deliveryContract: unknown
 			targetDurationSeconds: normalizedTargetDurationSeconds,
 			expectedClipCount: providerSubmissionTopology.expectedClipCount as number,
 			minimumClipDurations: providerSubmissionTopology.minimumClipDurations as number[],
-			source: providerSubmissionTopology.source as "user_clip_durations" | "user_clip_count" | "model_max_duration",
+			source: providerSubmissionTopology.source as "user_clip_durations" | "user_clip_count" | "model_max_duration" | "shot_duration_strategy",
 		} } : {}),
 	};
 }
