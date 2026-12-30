@@ -48,6 +48,14 @@ export const MemoryWriteRequestSchema = z.object({
 	entries: z.array(MemoryWriteEntrySchema).min(1).max(50),
 });
 
+// 创作记忆页的条目管理：只开放用户可读字段与归档状态，scope/type/content 不可改。
+export const MemoryEntryUpdateSchema = z.object({
+	title: z.string().trim().max(200).nullable().optional(),
+	summaryText: z.string().trim().max(2000).nullable().optional(),
+	status: MemoryStatusSchema.optional(),
+	tags: z.array(z.string().trim().min(1).max(80)).max(20).optional(),
+});
+
 export const MemoryContextRequestSchema = z.object({
 	sessionKey: z.string().min(1).max(PUBLIC_CHAT_SESSION_KEY_MAX_LENGTH).optional(),
 	projectId: z.string().min(1).max(120).optional(),
@@ -145,6 +153,7 @@ export type MemoryScopeType = z.infer<typeof MemoryScopeTypeSchema>;
 export type MemoryEntryType = z.infer<typeof MemoryEntryTypeSchema>;
 export type MemoryStatus = z.infer<typeof MemoryStatusSchema>;
 export type MemoryWriteRequest = z.infer<typeof MemoryWriteRequestSchema>;
+export type MemoryEntryUpdateRequest = z.infer<typeof MemoryEntryUpdateSchema>;
 export type MemoryContextRequest = z.infer<typeof MemoryContextRequestSchema>;
 export type MemoryProjectChatArtifactSessionsRequest = z.infer<typeof MemoryProjectChatArtifactSessionsRequestSchema>;
 export type MemorySearchRequest = z.infer<typeof MemorySearchRequestSchema>;

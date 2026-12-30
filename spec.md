@@ -14,6 +14,9 @@
 - 邮箱验证码注册、登录与找回密码：门户右上角未登录并排「登录」「注册」，已登录为账户菜单（个人中心、签到、切换账号、退出登录）；`/login`、`/register`、`/forgot-password` 直达对应视图。账号密码登录失败统一提示「账号或密码错误」。
 - 曜石紫黑 × 暖金视觉覆盖门户、账户中心、登录注册与无限画布，画布右侧 AI 对话面板同风格。
 - 专属定价页 `/pricing` 与首页右上角「会员 / 充值」入口；账户中心「我的订单」提供收银台、继续支付与退款申请；门户公告横幅与首页弹窗。
+- 音色库 `/voices`：浏览 / 按场景、性别、风格筛选 / 搜索 / 试听豆包在线音色，一键带进画布配音或上传参考音频克隆自己的声音（CESH-131）；画布音频节点的音色芯片可直接打开音色库大面板选用，或把参考音频节点连到 `in-audio` 走声音复刻。
+- 创作记忆 `/memory`：浏览、搜索、编辑、归档、删除 Somnia 在对话与画布里沉淀的记忆，一键引用到新对话或新画布（CESH-131）；画布任务收件箱的记忆镜头提供「管理全部」入口与单条复制。
+- 3D 导演台顶部提供运镜 / 光影预设快捷菜单，成片上传与工程下载在导演台内显示宿主进度与可行动的错误说明（CESH-131）。
 
 ### 独立管理端（`admin-web/`）
 - Vue 3 + TS + Element Plus 单管理员后台：用户、项目、技能与节点预设、号池与告警、模型与定价、系统设置（十组配置，发布即生效）、商品与权益、订单与退款、对账与差异、积分总账、公告与站内通知、门面与模板、作品审核、会话与操作日志、请求追踪。
@@ -791,6 +794,39 @@
 ### 验收结论
 
 2026-12-30，Playwright 在《我做的魔法卡牌绝无问题！》第 1 章实测五步通过。正文 1/1，重生成哥布林卡后参考图 6/6，分镜 1/1，15 秒 Clip 1 经 `/assets/muse/*` 播放，最终成片经 `/assets/local/*` 持久化，重开章节后完整播放。过程截图及测试明细见 CESH-103。
+
+---
+
+## 音色库浏览试听/克隆选择、创作记忆页面化与 3D 导演台 web-native 深化（CESH-131）
+
+打包收口 P2 三项增强（CESH-114 T33 / T34 / T35）。视觉严格延续中性科技灰暗色（`#0a0a0b / #0f0f11 / #151517` + 1px 细边框 + 亮白主 CTA，琥珀金只用于偏好类型标签等关键状态），不触碰画布 AI 生图默认画风与提示词；不引入 Godot / 重型音乐工作室，导演台坚持纯浏览器导出。
+
+### 改动
+- **音色库（P2-D）**
+  - `ui/voice-catalog/voiceCatalogModel.ts`：从 `voice_type` / `gender` 推导性别，按名称关键词推导温柔 / 甜美 / 活泼 / 霸气 / 解说 / 角色 / 童声 7 类风格，场景列表按目录实际取值去重；`filterVoices` 多条件取交集；`buildVoiceCanvasPrompt` / `buildVoiceCloneCanvasPrompt` 把音色或参考音频包成给画布 Agent 的请求。
+  - `ui/voice-catalog/VoiceCatalogBrowser.tsx`：门户页与画布弹层共用的音色卡片网格——场景 / 性别 / 风格三排筛选芯片 + 搜索，单个共享 `<audio>` 轮流试听（无试听地址的音色按钮置灰），`onSelect` 直接回填，`renderActions` 挂「去画布配音」。
+  - `ui/voice-catalog/CustomVoiceClonePicker.tsx`：拖入 / 点击选择参考音频（仅音频、≤30 MB，读取时长并对 10–45 秒建议区间外给出提示），`<audio>` 预览后交给 `onUpload` 托管。
+  - `canvas/nodes/taskNode/voiceCloneReference.ts`：`attachVoiceCloneReference` 把参考音频上传为音频资产，在目标音频节点左侧落一个音频节点并连到它的 `in-audio`，运行时由既有 `resolveAudioNodeReferences` 收集成 `referenceAudioUrls` 走豆包声音复刻；连线后清除 `pendingFocusNodeId` 不劫持视口。
+  - `DoubaoVoicePicker`：Popover 内新增「浏览音色库」（大面板 Modal，点名称即选用并回写 `doubaoVoiceId` / `voiceLabel` / 配音卡 label）与「克隆我的声音」（传入 `nodeId` 时开放）；`TaskNode` 只补一个 `nodeId={id}`。
+  - 门户 `portal/VoiceLibraryPage.tsx`（`/voices`）：「在线音色」内嵌浏览器，「克隆我的声音」上传后经 `openCanvas` 带进画布；侧栏新增「创作工具」分组。
+- **创作记忆（P2-E）**
+  - 后端 `modules/memory`：新增 `PATCH /memory/entries/:id`（`title` / `summaryText` / `status` / `tags`，空 body 400，不属于当前用户 404）与 `DELETE /memory/entries/:id`；`updateMemoryEntry` 只改用户可读字段与归档状态（scope / type / content 不动，既有 scope 检索仍能命中），`deleteMemoryEntry` 先确认归属再按 tags → links → entry 级联。
+  - 门户 `portal/MemoryPage.tsx`（`/memory`）：后端 `search` 接 `query` / `status`（limit 100），范围类型与记忆类型在前端二次筛选；按 scope 分组、组内按更新时间倒序；卡片操作：引用到新对话（`startHomeConversation`）、带入新画布（`openCanvas`）、复制引用文本、编辑标题/摘要/标签、归档/恢复、删除（确认弹层）。
+  - `ui/CreativeMemoryLens.tsx`：notice 行加「管理全部」跳 `/memory`，每条记忆悬停出现复制按钮。
+- **导演台深化（P2-F）**
+  - `directorConsole/directorDeskPresets.ts` 镜像上游 14 个运镜与 6 个光影预设 key，单测对着 `apps/director-desk` 源码校验防漂移。
+  - `directorDeskHost.ts`：暴露 `runTool` / `applyCameraPreset` / `applyLightingPreset`（先 `director_read` 取 revision 与机位——`cameraId` 为 `program` 时取第一个摄影机，运镜时长钉在场景时长内——再 `director_apply` 的 `camera-motion` / `lighting-preset`，错误含 `REVISION_CONFLICT` 原样透出）；新增 `kind:'notice'` 把成片上传进度（`uploadServerAssetFile` 直传路径新增 `onProgress` 透传）与结果推给 iframe；`describeExportError` 把 OSS PUT / 网络中断 / 401 / 413 翻译成可行动说明；处理 `toolsReady` 回调。
+  - `DirectorDeskFrame`：顶部控制条左侧新增「运镜」「灯光」两个 Menu，工具执行器就绪前禁用，成功 / 失败 toast。
+  - 导演台桥接脚本 `apps/director-desk/public/tapcanvas-host-bridge.js`：接收 `notice` 在右下角渲染宿主状态条（真实上传百分比 / 已添加到画布 / 工程下载提示 / 失败原因），不改上游 UI；`VENDORING.md` 差异补第 7 条。
+- **文档**：`spec.md` / `roadmap.md` / `README.md` 同步；截图脚本 `apps/web/scripts/cesh131-ui-screenshots.mjs`。
+
+### 验收标准
+- [x] `web` 受影响单测：`voiceCatalogModel` 9、`VoiceCatalogBrowser` 6、`voiceCloneReference` 4、`memoryPageModel` 5、`directorDeskHost` 9、`directorDeskPresets` 2 及既有 `PortalSidebar` / `PortalRouter.*` / `RouteEntrypoint` / `useMemoryLens` 全部通过（路由测试 mock 补齐 `loadVoiceLibraryPage` / `loadMemoryPage`）。
+- [x] `hono-api` `modules/memory` 13 个测试文件 61 项通过（新增 `memory.repo.entry-mutations` 5、`memory.entry-mutations.routes` 6）。
+- [x] `web` `tsc --noEmit` 0 错误；`vite build --mode production` 通过（含导演台子应用构建）；`hono-api` 本次新增 / 修改文件零新增类型诊断（存量历史诊断不变）。
+- [x] Playwright 1440×900 实机截图 11 张：音色库游客态 / 登录态 / 筛选 / 克隆 tab，创作记忆真实后端空态 / 样例数据列表 / 展开 / 按范围筛选 / 编辑弹层 / 删除确认；登录态与样例记忆由 `page.route` 注入（Web 会话为 HttpOnly cookie，脚本环境无法取得真实登录态），不写库。
+- [ ] 画布内音频节点弹层与导演台顶部菜单的实机截图：本地环境没有真实登录态、豆包模型目录与项目作用域，未补拍；行为由单测覆盖。
+- [x] 和平合入本地 `dev`，未 `git push`。
 
 ---
 

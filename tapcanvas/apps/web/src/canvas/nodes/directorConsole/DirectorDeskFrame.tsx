@@ -1,12 +1,14 @@
 import React from 'react'
 import { createPortal } from 'react-dom'
-import { ActionIcon, Alert, Box, Group, Loader, Text, Tooltip } from '@mantine/core'
-import { IconAlertTriangle, IconX } from '@tabler/icons-react'
+import { ActionIcon, Alert, Box, Group, Loader, Menu, Text, Tooltip } from '@mantine/core'
+import { IconAlertTriangle, IconCamera, IconSun, IconX } from '@tabler/icons-react'
 import { agentsChatStream, type AgentsChatRequestDto } from '../../../api/server'
 import { useModelOptionsState } from '../../../config/useModelOptions'
 import { resolveSelectedChatModelRequest } from '../../../ui/chat/chatModelSelection'
+import { toast } from '../../../ui/toast'
 import { useUIStore } from '../../../ui/uiStore'
 import { createDirectorDeskHost, type DirectorDeskChannel } from './directorDeskHost'
+import { DIRECTOR_CAMERA_PRESETS, DIRECTOR_LIGHTING_PRESETS } from './directorDeskPresets'
 import './DirectorDeskFrame.css'
 
 /**
@@ -57,6 +59,7 @@ function DeskLoading({ label }: { label: string }) {
 export function DirectorDeskFrame({ nodeId, onClose }: { nodeId: string; onClose: () => void }) {
   const [probe, setProbe] = React.useState<DeskProbe | null>(null)
   const [frameReady, setFrameReady] = React.useState(false)
+  const [toolsReady, setToolsReady] = React.useState(false)
   const iframeRef = React.useRef<HTMLIFrameElement | null>(null)
   const currentProjectId = useUIStore((s) => s.currentProject?.id ?? '')
   const currentFlowId = useUIStore((s) => s.currentFlow?.id ?? '')
@@ -159,6 +162,7 @@ export function DirectorDeskFrame({ nodeId, onClose }: { nodeId: string; onClose
       },
       canvasNodeId: nodeId,
       get currentProjectId() { return depsRef.current.currentProjectId || undefined },
+      onToolsReady: () => setToolsReady(true),
     })
     hostRef.current = host
     return () => {
@@ -169,13 +173,71 @@ export function DirectorDeskFrame({ nodeId, onClose }: { nodeId: string; onClose
 
   const handleFrameLoad = React.useCallback(() => {
     setFrameReady(true)
+    setToolsReady(false)
     const frame = iframeRef.current
     if (frame) hostRef.current?.attach(frame)
+  }, [])
+
+  // 顶部快捷入口：直接走导演台自己的 director_apply，可撤销；失败原因原样 toast（含 REVISION_CONFLICT）。
+  const applyPreset = React.useCallback(async (
+    kind: 'camera' | 'lighting',
+    preset: string,
+    label: string,
+  ) => {
+    const host = hostRef.current
+    if (!host) return
+    const result = kind === 'camera'
+      ? await host.applyCameraPreset(preset)
+      : await host.applyLightingPreset(preset)
+    if (result.ok) toast(`已套用${kind === 'camera' ? '运镜' : '光影'}「${label}」`, 'success')
+    else toast(result.error || `套用「${label}」失败`, 'error')
   }, [])
 
   return createPortal(
     <Box className="tc-director-desk">
       <Group className="tc-director-desk__bar" justify="flex-end" gap={4} wrap="nowrap">
+        <Group className="tc-director-desk__presets" gap={2} wrap="nowrap">
+          <Menu position="bottom-start" shadow="md" withinPortal disabled={!toolsReady}>
+            <Menu.Target>
+              <button
+                type="button"
+                className="tc-director-desk__preset-btn"
+                disabled={!toolsReady}
+                title={toolsReady ? '给当前机位套一条运镜预设' : '导演台加载中…'}
+              >
+                <IconCamera size={13} stroke={1.9} aria-hidden="true" />
+                运镜
+              </button>
+            </Menu.Target>
+            <Menu.Dropdown>
+              {DIRECTOR_CAMERA_PRESETS.map((preset) => (
+                <Menu.Item key={preset.key} onClick={() => { void applyPreset('camera', preset.key, preset.label) }}>
+                  {preset.label}
+                </Menu.Item>
+              ))}
+            </Menu.Dropdown>
+          </Menu>
+          <Menu position="bottom-start" shadow="md" withinPortal disabled={!toolsReady}>
+            <Menu.Target>
+              <button
+                type="button"
+                className="tc-director-desk__preset-btn"
+                disabled={!toolsReady}
+                title={toolsReady ? '给当前场景套一条光影预设' : '导演台加载中…'}
+              >
+                <IconSun size={13} stroke={1.9} aria-hidden="true" />
+                灯光
+              </button>
+            </Menu.Target>
+            <Menu.Dropdown>
+              {DIRECTOR_LIGHTING_PRESETS.map((preset) => (
+                <Menu.Item key={preset.key} onClick={() => { void applyPreset('lighting', preset.key, preset.label) }}>
+                  {preset.label}
+                </Menu.Item>
+              ))}
+            </Menu.Dropdown>
+          </Menu>
+        </Group>
         {modelsLoading ? (
           <Text className="tc-director-desk__state-text" size="xs">
             AI 模型目录读取中…

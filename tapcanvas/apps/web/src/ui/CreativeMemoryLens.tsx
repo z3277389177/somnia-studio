@@ -1,8 +1,10 @@
 import React from 'react'
-import { Button, Loader, Text } from '@mantine/core'
-import { IconBrain, IconDatabaseOff } from '@tabler/icons-react'
+import { ActionIcon, Button, Loader, Text } from '@mantine/core'
+import { IconBrain, IconCopy, IconDatabaseOff } from '@tabler/icons-react'
 
 import type { MemoryEntryDto } from '../api/server'
+import { spaNavigate } from '../utils/spaNavigate'
+import { toast } from './toast'
 import type { MemoryLensState } from './useMemoryLens'
 
 function memoryHeadline(item: MemoryEntryDto): string {
@@ -55,6 +57,14 @@ export function CreativeMemoryLens({ state }: Readonly<{ state: MemoryLensState 
         <Text className="creative-memory-lens__notice-text" size="xs">
           这里是当前范围可提供给小 T 的候选记忆，不等于本轮已经采用；本轮实际动作以动态与交付证据为准。
         </Text>
+        <Button
+          className="creative-memory-lens__manage"
+          variant="subtle"
+          size="compact-xs"
+          onClick={() => spaNavigate('/memory')}
+        >
+          管理全部
+        </Button>
       </div>
       {state.summaryText ? (
         <Text className="creative-memory-lens__summary" size="xs">{state.summaryText}</Text>
@@ -69,7 +79,24 @@ export function CreativeMemoryLens({ state }: Readonly<{ state: MemoryLensState 
             <div className="creative-memory-lens__list">
               {group.items.map((item) => (
                 <div className="creative-memory-lens__item" key={item.id}>
-                  <Text className="creative-memory-lens__item-headline" size="sm">{memoryHeadline(item)}</Text>
+                  <div className="creative-memory-lens__item-head">
+                    <Text className="creative-memory-lens__item-headline" size="sm">{memoryHeadline(item)}</Text>
+                    <ActionIcon
+                      className="creative-memory-lens__copy"
+                      variant="subtle"
+                      color="gray"
+                      size="compact-xs"
+                      aria-label="复制这条记忆"
+                      title="复制"
+                      onClick={() => {
+                        void navigator.clipboard.writeText(memoryHeadline(item))
+                          .then(() => toast('记忆已复制', 'success'))
+                          .catch(() => toast('复制失败', 'error'))
+                      }}
+                    >
+                      <IconCopy size={12} stroke={1.9} />
+                    </ActionIcon>
+                  </div>
                   <div className="creative-memory-lens__item-meta">
                     <span className="creative-memory-lens__item-scope">{item.scopeType}</span>
                     <span className="creative-memory-lens__item-separator">·</span>

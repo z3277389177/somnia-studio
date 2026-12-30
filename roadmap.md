@@ -478,3 +478,16 @@
 - [x] 核对并同步 `spec.md` / `README.md`：浏览器扩展导入、章节画布五步闭环、瘦身治理结论、CHANGELOG 入口与公开仓库推送约定。
 - [x] 推前核查：开放 PR 为 0；`origin/main..dev` 全量 diff 无 `.env` / 密钥 / Cookie / 数据库 / 截图 / 构建产物；主仓 `git status --short` 干净；`origin/backup/muse2api-cdp` 与 `v1.0-cdp-headless` 未触碰。
 - [x] 本地打保护标签 `backup/pre-main-release-ebfa01a`（不推送）；`dev` 以 `--no-ff` 合并到 `main`，仅执行 `git push origin main`；回切 `dev` 并与 `main` 拉齐。
+
+## 音色库浏览试听/克隆选择、创作记忆页面化与 3D 导演台 web-native 深化（CESH-131）
+
+规格见 `spec.md`「音色库浏览试听/克隆选择、创作记忆页面化与 3D 导演台 web-native 深化（CESH-131）」。打包收口 P2 三项增强（CESH-114 T33 / T34 / T35），属 CESH-115 Stage 4。
+
+- [x] P2-D 音色库：`voiceCatalogModel`（性别 / 风格推导、场景去重、交集筛选、画布请求模板）+ `VoiceCatalogBrowser`（筛选芯片 / 搜索 / 共享试听 / 选用回填 / 去画布配音）+ `CustomVoiceClonePicker`（选文件 / 时长校验 / 预览 / 上传）；`attachVoiceCloneReference` 把参考音频落成音频节点并连到 `in-audio` 走声音复刻；`DoubaoVoicePicker` 增「浏览音色库」「克隆我的声音」；门户 `/voices` 页面与侧栏「创作工具」分组。
+- [x] P2-E 创作记忆：后端 `PATCH` / `DELETE /memory/entries/:id`（归属校验、空 body 400、级联清理）；门户 `/memory` 浏览 / 搜索 / 范围与类型筛选 / 编辑 / 归档恢复 / 删除 / 一键引用到新对话或画布；`CreativeMemoryLens` 增「管理全部」与单条复制。
+- [x] P2-F 导演台：镜像上游 14 运镜 + 6 光影预设（单测对着源码防漂移）；宿主 `runTool` / `applyCameraPreset` / `applyLightingPreset`（read revision → `director_apply`）；顶部「运镜」「灯光」快捷菜单；上传进度经 `onProgress` 透传 + `kind:'notice'` 推给 iframe，桥接脚本右下角状态条，`describeExportError` 翻译底层报错；`VENDORING.md` 补差异。
+- [x] 单测：`web` 新增 35 项 + 既有路由 / 侧栏 / 记忆镜头测试通过；`hono-api` memory 模块 61 项通过。
+- [x] `web` `tsc --noEmit` 0 错误、`vite build --mode production` 通过；Playwright 1440×900 门户截图 11 张（登录态与样例记忆为 route 注入，不写库）。
+- [ ] 画布内音频节点弹层与导演台顶部菜单实机截图（本地无真实登录态 / 豆包模型目录 / 项目作用域，待 Stage 5 全链路实测补拍）。
+- [x] 和平合入本地 `dev`（未 `git push`），提交 `in_review`。
+- [ ] 发布到公开仓库（待负责人授权）
