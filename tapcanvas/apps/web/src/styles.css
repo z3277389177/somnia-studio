@@ -13171,6 +13171,7 @@ body.tc-director-console-open .tc-ai-chat {
   }
 
   .app-header-actions :is(
+    .app-ai-admin-workbench-entry,
     .app-credit-recharge-entry,
     .app-chapter-canvas-entry,
     .app-tidy-button,
