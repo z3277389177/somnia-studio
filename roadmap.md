@@ -408,5 +408,5 @@
 - [x] C：`admin-web` 新增 `createMuseExtensionToken` / `getMuseExtensionDownloadUrl` / `downloadMuseExtensionZip`，`MusePoolView` 工具栏「扩展导入」弹窗（下载 ZIP + 3 行指引 / 生成连接码 + 复制 + 倒计时）。
 - [x] 文档：`docs/admin-api-contract.md` 补录 3 条接口与 4 个错误码；`spec.md` / `roadmap.md` 同步。
 - [x] 单测与构建：`hono-api` 扩展相关单测 57 项通过（ZIP 结构 + CRC、令牌签发/过期/篡改/非管理员拒绝、CORS 预检与 POST 转发、日志脱敏、扩展纯逻辑）；`pnpm --filter @tapcanvas/api build` 门禁放行（存量类型错误 131 不变）；`admin-web` `vue-tsc --noEmit` 0 错误 + `vite build` 通过；成品 ZIP 经 `unzip -t` / `ditto` / Python `zipfile` 三重校验并作为 Issue 附件交付。
-- [ ] 合入本地 `dev`
+- [x] 合入本地 `dev`（`39bddd0`，先以 `214d47e` 拉齐 dev 的 CESH-97/98/99）
 - [ ] 发布到公开仓库
