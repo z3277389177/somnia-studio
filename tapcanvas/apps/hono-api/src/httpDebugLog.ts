@@ -1,4 +1,5 @@
 import type { AppContext } from "./types";
+import { isCredentialField } from "./logRedaction";
 
 type MaybeRecord = Record<string, unknown>;
 
@@ -7,33 +8,7 @@ const DISABLE_VALUES = new Set(["0", "false", "no", "off"]);
 const DEFAULT_BODY_LIMIT_BYTES = 16_384;
 const MAX_BODY_LIMIT_BYTES = 512_000;
 
-const SENSITIVE_QUERY_KEYS = new Set([
-	"apikey",
-	"api_key",
-	"key",
-	"token",
-	"access_token",
-	"refresh_token",
-	"secret",
-	"password",
-	"client_secret",
-]);
-
 const SENSITIVE_JSON_KEYS = new Set([
-	"apikey",
-	"api_key",
-	"key",
-	"token",
-	"access_token",
-	"refresh_token",
-	"secret",
-	"password",
-	"client_secret",
-	"authorization",
-	"cookie",
-	"set-cookie",
-	"secrettoken",
-	"pairingcode",
 	"environment",
 	"sealedspec",
 	"uploadurl",
@@ -41,18 +16,6 @@ const SENSITIVE_JSON_KEYS = new Set([
 	"downloadurl",
 	"videourl",
 	"video_url",
-]);
-
-const SENSITIVE_HEADER_KEYS = new Set([
-	"cookie",
-	"set-cookie",
-	"x-api-key",
-	"x-internal-token",
-	"x-agent-token",
-	"x-auth-token",
-	"x-access-token",
-	"x-refresh-token",
-	"proxy-authorization",
 ]);
 
 function isExplicitlyDisabled(val: unknown): boolean {
@@ -115,7 +78,7 @@ function safeUrlForLog(c: AppContext | null, input: string): string {
 	try {
 		const parsed = new URL(input);
 		for (const [k] of parsed.searchParams) {
-			if (SENSITIVE_QUERY_KEYS.has(k.toLowerCase())) {
+			if (isCredentialField(k)) {
 				parsed.searchParams.set(k, "***");
 			}
 		}
@@ -135,7 +98,7 @@ function safeJsonForLog(c: AppContext | null, value: unknown): unknown {
 		if (Array.isArray(v)) return v.map(walk);
 		const out: Record<string, any> = {};
 		for (const [key, val] of Object.entries(v)) {
-			if (SENSITIVE_JSON_KEYS.has(key.toLowerCase())) {
+			if (isCredentialField(key) || SENSITIVE_JSON_KEYS.has(key.toLowerCase())) {
 				out[key] = "***";
 				continue;
 			}
@@ -158,7 +121,7 @@ export function safeHeadersForLog(c: AppContext | null, headers: Headers): Recor
 			out[k] = redactAuthorization(v);
 			continue;
 		}
-		if (SENSITIVE_HEADER_KEYS.has(lower)) {
+		if (isCredentialField(lower)) {
 			out[k] = "***";
 			continue;
 		}

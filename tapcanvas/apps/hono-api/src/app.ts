@@ -107,9 +107,11 @@ export async function createTapCanvasApp(): Promise<OpenAPIHono<AppEnv>> {
 
 	// Global HTTP debug logger (local-only; enable via DEBUG_HTTP_LOG=1)
 	app.use("*", (c, next) => {
-		// 号池导入和更新可能携带 Cookie 与代理密码，跳过完整 HTTP 日志。
-		const path = c.req.path;
-		const sensitive = path === MUSE_POOL_PROXY_PATH || path.startsWith(`${MUSE_POOL_PROXY_PATH}/`) || /^\/(admin\/settings|auth|billing|payments)(\/|$)/.test(path);
+		// 仅用于日志判断。反代误留 /api 前缀的请求即使返回 404，也可能携带凭据。
+		const path = c.req.path.replace(/^\/api\//, "/");
+		const sensitive = path === MUSE_POOL_PROXY_PATH ||
+			path.startsWith(`${MUSE_POOL_PROXY_PATH}/`) ||
+			/^\/(admin\/settings|auth|billing|payments)(\/|$)/.test(path);
 		return sensitive ? next() : httpDebugLoggerMiddleware(c, next);
 	});
 
