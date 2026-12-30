@@ -128,6 +128,13 @@ async function waitWorkbench(page) {
   await page.waitForTimeout(1200);
 }
 
+// 首进画布的 spotlight 引导（CESH-122）会盖在截图上，跳过再拍。
+async function skipFeatureTour(page) {
+  const skip = page.locator(".feature-tour .feature-tour-skip");
+  await skip.waitFor({ timeout: 6000 }).catch(() => {});
+  if (await skip.count()) await skip.click();
+}
+
 async function logWorkbenchFacts(page) {
   const facts = await page.evaluate(() => ({
     status: Array.from(document.querySelectorAll(".somnia-status__item")).map((node) => node.textContent?.trim()),
@@ -226,6 +233,7 @@ async function main() {
     await page.getByRole("button", { name: "打开画布" }).click();
     await page.waitForURL(/\/studio\?projectId=/, { timeout: 30_000 });
     await page.locator('[role="dialog"][aria-label="一键成片工作台"]').waitFor({ timeout: 60_000 }).catch(() => console.log("[warn] film hub dialog not visible"));
+    await skipFeatureTour(page);
     await page.waitForTimeout(2500);
     console.log(`[e2e] script → ${page.url()} | film hub: ${await page.locator('[role="dialog"][aria-label="一键成片工作台"]').count()}`);
     await shot(page, "11-canvas-film-dock-from-home");
@@ -241,6 +249,7 @@ async function main() {
     await second.page.getByRole("button", { name: "去上传小说" }).click();
     await second.page.waitForURL(/\/studio\?projectId=/, { timeout: 30_000 });
     await second.page.locator(".asset-manager-drawer").waitFor({ timeout: 60_000 }).catch(() => console.log("[warn] asset drawer not visible"));
+    await skipFeatureTour(second.page);
     await second.page.waitForTimeout(2500);
     console.log(`[e2e] novel → ${second.page.url()} | asset drawer: ${await second.page.locator(".asset-manager-drawer").count()} | catalog tab active: ${await second.page.locator(".asset-manager-drawer__tab.is-active").textContent().catch(() => "n/a")}`);
     await shot(second.page, "12-canvas-asset-catalog-from-home");
