@@ -1,9 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import type { ModelOption } from '../config/models'
 import {
+  HOME_FILM_SOURCES,
+  HOME_FILM_WORKFLOW_SKILL,
+  HOME_LITERATURE_SEED_PROMPT,
+  HOME_QUICK_CHIPS,
+  HOME_SHOWCASE_LIMIT,
   buildCanvasPromptWithReferences,
   buildHomeGenerationTaskPayload,
+  buildHomeOneLineFilmCommand,
+  buildHomeShowcaseCards,
   extractUploadedAssetUrl,
+  formatShowcaseDuration,
   isHttpAssetUrl,
   resolveHomeVideoDurations,
   sanitizeReferenceImageUrls,
@@ -139,5 +147,68 @@ describe('homeComposerModel', () => {
     expect(buildCanvasPromptWithReferences('分镜脚本', ['https://cdn.example.com/ref.png'])).toBe(
       '分镜脚本\n\n参考图：\nhttps://cdn.example.com/ref.png',
     )
+  })
+})
+
+describe('home workbench model', () => {
+  const slot = {
+    version: 1,
+    startAt: '2026-12-01T00:00:00.000Z',
+    endAt: '2027-01-01T00:00:00.000Z',
+    weights: {},
+    assets: [
+      { id: 'a1', name: 'asset-one', url: 'https://cdn.example.com/a1.mp4', posterUrl: 'https://cdn.example.com/a1.jpg', caption: '银环海岸预告' },
+      { id: 'a2', name: 'asset-two', url: 'https://cdn.example.com/a2.mp4', posterUrl: null, caption: null },
+    ],
+    projects: [{ id: 'p1', name: '国风漫剧模板', description: null, coverUrl: 'https://cdn.example.com/p1.jpg' }],
+  }
+  const published = [{
+    id: 'v1', name: 'published-video', type: 'video' as const, url: 'https://cdn.example.com/v1.mp4',
+    thumbnailUrl: 'https://cdn.example.com/v1.jpg', duration: 83, createdAt: '2026-12-30T00:00:00.000Z',
+  }]
+  const slides = [
+    { imageUrl: 'https://cdn.example.com/s0.jpg', title: '轮播一', linkUrl: '/neo-tv' },
+    { imageUrl: '', title: '无封面轮播', linkUrl: null },
+  ]
+
+  it('builds one-line film commands with the idea and aspect ratio as entry facts', () => {
+    const command = buildHomeOneLineFilmCommand('  雨夜古巷，提灯女子推开木门  ', '9:16')
+
+    expect(command).toContain('一句话成片')
+    expect(command).toContain('"aspectRatio":"9:16"')
+    expect(command).toContain('"text":"雨夜古巷，提灯女子推开木门"')
+    expect(HOME_FILM_WORKFLOW_SKILL).toBe('tapcanvas-video-workflow')
+  })
+
+  it('exposes four film sources matching the canvas film hub tabs', () => {
+    expect(HOME_FILM_SOURCES.map((item) => item.label)).toEqual(['一句话', '小说按章', '画布剧本', '当前章节'])
+    expect(HOME_LITERATURE_SEED_PROMPT).toContain('影游互动')
+    expect(HOME_QUICK_CHIPS.find((chip) => chip.id === 'interactive-literature')).toMatchObject({ mode: 'canvas', prompt: HOME_LITERATURE_SEED_PROMPT })
+  })
+
+  it('formats showcase durations as m:ss', () => {
+    expect(formatShowcaseDuration(83)).toBe('1:23')
+    expect(formatShowcaseDuration(6)).toBe('0:06')
+    expect(formatShowcaseDuration(0)).toBe('0:00')
+  })
+
+  it('merges showcase slot, published videos and carousel slides in priority order and skips coverless entries', () => {
+    const cards = buildHomeShowcaseCards({ slot, published, slides })
+
+    expect(cards.map((card) => card.id)).toEqual(['showcase-asset:a1', 'showcase-project:p1', 'published:v1', 'slide:0'])
+    expect(cards[0]).toMatchObject({ title: '银环海岸预告', coverUrl: 'https://cdn.example.com/a1.jpg', tag: '视频', href: '/neo-tv?watch=a1' })
+    expect(cards[1]).toMatchObject({ title: '国风漫剧模板', tag: '画布模板', href: '/canvas' })
+    expect(cards[2]).toMatchObject({ tag: '视频', durationSeconds: 83, href: '/neo-tv?watch=v1' })
+    expect(cards[3]).toMatchObject({ tag: '精选', href: '/neo-tv' })
+  })
+
+  it('caps the band at the showcase limit and returns nothing without data', () => {
+    const many = Array.from({ length: 12 }, (_, index) => ({
+      id: `s${index}`, name: `slide-${index}`, type: 'video' as const, url: 'u', createdAt: 'now',
+      thumbnailUrl: `https://cdn.example.com/s${index}.jpg`,
+    }))
+
+    expect(buildHomeShowcaseCards({ slot: null, published: many, slides: [] })).toHaveLength(HOME_SHOWCASE_LIMIT)
+    expect(buildHomeShowcaseCards({ slot: null, published: [], slides: [] })).toEqual([])
   })
 })

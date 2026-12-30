@@ -709,8 +709,8 @@
 .somnia-entry-card {
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 15px 16px;
+  gap: 12px;
+  padding: 10px 12px 10px 10px;
   border: var(--tc-border-card);
   border-radius: 15px;
   background: var(--tc-color-surface);
@@ -730,6 +730,28 @@
 .somnia-entry-card:disabled {
   opacity: 0.65;
   cursor: wait;
+}
+
+.somnia-entry-card__cover {
+  flex: 0 0 88px;
+  width: 88px;
+  aspect-ratio: 16 / 9;
+  border-radius: 9px;
+  overflow: hidden;
+  background: var(--tc-color-surface-raised);
+}
+
+.somnia-entry-card__cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  filter: saturate(0.9);
+  transition: transform var(--tc-motion-base) var(--tc-ease-standard);
+}
+
+.somnia-entry-card:hover .somnia-entry-card__cover img {
+  transform: scale(1.06);
 }
 
 .somnia-entry-card__badge {
@@ -1654,3 +1676,537 @@
 
 .tc-portal-shell .neo-home { background: transparent; }
 .somnia-home-title em { color: #ffffff; font-style: normal; }
+
+/* ===== 登录态工作台：空态下方出现状态总览 + 最近画布 + 精选横滑 ===== */
+.neo-home.is-workbench .somnia-flow {
+  flex: 0 0 auto;
+}
+
+.neo-home.is-workbench .somnia-hero {
+  padding: 18px 28px 18px;
+}
+
+/* 下半屏交给内容带，氛围图只保留输入框两侧的一对 */
+.neo-home.is-workbench .somnia-ambient-card--left-bottom,
+.neo-home.is-workbench .somnia-ambient-card--right-bottom {
+  display: none;
+}
+
+.neo-home.is-workbench .somnia-tail {
+  padding-bottom: 36px;
+}
+
+/* 登录态多一张「一键成片」入口卡，三列排布 */
+.neo-home.is-workbench .somnia-entry-cards {
+  max-width: 960px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.somnia-status {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 28px 0;
+}
+
+.somnia-status__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 14px;
+  border: var(--tc-border-card);
+  border-radius: 12px;
+  background: var(--tc-color-surface);
+  box-shadow: var(--tc-highlight-top);
+  color: var(--somnia-ink-muted);
+}
+
+.somnia-status__icon {
+  color: rgba(168, 174, 184, 0.8);
+}
+
+.somnia-status__label {
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.somnia-status__value {
+  min-width: 1.2em;
+  color: var(--somnia-ink);
+  font-family: var(--tc-font-mono);
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.somnia-status__item.is-pending .somnia-status__value,
+.somnia-status__item.is-pending .somnia-status__icon {
+  color: var(--somnia-gold);
+}
+
+.somnia-status__pulse {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--somnia-ink);
+  animation: somnia-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes somnia-pulse {
+  0%, 100% { opacity: 0.3; }
+  50% { opacity: 1; }
+}
+
+@media (min-width: 961px) {
+  .tc-portal-shell--authed .somnia-status {
+    padding-right: 244px;
+  }
+}
+
+/* 内容带通用：标题行 + 分段 tab + 搜索 + 查看全部 */
+.somnia-band {
+  width: 100%;
+  margin-top: 22px;
+}
+
+.somnia-band__head {
+  min-height: 30px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+  margin-bottom: 10px;
+}
+
+.somnia-band__title {
+  margin: 0;
+  color: var(--somnia-ink);
+  font-size: 14px;
+  font-weight: 640;
+  letter-spacing: -0.01em;
+}
+
+.somnia-band__tabs {
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.somnia-band__tab {
+  height: 24px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--somnia-ink-muted);
+  font-size: 12px;
+  font-weight: 540;
+  cursor: pointer;
+  transition: background 150ms ease, color 150ms ease;
+}
+
+.somnia-band__tab:hover {
+  color: var(--somnia-ink);
+}
+
+.somnia-band__tab.is-active {
+  background: rgba(255, 255, 255, 0.11);
+  color: #ffffff;
+  font-weight: 620;
+}
+
+.somnia-band__search {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--somnia-ink-muted);
+  transition: border-color 150ms ease;
+}
+
+.somnia-band__search:focus-within {
+  border-color: rgba(244, 245, 247, 0.28);
+}
+
+.somnia-band__search input {
+  width: 140px;
+  border: 0;
+  background: transparent;
+  color: var(--somnia-ink);
+  font: inherit;
+  font-size: 12.5px;
+  outline: none;
+}
+
+.somnia-band__search input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+}
+
+.somnia-band__link {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--somnia-ink-muted);
+  font-size: 12.5px;
+  font-weight: 540;
+  cursor: pointer;
+  transition: background 150ms ease, color 150ms ease;
+}
+
+.somnia-band__link:hover {
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--somnia-ink);
+}
+
+.somnia-band__link-arrow {
+  font-size: 15px;
+  line-height: 1;
+}
+
+.somnia-band__note,
+.somnia-band__error {
+  margin: 0 0 10px;
+  color: var(--somnia-ink-muted);
+  font-size: 12.5px;
+}
+
+/* 最近画布：复用画布中心卡片网格，固定 4 列、16:9 封面，不显示管理菜单 */
+.somnia-home-band .canvas-hub-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.somnia-home-band .canvas-hub-card__media {
+  aspect-ratio: 16 / 9;
+}
+
+.somnia-home-band .canvas-hub-card--skeleton:nth-child(n+6) {
+  display: none;
+}
+
+.somnia-home-band .project-card-actions {
+  display: none;
+}
+
+/* 满 4 个画布时，新建卡落到第二行成为一条通栏虚线动作条 */
+.somnia-home-band .canvas-hub-grid:has(> :nth-child(5)) > .canvas-hub-card--create {
+  order: 10;
+  grid-column: 1 / -1;
+  flex-direction: row;
+  min-height: 54px;
+}
+
+/* 精选与模板横滑 */
+.somnia-showcase__rail {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(220px, 236px);
+  gap: 12px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  padding-bottom: 8px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+}
+
+.somnia-showcase__card {
+  scroll-snap-align: start;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.somnia-showcase__card.is-skeleton {
+  aspect-ratio: 16 / 9;
+  border-radius: 12px;
+  cursor: default;
+}
+
+.somnia-showcase__cover {
+  position: relative;
+  display: block;
+  aspect-ratio: 16 / 9;
+  border: var(--tc-border-card);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--tc-color-surface);
+  box-shadow: var(--tc-highlight-top);
+}
+
+.somnia-showcase__cover::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(10, 10, 11, 0) 45%, rgba(10, 10, 11, 0.72) 100%);
+  pointer-events: none;
+}
+
+.somnia-showcase__img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  filter: saturate(0.92);
+  transition: transform var(--tc-motion-slow) var(--tc-ease-standard), filter var(--tc-motion-base) ease;
+}
+
+.somnia-showcase__card:hover .somnia-showcase__img {
+  transform: scale(1.04);
+  filter: saturate(1);
+}
+
+.somnia-showcase__tags {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  z-index: 1;
+  display: inline-flex;
+  gap: 6px;
+}
+
+.somnia-showcase__tag {
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: rgba(10, 10, 11, 0.72);
+  color: rgba(244, 245, 247, 0.9);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.somnia-showcase__tag--mono {
+  font-family: var(--tc-font-mono);
+  letter-spacing: 0;
+}
+
+.somnia-showcase__title {
+  overflow: hidden;
+  padding: 0 2px;
+  color: rgba(244, 245, 247, 0.86);
+  font-size: 12.5px;
+  font-weight: 540;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 一键成片来源选择弹层（Mantine Modal 在 body 下，这里补齐首页用到的变量） */
+.somnia-film-modal {
+  --somnia-ink: var(--tc-color-text-primary);
+  --somnia-ink-muted: var(--tc-color-text-secondary);
+  --somnia-gold: var(--tc-color-gold);
+}
+
+.somnia-film {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.somnia-film__sources {
+  align-self: flex-start;
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.somnia-film__source {
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--somnia-ink-muted);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 540;
+  cursor: pointer;
+  transition: background 150ms ease, color 150ms ease;
+}
+
+.somnia-film__source:hover {
+  color: var(--somnia-ink);
+}
+
+.somnia-film__source.is-active {
+  background: rgba(255, 255, 255, 0.11);
+  color: #ffffff;
+  font-weight: 620;
+}
+
+.somnia-film__idea {
+  width: 100%;
+  min-height: 84px;
+  padding: 12px 14px;
+  resize: vertical;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  background: var(--tc-color-input);
+  color: var(--tc-color-text-primary);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.6;
+  outline: none;
+  transition: border-color 150ms ease;
+}
+
+.somnia-film__idea:focus {
+  border-color: rgba(244, 245, 247, 0.3);
+}
+
+.somnia-film__field {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.somnia-film__field-label {
+  flex: 0 0 56px;
+  color: var(--somnia-ink-muted);
+  font-size: 12.5px;
+}
+
+.somnia-select-pill--wide {
+  flex: 1 1 auto;
+}
+
+.somnia-select-pill--wide .somnia-select-pill__native {
+  width: 100%;
+  max-width: none;
+}
+
+.somnia-film__hint {
+  color: var(--somnia-ink-muted);
+  font-size: 12px;
+}
+
+.somnia-film__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.somnia-film__cancel {
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--somnia-ink-muted);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background 150ms ease, color 150ms ease;
+}
+
+.somnia-film__cancel:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--somnia-ink);
+}
+
+.somnia-film__submit {
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--tc-cta-fill);
+  color: var(--tc-color-on-cta);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 640;
+  cursor: pointer;
+  transition: background var(--tc-motion-fast) ease;
+}
+
+.somnia-film__submit:hover:not(:disabled) {
+  background: var(--tc-color-cta-hover);
+}
+
+.somnia-film__submit:disabled {
+  background: rgba(244, 245, 247, 0.12);
+  color: rgba(244, 245, 247, 0.35);
+  cursor: not-allowed;
+}
+
+.somnia-band__tab:focus-visible,
+.somnia-band__link:focus-visible,
+.somnia-showcase__card:focus-visible,
+.somnia-film__source:focus-visible,
+.somnia-film__cancel:focus-visible,
+.somnia-film__submit:focus-visible {
+  outline: 2px solid rgba(244, 245, 247, 0.65);
+  outline-offset: 2px;
+}
+
+@media (max-width: 960px) {
+  .somnia-home-band .canvas-hub-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 680px) {
+  .somnia-status {
+    padding: 10px 16px 0;
+    gap: 8px;
+  }
+
+  .somnia-status__item {
+    flex: 1 1 0;
+    justify-content: space-between;
+    padding: 0 12px;
+  }
+
+  .neo-home.is-workbench .somnia-hero {
+    padding: 14px 16px 14px;
+  }
+
+  .somnia-band__search {
+    flex: 1 1 100%;
+  }
+
+  .somnia-band__search input {
+    flex: 1 1 auto;
+    width: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .somnia-entry-card__cover img,
+  .somnia-showcase__img,
+  .somnia-status__pulse {
+    animation: none;
+    transition: none;
+  }
+}

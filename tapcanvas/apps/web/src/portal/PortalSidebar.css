@@ -481,6 +481,150 @@
   }
 }
 
+/* 底部本地「启航进度」：可折叠，关闭后不再出现 */
+.somnia-onboarding {
+  flex: 0 0 auto;
+  margin: 0 10px 10px;
+  border: var(--tc-border-card);
+  border-radius: 11px;
+  background: var(--tc-color-surface);
+  box-shadow: var(--tc-highlight-top);
+  overflow: hidden;
+}
+
+.somnia-onboarding__head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 6px 4px 4px;
+}
+
+.somnia-onboarding__toggle {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--somnia-rail-text);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+}
+
+.somnia-onboarding__toggle:hover {
+  background: var(--somnia-rail-surface-active);
+}
+
+.somnia-onboarding__count {
+  margin-left: auto;
+  color: var(--somnia-rail-gold);
+  font-family: var(--tc-font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.somnia-onboarding__chevron {
+  flex: 0 0 auto;
+  color: var(--somnia-rail-muted);
+  transition: transform var(--tc-motion-fast) ease;
+}
+
+.somnia-onboarding.is-collapsed .somnia-onboarding__chevron {
+  transform: rotate(-90deg);
+}
+
+.somnia-onboarding__close {
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--somnia-rail-muted);
+  opacity: 0.6;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease, opacity 140ms ease;
+}
+
+.somnia-onboarding__close:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--somnia-rail-text);
+  opacity: 1;
+}
+
+.somnia-onboarding__bar {
+  height: 2px;
+  margin: 0 10px;
+  border-radius: 1px;
+  background: rgba(255, 255, 255, 0.07);
+  overflow: hidden;
+}
+
+.somnia-onboarding__bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 1px;
+  background: var(--tc-cta-fill);
+  transition: width var(--tc-motion-base) var(--tc-ease-standard);
+}
+
+.somnia-onboarding__steps {
+  margin: 6px;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px 6px;
+}
+
+.somnia-onboarding__step {
+  height: 28px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px;
+  border-radius: 7px;
+  color: var(--somnia-rail-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.somnia-onboarding__step.is-done {
+  color: rgba(244, 245, 247, 0.86);
+}
+
+.somnia-onboarding__tick {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(212, 215, 220, 0.3);
+  border-radius: 4px;
+  color: var(--tc-color-on-cta);
+}
+
+.somnia-onboarding__step.is-done .somnia-onboarding__tick {
+  border-color: var(--tc-cta-fill);
+  background: var(--tc-cta-fill);
+}
+
+.somnia-onboarding__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* 底部停靠区：领积分 + 更新日志 */
 .somnia-sidebar__footer {
   flex: 0 0 auto;
@@ -714,6 +858,8 @@
 .somnia-sidebar__session-tool:focus-visible,
 .somnia-sidebar__session-choice:focus-visible,
 .somnia-sidebar__reward-card:focus-visible,
+.somnia-onboarding__toggle:focus-visible,
+.somnia-onboarding__close:focus-visible,
 .somnia-shell-floating-login:focus-visible,
 .somnia-shell-floating-register:focus-visible {
   outline: 2px solid rgba(244, 245, 247, 0.65);
@@ -725,7 +871,10 @@
   .somnia-sidebar__cta,
   .somnia-sidebar__item,
   .somnia-sidebar__session,
-  .somnia-sidebar-backdrop {
+  .somnia-sidebar-backdrop,
+  .somnia-onboarding__chevron,
+  .somnia-onboarding__bar-fill,
+  .somnia-onboarding__close {
     transition: none;
   }
 }
