@@ -1,27 +1,11 @@
 import type { AppContext } from "./types";
+import { isCredentialField } from "./logRedaction";
 
 type TraceEvent = {
 	atMs: number;
 	stage: string;
 	meta?: unknown;
 };
-
-const SENSITIVE_KEYS = new Set([
-	"apikey",
-	"api_key",
-	"key",
-	"token",
-	"access_token",
-	"refresh_token",
-	"secret",
-	"password",
-	"client_secret",
-	"authorization",
-	"cookie",
-	"set-cookie",
-	"x-api-key",
-	"secretToken",
-]);
 
 const MAX_TRACE_EVENTS = 120;
 const MAX_DEPTH = 6;
@@ -90,8 +74,7 @@ function sanitizeForTrace(value: unknown): unknown {
 		let kept = 0;
 		for (const [key, val] of entries) {
 			if (kept >= MAX_KEYS) break;
-			const lower = key.toLowerCase();
-			out[key] = SENSITIVE_KEYS.has(lower) ? "***" : walk(val, depth + 1);
+			out[key] = isCredentialField(key) ? "***" : walk(val, depth + 1);
 			kept += 1;
 		}
 		if (entries.length > kept) out.__omittedKeys = entries.length - kept;

@@ -21,7 +21,9 @@
 
 ## Muse 号池
 
-管理端基址在浏览器侧为 `/api/admin/muse-pool`，由反代去掉 `/api` 后转给 Hono 的 `/admin/muse-pool`。Hono 根据 `MUSE2API_BASE_URL` 选取服务端节点，默认 `http://127.0.0.1:18610`。在后端 `.env` 将 `MUSE2API_API_KEY` 设为节点的 `MUSE2API_KEY`，代理以 `X-API-Key` 发送该值。当前使用一个服务端配置节点。响应可通过 `Cache-Control: no-store` 识别为不可缓存。导号、代理配置与 Cookie 更新请求的完整报文跳过 HTTP 调试日志。
+管理端基址在浏览器侧为 `/api/admin/muse-pool`，由反代去掉 `/api` 后转给 Hono 的 `/admin/muse-pool`。Hono 根据 `MUSE2API_BASE_URL` 选取服务端节点，默认 `http://127.0.0.1:18610`。生产环境须单独配置 `MUSE2API_ADMIN_KEY`，仅由后端通过 `X-API-Key` 发送给管理接口。生成接口使用独立的 `MUSE2API_API_KEY`。旧部署未配置管理 Key 时会回退到生成 Key 并告警。号池响应带 `Cache-Control: no-store`。
+
+即使开启 `DEBUG_HTTP_LOG_UNSAFE`，Hono 也会跳过号池管理路径及其子路径的完整 HTTP 调试日志。反代误留 `/api` 前缀时，未匹配路由的请求仍返回 404，调试日志同样跳过该请求。请求追踪保留请求 ID、路径、状态码和耗时，结构化事件中的 Cookie、令牌和连接码字段显示为 `***`。
 
 | 方法与相对路径 | 请求 | 成功响应 |
 | --- | --- | --- |
