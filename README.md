@@ -12,6 +12,8 @@ AI 无限画布、对话、生图与生视频创作中转平台。本仓库为�
 | `admin-web/` | 独立管理端（Vue 3 + TS + Element Plus） |
 | `muse2api/` | HadesDev99/muse2api 纯协议版号池反代（Python FastAPI + Rust Noise worker，热路径零 Chromium），提供 OpenAI 兼容接口；管理面由管理端经 header 管理 Key 转发 |
 | `docs/` | 项目级文档（上手手册、Docker 部署说明、管理端 API 契约、工作区信息架构规格；历史快照与验收记录归档见 `docs/history/`） |
+| `CHANGELOG.md` | 更新日志：公开仓库 `main` 各发布批次的内容，按时间倒序 |
+| `spec.md` / `roadmap.md` | 规格说明（功能现状清单、边界与验收标准）与路线图（分阶段进度勾选） |
 | `start.sh` / `status.sh` / `stop.sh` | 本地一键启动、状态查看、停止 |
 
 ## Docker 部署（统一栈）
@@ -61,9 +63,13 @@ Agents Bridge 自身的兜底模型网关由 `AGENTS_API_BASE_URL` / `AGENTS_API
 
 管理端「服务接入 / Key 管理」可查看 Key 掩码与接入地址；轮换 Key 在部署形态下返回 409 并给出重建步骤。
 
+### 浏览器扩展一键导入 Muse Cookie（CESH-110）
+
+管理端「Muse 号池」工具栏的「扩展导入」弹窗可下载内置的 Chrome MV3 扩展（`hono-api/assets/muse-cookie-extension/`，经 `GET /admin/muse-pool/extension.zip` 实时打包）。在已登录 `muse.ai` 的浏览器里，「一键复制 Cookie」读取当前窗口含 HttpOnly 的 `hatch_sess` / `hatch_vml`，可离线贴进「导入账号」弹窗；「一键导入到 Somnia 管理端」粘贴管理端生成的 15 分钟一键连接码（`somnia-ext:` 前缀）即可直接入库。扩展只持短时单用途令牌，`MUSE2API_ADMIN_KEY` 不出 hono-api。接口契约见 [管理端 API 契约](docs/admin-api-contract.md)「Muse 号池」。
+
 ### 号池对话不可用时
 
-首页对话提示「创作引擎暂时无法回复」，或画布对话提示「找不到聊天输入框」时，先用号池里的账号打开 `https://muse.ai/thread/new`：如果页面显示「Muse已解除关联」，说明上游解除了该账号的 Muse 关联，与代理、Cookie 有效期和本机服务无关。点页面上的「提交工单」申请重新关联，或导入新的可用账号，再到管理端「号池与告警」对该账号点「测试」确认。号池返回的原始原因可在 `logs/tapcanvas-api.log` 的 `[home-direct-chat] upstream failed` 行里查看。
+首页对话提示「创作引擎暂时无法回复」，或画布对话提示「找不到聊天输入框」时，先用号池里的账号打开 `https://muse.ai/thread/new`：如果页面显示「Muse已解除关联」，说明上游解除了该账号的 Muse 关联，与代理、Cookie 有效期和本机服务无关。点页面上的「提交工单」申请重新关联，或用「扩展导入」一键导入新的可用账号，再到管理端「号池与告警」对该账号点「测试」确认。号池返回的原始原因可在 `logs/tapcanvas-api.log` 的 `[home-direct-chat] upstream failed` 行里查看。
 
 ### 用户端界面
 
@@ -128,7 +134,8 @@ Hono 默认关闭自助注册。在管理端「系统设置与渠道配置 → G
 - 后端不再有 `/codex/*`、`/models/*`、`/model-catalog/*`、`/lark/*`、`/dreamina/*`、`/admin/knowledge*`、`/admin/prompt-library/*`、`/commerce/detail-page-*`、`/assets/external/character-library/*`、`/public/video/understand`、`/public/audio/music` 与 `/ws/asr/realtime`，带着登录态访问返回 404。小说书籍链路的 22 条死接口一并下线，上传、解析、分镜与角色卡不受影响。
 - 环境变量模板不再包含 `CODEX_*`、`PIXELVAULT_*`、`YUNWU_GENERATE_CONTENT_*`；`.env` 里残留这些值不影响启动，可以清掉。
 - 用户端不再有 Codex 节点与 `/preview/:id`、项目面板的即梦绑定、对话与作品广场的麦克风输入、「模型设置」里的 vendorCandidates 勾选；管理端 `/content` 只剩「项目与模板」「技能与节点预设」，`/models` 只剩号池模型与积分定价。
-- 仍在保留的部分：豆包语音合成与配音链路、`seedance-*` 技能包、已下线模块的数据表（观察一版后再删），以及技能案例的 38 段演示视频（仍指向远程文件服务器）。
+- 2026-12-30 批次追加下线（CESH-91 / 92 / 97 / 98 / 99 / 100，详见 [更新日志](CHANGELOG.md)）：用户端的 `/work/*` 路由与 Tapshow 面板、`src/promo/` 邀请弹窗、`IONode` 节点、Agent 诊断面板死代码与 AI 执行台，性能面板改为仅开发环境懒加载；后端的 `media-worker` 整条链路（改走本地 ffmpeg）与 `hono-api/scripts/` 一次性脚本；管理端的邮件群发入口与 Phase A 孤儿页（`/dashboard` 跳转已改为 `/overview`）。全仓不再引用 `file.beqlee.icu` 演示视频与上游对象存储硬编码，未用依赖 `mp4-muxer` 已移除。
+- 仍在保留的部分：豆包语音合成与配音链路、`seedance-*` 技能包（16 个已于 CESH-96 实测适配为可用）与已下线模块的数据表（观察一版后再删）；技能案例的 38 段上游演示视频外链已随 CESH-97 移除。
 
 逐项清单与前后对比见 [规格说明](spec.md)「废弃业务模块与死接口摘除、品牌收口（CESH-31）」，当时的回退命令与合入记录见 [验收记录归档](docs/history/acceptance-logs.md)。清理前的备份标签 `backup/pre-phase2-cleanup-400abb2` 属于 CESH-64 重置前的历史线（现保留于 `dev-legacy-backup`），在当前 `dev` 上不可直接回退。
 
@@ -147,11 +154,12 @@ Hono 默认关闭自助注册。在管理端「系统设置与渠道配置 → G
 ## 安全约定
 
 - 严禁提交或泄露任何 `.env`、密钥、Cookie 或数据库文件（已在 `.gitignore` 中忽略）。
-- 公开仓库 [z3277389177/somnia-studio](https://github.com/z3277389177/somnia-studio) 只接收经安全复检的干净提交，不推送本地 `dev` 的开发历史。
+- 公开仓库 [z3277389177/somnia-studio](https://github.com/z3277389177/somnia-studio) 的 `main` 只接收经安全复检的 `dev` 合并：推送前确认 GitHub 无开放 PR、`origin/main..dev` 全量 diff 不含 `.env` / 密钥 / Cookie / 数据库 / 截图 / 构建产物、主仓 `git status --short` 干净，并在本地打 `backup/pre-main-release-<shortsha>` 保护标签（不推送）。只推 `main`，不推 `dev`、`agent/*` 分支与本地备份标签；`origin/backup/muse2api-cdp` 与 `v1.0-cdp-headless` 为 CDP 无头备用存档，严禁覆写。各批次内容见 [更新日志](CHANGELOG.md)。
 - 首次启动的管理员账号、`JWT_SECRET`、`SETTINGS_ENCRYPTION_KEY` 等默认值必须在使用前替换，背景见 [安全审计与清理报告（历史快照）](docs/history/security-and-cleanup-report.md)。
 
 ## 文档
 
+- [更新日志（CHANGELOG）](CHANGELOG.md)（公开仓库 `main` 各发布批次的内容，按时间倒序；2026-12-30 大版本收口发布见首条）
 - [上手手册（QUICKSTART）](docs/QUICKSTART.md)（环境准备、端口、默认管理员、后台填 Key、建库迁移启动与常见报错）
 - [Docker 部署说明](docs/docker-deploy.md)（统一栈服务清单、环境变量、健康检查、数据卷、与宿主机路线对照）
 - [管理端 API 契约](docs/admin-api-contract.md)（鉴权约定、号池、用户与积分、商品与团队、统计、商业化 Phase A/B 全部路由）
@@ -189,3 +197,7 @@ Hono 默认关闭自助注册。在管理端「系统设置与渠道配置 → G
 ## 章节画布一键成片与画布 AI 对话修复（CESH-78）
 
 修复章节画布触发「一键成片 → 生成本章视频节点」时的 `agents_execution_tool_policy_unknown_tool`：受限工具策略改为按章节绑定书籍与否选择 `tapcanvas_book_chapter_get` / `tapcanvas_project_chapter_get`，并补齐 `project_chapter_get` 请求信封回退、Muse 实时目录图片规格归一化与尺寸投影、工作流运行时本地 `ExecutionDO` 固定及节点本机检索工具白名单。画布自由对话、受限章节一键成片与 15 秒开头片段视频节点创建均完成真实浏览器验收，详见 [规格说明](spec.md)「章节画布一键成片受限工具策略失配与画布验收（CESH-78）」。
+
+## 章节画布五步流水线闭环（CESH-103）
+
+章节画布「正文 → 参考图 → 分镜 → 片段 → 最终成片」五步已实测闭环：同一张卡的素材可独立重生成，原图与重试版本按任务终态对账，回执缺失时服务端核对节点、所有者与父任务终态后确定新版本身份，不重复派发；预排视频按已保存节点校验模型能力，并沿同一素材的最新成功图提交，对账期间暂停通用轮询避免二次保存；最终成片经画布同源代理合成 Muse 片段，30 MiB 内由 `/assets/upload` 落本地磁盘并经 `/assets/local/*` 持久播放（更大的文件仍需对象存储直传）。并行实例的章节 / 分镜初始化改用 PostgreSQL 事务锁。详见 [规格说明](spec.md)「章节流水线的素材重试、回执同步与视频预排（CESH-103）」。

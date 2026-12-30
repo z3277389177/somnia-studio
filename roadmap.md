@@ -110,7 +110,7 @@
   - [x] 2.9 小说书籍链路 22 条死接口（`4445a6f`，孤立文件收尾 `0c58ecb`）
   - [x] 2.10 第三方图床与外部角色库代理（`6480539`）；个人写作技能包 `khazix-writer`（`e7add19`）
   - [x] 2.11 小 T 头像与案例封面本地化，安全项 S-15（`9997bf5`）；品牌收口（`446dec0`，内置问候工作流新版本 `4c30a4c`）
-  - [ ] 阶段二遗留：豆包语音合成与配音链路的替代方案（`audio-speech.ts`、`seed-audio-voices.ts`）；`gpt-image-2-gen` 技能包的去留（`seedance-*` 16 个技能包已由 CESH-96 实测适配保留）；38 段技能案例演示视频仍指向上游文件服务器；用户端写死的历史模型键；已下线模块独占的 14 个 Prisma model 待观察一版后发删表迁移；`hono-api/README.md` 正文仍为上游 AI 架构长文
+  - [ ] 阶段二遗留：豆包语音合成与配音链路的替代方案（`audio-speech.ts`、`seed-audio-voices.ts`）；`gpt-image-2-gen` 技能包的去留（`seedance-*` 16 个技能包已由 CESH-96 实测适配保留）；用户端写死的历史模型键（邀请海报已随 CESH-97 删除 `src/promo/` 一并移除；38 段技能案例演示视频外链已随 CESH-97 移除）；已下线模块独占的 14 个 Prisma model 待观察一版后发删表迁移；`hono-api/README.md` 正文仍为上游 AI 架构长文
 - [ ] 阶段三：管理端补齐（站点设置、首页装修、内容审核、积分总账与任务排查、角色与审计、号池告警）
 - [ ] 阶段四：桌面端方案 B 的数据模型与接口预留
 
@@ -218,7 +218,7 @@
 - [x] 定价页在支付未开通时仍完整展示在售套餐卡片、支付方式并禁用购买按钮
 - [x] 本机库补齐 3 档示例套餐并解除停收状态
 - [x] 合入本地 `dev` 并完成实机截图验收
-- [ ] 发布到公开仓库
+- [x] 发布到公开仓库（随 CESH-111 推送 `origin/main`）
 
 ## 画布 AI 对话 provider 错误、代理兜底与全对话入口排查（CESH-73）
 
@@ -231,7 +231,7 @@
 - [x] 修复个人团队 sentinel 误请求团队素材接口导致的 403
 - [x] 合入本地 `dev` 并完成全部对话入口实机验收
 - [ ] 处理 `e4cc5224e572` 上游解除关联账号（重新关联或停用）
-- [ ] 发布到公开仓库
+- [x] 发布到公开仓库（随 CESH-111 推送 `origin/main`）
 
 ## 用户主动停止对话的退积分规则（CESH-75）
 
@@ -240,7 +240,7 @@
 - [x] 后端：`hasAssistantOutputStarted` 识别首 token / 有效结果，流式与同步非流式路径按 `shouldSettleChatTurn` 结算，系统失败 / 超时 / 判定失败与系统恢复中断继续全额解冻
 - [x] 前端：首页停止 / 删除运行中对话透传 `cancellationScope: "logical_task"`，与画布停止按钮口径一致
 - [x] 单测：覆盖首 token 前/后停止、上游失败回退、重复中断与重复 settle / release 账务幂等
-- [ ] 发布到公开仓库
+- [x] 发布到公开仓库（随 CESH-111 推送 `origin/main`）
 
 ## 首页 AI 对话 Markdown 渲染与深色富文本排版（CESH-79）
 
@@ -251,7 +251,7 @@
 - [x] `NeoHomePage.css` 深色曜石紫黑 × 暖金排版：GFM 表格横向滚动/表头/边框/hover，标题、引用、列表、任务列表、分割线、图片
 - [x] 顺带巡检：公开分享页 `PublicConversationPanel` 与画布 `DataCardViews` 对齐 Markdown 表格与卡片排版
 - [x] 合入本地 `dev` 并完成 `http://localhost:5175/home` Playwright 1440×900 截图验收
-- [ ] 发布到公开仓库
+- [x] 发布到公开仓库（随 CESH-111 推送 `origin/main`）
 
 ## 清理画布遗留的「发布作品到 TcTv」入口与 PublishModal 死代码（CESH-87）
 
@@ -260,7 +260,7 @@
 - [x] 移除画布分享菜单、章节画布顶栏与作品广场的发布入口及状态
 - [x] 删除 `PublishModal`、发布选源链路、专属样式、单测与仅被调用的 API 包装
 - [x] 合入本地 `dev` 并验证 `:5175` 画布顶栏无发布入口、控制台无报错
-- [ ] 发布到公开仓库
+- [x] 发布到公开仓库（随 CESH-111 推送 `origin/main`）
 
 ## 章节画布流水线加载、双 500 与工作流卡死修复（CESH-88）
 
@@ -271,7 +271,7 @@
 - [x] 交付校验支持 unresolved 阻塞契约的 response 交付自检，修复 `delivery_verification_missing` 误报
 - [x] 前端状态同步退避轮询、连续失败去重提示；清理 AI 执行台 8798 过时文案与无效外链
 - [x] 合入本地 `dev` 并完成 Playwright 1440×900 章节画布实机验收
-- [ ] 发布到公开仓库
+- [x] 发布到公开仓库（随 CESH-111 推送 `origin/main`）
 
 ## 画布右侧 AI 对话面板视觉与错误提示重构（CESH-89）
 
@@ -283,7 +283,7 @@
 - [x] 合并同步失败报错为面板内单一柔和告警条（技术详情 / 脱敏请求 ID 复制、一键重试、手动关闭），保留 CESH-88 的退避降噪
 - [x] 回合失败卡片：清晰中文原因、脱敏请求 ID 折叠 / 复制、醒目「重新生成」
 - [x] 合入本地 `dev` 并完成 Playwright 1440×900 截图验收
-- [ ] 发布到公开仓库
+- [x] 发布到公开仓库（随 CESH-111 推送 `origin/main`）
 
 ## 章节画布一键成片受限工具策略失配与画布验收（CESH-78）
 
@@ -294,7 +294,7 @@
 - [x] 工作流运行时 worker 固定本地 `ExecutionDO`；受限策略白名单补齐 workflow 代理本机检索工具
 - [x] 合入本地 `dev` 并完成 Playwright 章节画布一键成片与自由对话实测
 - [ ] 整章 onlyVideoNodes 本地 `muse-spark` 超长上下文 / `muse-image` 轮询超时环境问题
-- [ ] 发布到公开仓库
+- [x] 发布到公开仓库（随 CESH-111 推送 `origin/main`）
 
 ## 专属定价页 /pricing 与首页右上角会员入口（CESH-81）
 
@@ -307,7 +307,7 @@
 - [x] 账户中心收敛为「我的订单」并移除选购网格；账单充值、订单空态与「去充值」统一跳转 `/pricing`
 - [x] 本机下架测试商品 `5000`（SKU/ID 核对），在售仅剩 pack_basic / pack_pro / member_monthly
 - [x] 合入本地 `dev` 并完成 Playwright 桌面/移动端实机验收
-- [ ] 发布到公开仓库
+- [x] 发布到公开仓库（随 CESH-111 推送 `origin/main`）
 
 ## Multica 本地托管环境配置与用户端持久预览（CESH-90）
 
@@ -322,7 +322,7 @@
 - [x] 管理端 `/api` 代理自动指向同组 API 端口，API 号池地址自动指向同组托管号池；托管号池使用独立数据目录与只读账号快照
 - [x] 补充 PG/Redis 连通性自检、hono 本地密钥默认值补齐、admin-web `.env` 兜底与 muse2api 前置检查
 - [x] `multica env start stack` 全栈实测就绪并保持在线
-- [ ] 发布到公开仓库
+- [x] 发布到公开仓库（随 CESH-111 推送 `origin/main`）
 
 ## 全站文档、根目录配置、muse2api 死文件与本机历史垃圾 P0 清理（CESH-93）
 
@@ -331,7 +331,7 @@
 - [x] A8：`docs/v1-acceptance-report.md` 移入 `docs/history/`；清理 `docs/docker-deploy.md` 悬空引用与过时品牌/CDP 措辞；移除 `docker-compose.yml` 的 `codex-remote-builder` 服务与 `victoria_logs_data` 卷；清理 `.gitignore` 失效规则与 `.env.example` 零引用变量；`spec.md` 更新纯协议描述、旧 CDP 章节归档至 `docs/history/muse2api-cdp-spec.md` 并清理悬空文档链接与已移除开关
 - [x] A9：主仓未跟踪历史垃圾（CDP 日志/备份与旧 `.env` 备份）已按要求删除，未触碰在用 `.env`、账号、数据库与运行态目录
 - [x] 合入本地 `dev`
-- [ ] 发布到公开仓库
+- [x] 发布到公开仓库（随 CESH-111 推送 `origin/main`）
 
 ## 恢复 Docker 统一栈、重写 tapcanvas/AGENTS.md 与清理上游过时文档/备份分支（CESH-94）
 
@@ -346,7 +346,7 @@
 - [ ] 实际 `docker compose build` / `up` 验证（本机 Docker daemon 未运行，待有 Docker 环境时执行）
 - [ ] 7 个 cherry 全等但 `merge-tree` 冲突的分支与 35 个独立根历史旧分支，待负责人拍板后清理
 - [x] 合入本地 `dev`（`2213a03`，备份标签 `backup/pre-cesh94-merge-b798ae4`）
-- [ ] 发布到公开仓库
+- [x] 发布到公开仓库（随 CESH-111 推送 `origin/main`）
 
 ## muse2api 在线升级止血与上游遗留清理（CESH-95）
 
@@ -354,14 +354,14 @@
 - [x] B9：删除 web 端 `UpdateDialog`、Tauri 桌面壳 `desktop/`、`tools/release.py`、`build_updater_manifest.py` 与升级 / 隧道 / CLI 文案键
 - [x] B10：删除 `tunnel.py`、`cli_setup.py` 及 `/admin/tunnel*`、`/admin/cli-tools*` 路由、隧道访问守卫与 cloudflared 配置字段
 - [x] 合入本地 `dev`（`f01612c`）
-- [ ] 发布到公开仓库
+- [x] 发布到公开仓库（随 CESH-111 推送 `origin/main`）
 
 ## 实测并适配 seedance-* 16 个技能包为 Somnia Studio 可用（CESH-96）
 
 - [x] 用 dsh `FileSystemSkillProvider` 真实发现与加载（非 mock）逐包体检 16 个 `seedance-*` 技能包并修复：`seedance-2-video-gen` 改为可调用并对齐 `muse-video-2.0` 参数，`seedance-20` 补「Somnia Studio 执行面与资源寻址」段
 - [x] 清理各包内 doubao 硬编码模型键、悬空引用与多语言上游文档
 - [x] 合入本地 `dev`（`0b2f1bd`）
-- [ ] 发布到公开仓库
+- [x] 发布到公开仓库（随 CESH-111 推送 `origin/main`）
 
 ## 号池 muse2api 文档与模板中文化、修正品牌链接与清理上游死测试（CESH-101）
 
@@ -369,7 +369,7 @@
 - [x] C4：删除上游元数据与旧 CESH-53 双轨灰度脚本 `deploy/somnia/`；`pyproject.toml` 链接指向 somnia-studio；web 品牌回退链接改为 Somnia 仓库
 - [x] C4：删除根垫片 `app.py` 与 4 个上游死测试，修复 pytest 收集阶段崩溃，修剪指向已删文件的死断言
 - [x] 合入本地 `dev`（`9415a2f`）
-- [ ] 发布到公开仓库
+- [x] 发布到公开仓库（随 CESH-111 推送 `origin/main`）
 
 ## 核心文档瘦身纠偏、补全商业化契约、start.sh 大日志轮转与 .env 权限加固（CESH-102）
 
@@ -383,7 +383,7 @@
 - [x] C5：`start.sh` `spawn_detached` 启动前日志超过 20 MB 自动轮转为 `.log.prev`
 - [x] C5：主仓 `tapcanvas/apps/web/.env`、`admin-web/.env` 权限 644 → 600，`scripts/multica-env.sh` 生成 `.env` 时同步 `chmod 600`
 - [x] 合入本地 `dev`
-- [ ] 发布到公开仓库
+- [x] 发布到公开仓库（随 CESH-111 推送 `origin/main`）
 
 ## 清理 media-worker、hono-api 一次性脚本/孤儿子包与 admin-web 3 个 Phase A 孤儿页（CESH-98）
 
@@ -397,7 +397,54 @@
 - [x] 验证：`hono-api` tsc 0 新增 / build 放行 / 21 测试文件 331 用例通过；`admin-web` vue-tsc + vite build 0 错误；`web` tsc 0 错误
 - [x] 文档同步：`tapcanvas/AGENTS.md`、`hono-api/README.md`
 - [x] 合入本地 `dev`
-- [ ] 发布到公开仓库
+- [x] 发布到公开仓库（随 CESH-111 推送 `origin/main`）
+
+### 瘦身治理补记（CESH-91 / 92 / 97 / 99 / 100）
+
+以下各单执行时按「仅改动单一目录、严禁触碰根目录文档」的红线交付，收口项当时未写入本文件，随 CESH-111 补记；详见 `CHANGELOG.md`「全项目 P0 + P1 + P2 瘦身治理」。
+
+## 清理用户端 web 全部 P0 死代码、死样式与废弃脚本（CESH-91）
+
+- [x] A4：Agent 诊断面板整簇死代码 30 文件 / 9,713 行，唯一被引用的 `AgentTraceContextSelection` 迁入 `AgentProjectContextContent`，保留在用的 `runtimeKnowledgeEvidence`
+- [x] A5：`server.ts` 六组死符号 776 行与孤立测试、`promptLibrary` / `homeGenerationStore` / `homeConversation` / `i18n` 零引用导出、`styles.css` 死样式 4,531 行
+- [x] A2：废弃脚本 `scripts/upload-to-r2.mjs` 与悬空入口 `_harness/index.html`
+- [x] 合入本地 `dev`（`ce90a9f`，合并提交 `e0c4fc3`）
+- [x] 发布到公开仓库（随 CESH-111 推送 `origin/main`）
+
+## 清理 hono-api 与 admin-web 全部 P0 死代码与废弃产物（CESH-92）
+
+- [x] A3：`hono-api/results/` 7 个生成产物 JSON（2,543 行 / 138 KB）、孤儿脚本 `export-system-one-click-workflow.ts`、运行时不可达的 `video-orchestrator.source-units.ts`（在用测试的夹具构造器迁入 `test-fixtures/source-coverage-selection.ts`）
+- [x] A6：admin-web 孤儿页 `SystemOpsView.vue` 与 10 处零引用死导出 / 重复接口
+- [x] 合入本地 `dev`（`ebeb997`，合并提交 `7bbe81f`）
+- [x] 发布到公开仓库（随 CESH-111 推送 `origin/main`）
+
+## 清理用户端 web 上游外链、promo 无效请求、/work 死路由与性能面板懒加载（CESH-97）
+
+- [x] B6：移除 `oiioiiSkillCatalog` 38 条 `file.beqlee.icu` 演示视频外链与案例播放器；清理 8 个文件 38 处 `hostedAssetUrl` 上游对象存储硬编码，情绪预览、故事板向导、空画布卡片、素材面板、导演宠物、灯光预设、相机滚筒均改为站内降级
+- [x] B7：删除 `src/promo/` 整目录与 `App.tsx` 挂点（消除每次进画布的无效请求，`AccountRewardsView` 不受影响）
+- [x] B7：删除 `/work/*` 死路由、Tapshow 面板 / 详情 / 作者页与 `server.ts` 仅供其服务的 16 个死符号
+- [x] B7：`CanvasPerformanceHarness` 改为 DEV 门控 `React.lazy`，首包 JS −66.9 KB、CSS −23.2 KB
+- [x] B7：核实无创建入口后删除 `IONode` 与 7 处防御判断；删除 4 个上游一次性脚本、`_harness` 残留与脱节的 `apps/web/pnpm-lock.yaml`
+- [x] 合入本地 `dev`（`504ef42`，合并提交 `f0037ba`）
+- [x] 发布到公开仓库（随 CESH-111 推送 `origin/main`）
+
+## 管理端 admin-web 文档重写、代理配置对齐与 2 处小缺陷修复（CESH-99）
+
+- [x] 重写 `admin-web/README.md`：按 Phase B 5 组 18 入口导航与 `/admin/*` 接口口径，补目录结构与 Docker / `.multica/environments.toml` 启动说明
+- [x] `vite.config.ts` 补齐 `/assets/local` 与 `/assets/muse` 开发代理（保持 `VITE_API_PROXY_TARGET` 兼容）；`nginx.conf` 补齐 `/assets/muse` 反代与基础安全头
+- [x] `tsconfig.json` 清理 3 处无效项；`package.json` 补齐 `packageManager` 与 `dev --strictPort`；修正 `.env.example` 注释
+- [x] 默认跳转改 `/overview`、兜底标题改「经营总览」；删除重复的 `MuseApiKeyRotateResult` 等零引用声明；`commercial.ts` 的 `listModerationCases` 重命名为 `listContentModerationCases`
+- [x] 修复经营总览对账入口整页刷新，以及 `QueueMonitorView` / `ModelsPricingView` / `MusePoolView` 的 `ElMessageBox.confirm` 取消时报未处理拒绝
+- [x] 合入本地 `dev`（`5ed9821`，随 `487e3cf` 进入主线）
+- [x] 发布到公开仓库（随 CESH-111 推送 `origin/main`）
+
+## 用户端 web 死样式瘦身、移除未用依赖 mp4-muxer 与压缩过大封面图（CESH-100）
+
+- [x] 清理 15 个样式表 966 条零引用死规则与 8 条孤儿注释（约 5,000 行），动态状态类、`dark.css`、`WorkflowNodeSkeleton.css`、`billing/` 均未动
+- [x] 移除唯一未用依赖 `mp4-muxer` 与冗余的 `mammoth` 类型声明；smoke 脚本默认 `WEB_BASE` 5173 → 5175；清理 `.gitignore` 不存在的 `public/connect.tgz`
+- [x] 11 张技能封面图最长边压到 900px、WebP 质量 82，4.23 MB → 1.0 MB，文件名与引用不变
+- [x] 合入本地 `dev`（`487e3cf`）
+- [x] 发布到公开仓库（随 CESH-111 推送 `origin/main`）
 
 ## 管理端浏览器扩展一键导出/导入 Muse Cookie（CESH-110）
 
@@ -409,7 +456,7 @@
 - [x] 文档：`docs/admin-api-contract.md` 补录 3 条接口与 4 个错误码；`spec.md` / `roadmap.md` 同步。
 - [x] 单测与构建：`hono-api` 扩展相关单测 57 项通过（ZIP 结构 + CRC、令牌签发/过期/篡改/非管理员拒绝、CORS 预检与 POST 转发、日志脱敏、扩展纯逻辑）；`pnpm --filter @tapcanvas/api build` 门禁放行（存量类型错误 131 不变）；`admin-web` `vue-tsc --noEmit` 0 错误 + `vite build` 通过；成品 ZIP 经 `unzip -t` / `ditto` / Python `zipfile` 三重校验并作为 Issue 附件交付。
 - [x] 合入本地 `dev`（`39bddd0`，先以 `214d47e` 拉齐 dev 的 CESH-97/98/99）
-- [ ] 发布到公开仓库
+- [x] 发布到公开仓库（随 CESH-111 推送 `origin/main`）
 
 ## 章节画布素材重试与五步验收（CESH-103）
 
@@ -420,3 +467,14 @@
 - [x] 修复预排任务重复轮询、跨端口合成取流和本地上传。通过最终成片页合成并保存，重开章节后完整播放，五步实机截图见 CESH-103。
 - [x] 收尾核验：`web` 受影响单测 17 个文件 172 项、`hono-api` 19 个文件 362 项通过；`web` `tsc --noEmit` 0 错误（修正 1 处新增测试文件的类型错误）、`vite build --mode production` 与 `hono-api` `pnpm build` 通过（存量类型诊断 131 条不变）。
 - [x] 实机复核：五步均已产出，哥布林卡卡片与预览均为新版本；Clip 1 经 `/assets/muse/*` 播放，最终成片经 `/assets/local/*` 播放，刷新重开后再次播放；合入本地 `dev`。
+- [x] 发布到公开仓库（随 CESH-111 推送 `origin/main`）
+
+## 文档与 CHANGELOG 收口、合入并推送 origin/main（CESH-111）
+
+负责人确认 GitHub 无开放 PR 后授权的大版本收口发布；画布默认画风保持现状。托管全栈重启与健康检查的实测记录见 CESH-111 评论，不在此重复。
+
+- [x] 新增根目录 `CHANGELOG.md`：按号池、章节画布、对话计费、瘦身治理、部署归类 `origin/main`（`ebfa01a`）至今的 111 个提交，并补录此前已发布的商业化 Phase A / B 与纯协议主线批次。
+- [x] 补记 CESH-91 / 92 / 97 / 99 / 100 因目录红线未写入的收口项；勾选 CESH-72 起各单的「发布到公开仓库」。
+- [x] 核对并同步 `spec.md` / `README.md`：浏览器扩展导入、章节画布五步闭环、瘦身治理结论、CHANGELOG 入口与公开仓库推送约定。
+- [x] 推前核查：开放 PR 为 0；`origin/main..dev` 全量 diff 无 `.env` / 密钥 / Cookie / 数据库 / 截图 / 构建产物；主仓 `git status --short` 干净；`origin/backup/muse2api-cdp` 与 `v1.0-cdp-headless` 未触碰。
+- [x] 本地打保护标签 `backup/pre-main-release-ebfa01a`（不推送）；`dev` 以 `--no-ff` 合并到 `main`，仅执行 `git push origin main`；回切 `dev` 并与 `main` 拉齐。

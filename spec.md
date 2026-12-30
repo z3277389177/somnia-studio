@@ -131,7 +131,7 @@
 #### 登录后账户入口统一收归右上角（CESH-26）
 
 功能清单：
-- 左侧栏左下角移除已登录态的账户行（头像、昵称、积分与下拉菜单），登录前后的底部停靠区一致，只有「领积分（签到·邀请）」与「更新日志」；账户菜单的 `sidebar` 变体及其样式、单测一并清理。
+- 左侧栏左下角移除已登录态的账户行（头像、昵称、积分与下拉菜单），登录前后的底部停靠区一致，只有「领积分（签到·邀请）」与「更新日志」（后者已由 CESH-72 移除，现只剩「领积分」）；账户菜单的 `sidebar` 变体及其样式、单测一并清理。
 - 「领积分」：未登录呼起登录层；已登录关闭移动端抽屉，并请求右上角账户菜单打开它持有的个人中心「赚取积分」页（每日签到与邀请好友），签到后的积分与右上角菜单保持同步。
 - 账户中心、签到、切换账号、退出登录统一由门户右上角的账户菜单提供（移动端为顶栏账户菜单）：菜单内「账户中心」「赚取积分」「退出登录」，「签到有礼」按钮一键签到，账户中心的「切换账号」页经「添加账号」唤起登录层换成另一个账号。
 
@@ -262,10 +262,10 @@
 
 本期不做（按定案保留，或需要负责人再定）：
 - 豆包语音合成（`audio-speech.ts`、`seed-audio-voices.ts`）及其依赖方（配音卡、视频工作流的选声、素材自愈）：定案要求下线「语音等厂商分支」，但整条配音链路依赖它，下线前要先定替代方案。本次只删了 MiniMax 语音与音乐。
-- `seedance-*` 16 个技能包与 `gpt-image-2-gen`：被 `tapcanvas-video-prompt-writer`、`tapcanvas-style-pack` 等自有技能引用，号池视频 / 生图模型的底层来源无法从代码确认，是否删除待负责人定。只删了与本项目无关的个人写作技能包 `khazix-writer`。
-- 技能案例的 38 段演示视频（约 600 MB）不适合入库，仍指向远程文件服务器，只在点开案例播放时请求。
+- `seedance-*` 16 个技能包与 `gpt-image-2-gen`：被 `tapcanvas-video-prompt-writer`、`tapcanvas-style-pack` 等自有技能引用，号池视频 / 生图模型的底层来源无法从代码确认，是否删除待负责人定。只删了与本项目无关的个人写作技能包 `khazix-writer`。（`seedance-*` 16 个技能包已由 CESH-96 实测适配为 Somnia Studio 可用并保留，`gpt-image-2-gen` 去留仍待定。）
+- 技能案例的 38 段演示视频（约 600 MB）不适合入库，仍指向远程文件服务器，只在点开案例播放时请求。（38 条上游外链与案例播放器已由 CESH-97 移除，技能卡片回退为「N 人使用」。）
 - 已下线模块独占的数据表与 Prisma model（14 个，清单见 `docs/history/acceptance-logs.md` 的 CESH-31 节），以及运行时自建的 `dreamina_*` 表。
-- 用户端仍写死的历史模型键（`gpt-image-2`、`minimax-h3` 等：默认生成偏好、图片编辑动作、邀请海报），替换成号池模型需要逐项实测。
+- 用户端仍写死的历史模型键（`gpt-image-2`、`minimax-h3` 等：默认生成偏好、图片编辑动作；邀请海报已随 CESH-97 删除 `src/promo/` 一并移除），替换成号池模型需要逐项实测。
 - 目录名、包名、环境变量前缀、请求头 `X-TapCanvas-Source`、MCP `serverInfo.name` 与工具名等内部契约，面向模型的英文工具描述和代码注释里的 TapCanvas。
 - 社区评论、作品广场、付费技能市场、商业化骨架、i18n 基础设施与 20 份第三方 LICENSE / NOTICE 文件，均未改动。
 
@@ -740,6 +740,21 @@
 
 ---
 
+## 全项目 P0 + P1 + P2 瘦身治理（CESH-91 ～ CESH-102）
+
+依据 CESH-83 / 85 / 86 三份只读审计执行，均为零行为变化的删除或收敛，类型检查与构建不低于基线。CESH-93 / 94 / 95 / 96 / 98 / 101 / 102 的逐项结论见上文各自章节与 `roadmap.md`；本节补记当时按「仅改动单一目录」红线交付、未写入本文件的五单。
+
+- **CESH-91（用户端 P0，A4 / A5 / A2）**：删除 Agent 诊断面板整簇死代码 30 文件 / 9,713 行（唯一被引用的 `AgentTraceContextSelection` 迁入 `AgentProjectContextContent`，保留在用的 `runtimeKnowledgeEvidence`）、`server.ts` 六组死符号 776 行、`promptLibrary` / `homeGenerationStore` / `homeConversation` / `i18n` 零引用导出、`styles.css` 死样式 4,531 行、废弃脚本 `upload-to-r2.mjs` 与 `_harness/index.html`。
+- **CESH-92（后端 + 管理端 P0，A3 / A6 / A2）**：删除 `hono-api/results/` 7 个生成产物、孤儿脚本 `export-system-one-click-workflow.ts` 与运行时不可达的 `video-orchestrator.source-units.ts`（在用测试的夹具构造器迁入 `src/modules/task/test-fixtures/source-coverage-selection.ts`）；删除 admin-web `SystemOpsView.vue` 与 10 处零引用死导出。
+- **CESH-97（用户端 P1，B6 / B7）**：移除 `oiioiiSkillCatalog` 38 条 `file.beqlee.icu` 演示视频外链与案例播放器、8 个文件 38 处 `hostedAssetUrl` 上游对象存储硬编码及该 helper，相关组件改为站内图标 / 色板 / 文字降级；删除 `src/promo/` 整目录与 `App.tsx` 挂点、`/work/*` 死路由与 Tapshow 面板、`IONode` 与 7 处防御判断；`CanvasPerformanceHarness` 改为 DEV 门控 `React.lazy`。
+- **CESH-99（管理端 P2，C3）**：`admin-web/README.md` 按 Phase B 导航重写；`vite.config.ts` 补 `/assets/local` 与 `/assets/muse` 开发代理，`nginx.conf` 补 `/assets/muse` 反代与基础安全头；默认跳转改 `/overview`；修复经营总览对账入口整页刷新与三处 `ElMessageBox.confirm` 取消时报未处理拒绝。
+- **CESH-100（用户端 P2，C2）**：清理 15 个样式表 966 条零引用死规则（约 5,000 行）；移除唯一未用依赖 `mp4-muxer` 与冗余 `mammoth` 类型声明；11 张技能封面图 4.23 MB → 1.0 MB（最长边 900px，文件名与引用不变）。
+- **验收标准**：
+  - [x] 各单受影响单测通过、`tsc --noEmit` / `vue-tsc --noEmit` 0 错误、生产构建通过；全仓 `IONode` / `src/promo` / `hostedAssetUrl` / `mp4-muxer` 代码引用归零。
+  - [x] 各单合入本地 `dev`（`e0c4fc3` / `7bbe81f` / `f0037ba` / `487e3cf`），并随 CESH-111 推送 `origin/main`。
+
+---
+
 ## 管理端浏览器扩展一键导出/导入 Muse Cookie（CESH-110）
 
 参照老号池扩展（`c0dd7cd~1:muse2api/extension/`）的 `chrome.cookies` 读 Cookie 原理，为 Somnia 独立管理后台补齐 Chrome MV3 扩展 + 短时连接码的安全导入链路。扩展不接触 `MUSE2API_ADMIN_KEY`，只持 15 分钟单用途令牌；未改动 `tapcanvas/apps/web/`、`muse2api/`，未读取 `.env` 或真实 Cookie，未 `git push`。
@@ -781,4 +796,4 @@
 
 ## 验收记录归档
 
-各任务的过程性验收日志（单测条数、cherry-pick SHA、实测耗时 / 字节数、进程 PID、合入与重启记录等）已归档至 [`docs/history/acceptance-logs.md`](docs/history/acceptance-logs.md)（CESH-84 审计 P1-9 指定的 16 段：CESH-23/26/28/30/31/44/47/48/49/54/58/59/73/79，以及更早归档至 `docs/history/muse2api-cdp-spec.md` 的 CESH-37/45）。本文件只保留功能清单、边界与验收标准；后续新增章节同样只写结论，实测明细放归档文件或 Issue 评论。
+各任务的过程性验收日志（单测条数、cherry-pick SHA、实测耗时 / 字节数、进程 PID、合入与重启记录等）已归档至 [`docs/history/acceptance-logs.md`](docs/history/acceptance-logs.md)（CESH-84 审计 P1-9 指定的 16 段：CESH-23/26/28/30/31/44/47/48/49/54/58/59/73/79，以及更早归档至 `docs/history/muse2api-cdp-spec.md` 的 CESH-37/45）。本文件只保留功能清单、边界与验收标准；后续新增章节同样只写结论，实测明细放归档文件或 Issue 评论。公开仓库 `main` 各发布批次的内容见根目录 [`CHANGELOG.md`](CHANGELOG.md)。
