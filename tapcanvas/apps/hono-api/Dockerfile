@@ -111,6 +111,8 @@ COPY schema.sql ./
 COPY sql ./sql
 COPY scripts ./scripts
 COPY marketplace-skills ./marketplace-skills
+# 浏览器扩展源码（CESH-110）：/admin/muse-pool/extension.zip 运行时从此目录实时打包。
+COPY assets ./assets
 COPY src ./src
 
 EXPOSE 8788

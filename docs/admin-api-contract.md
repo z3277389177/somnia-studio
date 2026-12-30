@@ -25,6 +25,8 @@
 
 即使开启 `DEBUG_HTTP_LOG_UNSAFE`，Hono 也会跳过号池管理路径及其子路径的完整 HTTP 调试日志。反代误留 `/api` 前缀时，未匹配路由的请求仍返回 404，调试日志同样跳过该请求。请求追踪保留请求 ID、路径、状态码和耗时，结构化事件中的 Cookie、令牌和连接码字段显示为 `***`。
 
+浏览器扩展导入（`/extension/*`）不走登录态：管理端用管理员会话签发 15 分钟短时令牌并封装成 `somnia-ext:` 一键连接码，扩展拿连接码里的 `importUrl` + `token` 直接 `POST /extension/import`，Hono 校验令牌（HMAC-SHA256，`timingSafeEqual`，与登录 JWT 结构互不兼容）并查库确认签发管理员仍有效后，沿用 `importAccounts` 校验转发 `POST /admin/accounts`；`MUSE2API_ADMIN_KEY` 始终留在 Hono。该路径是全站唯一跳过全局 Origin 守卫与全局 CORS 的入口，由自身 CORS 仅放行 `chrome-extension://` 与 loopback Origin。
+
 | 方法与相对路径 | 请求 | 成功响应 |
 | --- | --- | --- |
 | `GET /status` | 无 | `{accounts:MuseAccount[],stats:PoolStats,generation_queue:QueueSettings,tasks:MuseTask[],media_count,browser_running,essential_cookies,base_url,config}`。最多含最近 20 条任务 |
@@ -49,6 +51,9 @@
 | `POST /tasks/clear` | 空请求体或 `{keep?:number}`，保留最新条数，默认 0，非负整数 | `{removed:number}` |
 | `GET /apikey` | 无，需管理员 | 接入 Key 掩码（前 4 + `****` + 后 4）与接入地址，原始 Key 不出 muse2api |
 | `POST /apikey/rotate` | 无，需管理员 | 轮换后的掩码凭证；env 管理形态下上游固定 409 `muse_pool_rotate_env_managed` 并附 `.env` 与容器重建步骤 |
+| `GET /extension.zip` | 无，需管理员。`application/zip`，`Content-Disposition: attachment; filename="somnia-muse-cookie-extension.zip"`，`Cache-Control: no-store` | 浏览器扩展安装包。由 `hono-api/assets/muse-cookie-extension/`（manifest.json / popup.html / popup.js / 安装说明.txt）用 Node 内置 zlib 实时打包，零外部依赖 |
+| `POST /extension/token` | 空请求体或 `{origin?:string}`，需管理员。`origin` 为管理端访问源（仅 http/https），省略时取请求来源（兼容 `X-Forwarded-Host` / `X-Forwarded-Proto`） | `{token,expiresAt,importUrl,connectCode}`。令牌 15 分钟有效、仅限 `POST /extension/import`；`importUrl = {origin}/api/admin/muse-pool/extension/import`；`connectCode = somnia-ext:<base64url(JSON{importUrl,token,expiresAt})>` |
+| `POST /extension/import` | `Authorization: Bearer <token>`（上述短时令牌，不依赖登录态；登录 JWT 不被接受）。请求体同 `POST /accounts`。CORS 仅放行 `chrome-extension://<32 位 a-p>` 与 loopback Origin，预检 `Allow-Methods: POST, OPTIONS`、`Allow-Headers: Authorization, Content-Type` | 同 `POST /accounts`。使用时仍查库确认签发管理员为未禁用、未删除的 `admin`，否则 403 |
 
 - `QueueSettings = {queue_timeout:number}`。`PoolStats = {total,enabled,disabled,healthy,error,expiring,expired}`，字段均为计数。水位卡的已验证可用数用 `healthy`，异常用 `error`，视频冷却数由账号列表中 `video_cooldown_left > 0` 统计。若需显示“可用且未过期”，按 `enabled && ok === true && (expires_at == null || expires_at > now)` 筛选。
 - `MuseAccount` 含 `id,label,enabled,ok:boolean | null,note,created_at,last_used,last_keepalive,use_count,synced_at,expires_at,cookie_count,proxy`，其中 `proxy` 为 `{server,username,has_password}` 或 `null`。列表还含 `essential_ok,expires_estimated,one_tap_ready,one_tap_due,vml_expires_at,sess_expires_at,onetap_expires_at,device_expires_at,video_24h_count,video_next_slot_at,video_cooldown_until,video_cooldown_left,video_cooldown_reason`，有检测记录时可附 `quota,proxy_status`。会话未检查时 `ok:null`。原始 Cookie 字典、Cookie 过期字典、代理密码及节点 Key 已过滤。
@@ -62,11 +67,13 @@
 | 400 | `muse_pool_invalid_body`、`muse_pool_invalid_query`、`muse_pool_invalid_path` | 入口参数无效 |
 | 400 / 422 | `muse_pool_upstream_invalid_request`、`muse_pool_upstream_validation` | 节点拒绝操作或参数校验失败 |
 | 401 / 403 | `unauthorized`、`session_*`、`forbidden` | 登录会话缺失、失效或权限不足 |
+| 400 / 401 / 403 | `muse_pool_extension_origin_invalid`、`muse_pool_extension_token_invalid`、`muse_pool_extension_admin_invalid` | 扩展导入：`origin` 无效、短时令牌缺失/过期/篡改、签发管理员已失效 |
 | 403 | `origin_not_allowed`、`origin_required` | Origin 校验失败 |
 | 404 / 409 / 429 | `muse_pool_upstream_not_found`、`muse_pool_upstream_conflict`、`muse_pool_upstream_rate_limited` | 节点资源不存在、正忙或限频 |
 | 502 | `muse_pool_upstream_auth`、`muse_pool_upstream_error` | 节点鉴权、会话校验或其他操作失败，可读取 `details.upstreamStatus` |
 | 502 | `muse_pool_upstream_response`、`muse_pool_upstream_unavailable` | 节点返回无效响应或连接不可用 |
 | 503 | `muse_pool_not_configured`、`muse_pool_invalid_node` | Hono 节点配置缺失或地址无效 |
+| 503 | `muse_pool_extension_assets_missing` | `assets/muse-cookie-extension/` 目录缺失或为空，无法打包扩展 |
 | 504 | `muse_pool_upstream_timeout` | 节点响应超时 |
 
 ## 用户、积分与任务日志

@@ -14,7 +14,7 @@ export class ApiError extends Error {
 
 const API_BASE = (import.meta.env.VITE_API_BASE || '/api').trim().replace(/\/+$/, '')
 
-function resolveUrl(path: string, query?: Record<string, string | number | boolean | null | undefined>): string {
+export function resolveUrl(path: string, query?: Record<string, string | number | boolean | null | undefined>): string {
   const normalizedPath = path.startsWith('/') ? path : `/${path}`
   const base = API_BASE === '/api' && normalizedPath.startsWith('/api/')
     ? normalizedPath
