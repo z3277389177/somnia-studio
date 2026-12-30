@@ -7266,6 +7266,28 @@ export async function fetchHomepageDecoration(): Promise<HomepageDecoration> {
   return await r.json() as HomepageDecoration
 }
 
+// ── 门面内容位（showcase_versions 的 LIVE 版本；未配置或不在时间窗内时该 slot 缺省）──
+export type ShowcaseSlot = 'login-video' | 'home-ambient' | 'hub-carousel' | 'public-templates' | 'home-showcase'
+
+export type ShowcaseAsset = { id: string; name: string; url: string; posterUrl: string | null; caption: string | null }
+export type ShowcaseProject = { id: string; name: string; description: string | null; coverUrl: string | null }
+export type ShowcaseSlotContent = {
+  version: number
+  startAt: string
+  endAt: string
+  weights: Record<string, number>
+  note?: string | null
+  assets: ShowcaseAsset[]
+  projects: ShowcaseProject[]
+}
+
+export async function fetchSiteShowcase(slot: ShowcaseSlot): Promise<ShowcaseSlotContent | null> {
+  const r = await apiFetch(`${API_BASE}/site/showcase?slot=${encodeURIComponent(slot)}`, withAuth())
+  if (!r.ok) await throwApiError(r, `加载门面内容失败: ${r.status}`)
+  const body = await r.json() as { items?: Partial<Record<ShowcaseSlot, ShowcaseSlotContent>> }
+  return body.items?.[slot] ?? null
+}
+
 // Unified task API
 export type TaskKind =
   | 'chat'

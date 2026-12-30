@@ -75,7 +75,8 @@ export type ProjectLibrary = {
 export function useProjectLibrary(authToken: string | null, coverLimit: number | null): ProjectLibrary {
   const [projects, setProjects] = React.useState<ProjectDto[]>([])
   const [projectCovers, setProjectCovers] = React.useState<Record<string, string>>({})
-  const [loading, setLoading] = React.useState(false)
+  // 首帧就按加载中渲染，避免先闪一下「0 个画布」。
+  const [loading, setLoading] = React.useState(Boolean(authToken))
   const [error, setError] = React.useState('')
   const [reloadNonce, setReloadNonce] = React.useState(0)
   const activeTeamId = useActiveTeamId()

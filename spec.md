@@ -998,6 +998,28 @@
 
 ---
 
+## 登录态首页工作台化：状态总览、最近画布、精选横滑、启航进度与一键成片/文学入口（CESH-121）
+
+整合 CESH-112 P0-2 与 CESH-114 T04–T07、T29（首页文学入口），把登录后的 `/home` 空态升级为高密、顺手的中性科技灰创作工作台。保留方案 A 的「+ 新建对话」主 CTA 与空态 / 对话态双轨分轨：内容带只出现在空态下方，进入对话后仍是沉浸阅读。视觉严格延续 Stage 1 的中性科技灰 token，不触碰画布 AI 生图默认画风与提示词。
+
+### 改动
+- **状态总览 `HomeStatusHeader`**：画布项目 / 生成中 / 待确认三数。画布项目复用 `useProjectLibrary`（`GET /projects` 分页结果），生成中 = `GET /tasks/inbox` 中 `queued` / `running` 的任务数，待确认 = 未读任务通知数（`unreadCount`）；接口未返回或失败显示「—」，首帧不闪 0（`useProjectLibrary` 初始 `loading` 改为按登录态）。首页进入与回到前台各读一次收件箱，不轮询。
+- **最近画布 `HomeRecentCanvasBand`**：空态输入框下方固定 4 列网格，复用 `CanvasHubProjectGrid` 与项目封面读取，展示最近 4 个画布 + 新建虚线卡（满 4 个时新建卡落到第二行成为通栏动作条），带「全部 / 个人 / 协作」tab 与搜索，「所有画布 ›」进 `/canvas`；无项目时只显示新建卡；首页不提供画布管理菜单。
+- **精选与模板 `HomeShowcaseBand`**：横滑 6–8 张卡片（封面 + 类型标签 + 时长）。数据优先级：门面「首页精选成片」位（`GET /site/showcase?slot=home-showcase`，新增 `fetchSiteShowcase` 客户端与 `loadHomeShowcase`）→ 首页精选成片（`/assets/published?surface=homepage`）→ 首页轮播（`/assets/homepage-carousel`）；视频卡进 `/neo-tv?watch=`，模板卡进 `/canvas`；没有封面或没有数据时整段不占位。
+- **侧栏分区与启航进度**：导航改为「创作（创作对话 / 我的画布 / 我的资产库 / 角色与世界 / 音色库 / 创作记忆）」「社区（作品广场）」「灵感（提示词灵感 / 技能与模板）」，最近对话保留单行省略 + tooltip。侧栏底部新增本地「启航进度 0/4」（首次对话 / 创建画布 / 生成一张图 / 上传资产，`localStorage` 键 `somnia.onboarding.v1`，可折叠、可关闭，不引入后端表）；已有画布、打开过对话、出过图或上传过参考图即记为完成，回访用户不从 0 开始。
+- **入口卡与一键成片 / 文学入口**：入口卡升级为「自由画布工作流」「影游互动·文学创作」（登录态多一张「一键成片」），封面消费 S1-2 的 `public/theme-assets/`；首页四角氛围图兜底同步换成 `ambient-*` / `skill-character`（按 `manifest.json` 的 `homeFallback` 与竖裁定位）。「影游互动·文学创作」与同名快捷芯片切到「进画布」模式并带入文学创作意图（输入框有内容时不覆盖），复用小说导入 / 故事板向导，不新造路由。「一键成片」弹层沿用画布一键成片工作台的四个来源：一句话（新建画布 + 挂起 prompt 携带 `tapcanvas-video-workflow` 技能自动发起）、小说按章（新建或选已有画布，打开资产抽屉「目录」页）、画布剧本 / 当前章节（选已有画布 / 章节，直达画布并打开一键成片工作台）。`useOpenCanvas` 相应增加 `requiredSkills` / `panel` 与 `openProject`。
+- **Mantine 边界**：`/home` 路由不挂全局 Mantine 运行时（保游客首屏体积），登录态才渲染的最近画布（含卡片菜单）与一键成片弹层按需 lazy 包一层 `homeMantineSurface`。
+- **截图脚本**：`apps/web/scripts/cesh121-home-screenshots.mjs`（真实账号登录，只读浏览；精选横滑样例态由 route 注入三个只读接口）。
+
+### 验收标准
+- [x] `web` `tsc --noEmit` 0 错误；`vite build --mode production` 通过。
+- [x] 受影响单测：拉齐 `dev` 后 `src/portal` + 路由入口 52 文件 281 项通过（新增 `onboardingProgress` 5、`SidebarOnboardingProgress` 4、`HomeStatusHeader` 5、`HomeRecentCanvasBand` 5、`HomeShowcaseBand` 3、`HomeFilmLauncher` 7、`useOpenCanvas` 6、`homeComposerModel` 新增 5），画布卡片网格等既有测试通过。
+- [x] Playwright 1440×900 实机截图：登录态 `/home` 首屏与整页（画布项目 / 生成中 / 待确认、最近画布 + 新建卡、入口卡、启航进度）、协作 tab、一键成片四个来源弹层、启航进度折叠态、精选横滑样例态整页、游客态；并实测「画布剧本」落到已有画布自动打开一键成片工作台、「小说按章」落到画布并打开资产抽屉「目录」页。
+- [ ] 一句话成片的新建画布 + 自动发起链路未在在线栈上实点（会真实消耗生成额度），由 `useOpenCanvas` / `homeComposerModel` 单测覆盖。
+- [x] 和平合入本地 `dev`（未 `git push`），主仓 `git status --short` 干净。
+
+---
+
 ## 验收记录归档
 
 各任务的过程性验收日志（单测条数、cherry-pick SHA、实测耗时 / 字节数、进程 PID、合入与重启记录等）已归档至 [`docs/history/acceptance-logs.md`](docs/history/acceptance-logs.md)（CESH-84 审计 P1-9 指定的 16 段：CESH-23/26/28/30/31/44/47/48/49/54/58/59/73/79，以及更早归档至 `docs/history/muse2api-cdp-spec.md` 的 CESH-37/45）。本文件只保留功能清单、边界与验收标准；后续新增章节同样只写结论，实测明细放归档文件或 Issue 评论。公开仓库 `main` 各发布批次的内容见根目录 [`CHANGELOG.md`](CHANGELOG.md)。

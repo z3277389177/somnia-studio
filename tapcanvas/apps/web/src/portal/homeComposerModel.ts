@@ -1,9 +1,10 @@
-import type { PublicRunTaskRequestDto } from '../api/server'
+import type { CarouselSlide, PublicAssetDto, PublicRunTaskRequestDto, ShowcaseSlotContent } from '../api/server'
 import {
   constrainVideoModelCatalogConfigByPricing,
   parseVideoModelCatalogConfig,
 } from '../config/modelCatalogMeta'
 import type { ModelOption } from '../config/models'
+import { buildNeoTvWatchPath } from './neoTvNavigation'
 
 export type HomeCreationMode = 'chat' | 'image' | 'video' | 'canvas'
 
@@ -56,6 +57,9 @@ export const HOME_CREATION_MODES: readonly HomeModeDefinition[] = [
   },
 ] as const
 
+// 「影游互动·文学创作」入口：复用「进画布」模式，把小说导入 / 故事板向导的意图交给画布 Agent，不新造路由。
+export const HOME_LITERATURE_SEED_PROMPT = '我想创作一部影游互动·文学作品：先和我确定世界观、主角与核心冲突，再导入小说或从故事板开始，按章节推进分镜与成片。'
+
 export const HOME_QUICK_CHIPS: readonly HomeQuickChip[] = [
   {
     id: 'short-film-15s',
@@ -87,12 +91,93 @@ export const HOME_QUICK_CHIPS: readonly HomeQuickChip[] = [
     mode: 'canvas',
     prompt: '帮我创作一部 3 分钟国风奇幻 AI 漫剧：先输出角色设定与世界观，再拆解 8 个高张力分镜并生成首幕关键帧',
   },
+  {
+    id: 'interactive-literature',
+    label: '影游互动·文学',
+    mode: 'canvas',
+    prompt: HOME_LITERATURE_SEED_PROMPT,
+  },
 ] as const
 
 export const HOME_IMAGE_ASPECT_RATIOS = ['16:9', '1:1', '9:16', '4:3', '3:4'] as const
 export const HOME_VIDEO_ASPECT_RATIOS = ['16:9', '9:16', '1:1', '4:3', '3:4', '21:9'] as const
 // 目录不可用时的兜底时长，与首页兜底视频模型的能力一致。
 export const FALLBACK_HOME_VIDEO_DURATIONS = [6, 10, 15] as const
+
+// 首页「一键成片」四来源，与画布一键成片工作台的 Tab 语义一致。
+export const HOME_FILM_SOURCES = [
+  { key: 'idea', label: '一句话' },
+  { key: 'novel', label: '小说按章' },
+  { key: 'script', label: '画布剧本' },
+  { key: 'chapter', label: '当前章节' },
+] as const
+export type HomeFilmSource = (typeof HOME_FILM_SOURCES)[number]['key']
+
+export const HOME_FILM_ASPECT_RATIOS = ['16:9', '9:16', '3:4'] as const
+export const HOME_FILM_WORKFLOW_SKILL = 'tapcanvas-video-workflow'
+
+// 沿用画布文本节点一键成片的忠实输入契约：目标是一张新建的空画布，
+// 由画布小 T 先落剧本与分镜节点，再按已装载 Skill 推进成片。
+export function buildHomeOneLineFilmCommand(idea: string, aspectRatio: string): string {
+  const text = idea.trim()
+  return [
+    '完成用户刚刚在首页发起的「一句话成片」任务。固定忠实输入文本：完整保留输入事实和逐字台词；动作、神态与画面描述只作为视觉指令，禁止改成旁白。当前是一张新建的空画布，请先据此创建剧本与分镜节点，再依据已加载 Skill 自主判断内容领域、证据计划和执行步骤；不得采用本地默认模型、创作路线或工具顺序。只有真实成片 URL 构成交付证据，失败必须显式报告。',
+    `入口事实：${JSON.stringify({ source: 'home-one-line-film', aspectRatio, text })}`,
+  ].join('\n')
+}
+
+export type HomeShowcaseCard = Readonly<{
+  id: string
+  title: string
+  coverUrl: string
+  tag: '视频' | '图片' | '画布模板' | '精选'
+  durationSeconds: number | null
+  href: string
+}>
+
+export const HOME_SHOWCASE_LIMIT = 8
+
+export function formatShowcaseDuration(seconds: number): string {
+  const total = Math.max(0, Math.round(seconds))
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`
+}
+
+// 精选横滑卡片：门面「首页精选成片」位优先，其次首页精选成片与轮播图；没有封面的条目跳过。
+export function buildHomeShowcaseCards(input: Readonly<{
+  slot: ShowcaseSlotContent | null
+  published: readonly PublicAssetDto[]
+  slides: readonly CarouselSlide[]
+  limit?: number
+}>): HomeShowcaseCard[] {
+  const limit = input.limit ?? HOME_SHOWCASE_LIMIT
+  const cards: HomeShowcaseCard[] = []
+  const seen = new Set<string>()
+  const push = (card: HomeShowcaseCard): void => {
+    if (cards.length >= limit || !card.coverUrl.trim() || seen.has(card.id)) return
+    seen.add(card.id)
+    cards.push(card)
+  }
+  for (const asset of input.slot?.assets ?? []) {
+    push({ id: `showcase-asset:${asset.id}`, title: asset.caption || asset.name, coverUrl: asset.posterUrl || '', tag: '视频', durationSeconds: null, href: buildNeoTvWatchPath(asset.id) })
+  }
+  for (const project of input.slot?.projects ?? []) {
+    push({ id: `showcase-project:${project.id}`, title: project.name, coverUrl: project.coverUrl || '', tag: '画布模板', durationSeconds: null, href: '/canvas' })
+  }
+  for (const asset of input.published) {
+    push({
+      id: `published:${asset.id}`,
+      title: asset.name || '作品预览',
+      coverUrl: asset.thumbnailUrl?.trim() || '',
+      tag: asset.type === 'video' ? '视频' : '图片',
+      durationSeconds: typeof asset.duration === 'number' && Number.isFinite(asset.duration) ? asset.duration : null,
+      href: buildNeoTvWatchPath(asset.id),
+    })
+  }
+  input.slides.forEach((slide, index) => {
+    push({ id: `slide:${index}`, title: slide.title || '精选作品', coverUrl: slide.imageUrl, tag: '精选', durationSeconds: null, href: slide.linkUrl || '/neo-tv' })
+  })
+  return cards
+}
 
 function findHomeModelOption(options: readonly ModelOption[], selectedValue: string | null | undefined): ModelOption | null {
   const target = typeof selectedValue === 'string' ? selectedValue.trim().toLowerCase() : ''

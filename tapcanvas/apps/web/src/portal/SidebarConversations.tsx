@@ -7,6 +7,7 @@ import { hasInFlightQueueTurns } from './homeGenerationQueue'
 import { useHomeGenerationStore } from './homeGenerationStore'
 import { useHomeSessionsStore } from './homeSessionsStore'
 import { useHomeSessions } from './useHomeSessions'
+import { markOnboardingStep } from './onboardingProgress'
 
 function SidebarConversationRename({ session, title, rename, onDone }: {
   session: HomeChatSessionSummaryDto
@@ -78,6 +79,11 @@ export function SidebarConversations({ activeKey, onOpen }: {
   const [deleting, setDeleting] = React.useState<HomeChatSessionSummaryDto | null>(null)
   const [saving, setSaving] = React.useState(false)
   const locked = saving
+
+  // 已经有对话的老用户，「启航进度」的首次对话直接记为完成。
+  React.useEffect(() => {
+    if (items.length) markOnboardingStep('first-chat')
+  }, [items.length])
 
   async function confirmDelete(): Promise<void> {
     if (!deleting) return
