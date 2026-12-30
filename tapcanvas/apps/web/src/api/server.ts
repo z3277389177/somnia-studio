@@ -7495,24 +7495,6 @@ export type PublicAssetDto = {
   rank?: number
 }
 
-export async function listPublicAssets(
-  limit?: number,
-  type?: 'image' | 'video' | 'all',
-): Promise<PublicAssetDto[]> {
-  const qs = new URLSearchParams()
-  if (typeof limit === 'number' && !Number.isNaN(limit)) {
-    qs.set('limit', String(limit))
-  }
-  if (type && type !== 'all') {
-    qs.set('type', type)
-  }
-  const query = qs.toString()
-  const url = query ? `${API_BASE}/assets/public?${query}` : `${API_BASE}/assets/public`
-  const r = await apiFetch(url, withAuth())
-  if (!r.ok) throw new Error(`list public assets failed: ${r.status}`)
-  return r.json()
-}
-
 export async function listPublishedVideos(limit?: number, surface?: 'homepage'): Promise<PublicAssetDto[]> {
   const qs = new URLSearchParams()
   if (typeof limit === 'number' && !Number.isNaN(limit)) {
@@ -8611,148 +8593,15 @@ export type CommunityChannelDto = {
   sortOrder: number
 }
 
-export type CommunityProjectCardDto = {
-  id: string
-  name: string
-  coverUrl: string | null
-  description: string | null
-  channelSlug: string | null
-  ownerLogin: string | null
-  ownerName: string | null
-  ownerAvatarUrl: string | null
-  likeCount: number
-  favoriteCount: number
-  commentCount: number
-  viewCount: number
-  cloneCount: number
-  episodeCount: number
-  publishedAt: string | null
-  updatedAt: string
-}
-
-export type CommunityExplorePageDto = {
-  items: CommunityProjectCardDto[]
-  nextCursor: string | null
-}
-
-export type CommunityProjectDetailDto = CommunityProjectCardDto & {
-  liked: boolean
-  favorited: boolean
-  forkedFromProjectId: string | null
-}
-
-export type CommunityCommentDto = {
-  id: string
-  projectId: string
-  userId: string
-  parentId: string | null
-  body: string
-  likeCount: number
-  createdAt: string
-  authorLogin: string | null
-  authorName: string | null
-  authorAvatarUrl: string | null
-}
-
-export type CommunityAuthorPageDto = {
-  login: string
-  name: string | null
-  avatarUrl: string | null
-  bio: string | null
-  bannerUrl: string | null
-  links: Array<{ label: string; url: string }>
-  followerCount: number
-  followingCount: number
-  following: boolean
-  projects: CommunityProjectCardDto[]
-}
-
-export type ExploreSort = 'hot' | 'new' | 'fav'
-
 export async function listCommunityChannels(): Promise<CommunityChannelDto[]> {
   const r = await apiFetch(`${API_BASE}/community/channels`, withAuth())
   if (!r.ok) return []
   return (await r.json()) as CommunityChannelDto[]
 }
 
-export async function exploreCommunity(params?: {
-  channel?: string
-  sort?: ExploreSort
-  q?: string
-  cursor?: string
-  limit?: number
-}): Promise<CommunityExplorePageDto> {
-  const qs = new URLSearchParams()
-  if (params?.channel) qs.set('channel', params.channel)
-  if (params?.sort) qs.set('sort', params.sort)
-  if (params?.q) qs.set('q', params.q)
-  if (params?.cursor) qs.set('cursor', params.cursor)
-  if (typeof params?.limit === 'number') qs.set('limit', String(params.limit))
-  const query = qs.toString()
-  const url = query ? `${API_BASE}/community/explore?${query}` : `${API_BASE}/community/explore`
-  const r = await apiFetch(url, withAuth())
-  if (!r.ok) await throwApiError(r, '加载探索列表失败')
-  return (await r.json()) as CommunityExplorePageDto
-}
-
-export async function listFeaturedCommunity(limit = 8): Promise<CommunityProjectCardDto[]> {
-  const r = await apiFetch(`${API_BASE}/community/featured?limit=${encodeURIComponent(String(limit))}`, withAuth())
-  if (!r.ok) return []
-  return (await r.json()) as CommunityProjectCardDto[]
-}
-
-export async function getCommunityProject(projectId: string): Promise<CommunityProjectDetailDto> {
-  const r = await apiFetch(`${API_BASE}/community/projects/${encodeURIComponent(projectId)}`, withAuth())
-  if (!r.ok) await throwApiError(r, '加载项目详情失败')
-  return (await r.json()) as CommunityProjectDetailDto
-}
-
-export async function listCommunityComments(projectId: string, cursor?: string | null): Promise<{ items: CommunityCommentDto[]; nextCursor: string | null }> {
-  const qs = cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''
-  const r = await apiFetch(`${API_BASE}/community/projects/${encodeURIComponent(projectId)}/comments${qs}`, withAuth())
-  if (!r.ok) await throwApiError(r, '加载评论失败')
-  return (await r.json()) as { items: CommunityCommentDto[]; nextCursor: string | null }
-}
-
-export async function addCommunityComment(projectId: string, body: string, parentId?: string): Promise<{ id: string }> {
-  const payload = parentId ? { body, parentId } : { body }
-  const r = await apiFetch(`${API_BASE}/community/projects/${encodeURIComponent(projectId)}/comments`, withAuth({
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  }))
-  if (!r.ok) await throwApiError(r, '发表评论失败')
-  return (await r.json()) as { id: string }
-}
-
-export async function deleteCommunityComment(commentId: string): Promise<void> {
-  const r = await apiFetch(`${API_BASE}/community/comments/${encodeURIComponent(commentId)}`, withAuth({ method: 'DELETE' }))
-  if (!r.ok) await throwApiError(r, '删除评论失败')
-}
-
-export async function setCommunityLike(projectId: string, liked: boolean): Promise<void> {
-  const r = await apiFetch(`${API_BASE}/community/projects/${encodeURIComponent(projectId)}/like`, withAuth({ method: liked ? 'POST' : 'DELETE' }))
-  if (!r.ok) await throwApiError(r, '操作点赞失败')
-}
-
 export async function setCommunityFavorite(projectId: string, favorited: boolean): Promise<void> {
   const r = await apiFetch(`${API_BASE}/community/projects/${encodeURIComponent(projectId)}/favorite`, withAuth({ method: favorited ? 'POST' : 'DELETE' }))
   if (!r.ok) await throwApiError(r, '操作收藏失败')
-}
-
-export async function recordCommunityView(projectId: string): Promise<void> {
-  await apiFetch(`${API_BASE}/community/projects/${encodeURIComponent(projectId)}/view`, withAuth({ method: 'POST' })).catch(() => {})
-}
-
-export async function getCommunityAuthor(login: string): Promise<CommunityAuthorPageDto> {
-  const r = await apiFetch(`${API_BASE}/community/users/${encodeURIComponent(login)}`, withAuth())
-  if (!r.ok) await throwApiError(r, '加载作者主页失败')
-  return (await r.json()) as CommunityAuthorPageDto
-}
-
-export async function setCommunityFollow(login: string, following: boolean): Promise<void> {
-  const r = await apiFetch(`${API_BASE}/community/users/${encodeURIComponent(login)}/follow`, withAuth({ method: following ? 'POST' : 'DELETE' }))
-  if (!r.ok) await throwApiError(r, '操作关注失败')
 }
 
 export async function updateMyCommunityProfile(payload: {

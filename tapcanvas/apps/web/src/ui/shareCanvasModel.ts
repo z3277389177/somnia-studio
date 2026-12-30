@@ -47,9 +47,7 @@ function readNodeSize(node: ReadonlyCanvasNode): { width: number; height: number
     ?? toFiniteNumber(data.nodeHeight)
   const fallback = node.type === 'groupNode'
     ? { width: SHARE_GROUP_MIN_WIDTH, height: SHARE_GROUP_MIN_HEIGHT }
-    : node.type === 'ioNode'
-      ? { width: 88, height: 40 }
-      : { width: 120, height: 210 }
+    : { width: 120, height: 210 }
   return {
     width: Math.max(24, width ?? fallback.width),
     height: Math.max(24, height ?? fallback.height),

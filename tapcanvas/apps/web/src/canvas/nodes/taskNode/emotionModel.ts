@@ -1,5 +1,3 @@
-import { hostedAssetUrl } from '../../../config/objectStorageAssets'
-
 // apps/web/src/canvas/nodes/taskNode/emotionModel.ts
 //
 // 情绪调节的「情绪定位」模型 —— 对标 liblib「情绪调节」的 2D 情绪坐标盘。
@@ -70,44 +68,6 @@ export const EMOTION_AXES = {
 
 // 网格中心 = 默认选中（淡然自若）
 export const EMOTION_DEFAULT_XY = { x: 2, y: 2 } as const
-
-// 情绪预览：每格一张独立生成的「中性 3D 素模头」表情图（对标 liblib 左侧实时预览头像）。
-// 单独生成 → 托管到 OSS 在线链接（表情各不相同、全分辨率），面板用 ManagedImage 随坐标即时切换。
-// key = y{y}x{x}，与 GRID[y][x] 对齐。由 scratchpad/gen-emotion-25.mjs 批量生成后填入。
-export const EMOTION_PREVIEW_URLS: Record<string, string> = {
-  'y0x0': hostedAssetUrl('gen/images/18146279/20260715/62e4647a-9c5b-41fc-b437-d8f376b3c184.png'),
-  'y0x1': hostedAssetUrl('gen/images/18146279/20260715/4abc7cea-35fc-4d53-9d1c-095d9c1d95b7.png'),
-  'y0x2': hostedAssetUrl('gen/images/18146279/20260715/b45e9f8a-8365-4d96-8c32-75e610e103ab.png'),
-  'y0x3': hostedAssetUrl('gen/images/18146279/20260715/b71f2488-2988-472b-8539-66a1d6675047.png'),
-  'y0x4': hostedAssetUrl('gen/images/18146279/20260715/97bf5f64-a322-4d54-a137-b7d894d8eea0.png'),
-  'y1x0': hostedAssetUrl('gen/images/18146279/20260715/9999da32-1f02-4b55-ba73-d0dedd53649f.png'),
-  'y1x1': hostedAssetUrl('gen/images/18146279/20260715/dfe6f9f8-842e-4bf3-b74a-041983218b05.png'),
-  'y1x2': hostedAssetUrl('gen/images/18146279/20260715/3d1e7880-5d02-4f02-b023-7f62a9b64d99.png'),
-  'y1x3': hostedAssetUrl('gen/images/18146279/20260715/6be8fdac-6c42-4822-9eab-ffe7329e8835.png'),
-  'y1x4': hostedAssetUrl('gen/images/18146279/20260715/74d788ca-2975-4194-b3bb-c7ae2c6d9917.png'),
-  'y2x0': hostedAssetUrl('gen/images/18146279/20260715/bb91886c-0d55-4840-a737-76a138eac03b.png'),
-  'y2x1': hostedAssetUrl('gen/images/18146279/20260715/0b708c71-12a1-47c2-9be1-deca3c4d7100.png'),
-  'y2x2': hostedAssetUrl('gen/images/18146279/20260715/53480297-d842-4e02-9ffb-6745538ca25c.png'),
-  'y2x3': hostedAssetUrl('gen/images/18146279/20260715/9f90acd2-e67c-454f-9ac2-afb27718b8ad.png'),
-  'y2x4': hostedAssetUrl('gen/images/18146279/20260715/e8d6612a-83c4-4b31-b0a6-e281fc7f0113.png'),
-  'y3x0': hostedAssetUrl('gen/images/18146279/20260715/3b5a8e29-8d2c-4f7c-a34f-3d889f801c17.png'),
-  'y3x1': hostedAssetUrl('gen/images/18146279/20260715/aecf8854-26eb-4c7f-8d28-bccb930262a8.png'),
-  'y3x2': hostedAssetUrl('gen/images/18146279/20260715/e07322e0-f19b-40b9-843f-8962975d87f3.png'),
-  'y3x3': hostedAssetUrl('gen/images/18146279/20260715/d8944f9b-a580-4f31-a859-f5d3ec3b0cc1.png'),
-  'y3x4': hostedAssetUrl('gen/images/18146279/20260715/23ba6fab-43d9-4ec8-9fe7-7f9816ab0ad5.png'),
-  'y4x0': hostedAssetUrl('gen/images/18146279/20260715/ee4616a2-a96d-4d58-a8ea-bad76f5b6864.png'),
-  'y4x1': hostedAssetUrl('gen/images/18146279/20260715/9c4352ab-a71b-4384-87ea-b77b901ab10d.png'),
-  'y4x2': hostedAssetUrl('gen/images/18146279/20260715/b6431fda-1b5e-4568-86c0-32c70d4dafc5.png'),
-  'y4x3': hostedAssetUrl('gen/images/18146279/20260715/6cc580e6-e0e8-4434-8715-cd7b08b569dc.png'),
-  'y4x4': hostedAssetUrl('gen/images/18146279/20260715/54d2761e-dc39-4e80-bf69-58cde7945d46.png'),
-}
-
-export function emotionPreviewUrl(x: number, y: number): string {
-  const n = EMOTION_GRID_SIZE - 1
-  const cy = Math.min(n, Math.max(0, Math.round(y)))
-  const cx = Math.min(n, Math.max(0, Math.round(x)))
-  return EMOTION_PREVIEW_URLS[`y${cy}x${cx}`] || ''
-}
 
 export function getEmotionCell(x: number, y: number): EmotionCell {
   const cy = Math.min(EMOTION_GRID_SIZE - 1, Math.max(0, Math.round(y)))

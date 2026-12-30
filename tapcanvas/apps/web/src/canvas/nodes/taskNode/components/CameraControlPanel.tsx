@@ -1,7 +1,6 @@
 import React from 'react'
 import { Text, useComputedColorScheme } from '@mantine/core'
 import { IconChevronLeft, IconChevronRight } from '@tabler/icons-react'
-import { ManagedImage } from '../../../../domain/resource-runtime/components/ManagedImage'
 import {
   CAMERA_APERTURES,
   CAMERA_BODIES,
@@ -10,7 +9,7 @@ import {
   type CinematicCameraValue,
 } from '../cameraControlContract'
 
-type DrumItem = { key: string; label: string; iconUrl?: string }
+type DrumItem = { key: string; label: string }
 
 const ITEM_H = 76
 
@@ -51,29 +50,6 @@ function buildThemeTokens(scheme: 'light' | 'dark'): ThemeTokens {
     arrowDisabled: 'rgba(0,0,0,0.15)',
     saveBtn: 'rgba(0,0,0,0.6)',
   }
-}
-
-function DrumIcon({ url, size, opacity, ownerKey }: { url: string; size: number; opacity: number; ownerKey: string }) {
-  return (
-    <ManagedImage
-      className="cam-ctrl-icon"
-      src={url}
-      alt=""
-      ownerRequestKey={ownerKey}
-      priority="visible"
-      loading="eager"
-      decoding="async"
-      draggable={false}
-      style={{
-        width: size,
-        height: size,
-        objectFit: 'contain',
-        opacity,
-        transition: 'all 0.12s',
-        pointerEvents: 'none',
-      }}
-    />
-  )
 }
 
 function DrumColumn({
@@ -146,32 +122,23 @@ function DrumColumn({
                 position: 'relative', zIndex: 1,
               }}
             >
-              {item?.iconUrl ? (
-                <DrumIcon
-                  url={item.iconUrl}
-                  size={isCenter ? 56 : 32}
-                  opacity={isCenter ? 1 : 0.28}
-                  ownerKey={`${columnKey}:${item.key}`}
-                />
-              ) : (
-                <Text style={{
-                  fontSize: isCenter ? 22 : 13,
-                  fontWeight: isCenter ? 700 : 400,
-                  color: tokens.text,
-                  textAlign: 'center',
-                  lineHeight: 1.2,
-                  padding: '0 24px',
-                  opacity: isCenter ? 1 : 0.28,
-                  transition: 'all 0.12s',
-                  userSelect: 'none',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap',
-                  maxWidth: '100%',
-                }}>
-                  {item?.label ?? ''}
-                </Text>
-              )}
+              <Text style={{
+                fontSize: isCenter ? 22 : 13,
+                fontWeight: isCenter ? 700 : 400,
+                color: tokens.text,
+                textAlign: 'center',
+                lineHeight: 1.2,
+                padding: '0 24px',
+                opacity: isCenter ? 1 : 0.28,
+                transition: 'all 0.12s',
+                userSelect: 'none',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+                maxWidth: '100%',
+              }}>
+                {item?.label ?? ''}
+              </Text>
             </div>
           )
         })}

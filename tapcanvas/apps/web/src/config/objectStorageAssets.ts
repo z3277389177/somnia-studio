@@ -44,11 +44,3 @@ export const OBJECT_STORAGE_PUBLIC_BASES: ObjectStoragePublicBases = {
 export const OBJECT_STORAGE_HOSTS = new Set(
   Object.values(OBJECT_STORAGE_PUBLIC_BASES).map((base) => new URL(base).hostname.toLowerCase()),
 )
-
-export function hostedAssetUrl(key: string): string {
-  return buildObjectStorageAssetUrl({
-    provider: OBJECT_STORAGE_PROVIDER,
-    publicBases: OBJECT_STORAGE_PUBLIC_BASES,
-    key,
-  })
-}

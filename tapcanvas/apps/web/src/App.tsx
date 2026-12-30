@@ -58,7 +58,6 @@ import ProjectPanel from './ui/ProjectPanel'
 import AssetManagerDrawer from './ui/AssetManagerDrawer'
 import CanvasStyleLibraryPanel from './ui/styleLibrary/CanvasStyleLibraryPanel'
 import CanvasCharacterLibraryPanel from './ui/assets/CanvasCharacterLibraryPanel'
-import TapshowPanel from './ui/TapshowPanel'
 import PendingUploadsBar from './ui/PendingUploadsBar'
 import ModelPanel from './ui/ModelPanel'
 import HistoryPanel from './ui/HistoryPanel'
@@ -68,8 +67,6 @@ import ExecutionPanel from './ui/ExecutionPanel'
 import ParamModal from './ui/ParamModal'
 import PreviewModal from './ui/PreviewModal'
 import { LoginModal } from './auth/LoginModal'
-import TapshowDetailPage from './ui/TapshowDetailPage'
-import TapshowAuthorPage from './ui/TapshowAuthorPage'
 import ShareFullPage from './ui/ShareFullPage'
 import McpDocPage from './ui/docs/McpDocPage'
 import AiChatDialog from './ui/chat/AiChatDialog'
@@ -134,14 +131,16 @@ import { createCanvasSaveCoordinator } from './canvas/persistence/createCanvasSa
 import { CanvasEmptyOverlay } from './canvas/components/CanvasEmptyOverlay'
 import { StoryboardOnboardingWizard } from './canvas/components/StoryboardOnboardingWizard'
 import { VideoRunIndicator } from './canvas/components/VideoRunIndicator'
-import { useReferralCampaign } from './promo/useReferralCampaign'
-import ReferralInfoModal from './promo/ReferralInfoModal'
-import CanvasPerformanceHarness from './canvas/performance/CanvasPerformanceHarness'
 import DirectorPetLauncher from './ui/DirectorPetLauncher'
 import { CanvasShareTransferMenu } from './ui/CanvasShareTransferMenu'
 
 const WorkflowDevelopmentHarnessLazy = import.meta.env.DEV
   ? React.lazy(() => import('./canvas/development/WorkflowDevelopmentHarness'))
+  : null
+
+// 性能面板只在 DEV（或构建期显式置 VITE_ENABLE_CANVAS_PERFORMANCE_HARNESS=1）时按需加载，不进生产首包。
+const CanvasPerformanceHarnessLazy = import.meta.env.DEV || import.meta.env.VITE_ENABLE_CANVAS_PERFORMANCE_HARNESS === '1'
+  ? React.lazy(() => import('./canvas/performance/CanvasPerformanceHarness'))
   : null
 
 const FEATURE_TOUR_VERSION = 'v2'
@@ -350,8 +349,6 @@ function CanvasApp({
   const [headerPointsLoading, setHeaderPointsLoading] = React.useState(false)
   const [annotationModeActive, setAnnotationModeActive] = React.useState(false)
   const [headerAdminWorkbenchOpen, setHeaderAdminWorkbenchOpen] = React.useState(false)
-  const [referralModalOpen, setReferralModalOpen] = React.useState(false)
-  const { data: referralCampaign } = useReferralCampaign()
   const [hasCanvasNodes, setHasCanvasNodes] = React.useState(() => useRFStore.getState().nodes.length > 0)
   const [storyboardWizardOpen, setStoryboardWizardOpen] = React.useState(false)
   const [nodeLabelById, setNodeLabelById] = React.useState<Record<string, string>>(() => buildNodeLabelById(useRFStore.getState().nodes))
@@ -1901,7 +1898,6 @@ function CanvasApp({
         <CanvasCharacterLibraryPanel />
         <ProjectPanel />
         <AssetManagerDrawer />
-        <TapshowPanel />
         <PendingUploadsBar />
         <ModelPanel />
         <HistoryPanel
@@ -1952,10 +1948,6 @@ function CanvasApp({
         )}
       </BodyPortal>
       <ParamModal />
-      <ReferralInfoModal
-        opened={referralModalOpen}
-        onClose={() => setReferralModalOpen(false)}
-      />
       <AgentAdminWorkbenchPanel
         className="app-agent-admin-workbench-panel"
         opened={headerAdminWorkbenchOpen}
@@ -1976,32 +1968,6 @@ function CanvasApp({
     <PreviewModal />
     </>
   )
-}
-
-/** /work/:projectId 作品详情页（排除作者主页 /work/u/:login）。社区能力并入工作空间后的规范路径。 */
-function matchWorkDetailRoute(): { projectId: string } | null {
-  if (typeof window === 'undefined') return null
-  const m = (window.location.pathname || '').match(/^\/work\/(?!u\/)([^/]+)\/?$/)
-  return m ? { projectId: decodeURIComponent(m[1]) } : null
-}
-
-/** /work/u/:login 作者主页。 */
-function matchWorkAuthorRoute(): { login: string } | null {
-  if (typeof window === 'undefined') return null
-  const m = (window.location.pathname || '').match(/^\/work\/u\/([^/]+)\/?$/)
-  return m ? { login: decodeURIComponent(m[1]) } : null
-}
-
-/** 旧 /tapshow* 链接重定向到新路径（独立 /tapshow 页已下线，能力并入工作空间）。 */
-function legacyTapshowRedirectTarget(): string | null {
-  if (typeof window === 'undefined') return null
-  const path = window.location.pathname || ''
-  if (path === '/tapshow' || path === '/tapshow/') return '/'
-  const author = path.match(/^\/tapshow\/u\/([^/]+)\/?$/)
-  if (author) return `/work/u/${author[1]}`
-  const detail = path.match(/^\/tapshow\/([^/]+)\/?$/)
-  if (detail) return `/work/${detail[1]}`
-  return null
 }
 
 function isShareRoute(): boolean {
@@ -2145,10 +2111,12 @@ export default function App(): JSX.Element {
       </main>
     )
   }
-  const performanceHarnessEnabled = import.meta.env.DEV
-    || import.meta.env.VITE_ENABLE_CANVAS_PERFORMANCE_HARNESS === '1'
-  if (performanceHarnessEnabled && window.location.pathname === '/__canvas-performance') {
-    return <CanvasPerformanceHarness />
+  if (CanvasPerformanceHarnessLazy && window.location.pathname === '/__canvas-performance') {
+    return (
+      <React.Suspense fallback={<CanvasLoadingScreen fixed />}>
+        <CanvasPerformanceHarnessLazy />
+      </React.Suspense>
+    )
   }
   if (WorkflowDevelopmentHarnessLazy && window.location.pathname === '/__workflow-development') {
     return (
@@ -2158,19 +2126,6 @@ export default function App(): JSX.Element {
     )
   }
 
-  // 旧 /tapshow* 链接同步重写到 /work*（再由下方 work 匹配渲染），bare /tapshow → 首页
-  const legacyRedirect = legacyTapshowRedirectTarget()
-  if (legacyRedirect) {
-    spaReplace(legacyRedirect)
-  }
-  const workAuthorRoute = matchWorkAuthorRoute()
-  if (workAuthorRoute) {
-    return <TapshowAuthorPage login={workAuthorRoute.login} />
-  }
-  const workDetailRoute = matchWorkDetailRoute()
-  if (workDetailRoute) {
-    return <TapshowDetailPage id={workDetailRoute.projectId} />
-  }
   if (isShareRoute()) {
     return <ShareFullPage />
   }

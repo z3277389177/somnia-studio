@@ -11,20 +11,12 @@ import {
   IconPlayerPlay,
   type IconProps,
 } from '@tabler/icons-react'
-import { hostedAssetUrl } from '../../config/objectStorageAssets'
-import { ManagedImage } from '../../domain/resource-runtime/components/ManagedImage'
 import { toast } from '../../ui/toast'
 import { getQuickStartSampleFlow, type QuickStartStarterKey } from '../quickStartSample'
 import { sanitizeGraphForCanvas, useRFStore } from '../store'
 import { useWorkbenchViewStore } from '../workbench/workbenchViewStore'
 import { CanvasOneLineFilmCard } from './CanvasOneLineFilmCard'
 import '../film/CanvasOneClickFilm.css'
-
-const CARD_COVERS: Partial<Record<StarterCardKey, string>> = {
-  'storyboard-guide': hostedAssetUrl('assets/onboarding/cover_storyboard_guide-1778423664834.png'),
-  'scene-image': hostedAssetUrl('assets/onboarding/cover_scene_image-1778424163943.png'),
-  'image-to-video': hostedAssetUrl('assets/onboarding/cover_image_to_video-1778424168566.png'),
-}
 
 type StarterCardKey = QuickStartStarterKey | 'upload-novel' | 'storyboard-guide'
 
@@ -108,7 +100,6 @@ function EmptyOverlayCardButton({
   onSelect: (key: StarterCardKey) => void
 }>): JSX.Element {
   const { key, title, subtitle, stepBadge, busyLabel, Icon } = card
-  const cover = CARD_COVERS[key]
   return (
     <UnstyledButton
       className="canvas-empty-overlay__recipe-card"
@@ -140,13 +131,6 @@ function EmptyOverlayCardButton({
           {subtitle}
         </Text>
       </Stack>
-      {cover ? (
-        <ManagedImage
-          className="canvas-empty-overlay__card-bg"
-          src={cover}
-          alt={title}
-        />
-      ) : null}
     </UnstyledButton>
   )
 }

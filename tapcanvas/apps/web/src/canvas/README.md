@@ -38,7 +38,6 @@ src/canvas/
 │   ├── TaskNode.tsx                 # 原始任务节点
 │   ├── TaskNode.tsx      # 重构后的任务节点
 │   ├── GroupNode.tsx                # 分组节点
-│   ├── IONode.tsx                   # 输入输出节点
 │   └── index.ts                     # 节点组件导出
 ├── edges/                           # 边组件
 │   ├── TypedEdge.tsx                # 类型化边

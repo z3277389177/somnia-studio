@@ -44,9 +44,8 @@ describe('categoryOfUnit — 统一 schema 与资产事实驱动', () => {
     expect(categoryOfUnit(task('image', { kind: 'futureImageTool', imageResults: [{ url: 'image-url' }] }), new Map())).toBe('image')
     expect(categoryOfUnit(task('video', { kind: 'futureVideoTool', videoUrl: 'video-url' }), new Map())).toBe('video')
   })
-  it('新增的非 taskNode 内容节点也参与整理，ioNode 保持排除', () => {
+  it('新增的非 taskNode 内容节点也参与整理', () => {
     expect(categoryOfUnit({ id: 'future', type: 'futureNode', position: { x: 0, y: 0 }, data: {} } as Node, new Map())).toBe('text')
-    expect(categoryOfUnit({ id: 'x', type: 'ioNode', position: { x: 0, y: 0 }, data: {} } as Node, new Map())).toBeNull()
   })
 })
 
@@ -142,11 +141,6 @@ describe('computeTidyByCategoryLayout', () => {
     expect(positions.has('g')).toBe(true)
     expect(positions.has('k')).toBe(false) // 子节点不动
     expect(positions.get('g')!.x).toBeGreaterThan(positions.get('text')!.x)
-  })
-
-  it('全部不可分类 → 空结果', () => {
-    const nodes = [{ id: 'x', type: 'ioNode', position: { x: 0, y: 0 }, data: {} } as Node]
-    expect(computeTidyByCategoryLayout(nodes).positions.size).toBe(0)
   })
 
   it('directorConsole 参与整理：介于 text 与 image 之间、在 audio 之后', () => {

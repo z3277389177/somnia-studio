@@ -3,7 +3,7 @@ import { buildObjectStorageAssetUrl } from './objectStorageAssets'
 
 const publicBases = {
   tos: 'https://tanvas-ai.tos-cn-guangzhou.volces.com',
-  r2: 'https://file.beqlee.icu',
+  r2: 'https://assets.example.com',
 } as const
 
 describe('buildObjectStorageAssetUrl', () => {
@@ -20,6 +20,6 @@ describe('buildObjectStorageAssetUrl', () => {
       provider: 'r2',
       publicBases,
       key: 'static/portal/hero.webp',
-    })).toBe('https://file.beqlee.icu/static/portal/hero.webp')
+    })).toBe('https://assets.example.com/static/portal/hero.webp')
   })
 })
