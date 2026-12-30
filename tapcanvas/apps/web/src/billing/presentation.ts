@@ -1,4 +1,4 @@
-import type { BillingOrder, Product, ProductKind } from './billingApi'
+import type { BillingOrder, CreditExample, Product, ProductKind } from './billingApi'
 
 const CYCLE_LABEL: Record<string, string> = { monthly: '月', quarterly: '季', annual: '年' }
 
@@ -151,6 +151,20 @@ export function isCurrentMembershipProduct(
   const [namespace, productId] = current.planCode.split(':')
   if (namespace === 'membership' && productId) return productId === p.id
   return current.planName === p.name
+}
+
+export function creditExampleText(example: CreditExample): string {
+  const credits = Number.isFinite(example.credits) ? Math.max(0, Math.ceil(example.credits)) : 0
+  return `${example.label} ≈ ${formatCredits(credits)} 积分`
+}
+
+/** 以生图单张积分估算商品可生成张数；会员按每期发放积分计。 */
+export function productImageEstimate(p: Product, imageCredits?: number | null): number | null {
+  if (!imageCredits || !Number.isFinite(imageCredits) || imageCredits <= 0) return null
+  const credits = productKind(p) === 'MEMBER' ? (p.benefits?.monthlyCredits ?? 0) : p.baseCredits + p.bonusCredits
+  if (!Number.isFinite(credits) || credits <= 0) return null
+  const count = Math.floor(credits / imageCredits)
+  return count > 0 ? count : null
 }
 
 export function formatMemberEndDate(value: string): string {

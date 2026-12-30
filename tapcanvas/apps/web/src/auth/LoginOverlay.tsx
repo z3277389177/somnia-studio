@@ -4,7 +4,6 @@ import ReactDOM from 'react-dom'
 import { ActionIcon, FocusTrap } from '@mantine/core'
 import { IconX } from '@tabler/icons-react'
 import {
-  clearPendingRefCode,
   fetchHomepageDecoration,
   getAuthProviders,
   type AuthProvidersDto,
@@ -18,7 +17,7 @@ import { ForgotPasswordForm } from './ForgotPasswordForm'
 import { LoginForm } from './LoginForm'
 import { LOGIN_STAGE_POSTER, LoginMuseStage } from './LoginMuseStage'
 import { RegistrationForm } from './RegistrationForm'
-import { useAuth, type User } from './store'
+import { capturePendingRefCodeFromUrl, clearPendingRefCode, useAuth, type User } from './store'
 import './loginOverlay.css'
 
 // 装修数据模块级缓存：多次打开登录层不重复请求
@@ -124,6 +123,7 @@ export function LoginOverlay({ opened, onClose, initialView = 'login' }: LoginOv
   React.useEffect(() => {
     if (!opened) return
     let alive = true
+    capturePendingRefCodeFromUrl()
     setView(initialView)
     setNotice('')
     setLoginUsername('')

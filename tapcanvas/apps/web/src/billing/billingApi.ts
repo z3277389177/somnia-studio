@@ -25,6 +25,15 @@ export type Product = {
   benefits?: ProductBenefits
 }
 export type BillingProducts = { items: Product[]; methods: string[]; enabled: boolean; disabledReason?: string | null }
+export type CreditExample = { key: 'chat' | 'image' | 'video_15s' | string; label: string; credits: number }
+export type SitePlans = {
+  products: Product[]
+  methods: string[]
+  channels: { alipay: boolean; wxpay: boolean }
+  enabled: boolean
+  disabledReason?: string | null
+  examples: CreditExample[]
+}
 export type BillingOrder = { id: string; orderNo: string; productId?: string; name: string; amountFen: number; baseCredits: number; bonusCredits: number; payState: string; fulfillmentState: string; refundState: string; expiresAt: string; serverTime: string; actions: string[] }
 export type Checkout = { available?: boolean; mode?: 'mapi' | 'submit'; state: string; attemptId?: string; qrcode?: string; img?: string; payurl?: string; action?: string; method?: 'POST'; fields?: Record<string, string>; expiresAt?: string }
 export async function billingRequest<T>(path: string, body?: unknown, key: string = crypto.randomUUID()): Promise<T> {
@@ -41,6 +50,21 @@ export async function billingRequest<T>(path: string, body?: unknown, key: strin
   const data = await response.json() as T & { message?: string }
   if (!response.ok) throw new Error(data.message || '订单请求失败')
   return data
+}
+export async function fetchSitePlans(): Promise<SitePlans> {
+  const response = await fetch(`${API_BASE}/site/plans`, { cache: 'no-store' })
+  const data = await response.json() as Partial<SitePlans> & { message?: string; error?: string }
+  if (!response.ok) throw new Error(data.message || data.error || '加载在售方案失败')
+  return {
+    products: Array.isArray(data.products) ? data.products : [],
+    methods: Array.isArray(data.methods) ? data.methods : [],
+    channels: data.channels && typeof data.channels === 'object'
+      ? { alipay: Boolean(data.channels.alipay), wxpay: Boolean(data.channels.wxpay) }
+      : { alipay: false, wxpay: false },
+    enabled: Boolean(data.enabled),
+    disabledReason: data.disabledReason ?? null,
+    examples: Array.isArray(data.examples) ? data.examples : [],
+  }
 }
 export function orderLabel(o: BillingOrder): string {
   if (o.refundState === 'REFUNDED') return '已退款'

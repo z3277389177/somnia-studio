@@ -2,7 +2,7 @@ import React from 'react'
 import { getAuthProviders } from '../api/server'
 import { useAuth } from '../auth/store'
 import PricingEntry from '../billing/PricingEntry'
-import { markPricingLoginIntent } from '../utils/spaNavigate'
+import { openPricing } from '../utils/spaNavigate'
 
 const PortalAccountRuntime = React.lazy(() => import('./PortalAccountRuntime'))
 
@@ -39,9 +39,8 @@ function PortalGuestActions({ onRequestLogin, onRequestRegister }: PortalAuthSlo
   }, [])
 
   const requestPricing = React.useCallback((): void => {
-    markPricingLoginIntent()
-    onRequestLogin()
-  }, [onRequestLogin])
+    openPricing()
+  }, [])
 
   return (
     <div className="somnia-shell-floating-auth">
