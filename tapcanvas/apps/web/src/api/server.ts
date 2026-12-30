@@ -6637,13 +6637,12 @@ export function buildAssetUploadRequestKey(file: File, name?: string, meta?: Upl
   ].join('|')
 }
 
-// File classifier for routing to direct-to-OSS upload.
-// Triggers when:
-//   • file is audio/video (always use the canonical direct asset path), or
-//   • image > 25MB (close to the legacy /assets/upload 30MB hard cap)
+// /assets/upload 同时支持本地磁盘和对象存储。超过该接口上限的成片仍走原有大文件直传。
+const SERVER_UPLOAD_LIMIT_BYTES = 30 * 1024 * 1024
 const DIRECT_UPLOAD_THRESHOLD_BYTES = 25 * 1024 * 1024
-function shouldUseDirectUpload(file: File): boolean {
+function shouldUseDirectUpload(file: File, taskKind?: string | null): boolean {
   const ct = (file?.type || '').toLowerCase()
+  if (taskKind === 'composeVideo' && ct.startsWith('video/') && file.size <= SERVER_UPLOAD_LIMIT_BYTES) return false
   if (ct.startsWith('video/')) return true
   if (ct.startsWith('audio/')) return true
   if (typeof file.size === 'number' && file.size > DIRECT_UPLOAD_THRESHOLD_BYTES) return true
@@ -6782,7 +6781,7 @@ export async function uploadServerAssetFile(file: File, name?: string, meta?: Up
   })
 
   const uploadPromise = (async (): Promise<ServerAssetDto> => {
-    if (shouldUseDirectUpload(file)) {
+    if (shouldUseDirectUpload(file, meta?.taskKind)) {
       return await uploadServerAssetFileDirect(file, name, meta)
     }
     const trimmedPrompt = typeof meta?.prompt === 'string' && meta.prompt.trim() ? meta.prompt.trim() : ''

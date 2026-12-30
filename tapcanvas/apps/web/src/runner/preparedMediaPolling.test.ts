@@ -1,6 +1,8 @@
+import { usePreparedMediaSubmissionStore } from './preparedWorkflowMediaSubmission'
 import type { Node } from '@xyflow/react'
 import { describe, expect, it } from 'vitest'
 import {
+  collectPollCandidates,
   hasPendingManualMediaNodesInList,
   pickRoundRobinBatch,
 } from './preparedMediaPolling'
@@ -48,4 +50,18 @@ describe('hasPendingManualMediaNodesInList', () => {
     ]
     expect(hasPendingManualMediaNodesInList(queuedVideo)).toBe(true)
   })
+})
+
+it('预排节点由当前提交负责轮询，刷新或中断后才交回通用轮询器', () => {
+  const nodes: Node[] = ['clip', 'other'].map(id => ({
+    id, position: { x: 0, y: 0 },
+    data: { kind: 'video', status: 'running', videoTaskId: id, mediaTaskExecutionOwner: 'canvas_prepared' },
+  }))
+  usePreparedMediaSubmissionStore.setState({ pending: new Set(['clip']) })
+  try {
+    expect(collectPollCandidates(nodes).genericVideoIds).toEqual(['other'])
+  } finally {
+    usePreparedMediaSubmissionStore.setState({ pending: new Set() })
+  }
+  expect(collectPollCandidates(nodes).genericVideoIds).toEqual(['clip', 'other'])
 })

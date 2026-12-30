@@ -26,6 +26,7 @@ import {
 } from "../asset/rustfs.client";
 import { registerGeneratedMediaAsset } from "../asset/asset.hosting";
 import { readFirstImageResult, readImageResultCandidate } from "../material/material.image-source";
+import { checkCanvasMediaCapacity } from "../muse-pool/muse-models.service";
 import { authorizedImageRetryUrl } from "./workflow-prepared-video-image-retry";
 import { fetchTaskResultForPolling, isPermanentUpstreamTaskError } from "./task.polling";
 import { activeVideoTaskId, isCurrentVideoTask, videoNodeDataInGraph } from "./video-task-identity";
@@ -627,7 +628,7 @@ export function isMatchingPreparedWorkflowVideoNode(
     }
     const urls = (value: ReturnType<typeof handles>): string[] | null => {
       const resolved = [
-        ...value.nodeIds.map((id) => imageUrl(nodeById.get(id)?.data ?? {}) || authorizedImageRetryUrl(id, canvasNodes)),
+        ...value.nodeIds.map((id) => authorizedImageRetryUrl(id, canvasNodes) || imageUrl(nodeById.get(id)?.data ?? {})),
         ...value.assetIds.map((id) => assetUrls.get(id) ?? ""),
       ];
       return resolved.every(Boolean) ? resolved : null;
@@ -642,7 +643,7 @@ export function isMatchingPreparedWorkflowVideoNode(
     const frame = canvasNodes.find((node) => node.id === plannedFrameId
       && (node.data.kind === "image" || node.data.kind === "imageEdit")
       && node.data.status === "success");
-    if ((frame ? readFirstImageResult(frame.data)?.url : authorizedImageRetryUrl(plannedFrameId, canvasNodes)) !== submittedFrameUrl) return false;
+    if ((authorizedImageRetryUrl(plannedFrameId, canvasNodes) || (frame && readFirstImageResult(frame.data)?.url)) !== submittedFrameUrl) return false;
   } else if (readTrimmedString(existing.firstFrameUrl) !== submittedFrameUrl) return false;
   return true;
 }
@@ -2426,7 +2427,7 @@ export async function generateVideoToCanvas(input: {
 			});
 		}
 		if (workflowVideoInputMode === "reference_to_video" && frozenGenerationContract?.supportsReferenceImages !== true) {
-			throw new AppError("Selected video model does not declare reference image support", {
+			throw new AppError("所选视频模型不支持参考图，请更换模型", {
         status: 422,
         code: "workflow_video_reference_images_unsupported",
         details: { upstreamRequestAttempted: false, modelKey, workflowVideoInputMode },
@@ -2974,6 +2975,9 @@ export async function generateVideoToCanvas(input: {
           upstreamRequestAttempted: false,
         },
       });
+    }
+    if (nodeData.mediaTaskExecutionOwner === "canvas_prepared") {
+      await checkCanvasMediaCapacity(input.c.env, "video");
     }
     const claimed = await persistVideoNodePatch({
       c: input.c,

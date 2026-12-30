@@ -147,7 +147,7 @@ it('同一层级的失败素材一次恢复，单卡报错用素材名并隐藏�
     workflowRuntimeNodeId: `pipeline::step::images::item::${node.id}`,
   }
   await generateWorkbenchTargets(['image', 'video'])
-  expect(mocks.batch).toHaveBeenCalledWith(['image', 'video'], expect.any(Function))
+  expect(mocks.batch).toHaveBeenCalledWith(['image', 'video'], expect.any(Function), undefined)
   expect(mocks.run).not.toHaveBeenCalled()
   mocks.run.mockRejectedValueOnce(new Error('workflow-asset:internal::family::example'))
   await expect(generateWorkbenchTargets(['image'])).rejects.toThrow(/^角色卡：生成未完成，请刷新画布查看最新结果后重试。$/)

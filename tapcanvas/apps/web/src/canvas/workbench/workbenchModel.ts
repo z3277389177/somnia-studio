@@ -1,6 +1,7 @@
 import type { Edge, Node } from '@xyflow/react'
 import { normalizeTaskNodeKind } from '../nodes/taskNodeSchema'
 import type { CreationStage, ProductionLayer } from '../productionMeta'
+import { internalWorkflowDetail } from './workbenchFailure'
 import { projectWorkflowMediaAttempts } from '../workflowMediaAttemptProjection'
 
 export type WorkbenchCategory = 'script' | 'character' | 'scene' | 'prop' | 'storyboard' | 'video' | 'final' | 'audio' | 'other'
@@ -210,10 +211,13 @@ export function projectWorkbench(nodes: readonly Node[], edges: readonly Edge[])
       || normalized === 'workflowStage' || normalized === 'workflowTrigger') return []
 
     const category = categoryFor(data, kind)
+    const label = text(data.label) || text(data.title) || node.id
     const status = text(data.status) || 'idle'
     const busy = BUSY_STATUSES.has(status)
     const imageUrl = resultUrl(data, 'image') ?? (category === 'storyboard' ? storyboardCellUrl(data) : null)
-    const videoUrl = resultUrl(data, 'video')
+    const video = resultUrl(data, 'video')
+    const videoUrl = normalized === 'videoCompose' && video?.startsWith('blob:')
+      && (busy || status === 'error' || status === 'failed') ? null : video
     const audioUrl = resultUrl(data, 'audio')
     const resultText = outputText(data)
     const prompt = originalText(data.prompt)
@@ -227,7 +231,7 @@ export function projectWorkbench(nodes: readonly Node[], edges: readonly Edge[])
           : Boolean(hasMediaResult || resultText || hasStructuredTextResult(data) || (normalized === 'text' && prompt))
     return [{
       id: node.id,
-      label: text(data.label) || text(data.title) || node.id,
+      label: internalWorkflowDetail.test(label) ? '未命名素材' : label,
       category,
       kind,
       status,

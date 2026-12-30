@@ -207,8 +207,8 @@ function resolveNodeImageReference(
           name: data.label,
         })
       : null);
-  // 旧连线仍指向规划卡。只接纳沿同一失败任务授权链找到的唯一成功回执，保留原句柄顺序。
-  if (!image && data.workflowExecutionFamilyId && (data.status === "error" || data.status === "failed")) {
+  // 旧连线仍指向规划卡。沿同一任务的唯一重试链选取最新成功回执，保留原句柄顺序。
+  if (data.workflowExecutionFamilyId && kind.includes("image")) {
     const candidates = nodes.map(item => ({ id: readTrimmedString(item.id), data: readRecord(item.data) ?? {} }));
     const url = authorizedImageRetryUrl(nodeId, candidates);
     if (url) image = candidates.map(item => readFirstImageResult(item.data)).find(result => result?.url === url) ?? null;
