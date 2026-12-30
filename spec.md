@@ -26,6 +26,7 @@
 
 ### 号池（`muse2api/`）
 - `hono-api` 直连 Muse 号池：对话、生图、生视频、模型目录与就绪探测统一以号池为唯一上游；模型启停与积分定价由 hono-api 自有数据维护。
+- 号池管理路径在反代剥离 `/api` 前后均跳过完整 HTTP 调试日志。请求追踪保留状态码和请求 ID，遮盖结构化 Cookie、令牌和连接码字段，保留 `cookie_count` 等非敏感计数。
 - `muse2api/`：HadesDev99/muse2api 纯协议版号池服务（Python FastAPI + Rust Noise worker `:18619`，热路径零 Chromium），提供 OpenAI 兼容接口；管理面由管理端经 header 管理 Key 转发 `/admin/*`，双 Key（`m2a_` 生成 / `adm_` 管理）严格隔离。
 
 #### 模型上游改造（CESH-13）

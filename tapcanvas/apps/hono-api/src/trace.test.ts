@@ -46,6 +46,19 @@ describe("trace helpers", () => {
 		expect(nested.authorization).toBe("***");
 	});
 
+	it("在追踪快照中遮盖 Cookie、连接码和令牌的不同命名形式", () => {
+		const c = createMockContext();
+		initTrace(c, Date.now());
+		appendTraceEvent(c, "validation", {
+			cookieHeader: "private", Cookies: { name: "private" }, cookie_count: 1,
+			nested: [{ connect_code: "private", secretToken: "private", "__Host-hatch_vml": "private" }],
+		});
+		expect(getTraceSnapshot(c).events.at(-1)?.meta).toEqual({
+			cookieHeader: "***", Cookies: "***", cookie_count: 1,
+			nested: [{ connect_code: "***", secretToken: "***", "__Host-hatch_vml": "***" }],
+		});
+	});
+
 	it("keeps only latest 120 trace events", () => {
 		const c = createMockContext();
 		initTrace(c, Date.now() - 5);

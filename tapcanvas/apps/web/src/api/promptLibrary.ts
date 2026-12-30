@@ -47,15 +47,6 @@ export type PromptLibraryDetail = PromptLibraryCard & {
     quotes: number
   }
   viewerLiked: boolean
-  communityComments: PromptLibraryComment[]
-}
-
-export type PromptLibraryComment = {
-  id: string
-  content: string
-  authorName: string
-  createdAt: string
-  canDelete: boolean
 }
 
 export type PromptLibraryPageResult = {
@@ -98,7 +89,6 @@ function normalizePromptLibraryDetail(payload: unknown): PromptLibraryDetail {
     likes,
     comments,
     viewerLiked: record.viewerLiked === true,
-    communityComments: Array.isArray(record.communityComments) ? record.communityComments : [],
   } as unknown as PromptLibraryDetail
 }
 
@@ -135,23 +125,4 @@ export async function togglePromptLibraryLike(id: string): Promise<{ liked: bool
   const response = await apiFetch(apiURL(`/prompt-library/${encodeURIComponent(id)}/like`), { method: 'POST', credentials: 'include' })
   if (!response.ok) return readApiError(response, '更新点赞失败')
   return response.json() as Promise<{ liked: boolean; likes: number }>
-}
-
-export async function listPromptLibraryComments(id: string): Promise<PromptLibraryComment[]> {
-  const response = await apiFetch(apiURL(`/prompt-library/${encodeURIComponent(id)}/comments`), { credentials: 'include' })
-  if (!response.ok) return readApiError(response, '加载评论失败')
-  return response.json() as Promise<PromptLibraryComment[]>
-}
-
-export async function createPromptLibraryComment(id: string, content: string): Promise<PromptLibraryComment> {
-  const response = await apiFetch(apiURL(`/prompt-library/${encodeURIComponent(id)}/comments`), {
-    method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content }),
-  })
-  if (!response.ok) return readApiError(response, '发表评论失败')
-  return response.json() as Promise<PromptLibraryComment>
-}
-
-export async function deletePromptLibraryComment(commentId: string): Promise<void> {
-  const response = await apiFetch(apiURL(`/prompt-library/comments/${encodeURIComponent(commentId)}`), { method: 'DELETE', credentials: 'include' })
-  if (!response.ok) return readApiError(response, '删除评论失败')
 }

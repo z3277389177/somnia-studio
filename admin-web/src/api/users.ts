@@ -159,12 +159,6 @@ export function updateAdminUser(userId: string, patch: { role?: 'admin' | null; 
   })
 }
 
-export function deleteAdminUser(userId: string) {
-  return apiRequest<void>(`/admin/users/${encodeURIComponent(userId)}`, {
-    method: 'DELETE',
-  })
-}
-
 export function adjustAdminUserCredits(userId: string, delta: number, note?: string) {
   return apiRequest<AdminUserDto>(`/admin/users/${encodeURIComponent(userId)}/credits`, {
     method: 'POST',

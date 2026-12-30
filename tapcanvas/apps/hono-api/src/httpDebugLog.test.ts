@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { AppContext } from "./types";
-import { readBodySnippetForLog, safeHeadersForLog } from "./httpDebugLog";
+import { logDownstreamHttpTransaction, readBodySnippetForLog, safeHeadersForLog } from "./httpDebugLog";
 
 describe("HTTP debug log media URL redaction", () => {
 	it("never records a signed video_url from an upstream JSON request", async () => {
@@ -24,7 +24,36 @@ describe("HTTP debug log media URL redaction", () => {
 	});
 });
 
-describe("HTTP debug log credential header redaction", () => {
+describe("HTTP debug log credential redaction", () => {
+	it("遮盖 URL 中的凭据并保留普通查询参数", async () => {
+		const raw = new Request("https://example.invalid/test?connectCode=private&cookie_header=private&page=2");
+		const c = { env: { DEBUG_HTTP_LOG: "1", DEBUG_HTTP_LOG_UNSAFE: "0" }, req: { raw }, res: new Response() } as AppContext;
+		const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+		try {
+			await logDownstreamHttpTransaction({ c, startedAt: Date.now() });
+			expect(JSON.parse(log.mock.calls[0][0]).url).toBe("https://example.invalid/test?connectCode=***&cookie_header=***&page=2");
+		} finally {
+			log.mockRestore();
+		}
+	});
+
+	it("遮盖嵌套会话字段及连接码，保留 Cookie 计数", async () => {
+		const request = new Request("https://example.invalid/test", {
+			method: "POST",
+			body: JSON.stringify({
+				items: [{ cookie_header: "private", cookies: { name: "private" }, cookie_count: 2 }],
+				connectCode: "private",
+				hatch_sess: "private",
+			}),
+		});
+		const result = await readBodySnippetForLog({ env: {} } as AppContext, request, 16_384);
+		expect(result?.body).toEqual({
+			items: [{ cookie_header: "***", cookies: "***", cookie_count: 2 }],
+			connectCode: "***",
+			hatch_sess: "***",
+		});
+	});
+
 	it("redacts public and service-to-service credentials through one header policy", () => {
 		const headers = new Headers({
 			Authorization: "Bearer public-secret",
@@ -32,6 +61,8 @@ describe("HTTP debug log credential header redaction", () => {
 			"X-API-Key": "api-secret",
 			"X-Internal-Token": "worker-secret",
 			"X-Agent-Token": "agent-secret",
+			"Proxy-Authorization": "private",
+			"Set-Cookie": "private",
 			"Content-Type": "application/json",
 		});
 
@@ -39,6 +70,8 @@ describe("HTTP debug log credential header redaction", () => {
 			authorization: "Bearer ***",
 			"content-type": "application/json",
 			cookie: "***",
+			"proxy-authorization": "***",
+			"set-cookie": "***",
 			"x-agent-token": "***",
 			"x-api-key": "***",
 			"x-internal-token": "***",

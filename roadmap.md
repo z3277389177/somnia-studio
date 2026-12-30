@@ -65,6 +65,7 @@
   - [x] S2-5 视频取片改 CDP 下载与对话收尾消抖
 - [x] 剥离 Web 管理端并新建独立管理端 `admin-web`（Vue 3 + TS + Element Plus，CESH-6）：已交付 23 个视图，随 CESH-57 合入并推送 `origin/main`
 - [x] hono-api 管理端接口梳理与新增 Muse 号池对接模块（CESH-9）：`modules/muse-pool/` 路由、服务、注册表与契约文档 `docs/admin-api-contract.md`「Muse 号池」
+  - [x] 号池日志防泄漏（CESH-109 安全部分）。反代误留 `/api` 时仍跳过完整报文，HTTP 调试日志和追踪快照共用凭据字段脱敏规则。
 - [x] 全项目清理网关依赖，hono-api 直连 Muse 号池（CESH-13）
   - [x] 清理 hono-api 中面向其他厂商的请求体分支与历史模型键（CESH-31：删除 `/models/*`、`/model-catalog/*` 与厂商直连分支；豆包语音链路、用户端写死的历史模型键见「代码清理」阶段二遗留）
   - [x] 确认并清理本地旧网关的数据目录、二进制、日志与数据库（CESH-15）
