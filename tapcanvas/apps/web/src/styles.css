@@ -13184,16 +13184,14 @@ body.tc-director-console-open .tc-ai-chat {
   .app-header .app-home-logo {
     width: 40px;
     height: 40px;
+    min-width: 40px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
   }
 
   .app-header .app-project-input {
-    flex: 1 1 auto;
-    width: auto;
-    min-width: 0;
-    max-width: 96px;
+    display: none;
   }
 
   .app-header-actions :is(.app-credit-balance, .app-save-button, .app-account-login) {
