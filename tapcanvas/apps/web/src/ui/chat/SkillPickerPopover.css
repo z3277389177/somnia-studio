@@ -148,10 +148,3 @@
   color: var(--tc-color-text-primary, #edf3ff);
   background: rgba(255, 255, 255, 0.07);
 }
-
-.tc-skill-library-loading {
-  position: fixed;
-  inset: 0;
-  z-index: 10100;
-  background: rgba(0, 0, 0, 0.58);
-}

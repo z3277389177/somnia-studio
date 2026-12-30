@@ -580,7 +580,7 @@ function normalizeImportedAssetResults(
 }
 
 function adaptImportedCanvasNode(node: Node): Node {
-  if (node.type === 'groupNode' || node.type === 'taskNode' || node.type === 'ioNode') return node
+  if (node.type === 'groupNode' || node.type === 'taskNode') return node
 
   const externalType = readTrimmedString(node.type)
   if (!['image', 'video', 'text'].includes(externalType)) return node

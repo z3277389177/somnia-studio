@@ -11,7 +11,6 @@ import {
   type ObjectStorageConfig,
 } from "../asset/rustfs.client";
 import { streamDownloadToFile } from "../asset/stream-download";
-import { extractLastFrameViaMediaWorker } from "../../platform/media-worker/client";
 import { FFMPEG_EXEC_OPTS } from "./subprocess-limits";
 import { mapFlowRowToDto, type FlowRow } from "../flow/flow.repo";
 import { sanitizeFlowDataForStorage } from "../flow/flow.service";
@@ -186,18 +185,6 @@ export async function extractLastFrameToImage(input: {
     });
   }
   const client = createObjectStorageClientFromConfig(storageConfig);
-
-  // 优先走 media-worker(Go)；失败回退本地 ffmpeg（下方原实现）。
-  const viaWorker = await extractLastFrameViaMediaWorker({ videoUrl });
-  if (viaWorker) {
-    return persistExtractedFrameAsset({
-      c: input.c,
-      ownerId: input.ownerId,
-      row: input.row,
-      sourceNodeId: nodeId,
-      frameUrl: viaWorker.frameUrl,
-    });
-  }
 
   const workspace = await createTaskWorkspace("extract-last-frame");
   const workDir = workspace.path;

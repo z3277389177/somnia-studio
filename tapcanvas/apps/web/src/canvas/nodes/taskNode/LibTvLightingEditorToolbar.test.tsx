@@ -63,7 +63,6 @@ function Harness({ onApply = vi.fn(), onReset = vi.fn() }: { onApply?: () => voi
         onSmartPromptChange={setSmartPrompt}
         onSelectLightingReferenceImage={vi.fn()}
         onRemoveLightingReferenceImage={() => setReferenceUrl(null)}
-        onLightingReferenceImageUrlChange={setReferenceUrl}
         onReset={onReset}
         onClose={vi.fn()}
         onApply={onApply}

@@ -5,6 +5,8 @@ import { fileURLToPath, URL } from 'node:url'
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
   const apiProxyTarget = process.env.VITE_API_PROXY_TARGET || env.VITE_API_PROXY_TARGET || 'http://127.0.0.1:8788'
+  // 媒体预览：本地资产与号池媒体同源代理，保留前缀直连 hono-api（与 nginx.conf 对齐）
+  const mediaProxy = { target: apiProxyTarget, changeOrigin: false, xfwd: true }
 
   return {
     plugins: [vue()],
@@ -23,6 +25,8 @@ export default defineConfig(({ mode }) => {
           xfwd: true,
           rewrite: (path) => path.replace(/^\/api/, ''),
         },
+        '/assets/local': mediaProxy,
+        '/assets/muse': mediaProxy,
       },
     },
     build: {

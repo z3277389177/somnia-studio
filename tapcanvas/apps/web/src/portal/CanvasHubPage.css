@@ -13,11 +13,6 @@
   gap: 9px;
 }
 
-.canvas-hub-page .neo-portal-brand__logo {
-  width: 40px;
-  height: 40px;
-}
-
 .canvas-hub-page .neo-portal-brand__name {
   font-size: 18px;
   font-weight: 650;
@@ -259,56 +254,6 @@
   color: #ff8888;
 }
 
-.canvas-hub-heading {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 24px;
-  margin-bottom: 40px;
-}
-
-.canvas-hub-heading__title {
-  margin: 0;
-  color: #fff;
-  font-size: 32px;
-  font-weight: 700;
-  line-height: 1.15;
-  letter-spacing: 0;
-}
-
-.canvas-hub-heading__subtitle {
-  margin: 8px 0 0;
-  color: #9ca3af;
-  font-size: 14px;
-  line-height: 1.5;
-}
-
-.canvas-hub-heading__create {
-  height: 36px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 0 16px;
-  border: 0;
-  border-radius: 8px;
-  background: var(--tc-gold-fill);
-  color: var(--tc-color-on-gold);
-  font-size: 13px;
-  font-weight: 650;
-  cursor: pointer;
-  transition: background 180ms ease, transform 160ms ease;
-}
-
-.canvas-hub-heading__create:hover:not(:disabled) {
-  background: var(--tc-color-gold-hover);
-}
-
-.canvas-hub-heading__create:active:not(:disabled) {
-  transform: scale(0.97);
-}
-
-.canvas-hub-heading__create:disabled,
 .canvas-hub-card:disabled {
   opacity: 0.45;
   cursor: not-allowed;
@@ -793,16 +738,6 @@
   .canvas-hub-template-rail {
     height: 202px;
     min-height: 202px;
-  }
-
-  .canvas-hub-heading {
-    align-items: flex-start;
-    flex-direction: column;
-    margin-bottom: 24px;
-  }
-
-  .canvas-hub-heading__create {
-    display: none;
   }
 
   .canvas-hub-toolbar {

@@ -17,10 +17,6 @@ import {
 } from "../asset/rustfs.client";
 import { putFileToStorage } from "../asset/asset.hosting.stream-upload";
 import { streamDownloadToFile } from "../asset/stream-download";
-import {
-  splitVideoViaMediaWorker,
-  transcodeProxyViaMediaWorker,
-} from "../../platform/media-worker/client";
 import { FFMPEG_EXEC_OPTS } from "./subprocess-limits";
 import { planVideoSegments, type VideoSegment } from "./video-segment-plan";
 import { createTaskWorkspace } from "../../platform/node/task-workspace";
@@ -91,20 +87,6 @@ export async function splitVideoUrlToSegments(input: {
       code: "object_storage_not_configured",
     });
   }
-  // 优先走 media-worker(Go)：分段算法(planVideoSegments)留在 Node，worker 只执行切段。
-  // 失败回退本地 ffmpeg（下方原实现）。
-  const viaWorker = await splitVideoViaMediaWorker({
-    videoUrl: input.sourceUrl,
-    segments: plan.map((seg) => ({
-      index: seg.index,
-      startSec: seg.startSec,
-      endSec: seg.endSec,
-    })),
-  });
-  if (viaWorker) {
-    return viaWorker.map((seg, i) => ({ ...plan[i], url: seg.url }));
-  }
-
   const s3 = createObjectStorageClientFromConfig(storage);
   const publicBase = storage.publicBase.trim().replace(/\/+$/, "");
   const datePrefix = new Date().toISOString().slice(0, 10).replace(/-/g, "");
@@ -171,12 +153,6 @@ export async function transcodeToUnderstandingProxy(input: {
       code: "object_storage_not_configured",
     });
   }
-  // 优先走 media-worker(Go)；失败回退本地 ffmpeg（下方原实现）。
-  const viaWorker = await transcodeProxyViaMediaWorker({ videoUrl: input.sourceUrl });
-  if (viaWorker) {
-    return viaWorker;
-  }
-
   const s3 = createObjectStorageClientFromConfig(storage);
   const publicBase = storage.publicBase.trim().replace(/\/+$/, "");
   const datePrefix = new Date().toISOString().slice(0, 10).replace(/-/g, "");

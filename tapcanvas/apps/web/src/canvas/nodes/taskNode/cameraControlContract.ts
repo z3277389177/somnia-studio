@@ -1,22 +1,18 @@
-import { hostedAssetUrl } from '../../../config/objectStorageAssets'
-
-const ICON_BASE = hostedAssetUrl('gen/camera-icons')
-
 export const CAMERA_BODIES = [
-  { key: 'imax_keighley', label: 'IMAX Keighley', iconUrl: `${ICON_BASE}/camera/imax_keighley.png` },
-  { key: 'arri_alexa35', label: 'ARRI Alexa 35', iconUrl: `${ICON_BASE}/camera/arri_alexa35.png` },
-  { key: 'arri_alexa_lf', label: 'ARRI Alexa LF', iconUrl: `${ICON_BASE}/camera/arri_alexa_lf.png` },
-  { key: 'red_komodo', label: 'RED Komodo', iconUrl: `${ICON_BASE}/camera/red_komodo.png` },
-  { key: 'sony_venice2', label: 'Sony Venice 2', iconUrl: `${ICON_BASE}/camera/sony_venice2.png` },
-  { key: 'blackmagic_ursa', label: 'Blackmagic URSA', iconUrl: `${ICON_BASE}/camera/blackmagic_ursa.png` },
+  { key: 'imax_keighley', label: 'IMAX Keighley' },
+  { key: 'arri_alexa35', label: 'ARRI Alexa 35' },
+  { key: 'arri_alexa_lf', label: 'ARRI Alexa LF' },
+  { key: 'red_komodo', label: 'RED Komodo' },
+  { key: 'sony_venice2', label: 'Sony Venice 2' },
+  { key: 'blackmagic_ursa', label: 'Blackmagic URSA' },
 ] as const
 
 export const CAMERA_LENSES = [
-  { key: 'cooke_speed_panchro', label: 'Cooke Speed Panchro', iconUrl: `${ICON_BASE}/lens/cooke_speed_panchro.png` },
-  { key: 'zeiss_master_prime', label: 'Zeiss Master Prime', iconUrl: `${ICON_BASE}/lens/zeiss_master_prime.png` },
-  { key: 'leica_summilux_c', label: 'Leica Summilux-C', iconUrl: `${ICON_BASE}/lens/leica_summilux_c.png` },
-  { key: 'panavision_ultra_speed', label: 'Panavision Ultra Speed', iconUrl: `${ICON_BASE}/lens/panavision_ultra_speed.png` },
-  { key: 'arri_signature_prime', label: 'ARRI Signature Prime', iconUrl: `${ICON_BASE}/lens/arri_signature_prime.png` },
+  { key: 'cooke_speed_panchro', label: 'Cooke Speed Panchro' },
+  { key: 'zeiss_master_prime', label: 'Zeiss Master Prime' },
+  { key: 'leica_summilux_c', label: 'Leica Summilux-C' },
+  { key: 'panavision_ultra_speed', label: 'Panavision Ultra Speed' },
+  { key: 'arri_signature_prime', label: 'ARRI Signature Prime' },
 ] as const
 
 export const CAMERA_FOCALS = [
@@ -30,13 +26,13 @@ export const CAMERA_FOCALS = [
 ] as const
 
 export const CAMERA_APERTURES = [
-  { key: 'f/1.4', label: 'f/1.4', iconUrl: `${ICON_BASE}/aperture/f_1.4.png` },
-  { key: 'f/2', label: 'f/2', iconUrl: `${ICON_BASE}/aperture/f_2.png` },
-  { key: 'f/2.8', label: 'f/2.8', iconUrl: `${ICON_BASE}/aperture/f_2.8.png` },
-  { key: 'f/4', label: 'f/4', iconUrl: `${ICON_BASE}/aperture/f_4.png` },
-  { key: 'f/5.6', label: 'f/5.6', iconUrl: `${ICON_BASE}/aperture/f_5.6.png` },
-  { key: 'f/8', label: 'f/8', iconUrl: `${ICON_BASE}/aperture/f_8.png` },
-  { key: 'f/11', label: 'f/11', iconUrl: `${ICON_BASE}/aperture/f_11.png` },
+  { key: 'f/1.4', label: 'f/1.4' },
+  { key: 'f/2', label: 'f/2' },
+  { key: 'f/2.8', label: 'f/2.8' },
+  { key: 'f/4', label: 'f/4' },
+  { key: 'f/5.6', label: 'f/5.6' },
+  { key: 'f/8', label: 'f/8' },
+  { key: 'f/11', label: 'f/11' },
 ] as const
 
 export interface CinematicCameraValue {

@@ -61,7 +61,7 @@ describe('workflow media attempt projection', () => {
       mediaTaskExecutionOwner: 'manual',
       imageUrl: 'https://assets.example/manual.png',
     })
-    const input = { id: 'input', type: 'ioNode', position: { x: 0, y: 0 }, data: { kind: 'io-in' } } satisfies Node
+    const input = { id: 'input', type: 'taskNode', position: { x: 0, y: 0 }, data: { kind: 'text' } } satisfies Node
     const downstream = { id: 'downstream', type: 'taskNode', position: { x: 0, y: 0 }, data: { kind: 'text' } } satisfies Node
     const nodes = [input, source, retry, siblingItem, manualVariant, downstream]
     const edges: Edge[] = [

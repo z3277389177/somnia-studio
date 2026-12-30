@@ -50,9 +50,6 @@ export function listNotificationTemplates() {
 export function createNotificationTemplate(body: Record<string, unknown>) {
   return adminWrite<{ key: string; version: number }>('/admin/notification-templates', body)
 }
-export function previewNotificationTemplate(key: string, body: Record<string, unknown>) {
-  return adminWrite<{ rendered: { title: string; body: string; actionUrl: string | null; missing: string[] } }>(`/admin/notification-templates/${encodeURIComponent(key)}/preview`, body)
-}
 export function previewCampaign(body: Record<string, unknown>) {
   return adminWrite<{ snapshotId: string; recipientCount: number; skipped: Record<string, number>; sample: Array<Record<string, unknown>>; rendered: Record<string, unknown>; expiresAt: string; scheduledAt: string | null }>('/admin/notification-campaigns/preview', body)
 }
@@ -62,9 +59,6 @@ export async function sendCampaign(body: { snapshotId: string; scheduledAt?: str
 }
 export function listCampaigns() {
   return apiRequest<{ items: CampaignDto[] }>('/admin/notification-campaigns')
-}
-export function getCampaign(id: string) {
-  return apiRequest<CampaignDto>(`/admin/notification-campaigns/${id}`)
 }
 export function listCampaignRecipients(id: string, state?: string) {
   return apiRequest<{ items: Array<Record<string, unknown>>; nextCursor: string | null }>(`/admin/notification-campaigns/${id}/recipients`, { query: { state } })
@@ -143,7 +137,4 @@ export function getTaskCosts(query: Record<string, string | undefined> = {}) {
 }
 export function testSetting(scope: string, body: Record<string, unknown>) {
   return adminWrite<Record<string, unknown>>(`/admin/settings/${scope}/test`, body)
-}
-export function settingRuntime(scope: string) {
-  return apiRequest<Record<string, unknown>>(`/admin/settings/${scope}/runtime`)
 }

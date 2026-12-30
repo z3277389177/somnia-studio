@@ -152,16 +152,10 @@ export function listAdminUsers(query: { q?: string; page?: number; pageSize?: nu
   })
 }
 
-export function updateAdminUser(userId: string, patch: { role?: 'admin' | null; disabled?: boolean }) {
+export function updateAdminUser(userId: string, patch: { disabled?: boolean }) {
   return apiRequest<AdminUserDto>(`/admin/users/${encodeURIComponent(userId)}`, {
     method: 'PATCH',
     body: patch,
-  })
-}
-
-export function deleteAdminUser(userId: string) {
-  return apiRequest<void>(`/admin/users/${encodeURIComponent(userId)}`, {
-    method: 'DELETE',
   })
 }
 

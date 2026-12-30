@@ -29,11 +29,11 @@ describe('buildWorkflowExecutionSnapshotGraph', () => {
     const graph = buildWorkflowExecutionSnapshotGraph(snapshot({
       nodes: [
         { id: 'video', type: 'taskNode', position: { x: 120, y: 240 }, data: { label: '视频生成', kind: 'video' } },
-        { id: 'io', type: 'ioNode', position: { x: 10, y: 10 }, data: { label: '入口', kind: 'io-in' } },
+        { id: 'compare', type: 'imageCompare', position: { x: 10, y: 10 }, data: { label: '对比' } },
         { id: 'group', type: 'groupNode', position: { x: 0, y: 0 }, data: { label: '组' } },
       ],
       edges: [
-        { id: 'e1', source: 'io', target: 'video', type: 'typed', sourceHandle: 'out-any', targetHandle: 'in-any' },
+        { id: 'e1', source: 'compare', target: 'video', type: 'typed', sourceHandle: 'out-any', targetHandle: 'in-any' },
       ],
       viewport: { x: 18, y: 36, zoom: 0.8 },
     }), [run({ nodeId: 'video', status: 'waiting_external' })])
@@ -49,11 +49,11 @@ describe('buildWorkflowExecutionSnapshotGraph', () => {
     // 节点必须保持可点击（selectable 不显式关闭），否则 React Flow 会给节点加
     // pointer-events: none，快照画布里点节点就看不到运行结果/过程。
     expect(graph.nodes[0]?.selectable).not.toBe(false)
-    expect(graph.nodes[1]).toMatchObject({ id: 'io', type: 'ioNode' })
+    expect(graph.nodes[1]).toMatchObject({ id: 'compare', type: 'imageCompare' })
     expect(graph.nodes[2]).toMatchObject({ id: 'group', type: 'groupNode' })
     expect(graph.edges[0]).toMatchObject({
       id: 'e1',
-      source: 'io',
+      source: 'compare',
       target: 'video',
       type: 'typed',
       sourceHandle: 'out-any',

@@ -6,7 +6,6 @@ import {
   EMOTION_AXES,
   EMOTION_DEFAULT_XY,
   EMOTION_GRID_SIZE,
-  emotionPreviewUrl,
   getEmotionCell,
   type EmotionCell,
 } from './emotionModel'
@@ -66,7 +65,6 @@ export function EmotionPanel({
   const [dragging, setDragging] = React.useState(false)
   const padRef = React.useRef<HTMLDivElement | null>(null)
   const cell = getEmotionCell(xy.x, xy.y)
-  const previewUrl = emotionPreviewUrl(xy.x, xy.y)
   const panelBackground = isDarkUi ? '#212121' : '#f5f5f5'
   const contentBackground = isDarkUi ? '#262626' : '#ebebeb'
   const previewBackground = isDarkUi ? '#181818' : '#dedede'
@@ -107,7 +105,7 @@ export function EmotionPanel({
         <div style={{ minHeight: 216, padding: '0 12px', boxSizing: 'border-box' }}>
           <div style={{ height: 216, padding: 8, boxSizing: 'border-box', borderRadius: 26, background: contentBackground, display: 'flex', alignItems: 'center', gap: 10 }}>
             <div style={{ width: 316, height: 200, flexShrink: 0, overflow: 'hidden', borderRadius: 24, background: previewBackground, display: 'grid', placeItems: 'center' }}>
-              {previewUrl ? <ManagedImage className="tc-emotion-preview__image" key={`${xy.y}-${xy.x}`} src={previewUrl} alt={cell.zh} priority="visible" ownerSurface="emotion-preview" ownerRequestKey={`emotion-preview:y${xy.y}x${xy.x}`} draggable={false} decoding="async" referrerPolicy="no-referrer" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} /> : <ManagedImage className="tc-emotion-preview__image" src={sourceImageUrl} alt="人物情绪预览" priority="visible" ownerSurface="emotion-preview" draggable={false} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}
+              <ManagedImage className="tc-emotion-preview__image" src={sourceImageUrl} alt="人物情绪预览" priority="visible" ownerSurface="emotion-preview" draggable={false} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
             </div>
             <span aria-hidden="true" style={{ width: 1, height: 110, background: border }} />
             <div style={{ width: 200, height: 200, flexShrink: 0, position: 'relative', color: textMuted, fontSize: 11, userSelect: 'none' }}>

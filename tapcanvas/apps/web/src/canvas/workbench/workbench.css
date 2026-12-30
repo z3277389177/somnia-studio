@@ -102,8 +102,6 @@ body:has(.tc-canvas-workspace[data-view="workbench"]) [data-tour="floating-nav"]
 .tc-pipeline-stage__group:first-child { margin-top: 0; }
 .tc-pipeline-stage__group-scene { flex: none; width: 44px; height: 26px; padding: 0; overflow: hidden; border: 1px solid var(--tc-color-border-subtle); border-radius: 5px; background: transparent; cursor: zoom-in; }
 .tc-pipeline-stage__group-scene-image { display: block; width: 100%; height: 100%; object-fit: cover; }
-.tc-pipeline-stage__group-play { display: inline-flex; align-items: center; gap: 4px; margin-left: 4px; padding: 2px 8px; border: 1px solid var(--tc-color-border-subtle); border-radius: 999px; background: transparent; font-size: 11px; font-weight: 500; color: var(--tc-color-text-secondary); cursor: pointer; }
-.tc-pipeline-stage__group-play:hover { color: var(--tc-color-text-primary); border-color: var(--tc-color-text-tertiary); }
 .tc-pipeline-stage__group-count { font-weight: 400; color: var(--tc-color-text-tertiary); font-variant-numeric: tabular-nums; }
 .tc-pipeline-stage__content[data-scenes] { --tc-scene-cell: 220px; display: flex; flex-wrap: wrap; align-items: flex-start; align-content: flex-start; }
 .tc-pipeline-stage__content[data-scenes][data-layout="shots"] { --tc-scene-cell: 320px; }
@@ -246,19 +244,9 @@ div.tc-workbench-card__preview { cursor: default; }
 .tc-shot-card__staging-thumb { width: 72px; aspect-ratio: 4 / 3; padding: 0; border: 0; border-radius: 0; overflow: hidden; background: #f6f4ef; cursor: zoom-in; transition: border-color 150ms, transform 150ms; }
 .tc-shot-card__staging-thumb:hover { border-color: var(--tc-color-text-secondary); transform: scale(1.04); }
 .tc-shot-card__staging-image, .tc-shot-card__staging-image img { display: block; width: 100%; height: 100%; object-fit: contain; }
-.tc-shot-card__scenes { display: grid; gap: 10px; }
-.tc-shot-card__scenes[data-playable] { cursor: pointer; }
 .tc-shot-card__play { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
 .tc-shot-card__play-icon { color: var(--tc-color-text-tertiary); }
 .tc-shot-card:hover .tc-shot-card__play-icon, .tc-shot-card__play:focus-visible .tc-shot-card__play-icon { color: var(--tc-color-text-primary); }
-.tc-shot-card__scene { display: grid; gap: 6px; }
-.tc-shot-card__scene-title { margin: 0; font-size: 12px; font-weight: 600; color: var(--tc-color-text-secondary); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.tc-shot-card__shots { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
-.tc-shot-card__shot { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 3px 6px; border-radius: 6px; font-size: 12px; line-height: 18px; color: var(--tc-color-text-primary); }
-.tc-shot-card__shot:hover { background: var(--tc-color-surface-subtle); }
-.tc-shot-card__shot-number { flex-shrink: 0; min-width: 16px; font-size: 11px; color: var(--tc-color-text-tertiary); font-variant-numeric: tabular-nums; text-align: right; }
-.tc-shot-card__shot-framing { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.tc-shot-card__shot-spoken { flex-shrink: 0; color: var(--tc-color-text-tertiary); }
 .tc-shot-card__raw { margin: 0; max-height: calc(12px * 1.8 * 6); overflow: hidden; font-size: 12px; line-height: 1.8; color: var(--tc-color-text-secondary); white-space: pre-wrap; overflow-wrap: anywhere; }
 .tc-shot-card__toggle { align-self: flex-start; padding: 0 6px; border: 0; background: none; font: inherit; font-size: 12px; color: var(--tc-color-text-tertiary); cursor: pointer; }
 .tc-shot-card__toggle:hover { color: var(--tc-color-text-primary); }
@@ -277,8 +265,6 @@ body:has(.tc-canvas-workspace[data-view="workbench"]) :is(.app-floating-nav, .tc
 .tc-shot-card[data-expanded="true"] .tc-shot-card__raw { max-height: none; }
 .tc-workbench-loading__error { max-width: min(600px, 90vw); overflow-wrap: anywhere; white-space: pre-wrap; }
 .tc-pipeline-production__film-entry, .tc-pipeline-production__film-entry .tc-intent-action-group { width: 100%; }
-.tc-pipeline-production__film-entry .tc-intent-film-button { width: 100%; height: 40px; border: 0; border-radius: 6px; background: #0071e3; font-size: 14px; }
-.tc-pipeline-production__film-entry .tc-intent-film-button:hover:not(:disabled) { background: #0066cc; }
 @media (max-width: 650px) {
   .tc-pipeline-production { flex-wrap: wrap; }
   .tc-pipeline-production__scope, .tc-pipeline-production__actions { width: 100%; }

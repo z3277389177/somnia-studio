@@ -74,7 +74,6 @@ import {
 } from "../team/team.service";
 import { resolveTeamCreditsCostForTask } from "../billing/billing.service";
 import { resolveModelDurationOptions } from "./video-orchestrator.model-duration";
-import { probeMediaViaMediaWorker } from "../../platform/media-worker/client";
 import { evaluateWorkflowMediaProbe } from "../execution/execution.media-probe";
 // 视频编排（阶段 A/B/C）：稳定 clipId/slot 派生 + fresh-read 写回工具层。
 import { buildClipId, deriveClipNodeId } from "./video-orchestrator.clip-plan";
@@ -3481,7 +3480,7 @@ export async function generateVideoToCanvas(input: {
     throw videoErr;
   }
   const mediaProbeEvidence = evaluateWorkflowMediaProbe(
-    await probeMediaViaMediaWorker({ url: completed.videoUrl, timeoutMs: 30_000 }),
+    null,
     {
       size: readTrimmedString(nodeData.videoSize) || readTrimmedString(nodeData.size) || null,
       aspectRatio: readTrimmedString(nodeData.aspectRatio) || readTrimmedString(nodeData.aspect) || null,
@@ -3914,7 +3913,7 @@ export async function reconcileVideoNodesForFlow(input: {
       );
       if (status === "succeeded" && extracted.videoUrl) {
         const mediaProbeEvidence = evaluateWorkflowMediaProbe(
-          await probeMediaViaMediaWorker({ url: extracted.videoUrl, timeoutMs: 30_000 }),
+          null,
           {
             size: readTrimmedString(submittedSettings.videoSize) || readTrimmedString(submittedSettings.size) || null,
             aspectRatio: readTrimmedString(submittedSettings.aspectRatio) || readTrimmedString(submittedSettings.aspect) || null,

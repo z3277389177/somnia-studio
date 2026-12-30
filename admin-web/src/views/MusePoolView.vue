@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
-import { Plus, Refresh, Search } from '@element-plus/icons-vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { Connection, CopyDocument, Plus, Refresh, Search } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   clearMuseAccountCooldown,
+  createMuseExtensionToken,
   deleteMuseAccount,
+  downloadMuseExtensionZip,
   fetchMuseAccountQuota,
   fetchMusePoolQuota,
   getMuseKeepaliveStatus,
@@ -18,6 +20,7 @@ import {
   triggerMuseAllKeepalive,
   updateMuseAccountCookies,
   type MuseAccount,
+  type MuseExtensionToken,
   type MuseKeepaliveStatus,
   type MuseNodeInfo,
   type MusePoolStatusResponse,
@@ -64,6 +67,66 @@ const editForm = reactive({
 const cookieVisible = ref(false)
 const cookieTarget = ref<MuseAccount | null>(null)
 const cookieHeaderInput = ref('')
+
+// 浏览器扩展导入弹窗（CESH-110）
+const extVisible = ref(false)
+const extBusy = ref<'download' | 'token' | null>(null)
+const extToken = ref<MuseExtensionToken | null>(null)
+const extRemaining = ref(0)
+let extTimer: ReturnType<typeof setInterval> | null = null
+
+function clearExtCountdown() {
+  if (extTimer) clearInterval(extTimer)
+  extTimer = null
+}
+
+function startExtCountdown(expiresAt: string) {
+  clearExtCountdown()
+  const tick = () => {
+    extRemaining.value = Math.max(0, Math.ceil((Date.parse(expiresAt) - Date.now()) / 1000))
+  }
+  tick()
+  extTimer = setInterval(tick, 1000)
+}
+
+const extCountdownText = computed(() => {
+  const m = Math.floor(extRemaining.value / 60)
+  const s = extRemaining.value % 60
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
+})
+
+async function handleDownloadExtension() {
+  extBusy.value = 'download'
+  try {
+    await downloadMuseExtensionZip()
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : '下载失败')
+  } finally {
+    extBusy.value = null
+  }
+}
+
+async function handleGenerateExtToken() {
+  extBusy.value = 'token'
+  try {
+    extToken.value = await createMuseExtensionToken()
+    startExtCountdown(extToken.value.expiresAt)
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : '生成连接码失败')
+  } finally {
+    extBusy.value = null
+  }
+}
+
+async function copyExtCode() {
+  if (!extToken.value) return
+  try {
+    await navigator.clipboard.writeText(extToken.value.connectCode)
+    ElMessage.success('连接码已复制')
+  } catch {
+    ElMessage.warning('复制失败，请手动选择复制')
+  }
+}
 
 const accounts = computed(() => poolStatus.value?.accounts || [])
 
@@ -366,7 +429,11 @@ async function handleTestDraftProxy() {
 }
 
 async function handleDelete(acc: MuseAccount) {
-  await ElMessageBox.confirm(`确认删除账号「${acc.label || acc.id}」？`, '删除账号', { type: 'warning' })
+  try {
+    await ElMessageBox.confirm(`确认删除账号「${acc.label || acc.id}」？`, '删除账号', { type: 'warning' })
+  } catch {
+    return
+  }
   await runAccountAction(
     `del:${acc.id}`,
     () => deleteMuseAccount(acc.id, selectedNodeId.value || undefined),
@@ -375,6 +442,7 @@ async function handleDelete(acc: MuseAccount) {
 }
 
 onMounted(loadData)
+onBeforeUnmount(clearExtCountdown)
 </script>
 
 <template>
@@ -413,6 +481,7 @@ onMounted(loadData)
           探测额度
         </el-button>
         <el-button type="primary" :icon="Plus" @click="importVisible = true">导入账号</el-button>
+        <el-button :icon="Connection" @click="extVisible = true">扩展导入</el-button>
         <el-button :icon="Refresh" @click="loadData">刷新</el-button>
       </div>
     </div>
@@ -734,5 +803,63 @@ onMounted(loadData)
         <el-button type="primary" :loading="Boolean(actionBusy?.startsWith('cookie:'))" @click="handleSaveCookies">更新</el-button>
       </template>
     </el-dialog>
+
+    <!-- 浏览器扩展导入弹窗 -->
+    <el-dialog v-model="extVisible" title="浏览器扩展导入" width="520px" @closed="clearExtCountdown(); loadData()">
+      <div class="ext-section">
+        <div class="ext-section__title">安装扩展</div>
+        <el-button :loading="extBusy === 'download'" @click="handleDownloadExtension">下载扩展 ZIP</el-button>
+        <ol class="ext-steps">
+          <li>解压到固定目录</li>
+          <li>打开 <code>chrome://extensions</code>，开启「开发者模式」</li>
+          <li>点「加载已解压的扩展程序」，选中解压目录</li>
+        </ol>
+      </div>
+
+      <el-divider />
+
+      <div class="ext-section">
+        <div class="ext-section__title">一键连接码</div>
+        <el-button v-if="!extToken || extRemaining <= 0" type="primary" :loading="extBusy === 'token'" @click="handleGenerateExtToken">
+          {{ extToken ? '重新生成' : '生成连接码' }}
+        </el-button>
+        <template v-if="extToken && extRemaining > 0">
+          <el-input :model-value="extToken.connectCode" readonly>
+            <template #append>
+              <el-button :icon="CopyDocument" @click="copyExtCode">复制</el-button>
+            </template>
+          </el-input>
+          <div class="ext-countdown">剩余 {{ extCountdownText }}</div>
+        </template>
+        <p class="ext-hint">也可用扩展内「一键复制 Cookie」贴到「导入账号」的 Cookie Header。</p>
+      </div>
+    </el-dialog>
   </div>
 </template>
+
+<style scoped>
+.ext-section__title {
+  font-weight: 600;
+  margin-bottom: 10px;
+}
+.ext-steps {
+  margin: 12px 0 0;
+  padding-left: 20px;
+  color: var(--text-muted);
+  line-height: 1.9;
+}
+.ext-steps code {
+  font-family: ui-monospace, Consolas, monospace;
+  color: var(--text-primary);
+}
+.ext-countdown {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.ext-hint {
+  margin: 14px 0 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+</style>

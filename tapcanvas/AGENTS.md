@@ -14,8 +14,7 @@
 | `apps/web` | 用户端无限画布：Vite + React 18 + TS + Mantine + `@xyflow/react`；内嵌 vendored 导演台 `apps/director-desk`（npm，产物落 `apps/web/public/director-desk/`） | `5175` |
 | `apps/hono-api` | 主后端：Hono + Prisma + PostgreSQL 15(pgvector) + Redis；直连 Muse 号池，承载鉴权、积分、持久任务账本与三个后台 worker（`workflow-runtime-worker` `:8790`、`async-image-worker`、`inprocess-worker`） | `8788` |
 | `apps/agents-cli` | Agents Bridge：DeepSeek Harness HTTP 桥，编排 `skills/`（63 个）与 `knowledge/`；hono-api 每轮下发 owner-scoped 网关地址与短期凭据 | `8799` |
-| `packages/schemas` | 前后端共享协议与类型契约（43 个子包），web 与 hono-api 通过 tsconfig `paths` / 相对路径直接引用源码 | — |
-| `apps/media-worker` | Go 媒体处理 gRPC 服务，**已从 Docker 栈下线**（`MEDIA_WORKER_GRPC_ADDR` 置空走本地 ffmpeg）；源码目录去留见根 `spec.md` | — |
+| `packages/schemas` | 前后端共享协议与类型契约（42 个子包），web 与 hono-api 通过 tsconfig `paths` / 相对路径直接引用源码 | — |
 
 号池上游 `muse2api/`（仓库根目录，`:18610` + Rust Noise worker `:18619`）为纯协议引擎，热路径零 Chromium；本目录不包含它，只通过 `MUSE2API_BASE_URL` / `MUSE2API_API_KEY` 消费。
 
@@ -57,7 +56,7 @@ pnpm build                              # web + api + agents
 - **注释克制**：只注释反直觉的业务约束；简单代码不写注释。
 - **UI 克制**：靠布局、图标与交互表达语义，不在按钮 / 开关 / 表单旁堆砌解释性小字。
 - **画布协议同步**：改动节点协议、handle 矩阵、`tapcanvas_flow_patch` / canvas plan schema 或节点种类语义（如 `storyboard` vs `storyboardScript`）时，必须同步更新 `apps/agents-cli/skills/` 中对应的 Skill 文档，否则任务不算完成。
-- **Worker 拓扑**：工作流节点、异步图片 / 视频与计费结算分别在三个 worker 进程执行，不在 `api` 进程内做长任务；`MEDIA_WORKER_GRPC_ADDR` 未设即走本地 ffmpeg。
+- **Worker 拓扑**：工作流节点、异步图片 / 视频与计费结算分别在三个 worker 进程执行，不在 `api` 进程内做长任务；媒体处理（抽帧 / 切段 / 混流 / 代理片）由 `api` 本地 ffmpeg 执行，Go `media-worker` 已随 CESH-98 整体删除。
 - **双 Key 隔离**：`MUSE2API_API_KEY`（`/v1/*` 生成）与 `MUSE2API_ADMIN_KEY`（`/admin/*` 管理面）严格分离，非消费容器显式置空管理 Key。
 
 ## 安全红线

@@ -8,6 +8,7 @@ import { applyRuntimeSettings } from "./modules/commercial/settings-runtime";
 import { effective } from "./modules/commercial/settings.service";
 import { commercialAdminRouter } from "./modules/commercial/admin.routes";
 import { OpenAPIHono } from "@hono/zod-openapi";
+import type { MiddlewareHandler, Next } from "hono";
 import { cors } from "hono/cors";
 import { secureHeaders } from "hono/secure-headers";
 import { honoErrorHandler } from "./middleware/error";
@@ -19,7 +20,9 @@ import { communityRouter } from "./modules/community/community.routes";
 import { chapterRouter } from "./modules/chapter/chapter.routes";
 import { flowRouter } from "./modules/flow/flow.routes";
 import { museModelsRouter } from "./modules/muse-pool/muse-models.routes";
-import { MUSE_POOL_PROXY_PATH, musePoolRouter } from "./modules/muse-pool/muse-pool.routes";
+import {
+	isMuseExtensionImportPath, MUSE_POOL_PROXY_PATH, museExtensionImportRouter, musePoolRouter,
+} from "./modules/muse-pool/muse-pool.routes";
 import { aiRouter, adminAiRouter } from "./modules/ai/ai.routes";
 import { agentsRouter, adminAgentsRouter } from "./modules/agents/agents.routes";
 import { draftRouter } from "./modules/draft/draft.routes";
@@ -72,13 +75,11 @@ function readRuntimeBuildVersionMeta(): {
 	const gitHash = String(
 		env.TAP_BUILD_GIT_SHA ||
 			env.GIT_COMMIT_SHA ||
-			env.VERCEL_GIT_COMMIT_SHA ||
 			"unknown",
 	).trim();
 	const buildTime = String(
 		env.TAP_BUILD_TIME ||
 			env.BUILD_TIME ||
-			env.VERCEL_GIT_COMMIT_TIMESTAMP ||
 			"unknown",
 	).trim();
 	const pidRaw = Number(processRef?.pid);
@@ -109,9 +110,11 @@ export async function createTapCanvasApp(): Promise<OpenAPIHono<AppEnv>> {
 
 	// Global HTTP debug logger (local-only; enable via DEBUG_HTTP_LOG=1)
 	app.use("*", (c, next) => {
-		// 号池导入和更新可能携带 Cookie 与代理密码，跳过完整 HTTP 日志。
-		const path = c.req.path;
-		const sensitive = path === MUSE_POOL_PROXY_PATH || path.startsWith(`${MUSE_POOL_PROXY_PATH}/`) || /^\/(admin\/settings|auth|billing|payments)(\/|$)/.test(path);
+		// 仅用于日志判断。反代误留 /api 前缀的请求即使返回 404，也可能携带凭据。
+		const path = c.req.path.replace(/^\/api\//, "/");
+		const sensitive = path === MUSE_POOL_PROXY_PATH ||
+			path.startsWith(`${MUSE_POOL_PROXY_PATH}/`) ||
+			/^\/(admin\/settings|auth|billing|payments)(\/|$)/.test(path);
 		return sensitive ? next() : httpDebugLoggerMiddleware(c, next);
 	});
 
@@ -127,12 +130,16 @@ export async function createTapCanvasApp(): Promise<OpenAPIHono<AppEnv>> {
 			microphone: ["self"],
 		},
 	}));
-	app.use("*", browserOriginGuard);
+	// 浏览器扩展导入接口（CESH-110）由 muse-pool 路由自带 CORS（放行 chrome-extension:// 与 loopback），
+	// 全局 Origin 守卫与 CORS 对该路径放行，否则扩展的 Origin 会被 403 拦截。
+	const skipExtensionImport = (handler: MiddlewareHandler<AppEnv>) => async (c: AppContext, next: Next) =>
+		isMuseExtensionImportPath(c.req.path) ? next() : handler(c, next);
+	app.use("*", skipExtensionImport(browserOriginGuard));
 
 	// Global CORS
 	app.use(
 		"*",
-		cors({
+		skipExtensionImport(cors({
 			origin: (origin, context) => resolveAllowedCorsOrigin(origin, context as AppContext),
 			allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
 				// Keep in sync with frontend requests (e.g. /assets/upload sends X-File-Name/X-File-Size).
@@ -164,7 +171,7 @@ export async function createTapCanvasApp(): Promise<OpenAPIHono<AppEnv>> {
 				exposeHeaders: ["X-Trace-ID", "Content-Disposition"],
 				credentials: true,
 				maxAge: 600,
-			}),
+			})),
 		);
 
 	// Global error handler (AppError -> JSON with proper status/code)
@@ -356,6 +363,8 @@ export async function createTapCanvasApp(): Promise<OpenAPIHono<AppEnv>> {
 	app.route("/billing/subscriptions", billingSubscriptionsRouter);
 	// ZPAY 异步通知独立协议，不经过登录与页面回跳。
 	app.route("/payments", paymentsRouter);
+	// 浏览器扩展导入（CESH-110）：必须先于下方的 `/admin` 挂载，否则会被其通配鉴权拦成 401。
+	app.route(MUSE_POOL_PROXY_PATH, museExtensionImportRouter);
 	app.route("/admin", commercialAdminRouter);
 	// Auth routes
 	app.route("/auth", authRouter);

@@ -733,12 +733,6 @@ export const LlmNodePresetDtoSchema = z.object({
 
 export type LlmNodePresetDto = z.infer<typeof LlmNodePresetDtoSchema>
 
-export const AdminLlmNodePresetDtoSchema = LlmNodePresetDtoSchema.extend({
-  scope: z.literal('base'),
-  enabled: z.boolean(),
-  sortOrder: z.number().int().nullable(),
-}).strict()
-
 export type PromptGeneratePayload = {
   workflow: 'character_creation' | 'direct_image' | 'merchandise'
   subject: string
@@ -2378,38 +2372,6 @@ const AgentSkillDtoSchema = z.object({
 
 export type AgentSkillDto = z.infer<typeof AgentSkillDtoSchema>
 
-export const AdminAgentSkillDtoSchema = AgentSkillDtoSchema.extend({
-  content: z.string(),
-}).strict()
-
-export type AdminAgentSkillDto = z.infer<typeof AdminAgentSkillDtoSchema>
-
-export const AdminBuiltInCapabilityDtoSchema = z.object({
-  id: z.string(),
-  key: z.string(),
-  name: z.string(),
-  description: z.string(),
-  requiredTools: z.array(z.string()),
-  sideEffects: z.array(z.enum(['none', 'external_mutation', 'paid_generation'])),
-  replaceable: z.boolean(),
-  enabled: z.boolean(),
-  updatedAt: z.string().nullable(),
-  updatedByUserId: z.string().nullable(),
-}).strict()
-
-export type AdminAgentSkillUpsertInput = {
-  id?: string
-  key: string
-  name: string
-  description?: string | null
-  content: string
-  logoUrl?: string | null
-  category: string
-  enabled: boolean
-  visible: boolean
-  sortOrder?: number | null
-}
-
 const RankingItemControlDtoSchema = z.object({
   manualBoost: z.number().int(),
   recommended: z.boolean(),
@@ -2454,7 +2416,6 @@ export const SkillMarketplaceResponseDtoSchema = z.object({
 	items: z.array(SkillMarketplaceItemDtoSchema),
 }).strict()
 
-export type SkillRankingConfigDto = z.infer<typeof SkillRankingConfigDtoSchema>
 export type SkillMarketplaceItemDto = z.infer<typeof SkillMarketplaceItemDtoSchema>
 export type SkillMarketplaceResponseDto = z.infer<typeof SkillMarketplaceResponseDtoSchema>
 
@@ -2966,13 +2927,6 @@ export async function unlistUserContextAssetFromMarketplace(assetId: string): Pr
 	return UserContextAssetDtoSchema.parse(await r.json())
 }
 
-export async function getAgentSkill(): Promise<AgentSkillDto | null> {
-  const r = await apiFetch(`${API_BASE}/agents/skill`, withAuth())
-  if (!r.ok) throw new Error(`get agent skill failed: ${r.status}`)
-  const body: unknown = await r.json()
-  return z.object({ skill: AgentSkillDtoSchema.nullable() }).strict().parse(body).skill
-}
-
 export async function listPublicAgentSkills(): Promise<AgentSkillDto[]> {
   const r = await apiFetch(`${API_BASE}/agents/skills`, withAuth())
   if (!r.ok) throw new Error(`list public agent skills failed: ${r.status}`)
@@ -3068,45 +3022,6 @@ export async function getSkillMarketplaceSellerListings(): Promise<SkillMarketpl
 	if (!r.ok) await throwApiError(r, `加载 Skill 上架记录失败: ${r.status}`)
 	const body: unknown = await r.json()
 	return z.object({ items: z.array(SkillMarketplaceSellerListingDtoSchema) }).strict().parse(body).items
-}
-
-export async function getAdminSkillMarketplace(): Promise<SkillMarketplaceResponseDto> {
-  const r = await apiFetch(`${API_BASE}/stats/rankings/skills`, withAuth())
-  if (!r.ok) await throwApiError(r, `加载 Skill 榜单配置失败: ${r.status}`)
-  return await r.json() as SkillMarketplaceResponseDto
-}
-
-export async function saveAdminSkillRanking(config: SkillRankingConfigDto): Promise<SkillMarketplaceResponseDto> {
-  const r = await apiFetch(`${API_BASE}/stats/rankings/skills`, withAuth({
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(config),
-  }))
-  if (!r.ok) await throwApiError(r, `保存 Skill 榜单配置失败: ${r.status}`)
-  return await r.json() as SkillMarketplaceResponseDto
-}
-
-export async function listAdminAgentSkills(): Promise<AdminAgentSkillDto[]> {
-  const r = await apiFetch(`${API_BASE}/admin/agents/skills`, withAuth())
-  if (!r.ok) await throwApiError(r, `加载官方 Agent Skills 失败: ${r.status}`)
-  const body: unknown = await r.json()
-  return z.array(AdminAgentSkillDtoSchema).parse(body)
-}
-
-export async function upsertAdminAgentSkill(payload: AdminAgentSkillUpsertInput): Promise<AdminAgentSkillDto> {
-  const r = await apiFetch(`${API_BASE}/admin/agents/skills`, withAuth({
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  }))
-  if (!r.ok) await throwApiError(r, `保存官方 Agent Skill 失败: ${r.status}`)
-  const body: unknown = await r.json()
-  return AdminAgentSkillDtoSchema.parse(body)
-}
-
-export async function deleteAdminAgentSkill(id: string): Promise<void> {
-  const r = await apiFetch(`${API_BASE}/admin/agents/skills/${encodeURIComponent(id)}`, withAuth({ method: 'DELETE' }))
-  if (!r.ok) await throwApiError(r, `删除官方 Agent Skill 失败: ${r.status}`)
 }
 
 export type AgentDiagnosticsTraceDto = {
@@ -3667,77 +3582,6 @@ export async function listLlmNodePresets(params?: { type?: LlmNodePresetType; sc
   return request
 }
 
-const StatsDtoSchema = z.object({
-  onlineUsers: z.number().int().nonnegative().safe(),
-  totalUsers: z.number().int().nonnegative().safe(),
-  newUsersToday: z.number().int().nonnegative().safe(),
-  circulatingCredits: z.number().int().nonnegative().safe(),
-  consumedCredits: z.number().int().nonnegative().safe(),
-}).strict()
-
-export type StatsDto = z.infer<typeof StatsDtoSchema>
-
-export type AdminUserDto = {
-  id: string
-  login: string
-  name?: string | null
-  avatarUrl?: string | null
-  email?: string | null
-  phone?: string | null
-  role?: string | null
-  guest: boolean
-  disabled: boolean
-  deletedAt?: string | null
-  lastSeenAt?: string | null
-  createdAt: string
-  updatedAt: string
-  accountId: string | null
-  accountName: string | null
-  credits: number | null
-  creditsFrozen: number | null
-  creditsAvailable: number | null
-  membership: {
-    subscriptionId: string
-    planCode: string
-    startAt: string
-    endAt: string
-    billingCycle: 'monthly' | 'annual'
-    monthlyCredits: number
-    dailyGiftCredits: number
-    concurrencyLimit: number
-    capacityLabel: string
-    timezone: string
-  } | null
-}
-
-export const AdminCreditGrantRecordSchema = z.object({
-  id: z.string(),
-  subscriptionId: z.string().nullable(),
-  ownerId: z.string(),
-  teamId: z.string(),
-  userLogin: z.string(),
-  userName: z.string().nullable(),
-  userEmail: z.string().nullable(),
-  planCode: z.string().nullable(),
-  subscriptionStatus: z.string().nullable(),
-  grantType: z.enum(['monthly', 'daily']),
-  grantKey: z.string(),
-  amount: z.number().int().positive(),
-  grantedAt: z.string(),
-  expiresAt: z.string().nullable(),
-  expiredAmount: z.number().int().nonnegative(),
-  processedAt: z.string().nullable(),
-})
-export type AdminCreditGrantRecordDto = z.infer<typeof AdminCreditGrantRecordSchema>
-
-const AdminCreditGrantListResponseSchema = z.object({
-  items: z.array(AdminCreditGrantRecordSchema),
-  total: z.number().int().nonnegative(),
-  page: z.number().int().positive(),
-  pageSize: z.number().int().positive(),
-})
-export type AdminCreditGrantListResponseDto = z.infer<typeof AdminCreditGrantListResponseSchema>
-
 export type AdminProjectDto = {
   id: string
   name: string
@@ -3753,65 +3597,6 @@ export type AdminProjectDto = {
   templateTitle: string
   templateDescription: string | null
   templateCoverUrl: string | null
-}
-
-export async function getStats(): Promise<StatsDto> {
-  const r = await apiFetch(`${API_BASE}/stats`, withAuth())
-  if (!r.ok) await throwApiError(r, `get stats failed: ${r.status}`)
-  const body: unknown = await r.json()
-  return StatsDtoSchema.parse(body)
-}
-
-function mapAdminUserDto(body: unknown): AdminUserDto {
-  const payload = typeof body === 'object' && body !== null ? body as Record<string, unknown> : {}
-  const membershipPayload = typeof payload.membership === 'object' && payload.membership !== null
-    ? payload.membership as Record<string, unknown>
-    : null
-  const membership: AdminUserDto['membership'] = membershipPayload
-    && typeof membershipPayload.subscriptionId === 'string'
-    && typeof membershipPayload.planCode === 'string'
-    && typeof membershipPayload.startAt === 'string'
-    && typeof membershipPayload.endAt === 'string'
-    && typeof membershipPayload.timezone === 'string'
-    && (membershipPayload.billingCycle === 'monthly' || membershipPayload.billingCycle === 'annual')
-    && typeof membershipPayload.monthlyCredits === 'number'
-    && typeof membershipPayload.dailyGiftCredits === 'number'
-    && typeof membershipPayload.concurrencyLimit === 'number'
-    && typeof membershipPayload.capacityLabel === 'string'
-    ? {
-      subscriptionId: membershipPayload.subscriptionId,
-      planCode: membershipPayload.planCode,
-      startAt: membershipPayload.startAt,
-      endAt: membershipPayload.endAt,
-      billingCycle: membershipPayload.billingCycle,
-      monthlyCredits: membershipPayload.monthlyCredits,
-      dailyGiftCredits: membershipPayload.dailyGiftCredits,
-      concurrencyLimit: membershipPayload.concurrencyLimit,
-      capacityLabel: membershipPayload.capacityLabel,
-      timezone: membershipPayload.timezone,
-    }
-    : null
-  return {
-    id: String(payload.id || ''),
-    login: String(payload.login || ''),
-    name: typeof payload.name === 'string' ? payload.name : null,
-    avatarUrl: typeof payload.avatarUrl === 'string' ? payload.avatarUrl : null,
-    email: typeof payload.email === 'string' ? payload.email : null,
-    phone: typeof payload.phone === 'string' ? payload.phone : null,
-    role: typeof payload.role === 'string' ? payload.role : null,
-    guest: Boolean(payload.guest),
-    disabled: Boolean(payload.disabled),
-    deletedAt: typeof payload.deletedAt === 'string' ? payload.deletedAt : null,
-    lastSeenAt: typeof payload.lastSeenAt === 'string' ? payload.lastSeenAt : null,
-    createdAt: String(payload.createdAt ?? payload.created_at ?? ''),
-    updatedAt: String(payload.updatedAt ?? payload.updated_at ?? ''),
-    accountId: typeof payload.accountId === 'string' ? payload.accountId : null,
-    accountName: typeof payload.accountName === 'string' ? payload.accountName : null,
-    credits: typeof payload.credits === 'number' && Number.isFinite(payload.credits) ? payload.credits : null,
-    creditsFrozen: typeof payload.creditsFrozen === 'number' && Number.isFinite(payload.creditsFrozen) ? payload.creditsFrozen : null,
-    creditsAvailable: typeof payload.creditsAvailable === 'number' && Number.isFinite(payload.creditsAvailable) ? payload.creditsAvailable : null,
-    membership,
-  }
 }
 
 function mapAdminProjectDto(body: any): AdminProjectDto {
@@ -3835,150 +3620,6 @@ function mapAdminProjectDto(body: any): AdminProjectDto {
     templateDescription: templateDescriptionRaw || null,
     templateCoverUrl: templateCoverUrlRaw || null,
   }
-}
-
-function getErrorMessageFromBody(body: unknown): string | null {
-  if (typeof body !== 'object' || body === null) return null
-  const payload = body as { message?: unknown; error?: unknown }
-  if (typeof payload.message === 'string' && payload.message.trim()) return payload.message
-  if (typeof payload.error === 'string' && payload.error.trim()) return payload.error
-  return null
-}
-
-export type AdminCreditGrantQuery = {
-  q?: string
-  grantType?: 'monthly' | 'daily'
-  from?: string
-  to?: string
-  page?: number
-  pageSize?: number
-}
-
-export async function listAdminCreditGrants(
-  options: AdminCreditGrantQuery = {},
-): Promise<AdminCreditGrantListResponseDto> {
-  const url = apiURL('/admin/users/credit-grants')
-  if (options.q?.trim()) url.searchParams.set('q', options.q.trim())
-  if (options.grantType) url.searchParams.set('grantType', options.grantType)
-  if (options.from) url.searchParams.set('from', options.from)
-  if (options.to) url.searchParams.set('to', options.to)
-  if (options.page) url.searchParams.set('page', String(options.page))
-  if (options.pageSize) url.searchParams.set('pageSize', String(options.pageSize))
-  const response = await apiFetch(url, withAuth())
-  const body: unknown = await response.json().catch(() => null)
-  if (!response.ok) {
-    throw new Error(getErrorMessageFromBody(body) || `list credit grants failed: ${response.status}`)
-  }
-  return AdminCreditGrantListResponseSchema.parse(body)
-}
-
-export async function adjustAdminUserCredits(userId: string, payload: { delta: number; note?: string }): Promise<AdminUserDto> {
-  const r = await apiFetch(`${API_BASE}/admin/users/${encodeURIComponent(userId)}/credits`, withAuth({
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  }))
-  let body: unknown = null
-  try {
-    body = await r.json()
-  } catch {
-    body = null
-  }
-  if (!r.ok) {
-    const msg = getErrorMessageFromBody(body) || `adjust user credits failed: ${r.status}`
-    throw new Error(msg)
-  }
-  return mapAdminUserDto(body)
-}
-
-export async function setAdminUserMembership(userId: string, payload: {
-  productId: string | null
-  skuId?: string | null
-  endAt?: string | null
-}): Promise<AdminUserDto> {
-  const r = await apiFetch(`${API_BASE}/admin/users/${encodeURIComponent(userId)}/membership`, withAuth({
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  }))
-  const body: unknown = await r.json().catch(() => null)
-  if (!r.ok) {
-    throw new Error(getErrorMessageFromBody(body) || `update user membership failed: ${r.status}`)
-  }
-  return mapAdminUserDto(body)
-}
-
-// ============= User credits / task log (admin) =============
-
-export type AdminUserCreditsOverviewDto = {
-  userId: string
-  teamId: string | null
-  totals: {
-    deductTotal: number
-    deductMonth: number
-    deductToday: number
-    frozenNow: number
-    countTotal: number
-  }
-  byTaskKind: Array<{ taskKind: string; count: number; amount: number }>
-}
-
-export type AdminLedgerEntryDto = {
-  id: string
-  entryType: string
-  amount: number
-  taskId: string | null
-  taskKind: string | null
-  actorUserId: string | null
-  note: string | null
-  createdAt: string
-}
-
-export type AdminLedgerListResponseDto = {
-  items: AdminLedgerEntryDto[]
-  nextCursor: { id: string; createdAt: string } | null
-}
-
-export async function fetchAdminUserCredits(userId: string): Promise<AdminUserCreditsOverviewDto> {
-  const r = await apiFetch(`${API_BASE}/admin/users/${encodeURIComponent(userId)}/credits`, withAuth())
-  let body: any = null
-  try { body = await r.json() } catch { body = null }
-  if (!r.ok) {
-    const msg = (body && (body.message || body.error)) || `fetch credits failed: ${r.status}`
-    throw new Error(msg)
-  }
-  return body as AdminUserCreditsOverviewDto
-}
-
-export async function fetchAdminUserCreditsLedger(
-  userId: string,
-  opts?: {
-    entryTypes?: string[]
-    taskIdLike?: string
-    since?: string
-    until?: string
-    cursor?: string
-    cursorAt?: string
-    limit?: number
-  },
-): Promise<AdminLedgerListResponseDto> {
-  const params = new URLSearchParams()
-  if (opts?.entryTypes && opts.entryTypes.length) params.set('entryTypes', opts.entryTypes.join(','))
-  if (opts?.taskIdLike && opts.taskIdLike.trim()) params.set('taskIdLike', opts.taskIdLike.trim())
-  if (opts?.since && opts.since.trim()) params.set('since', opts.since.trim())
-  if (opts?.until && opts.until.trim()) params.set('until', opts.until.trim())
-  if (opts?.cursor && opts.cursor.trim()) params.set('cursor', opts.cursor.trim())
-  if (opts?.cursorAt && opts.cursorAt.trim()) params.set('cursorAt', opts.cursorAt.trim())
-  if (typeof opts?.limit === 'number' && Number.isFinite(opts.limit)) params.set('limit', String(Math.floor(opts.limit)))
-  const url = `${API_BASE}/admin/users/${encodeURIComponent(userId)}/credits/ledger${params.toString() ? `?${params.toString()}` : ''}`
-  const r = await apiFetch(url, withAuth())
-  let body: any = null
-  try { body = await r.json() } catch { body = null }
-  if (!r.ok) {
-    const msg = (body && (body.message || body.error)) || `fetch ledger failed: ${r.status}`
-    throw new Error(msg)
-  }
-  return body as AdminLedgerListResponseDto
 }
 
 export async function updateAdminProject(projectId: string, patch: {
@@ -5192,27 +4833,6 @@ export type TeamProjectShareDto = {
   updatedAt: string
 }
 
-export type TeamCreditLedgerEntryDto = {
-  id: string
-  teamId: string
-  /** 扣款账户展示名（「个人账户」或团队名），/teams/me/ledger 聚合视图回填 */
-  teamName?: string | null
-  entryType: 'topup' | 'reserve' | 'deduct' | 'release' | 'referral_bonus' | 'referral_welcome'
-  amount: number
-  taskId: string | null
-  taskKind: string | null
-  actorUserId: string | null
-  note: string | null
-  createdAt: string
-}
-
-export type TeamCreditLedgerListResponseDto = {
-  items: TeamCreditLedgerEntryDto[]
-  hasMore: boolean
-  nextBefore: string | null
-  nextBeforeId: string | null
-}
-
 export async function getMyTeam(selectedTeamId?: string | null): Promise<{ team: TeamDto; role: TeamRole } | null> {
   const url = selectedTeamId
     ? `${API_BASE}/teams/me?teamId=${encodeURIComponent(selectedTeamId)}`
@@ -5253,23 +4873,6 @@ export async function createTeam(payload: { name: string; ownerLogin?: string; o
 export async function listTeamMembers(teamId: string): Promise<TeamMemberDto[]> {
   const r = await apiFetch(`${API_BASE}/teams/${encodeURIComponent(teamId)}/members`, withAuth())
   if (!r.ok) throw new Error(`list team members failed: ${r.status}`)
-  return r.json()
-}
-
-export async function topUpTeamCredits(
-  teamId: string,
-  payload: { amount: number; note?: string },
-): Promise<TeamDto> {
-  const r = await apiFetch(`${API_BASE}/teams/${encodeURIComponent(teamId)}/topup`, withAuth({
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  }))
-  if (!r.ok) {
-    const body = await r.json().catch(() => null as any)
-    const msg = body?.message || body?.error || `top up team credits failed: ${r.status}`
-    throw new Error(msg)
-  }
   return r.json()
 }
 
@@ -5315,34 +4918,6 @@ export async function shareProjectWithTeam(
   }, payload.teamId))
   if (r.status === 204) return null
   if (!r.ok) await throwApiError(r, `share project failed: ${r.status}`)
-  return r.json()
-}
-
-export async function listTeamCreditLedger(teamId: string, params?: {
-  limit?: number
-  before?: string | null
-  beforeId?: string | null
-}): Promise<TeamCreditLedgerListResponseDto> {
-  const u = apiURL(`/teams/${encodeURIComponent(teamId)}/ledger`)
-  if (typeof params?.limit === 'number' && Number.isFinite(params.limit)) u.searchParams.set('limit', String(params.limit))
-  if (params?.before) u.searchParams.set('before', params.before)
-  if (params?.beforeId) u.searchParams.set('beforeId', params.beforeId)
-  const r = await apiFetch(u.toString(), withAuth())
-  if (!r.ok) throw new Error(`list team ledger failed: ${r.status}`)
-  return r.json()
-}
-
-export async function listMyTeamCreditLedger(params?: {
-  limit?: number
-  before?: string | null
-  beforeId?: string | null
-}): Promise<TeamCreditLedgerListResponseDto> {
-  const u = apiURL(`/teams/me/ledger`)
-  if (typeof params?.limit === 'number' && Number.isFinite(params.limit)) u.searchParams.set('limit', String(params.limit))
-  if (params?.before) u.searchParams.set('before', params.before)
-  if (params?.beforeId) u.searchParams.set('beforeId', params.beforeId)
-  const r = await apiFetch(u.toString(), withAuth())
-  if (!r.ok) throw new Error(`list my team ledger failed: ${r.status}`)
   return r.json()
 }
 
@@ -5430,58 +5005,6 @@ export type TeamPlanSubscriptionDto = {
   updatedAt: string
 }
 
-export async function listTeamSubscriptionPlans(): Promise<TeamSubscriptionPlanDto[]> {
-  const r = await apiFetch(`${API_BASE}/teams/subscription-plans`, withAuth())
-  if (!r.ok) throw new Error(`list subscription plans failed: ${r.status}`)
-  return r.json()
-}
-
-export async function listAllTeamSubscriptionPlans(): Promise<TeamSubscriptionPlanDto[]> {
-  const r = await apiFetch(`${API_BASE}/teams/subscription-plans/admin/all`, withAuth())
-  if (!r.ok) throw new Error(`list all team subscription plans failed: ${r.status}`)
-  return r.json()
-}
-
-export type UpsertTeamSubscriptionPlanPayload = {
-  id?: string
-  name: string
-  tier: string
-  maxSeats: number
-  minSeats: number
-  features: TeamSubscriptionPlanFeatures
-  sortWeight: number
-  enabled: boolean
-}
-
-export async function upsertTeamSubscriptionPlan(
-  payload: UpsertTeamSubscriptionPlanPayload,
-): Promise<TeamSubscriptionPlanDto> {
-  const planId = payload.id?.trim()
-  const url = planId
-    ? `${API_BASE}/teams/subscription-plans/admin/${encodeURIComponent(planId)}`
-    : `${API_BASE}/teams/subscription-plans/admin`
-  const r = await apiFetch(url, withAuth({
-    method: planId ? 'PUT' : 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  }))
-  if (!r.ok) {
-    const body: unknown = await r.json().catch(() => null)
-    const message = body && typeof body === 'object' && !Array.isArray(body)
-      ? String((body as { error?: unknown }).error || '')
-      : ''
-    throw new Error(message || `upsert team subscription plan failed: ${r.status}`)
-  }
-  return r.json()
-}
-
-export async function getTeamSubscription(teamId: string): Promise<TeamPlanSubscriptionDto | null> {
-  const r = await apiFetch(`${API_BASE}/teams/${encodeURIComponent(teamId)}/subscription`, withAuth())
-  if (!r.ok) throw new Error(`get team subscription failed: ${r.status}`)
-  const body = await r.json().catch(() => null)
-  return body ?? null
-}
-
 export async function listTeamActiveSubscriptions(teamId: string): Promise<TeamPlanSubscriptionDto[]> {
   const r = await apiFetch(`${API_BASE}/teams/${encodeURIComponent(teamId)}/subscriptions`, withAuth())
   if (!r.ok) throw new Error(`list team subscriptions failed: ${r.status}`)
@@ -5491,22 +5014,6 @@ export async function listTeamActiveSubscriptions(teamId: string): Promise<TeamP
 export async function cancelTeamSubscriptionById(teamId: string, subId: string): Promise<void> {
   const r = await apiFetch(`${API_BASE}/teams/${encodeURIComponent(teamId)}/subscriptions/${encodeURIComponent(subId)}`, withAuth({ method: 'DELETE' }))
   if (!r.ok) throw new Error(`cancel subscription failed: ${r.status}`)
-}
-
-export async function activateTeamSubscription(
-  teamId: string,
-  payload: { planId: string; billingCycle: 'annual'; seatCount: number; issueCreditsNow?: boolean },
-): Promise<TeamPlanSubscriptionDto> {
-  const r = await apiFetch(`${API_BASE}/teams/${encodeURIComponent(teamId)}/subscription`, withAuth({
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  }))
-  if (!r.ok) {
-    const body = await r.json().catch(() => null as any)
-    throw new Error(body?.error || body?.message || `activate subscription failed: ${r.status}`)
-  }
-  return r.json()
 }
 
 // Billing / plans (admin dashboard)
@@ -6638,41 +6145,6 @@ export async function listVideoProfiles(): Promise<VideoProfileDto[]> {
   return Array.isArray(body) ? body : []
 }
 
-/** 第三方持 apikey 即可调用的用量接口返回形状（GET /public/usage）。 */
-export type A2AUsageResult = {
-  keyPrefix: string
-  summary: { personalSpent: number; teamSpent: number }
-  recentRequests: Array<{
-    id?: string
-    path: string
-    method: string
-    status: number
-    duration_ms?: number
-    started_at: string
-  }>
-  recentCredits: Array<{
-    source: string
-    amount: number
-    note?: string
-    createdAt: string
-    kind?: string
-  }>
-}
-
-/**
- * 查询当前 API Key 的用量。后端契约：GET /public/usage（由 apiKeyAuthMiddleware 保护，
- * 作用域严格限于调用方这把 key）。limit 默认 50（夹 1..200），before 为 ISO 时间戳翻页。
- */
-export async function getMyUsage(opts?: { limit?: number; before?: string }): Promise<A2AUsageResult> {
-  const qs = new URLSearchParams()
-  if (opts?.limit != null) qs.set('limit', String(opts.limit))
-  if (opts?.before) qs.set('before', opts.before)
-  const suffix = qs.toString() ? `?${qs.toString()}` : ''
-  const r = await apiFetch(`${API_BASE}/public/usage${suffix}`, withAuth())
-  if (!r.ok) await throwApiError(r, `get usage failed: ${r.status}`)
-  return r.json()
-}
-
 /**
  * 调意图分类器识别领域档案。后端契约：POST /agents/intent/classify-video，
  * 服务端转发给 agents-cli 的 tapcanvas-intent-classifier skill（C2）。
@@ -7494,24 +6966,6 @@ export type PublicAssetDto = {
   rank?: number
 }
 
-export async function listPublicAssets(
-  limit?: number,
-  type?: 'image' | 'video' | 'all',
-): Promise<PublicAssetDto[]> {
-  const qs = new URLSearchParams()
-  if (typeof limit === 'number' && !Number.isNaN(limit)) {
-    qs.set('limit', String(limit))
-  }
-  if (type && type !== 'all') {
-    qs.set('type', type)
-  }
-  const query = qs.toString()
-  const url = query ? `${API_BASE}/assets/public?${query}` : `${API_BASE}/assets/public`
-  const r = await apiFetch(url, withAuth())
-  if (!r.ok) throw new Error(`list public assets failed: ${r.status}`)
-  return r.json()
-}
-
 export async function listPublishedVideos(limit?: number, surface?: 'homepage'): Promise<PublicAssetDto[]> {
   const qs = new URLSearchParams()
   if (typeof limit === 'number' && !Number.isNaN(limit)) {
@@ -8055,136 +7509,6 @@ export type CommerceProductDto = {
   updatedAt: string
 }
 
-export type CommerceProductListResponseDto = {
-  items: CommerceProductDto[]
-  total: number
-  page: number
-  size: number
-}
-
-export async function listCommerceProducts(params?: {
-  keyword?: string
-  status?: CommerceProductStatus
-  entitlementType?: Exclude<ProductEntitlementType, 'none'>
-  scope?: 'all' | 'billing'
-  page?: number
-  size?: number
-}): Promise<CommerceProductListResponseDto> {
-  const qs = new URLSearchParams()
-  if (params?.keyword) qs.set('keyword', params.keyword)
-  if (params?.status) qs.set('status', params.status)
-  if (params?.entitlementType) qs.set('entitlementType', params.entitlementType)
-  if (params?.scope) qs.set('scope', params.scope)
-  if (typeof params?.page === 'number') qs.set('page', String(params.page))
-  if (typeof params?.size === 'number') qs.set('size', String(params.size))
-  const r = await apiFetch(`${API_BASE}/products${qs.toString() ? `?${qs.toString()}` : ''}`, withAuth())
-  if (!r.ok) throw new Error(`list products failed: ${r.status}`)
-  return r.json()
-}
-
-export async function getCommerceProduct(productId: string): Promise<CommerceProductDto> {
-  const r = await apiFetch(`${API_BASE}/products/${encodeURIComponent(productId)}`, withAuth())
-  if (!r.ok) throw new Error(`get product failed: ${r.status}`)
-  return r.json()
-}
-
-export async function upsertCommerceProduct(payload: {
-  id?: string
-  title: string
-  subtitle?: string
-  description?: string
-  currency?: string
-  priceCents: number
-  stock: number
-  status?: CommerceProductStatus
-  coverImageUrl?: string
-  images?: string[]
-  skus?: Array<{
-    id?: string
-    name: string
-    spec?: string
-    priceCents: number
-    stock: number
-    isDefault?: boolean
-    status?: CommerceProductStatus
-  }>
-}): Promise<CommerceProductDto> {
-  const isUpdate = typeof payload.id === 'string' && payload.id.trim().length > 0
-  const url = isUpdate
-    ? `${API_BASE}/products/${encodeURIComponent(payload.id!.trim())}`
-    : `${API_BASE}/products`
-  const r = await apiFetch(url, withAuth({
-    method: isUpdate ? 'PUT' : 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  }))
-  if (!r.ok) {
-    const body = await r.json().catch(() => ({}))
-    const msg = body?.message || body?.error || `upsert product failed: ${r.status}`
-    throw new Error(msg)
-  }
-  return r.json()
-}
-
-export async function updateCommerceProductStatus(productId: string, status: CommerceProductStatus): Promise<CommerceProductDto> {
-  const r = await apiFetch(`${API_BASE}/products/${encodeURIComponent(productId)}/status`, withAuth({
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ status }),
-  }))
-  if (!r.ok) throw new Error(`update product status failed: ${r.status}`)
-  return r.json()
-}
-
-export async function deleteCommerceProduct(productId: string): Promise<void> {
-  const r = await apiFetch(`${API_BASE}/products/${encodeURIComponent(productId)}`, withAuth({ method: 'DELETE' }))
-  if (!r.ok) throw new Error(`delete product failed: ${r.status}`)
-}
-
-export type CommerceDictionaryItemDto = {
-  id: string
-  ownerId: string
-  dictType: string
-  code: string
-  name: string
-  valueJson: string | null
-  enabled: boolean
-  sortOrder: number
-  createdAt: string
-  updatedAt: string
-}
-
-export async function listCommerceDictionaries(dictType?: string): Promise<CommerceDictionaryItemDto[]> {
-  const qs = new URLSearchParams()
-  if (dictType) qs.set('dictType', dictType)
-  const r = await apiFetch(`${API_BASE}/commerce/dictionaries${qs.toString() ? `?${qs.toString()}` : ''}`, withAuth())
-  if (!r.ok) throw new Error(`list commerce dictionaries failed: ${r.status}`)
-  return r.json()
-}
-
-export async function upsertCommerceDictionary(payload: {
-  id?: string
-  dictType: string
-  code: string
-  name: string
-  valueJson?: string
-  enabled?: boolean
-  sortOrder?: number
-}): Promise<CommerceDictionaryItemDto> {
-  const r = await apiFetch(`${API_BASE}/commerce/dictionaries`, withAuth({
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  }))
-  if (!r.ok) throw new Error(`upsert commerce dictionary failed: ${r.status}`)
-  return r.json()
-}
-
-export async function deleteCommerceDictionary(id: string): Promise<void> {
-  const r = await apiFetch(`${API_BASE}/commerce/dictionaries/${encodeURIComponent(id)}`, withAuth({ method: 'DELETE' }))
-  if (!r.ok) throw new Error(`delete commerce dictionary failed: ${r.status}`)
-}
-
 export async function cancelWorkflowExecution(executionId: string): Promise<Readonly<{
   execution: WorkflowExecutionDto
   receipt: unknown
@@ -8196,91 +7520,6 @@ export async function cancelWorkflowExecution(executionId: string): Promise<Read
 }
 
 export type ProductEntitlementType = 'none' | 'membership' | 'team_plan' | 'skill_license'
-
-export type ProductEntitlementDto = {
-  productId: string
-  entitlementType: ProductEntitlementType
-  configJson: string | null
-  createdAt: string
-  updatedAt: string
-}
-
-export async function upsertProductEntitlement(productId: string, payload: {
-  entitlementType: ProductEntitlementType
-  config: Record<string, unknown>
-}): Promise<ProductEntitlementDto> {
-  const r = await apiFetch(`${API_BASE}/commerce/products/${encodeURIComponent(productId)}/entitlement`, withAuth({
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  }))
-  if (!r.ok) throw new Error(`upsert product entitlement failed: ${r.status}`)
-  return r.json()
-}
-
-export type SubscriptionDto = {
-  id: string
-  ownerId: string
-  planCode: string
-  status: 'active' | 'expired' | 'canceled'
-  startAt: string
-  endAt: string
-  billingCycle: 'monthly' | 'annual'
-  durationDays: number
-  monthlyCredits: number
-  dailyGiftCredits: number
-  concurrencyLimit: number
-  capacityLabel: string
-  creditGrantCount: number
-  creditGrantsIssued: number
-  nextCreditGrantAt: string | null
-  timezone: string
-  createdAt: string
-  updatedAt: string
-  canceledAt: string | null
-}
-
-export type SubscriptionDailyQuotaDto = {
-  id: string
-  subscriptionId: string
-  ownerId: string
-  quotaDate: string
-  dailyLimit: number
-  usedCount: number
-  remaining: number
-  createdAt: string
-  updatedAt: string
-}
-
-export async function listActiveSubscriptions(): Promise<SubscriptionDto[]> {
-  const r = await apiFetch(`${API_BASE}/commerce/subscriptions/active`, withAuth())
-  if (!r.ok) throw new Error(`list active subscriptions failed: ${r.status}`)
-  return r.json()
-}
-
-export async function listSubscriptionQuotas(subscriptionId: string): Promise<SubscriptionDailyQuotaDto[]> {
-  const r = await apiFetch(`${API_BASE}/commerce/subscriptions/${encodeURIComponent(subscriptionId)}/quotas`, withAuth())
-  if (!r.ok) throw new Error(`list subscription quotas failed: ${r.status}`)
-  return r.json()
-}
-
-export async function consumeSubscriptionQuota(subscriptionId: string, payload: {
-  amount: number
-  idempotencyKey: string
-  reason?: string
-}): Promise<SubscriptionDailyQuotaDto> {
-  const r = await apiFetch(`${API_BASE}/commerce/subscriptions/${encodeURIComponent(subscriptionId)}/consume`, withAuth({
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  }))
-  if (!r.ok) {
-    const body = await r.json().catch(() => ({}))
-    const msg = body?.message || body?.error || `consume subscription quota failed: ${r.status}`
-    throw new Error(msg)
-  }
-  return r.json()
-}
 
 export type MemoryScopeType = 'user' | 'project' | 'book' | 'chapter' | 'session' | 'task'
 export type MemoryEntryType = 'preference' | 'domain_fact' | 'artifact_ref' | 'summary'
@@ -8600,171 +7839,11 @@ export async function getReferralStats(): Promise<ReferralStatsDto> {
   return await r.json() as ReferralStatsDto
 }
 
-// ===== Community (P1): channels / explore / social / publish / profile =====
-
-export type CommunityChannelDto = {
-  slug: string
-  name: string
-  description: string | null
-  icon: string | null
-  sortOrder: number
-}
-
-export type CommunityProjectCardDto = {
-  id: string
-  name: string
-  coverUrl: string | null
-  description: string | null
-  channelSlug: string | null
-  ownerLogin: string | null
-  ownerName: string | null
-  ownerAvatarUrl: string | null
-  likeCount: number
-  favoriteCount: number
-  commentCount: number
-  viewCount: number
-  cloneCount: number
-  episodeCount: number
-  publishedAt: string | null
-  updatedAt: string
-}
-
-export type CommunityExplorePageDto = {
-  items: CommunityProjectCardDto[]
-  nextCursor: string | null
-}
-
-export type CommunityProjectDetailDto = CommunityProjectCardDto & {
-  liked: boolean
-  favorited: boolean
-  forkedFromProjectId: string | null
-}
-
-export type CommunityCommentDto = {
-  id: string
-  projectId: string
-  userId: string
-  parentId: string | null
-  body: string
-  likeCount: number
-  createdAt: string
-  authorLogin: string | null
-  authorName: string | null
-  authorAvatarUrl: string | null
-}
-
-export type CommunityAuthorPageDto = {
-  login: string
-  name: string | null
-  avatarUrl: string | null
-  bio: string | null
-  bannerUrl: string | null
-  links: Array<{ label: string; url: string }>
-  followerCount: number
-  followingCount: number
-  following: boolean
-  projects: CommunityProjectCardDto[]
-}
-
-export type ExploreSort = 'hot' | 'new' | 'fav'
-
-export async function listCommunityChannels(): Promise<CommunityChannelDto[]> {
-  const r = await apiFetch(`${API_BASE}/community/channels`, withAuth())
-  if (!r.ok) return []
-  return (await r.json()) as CommunityChannelDto[]
-}
-
-export async function exploreCommunity(params?: {
-  channel?: string
-  sort?: ExploreSort
-  q?: string
-  cursor?: string
-  limit?: number
-}): Promise<CommunityExplorePageDto> {
-  const qs = new URLSearchParams()
-  if (params?.channel) qs.set('channel', params.channel)
-  if (params?.sort) qs.set('sort', params.sort)
-  if (params?.q) qs.set('q', params.q)
-  if (params?.cursor) qs.set('cursor', params.cursor)
-  if (typeof params?.limit === 'number') qs.set('limit', String(params.limit))
-  const query = qs.toString()
-  const url = query ? `${API_BASE}/community/explore?${query}` : `${API_BASE}/community/explore`
-  const r = await apiFetch(url, withAuth())
-  if (!r.ok) await throwApiError(r, '加载探索列表失败')
-  return (await r.json()) as CommunityExplorePageDto
-}
-
-export async function listFeaturedCommunity(limit = 8): Promise<CommunityProjectCardDto[]> {
-  const r = await apiFetch(`${API_BASE}/community/featured?limit=${encodeURIComponent(String(limit))}`, withAuth())
-  if (!r.ok) return []
-  return (await r.json()) as CommunityProjectCardDto[]
-}
-
-export async function getCommunityProject(projectId: string): Promise<CommunityProjectDetailDto> {
-  const r = await apiFetch(`${API_BASE}/community/projects/${encodeURIComponent(projectId)}`, withAuth())
-  if (!r.ok) await throwApiError(r, '加载项目详情失败')
-  return (await r.json()) as CommunityProjectDetailDto
-}
-
-export async function listCommunityComments(projectId: string, cursor?: string | null): Promise<{ items: CommunityCommentDto[]; nextCursor: string | null }> {
-  const qs = cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''
-  const r = await apiFetch(`${API_BASE}/community/projects/${encodeURIComponent(projectId)}/comments${qs}`, withAuth())
-  if (!r.ok) await throwApiError(r, '加载评论失败')
-  return (await r.json()) as { items: CommunityCommentDto[]; nextCursor: string | null }
-}
-
-export async function addCommunityComment(projectId: string, body: string, parentId?: string): Promise<{ id: string }> {
-  const payload = parentId ? { body, parentId } : { body }
-  const r = await apiFetch(`${API_BASE}/community/projects/${encodeURIComponent(projectId)}/comments`, withAuth({
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  }))
-  if (!r.ok) await throwApiError(r, '发表评论失败')
-  return (await r.json()) as { id: string }
-}
-
-export async function deleteCommunityComment(commentId: string): Promise<void> {
-  const r = await apiFetch(`${API_BASE}/community/comments/${encodeURIComponent(commentId)}`, withAuth({ method: 'DELETE' }))
-  if (!r.ok) await throwApiError(r, '删除评论失败')
-}
-
-export async function setCommunityLike(projectId: string, liked: boolean): Promise<void> {
-  const r = await apiFetch(`${API_BASE}/community/projects/${encodeURIComponent(projectId)}/like`, withAuth({ method: liked ? 'POST' : 'DELETE' }))
-  if (!r.ok) await throwApiError(r, '操作点赞失败')
-}
+// ===== Community: favorite =====
 
 export async function setCommunityFavorite(projectId: string, favorited: boolean): Promise<void> {
   const r = await apiFetch(`${API_BASE}/community/projects/${encodeURIComponent(projectId)}/favorite`, withAuth({ method: favorited ? 'POST' : 'DELETE' }))
   if (!r.ok) await throwApiError(r, '操作收藏失败')
-}
-
-export async function recordCommunityView(projectId: string): Promise<void> {
-  await apiFetch(`${API_BASE}/community/projects/${encodeURIComponent(projectId)}/view`, withAuth({ method: 'POST' })).catch(() => {})
-}
-
-export async function getCommunityAuthor(login: string): Promise<CommunityAuthorPageDto> {
-  const r = await apiFetch(`${API_BASE}/community/users/${encodeURIComponent(login)}`, withAuth())
-  if (!r.ok) await throwApiError(r, '加载作者主页失败')
-  return (await r.json()) as CommunityAuthorPageDto
-}
-
-export async function setCommunityFollow(login: string, following: boolean): Promise<void> {
-  const r = await apiFetch(`${API_BASE}/community/users/${encodeURIComponent(login)}/follow`, withAuth({ method: following ? 'POST' : 'DELETE' }))
-  if (!r.ok) await throwApiError(r, '操作关注失败')
-}
-
-export async function updateMyCommunityProfile(payload: {
-  bio?: string | null
-  bannerUrl?: string | null
-  links?: Array<{ label: string; url: string }>
-}): Promise<void> {
-  const r = await apiFetch(`${API_BASE}/community/me/profile`, withAuth({
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  }))
-  if (!r.ok) await throwApiError(r, '更新资料失败')
 }
 
 // ---------------------------------------------------------------------------

@@ -2,30 +2,33 @@
 
 ## 目标
 
-构建 AI 无限画布、对话、生图与生视频创作中转平台：用户端提供无限画布与对话式创作，后端统一对接多家模型与自建 Muse 号池，做到模型可配置、资产可追溯、计费可核对。
+构建 AI 无限画布、对话、生图与生视频创作中转平台：用户端提供无限画布与对话式创作，后端直连自建 Muse 号池，做到模型可配置、资产可追溯、计费可核对。
 
-## 功能清单
+## 功能清单（现状）
 
 ### 用户端（`tapcanvas/apps/web`）
-- 无限节点画布与创作流水线双视图，支持图片、视频、文本节点编排。
-- AI 对话与 Agent 工作流（Skills、MCP、子代理），支持剪贴板粘贴参考图（截图/复制文件）与发送草稿状态协同。
-- 首页分空态创作台与沉浸式对话态：对话 / 生图 / 生视频结果进入同一条消息流，输入框停靠底部，`/home?conversation=<sessionKey>` 恢复会话（CESH-19）。
-- 双轨分轨工作区（CESH-20）：左侧栏常驻「最近对话」（新建、切换、重命名、删除），对话内的参考图与生图 / 生视频结果完整持久化；画布、对话、素材分别归入「我的画布」「创作对话」「我的资产库」，三者可互相带入。
-- 资产库、字幕与视频合成器、作品广场与提示词灵感库。
-- 沿用原深色商业版视觉的统一门面、侧栏导航与账号登录/注册流程（CESH-17 回退暖白/深靛蓝皮肤，保留全部功能）。
-- 邮箱验证码注册与找回密码、右上角登录注册入口（CESH-23）：门户右上角未登录并排「登录」「注册」，已登录为账户菜单；`/login`、`/register`、`/forgot-password` 直达对应视图。
-- 登录后账户入口统一收归右上角（CESH-26）：左侧栏左下角不再显示账户行，只留「领积分」与「更新日志」；「领积分」未登录呼起登录，已登录打开个人中心「赚取积分」页。
-- 账号密码登录失败统一提示「账号或密码错误」；门户页脚在内容不足一屏时沉底（CESH-33）。
+- 无限节点画布与创作流水线双视图，支持图片、视频、文本节点编排；字幕与视频合成器；作品广场与提示词灵感库。
+- AI 对话与 Agent 工作流（Skills、MCP、子代理），支持剪贴板粘贴参考图（截图 / 复制文件）与发送草稿状态协同。
+- 首页分空态创作台与沉浸式对话态：对话 / 生图 / 生视频结果进入同一条消息流，输入框停靠底部，`/home?conversation=<sessionKey>` 恢复会话；首页纯对话走轻量直连号池（`TAP_HOME_CHAT_DIRECT`），小 T 回复以 Markdown 渲染。
+- 双轨分轨工作区：左侧栏常驻「最近对话」（新建、切换、重命名、删除），对话内的参考图与生图 / 生视频结果完整持久化；画布、对话、素材分别归入「我的画布」「创作对话」「我的资产库」，三者可互相带入。
+- 邮箱验证码注册、登录与找回密码：门户右上角未登录并排「登录」「注册」，已登录为账户菜单（个人中心、签到、切换账号、退出登录）；`/login`、`/register`、`/forgot-password` 直达对应视图。账号密码登录失败统一提示「账号或密码错误」。
+- 曜石紫黑 × 暖金视觉覆盖门户、账户中心、登录注册与无限画布，画布右侧 AI 对话面板同风格。
+- 专属定价页 `/pricing` 与首页右上角「会员 / 充值」入口；账户中心「我的订单」提供收银台、继续支付与退款申请；门户公告横幅与首页弹窗。
+
+### 独立管理端（`admin-web/`）
+- Vue 3 + TS + Element Plus 单管理员后台：用户、项目、技能与节点预设、号池与告警、模型与定价、系统设置（十组配置，发布即生效）、商品与权益、订单与退款、对账与差异、积分总账、公告与站内通知、门面与模板、作品审核、会话与操作日志、请求追踪。
 
 ### 后端（`tapcanvas/apps/hono-api`）
-- 用户、团队、积分计费、API Key 与 Public API。
-- 持久任务账本、工作流执行内核、对象存储读写；未配置对象存储的 Node 运行时降级为本地资产目录（`GET /assets/local/*`）；Muse 生成媒体经同源代理 `/assets/muse/*` 流式转发号池媒体（CESH-58）。
-- 管理端接口（用户、项目、模型目录、首页配置等）。
-- 对话计费：回合产出有效回复才按模型单价结算，上游失败、超时、异常与判定失败全额解冻预扣积分（CESH-33）。
+- 用户、团队、积分计费、API Key 与 Public API；持久任务账本与工作流执行内核；async-image / workflow-runtime / inprocess 三个 worker。
+- 对象存储暂未启用：上传落本地资产目录 `tapcanvas/assets/public/`（`GET /assets/local/*`），Muse 生成媒体经同源代理 `/assets/muse/*` 流式转发号池媒体。
+- 对话计费：回合产出有效回复才按模型单价结算；上游失败、超时、异常与判定失败全额解冻预扣积分；用户主动停止时未产出首 token 全额退回、已产出首 token 正常结算。
+- 商业化：ZPAY 在线支付（异步通知、主动查单、幂等履约发分、整单原路退款）、CSV 对账与差异案件、周期会员与邀请奖励预算、全站公告、分群站内通知、门面版本与作品审核、号池真实探活与告警。公众收款默认关闭，由管理端 G08 渠道开关控制。
 
-### 模型网关与号池
-- `tapcanvas/apps/hono-api` 直连 Muse 号池（CESH-13）：对话、生图、生视频、模型目录与就绪探测统一以号池为唯一上游；模型启停与积分定价由 hono-api 自有数据维护。
-- `muse2api/`：Hades 纯协议号池服务（Python FastAPI + Rust Noise worker `:18619`，热路径零 Chromium），提供 OpenAI 兼容接口与管理台；管理台自 v1.6.20 起使用独立登录页（CESH-37），引擎于 CESH-64 切换为纯协议版。
+### 号池（`muse2api/`）
+- `hono-api` 直连 Muse 号池：对话、生图、生视频、模型目录与就绪探测统一以号池为唯一上游；模型启停与积分定价由 hono-api 自有数据维护。
+- 号池管理路径在反代剥离 `/api` 前后均跳过完整 HTTP 调试日志。请求追踪保留状态码和请求 ID，遮盖结构化 Cookie、令牌和连接码字段，保留 `cookie_count` 等非敏感计数。
+- 浏览器扩展一键导出/导入 Muse Cookie（CESH-110）：`hono-api/assets/muse-cookie-extension/` 内置 Chrome MV3 扩展（`GET /admin/muse-pool/extension.zip` 用 Node 内置 zlib 实时打包，Docker 镜像同步内置），扩展用 `chrome.cookies` 读取当前窗口 `muse.ai` 含 HttpOnly 的 `hatch_sess` / `hatch_vml`，提供「一键复制 Cookie」与「一键导入到 Somnia 管理端」；后者由管理端 `POST /extension/token` 签发 15 分钟 HMAC 短时令牌并封装为 `somnia-ext:` 一键连接码，扩展 `POST /extension/import`（唯一跳过全局 Origin 守卫的入口，CORS 仅放行 `chrome-extension://` 与 loopback），Hono 验签并查库确认管理员有效后转发 `POST /admin/accounts`，`MUSE2API_ADMIN_KEY` 不出 hono-api。管理端「Muse 号池」工具栏提供「扩展导入」弹窗（下载 ZIP + 生成/复制连接码 + 倒计时）。
+- `muse2api/`：HadesDev99/muse2api 纯协议版号池服务（Python FastAPI + Rust Noise worker `:18619`，热路径零 Chromium），提供 OpenAI 兼容接口；管理面由管理端经 header 管理 Key 转发 `/admin/*`，双 Key（`m2a_` 生成 / `adm_` 管理）严格隔离。
 
 #### 模型上游改造（CESH-13）
 
@@ -105,13 +108,7 @@
 - [x] hono-api 单测覆盖验证码发送 / 冷却 / 核销 / 过期 / 错误次数、邮箱注册与自动登录与 50 积分幂等入账与邀请码绑定、忘记密码重置、大小写不敏感登录、签到兜底配置与 20 积分领取、`GET /auth/providers`，构建通过。
 - [x] web 单测覆盖登录 / 注册 / 找回密码表单、双 Tab 切换、右上角按钮与签到交互，`tsc --noEmit` 0 错误，生产构建通过。
 - [x] 本机 `dev` 合入并重启后：未登录首页右上角并排「登录」「注册」且左下角无「登录 / 注册」；注册 → 自动登录 → 余额 50 积分；签到 +20 积分；忘记密码重置后登录；`admin` / `123456` 可登录用户端与管理端。
-- [ ] 用真实 SMTP / 阿里云 DirectMail / Resend 凭证复验发信（本机无凭证，验收走开发回显）。
-
-验收说明：
-- 全量单测与基线一致：hono-api 6377 条、web 2110 条，失败的仍是基线里原有的 12 条与 2 条，无新增失败。
-- 本机验收用无头 Chromium 走真实服务：接口层 17 项、浏览器层 21 项全部通过（首轮另含一轮真实对话，共 39 项也全部通过）；新号带积分后可正常发出对话并进入对话态，右上角账户菜单与「转入画布」不重叠。
-- 本机数据库只做了三处改动：`admin` 密码重置为 `123456`、补一行内置管理员的账户中心配置（每日签到 20 积分）、启动时自动为 `email_login_codes` 加 `purpose` 与 `attempts` 两列；改动前已用 `pg_dump` 备份到 `data/backups/`。
-- 历史测试账号（`cesh14`–`cesh21`）与本次验收产生的临时账号均经管理端删除接口软删除，用户列表只剩 `admin`，数据行保留可恢复。
+- [x] 真实凭证复验发信：Resend 通道已由 CESH-64 以真实凭证试发 `ACCEPTED`（SMTP / 阿里云本机未配置）。
 
 #### 验证码邮件品牌模板（CESH-39）
 
@@ -146,11 +143,6 @@
 - [x] 桌面端 `/home`、`/canvas`、`/assets`、`/neo-tv`、`/prompts`、`/skills` 与移动端抽屉在已登录状态下均可经账户菜单进入个人中心、签到、切换账号与退出登录。
 - [x] 本机 `dev` 合入并重启 `tapcanvas-web` 后，已登录首页截图确认左下角无账户行、右上角账户菜单正常。
 
-验收说明：
-- 无头 Chromium 走重启后的本机 5175 真实服务，61 项核对全部通过。桌面端六个门户页的右上角头像均无遮挡可点，账户菜单可进个人中心、经「切换账号 → 添加账号」唤起登录层换成另一个账号、退出后回到右上角「登录 / 注册」；「签到有礼」一键签到后菜单与「赚取积分」页同步为 70 积分；左下角只剩「领积分」「更新日志」，「领积分」打开「赚取积分」页且只开一个弹窗。
-- 移动端（390×844）顶栏账户菜单同样可进个人中心、签到与退出登录；抽屉里点「领积分」先收起抽屉再打开个人中心，也只开一个弹窗。
-- 本次只跑相关单测（9 个文件 36 条），未跑全量。测试号经管理端删除接口软删除，用户列表只剩 `admin`；未 `git push`，未改动 `muse2api/`。
-
 #### 曜石暖金视觉与鼠标星尘（CESH-27）
 
 - 创作工作台空态与对话态、我的画布、我的资产库、作品广场、提示词库、技能库、账户中心和无限画布共用曜石紫黑、深紫玻璃和暖金操作配色。次级交互及连线使用靛紫和淡薰衣草。
@@ -181,15 +173,7 @@
 - [x] 本机 `GET /assets/local/gen/thumbnails/tapcanvas_admin/20261222/798926b6-6189-4de7-8595-1868b366c53d.jpg` 返回 HTTP 200。
 - [x] 任务分支临时实例 + 号池替身：接口层 27 项、Bridge 级 7 项、浏览器层 10 项、开关回落 4 项全部通过。
 - [x] 真实号池（账号未恢复）下首页对话返回 `502 home_chat_upstream_failed`，文案为「小 T 当前回合失败：创作引擎暂时无法回复，请稍后重试」。
-- [ ] 负责人恢复号池账号后，`POST /v1/chat/completions`（`muse-spark`）真实出字。
-
-验收说明：
-- `muse2api` 对话失败的根因是账号被上游解除关联，不是本机服务、选择器、超时或代理问题。号池里唯一的账号 `e4cc5224e572`（未登记邮箱，标签即 ID）在 muse.ai 页面上显示「Muse已解除关联：为保护你的信息，我们已解除关联Muse。请提交反馈工单来重新关联。」；`/api/session` 仍返回 `assigned`（Cookie 有效），但 `vm_state=DISABLED`、`cvm_eligibility=NOT_ELIGIBLE`。最后一次成功的生成任务是 2026-12-23 09:39 的视频，之后号池日志里再没有对话或生成的成功记录；2026-12-24 09:04 起状态文件里出现这条文案。
-- 号池之所以报「找不到聊天输入框」，是因为页面服务端渲染阶段带输入框，客户端接管后输入框被上述提示替换；号池的就绪判断恰好落在两者之间，随后按「找不到输入框」报错，并把账号继续标记为可用。
-- 恢复步骤：用该账号登录 `https://muse.ai`，点「提交工单」申请重新关联（或导入新的可用账号），再到号池管理台对该账号点「测试」，最后直连 `POST http://127.0.0.1:18610/v1/chat/completions` 确认返回正文。
-- 请求体对比：首页首轮 639 字节（系统提示 198 字 + 当前消息），第二轮带历史 827 字节；关闭 `TAP_HOME_CHAT_DIRECT` 后同一句「你好」经 Agent Harness 发出 163,041 字节、29 个工具定义。
-- 计费观察（未改动）：成功回合按模型单价扣 1 积分；失败回合也被扣 1 积分，因为公开对话路由在成功与失败路径都调用 `settleChatBilling`，`releaseChatBilling` 只用于续跑链路。已列入 `roadmap.md` 待负责人决定，后由 CESH-33 改为失败回合全额解冻。
-- 验收产生的测试号已全部经管理端接口软删除，临时实例与 worktree 内的 `.env` 副本已清理；未合并 `dev`、未重启 5175、未 `git push`、未改动 `muse2api/`。
+- [x] 号池真实出字：`muse-spark` 经 `:8788` 与直连 `:18610` 均已真实出字（CESH-47 / CESH-64 / CESH-73 实测，记录见 `docs/history/acceptance-logs.md`）；原被上游解除关联的账号 `e4cc5224e572` 另见 `roadmap.md` 待办。
 
 > 旧 CDP 路线时期的 muse2api 独立登录页与 v1.6.20 同步记录（CESH-37）已归档至 `docs/history/muse2api-cdp-spec.md`。
 
@@ -263,16 +247,6 @@
 - [x] 密钥特征扫描 0 命中；路由 572 → 548；后端运行时不可达的源码文件 96 → 1，用户端孤立文件 23 → 0。
 - [x] 合入本地 `dev`、执行 `tasks` 表迁移并重启本机服务（CESH-38）。
 
-验收说明：
-- 全量单测与基线逐用例比对：hono-api 6389 → 5754 条，web 2118 → 2103 条；消失的用例全部位于被删除或裁剪的测试文件，保留下来的文件没有新增失败。hono-api 失败数 12 → 8，少掉的 4 条在两个只在 Docker 部署下成立、并读取已删 compose 文件的测试里，已随 Docker 资产一起删除或裁剪。
-- 路由按同一脚本在基线与清理后各算一次：572 → 548，减少的 24 条正好是别名 17、示例 4、`gemini/result` 1、游客登录 1、业务问答 1。
-- 过程中的一次误删由全量单测拦下：`generation-contract` 包删除后 105 个测试文件在加载阶段失败，已单独提交恢复（`bf4444f`）。运行时按拼接路径 `require` 的模块不进静态引用图，后续删文件前要先查非字面量 `require` / `import()`。
-- 与并行的 CESH-33 有两个同文件改动：`hono-api/src/modules/auth/auth.routes.ts`（本任务删 `/guest`，对方改登录报错）与 `web/src/api/server.ts`（本任务删无调用导出，对方改 `loginWithCredentials`），改动区域不重叠。把 CESH-33 截至 `fa40c59` 的改动叠加到本分支做了验证：补丁无冲突，其涉及的后端 22 个、前端 10 个测试文件共 275 条用例通过（只做了这一步联合验证，未跑合并后的全量）。
-- 冒烟：进程内 `createTapCanvasApp()` 确认已删路由不再响应、`/docs.md` 与 `/openapi.json` 不再包含示例路由。未启动临时实例做浏览器层验收。
-- 合入（CESH-38）：21 笔提交与 CESH-33 的 3 笔按序 cherry-pick 到本地 `dev`（`6da4923` → `25e4ba7`），逐笔核对作者、提交信息与补丁都和原提交等价。与 CESH-37 的文档提交在 `README.md`、`spec.md` 的同一位置各新增一段，两段都保留。备份标签 `backup/pre-phase1-and-c33-merge-6da4923`。
-- 合入后在主检出执行 `pnpm install --frozen-lockfile`、`prisma generate` 与 `pnpm --filter @tapcanvas/api db:pg:migrate`：`tasks` 表（迁移前 0 行，无外键、视图与触发器依赖）已删除；同一批还登记了 CESH-23 留下未记录的 `20261224100000_email_login_codes_purpose`（列早已由 `schema.sql` 补上，这次是空操作）。hono-api 构建门禁仍是存量 147 条类型错误、0 条未声明标识符，web `tsc --noEmit` 与生产构建、admin-web `vue-tsc --noEmit` 均通过。
-- 重启（CESH-38）：`tapcanvas-api`、`inprocess-worker`、`tapcanvas-web` 按合入后的构建重启，其余服务未动。已下线路由里 `GET /api/tasks`、`POST /auth/guest` 与号池别名匿名访问返回 404；`POST /public/consult`、`POST /tasks/gemini/result` 匿名访问返回 401——路由已删，请求先落到 `/public`、`/tasks` 路由器的鉴权中间件，凭据有效时才会到 404（依据源码与在线 `/openapi.json`，未用真实凭据实测）。
-
 ### 废弃业务模块与死接口摘除、品牌收口（CESH-31）
 
 清理路线的阶段二：按上方「上游遗留模块去留定案」摘除废弃模块。基线是本地 `dev` = `400abb2`（阶段一与 CESH-33 已合入），动手前打了备份标签 `backup/pre-phase2-cleanup-400abb2`。每一项都先在最新 `dev` 上重跑了引用核对再动手。全部改动在独立分支 `agent/glm/cesh-31` 上，交付时未合入 `dev`、未重启本机服务，全程未 `git push`、未触碰 `muse2api/`；数据表本期一张不删，先下线代码、观察一版后再发删表迁移。
@@ -290,7 +264,7 @@
 - 豆包语音合成（`audio-speech.ts`、`seed-audio-voices.ts`）及其依赖方（配音卡、视频工作流的选声、素材自愈）：定案要求下线「语音等厂商分支」，但整条配音链路依赖它，下线前要先定替代方案。本次只删了 MiniMax 语音与音乐。
 - `seedance-*` 16 个技能包与 `gpt-image-2-gen`：被 `tapcanvas-video-prompt-writer`、`tapcanvas-style-pack` 等自有技能引用，号池视频 / 生图模型的底层来源无法从代码确认，是否删除待负责人定。只删了与本项目无关的个人写作技能包 `khazix-writer`。
 - 技能案例的 38 段演示视频（约 600 MB）不适合入库，仍指向远程文件服务器，只在点开案例播放时请求。
-- 已下线模块独占的数据表与 Prisma model（见验收说明），以及运行时自建的 `dreamina_*` 表。
+- 已下线模块独占的数据表与 Prisma model（14 个，清单见 `docs/history/acceptance-logs.md` 的 CESH-31 节），以及运行时自建的 `dreamina_*` 表。
 - 用户端仍写死的历史模型键（`gpt-image-2`、`minimax-h3` 等：默认生成偏好、图片编辑动作、邀请海报），替换成号池模型需要逐项实测。
 - 目录名、包名、环境变量前缀、请求头 `X-TapCanvas-Source`、MCP `serverInfo.name` 与工具名等内部契约，面向模型的英文工具描述和代码注释里的 TapCanvas。
 - 社区评论、作品广场、付费技能市场、商业化骨架、i18n 基础设施与 20 份第三方 LICENSE / NOTICE 文件，均未改动。
@@ -303,39 +277,6 @@
 - [x] 路由 554 → 442；没有产生新的孤立文件；安全项 S-06、S-09 消除，S-15 的静态图本地化。
 - [x] 端到端回归：注册、登录、积分、对话、生图、画布、资产库与管理端各页通过，无 404 断链。
 
-验收说明：
-- 类型检查：hono-api `tsc` 存量错误 149 → 130（CESH-30 一节里的 147 是合入门禁的口径），web 与 admin-web 均为 0；hono-api 构建门禁放行（存量 130 条、未声明标识符 0 条），web 生产构建与 admin-web 构建通过。
-- 全量单测与基线逐用例比对：hono-api 5753 → 5626 条，失败 8 → 8；web 2109 → 2092 条，失败 2 → 2。消失的用例全部在被删或被裁剪的测试文件里（后端 20 个文件整体删除、5 个文件各裁掉 1–5 条；用户端 5 个 Codex 相关测试文件删除或改名，其中 1 个随画布保存屏障改名）。agents-cli 65 条，失败仍是固有的 1 条。
-- 规模：16 笔提交、303 个文本文件（另有 54 张本地化的静态图），新增 647 行、删除 34,057 行。代码行数（不含测试与 `muse2api/`）611,718 → 584,953，其中 hono-api −21,986、用户端 −3,991、协议包 −454、管理端 −318。已注册路由（进程内口径）554 → 442，减少的 112 条是 Codex 22、`/models/*` 17、`/model-catalog/*` 13、小说死接口 22、飞书 9、即梦 8、电商详情页样例 7、提示词爬虫 5、知识库管理 4、外部角色库 3、视频理解与音乐生成各 1。
-- 孤立文件：按 import 可达性复查，后端运行时不可达的源码文件仍只有阶段一遗留的 `video-orchestrator.source-units.ts`，用户端 0 个。删掉模块后新产生的两个孤立文件已随手清理。
-- 数据表：已下线模块独占、本期保留的 Prisma model 共 14 个——`model_providers`、`model_tokens`、`model_endpoints`、`model_profiles`、`model_catalog_vendors`、`model_catalog_vendor_api_keys`、`model_catalog_mappings`、`detail_page_samples`、`detail_page_feedback_logs`、`detail_page_retrieval_logs`、`detail_page_evolution_runs`、`user_lark_apps`、`prompt_library_crawl_runs`、`prompt_library_crawl_targets`；卸载的依赖只有 `@vercel/sandbox`。
-- 端到端在任务分支的临时全栈上跑（hono-api 8797、用户端 5185、管理端 5186，独立的临时 Redis，号池用替身），共用本机业务库，测试号与测试画布已删除、管理员会话已登出：36 项全部通过。覆盖邮箱验证码注册并自动登录、账号密码登录、初始 50 积分；首页对话（50 → 49）与生图（49 → 48，生成图从 `/assets/local/` 读回并出现在资产库）；门户 7 个页面、未登录的注册页、已删的 `/preview/<id>` 回落首页；「我的画布」新建画布并进入画布工作区；管理端 9 个页面及两个页面的页签；带登录态探测 33 条已下线路由全部 404、`/ws/asr/realtime` 无法建立，书籍 / 素材 / 号池模型 / 提示词库 / 商品 / 本地角色库接口仍为 200；头像与案例封面从站内读取，页面上没有指向上游文件服务器的图片。临时实例连的是本机业务库：测试画布与测试号已删除，管理员登录后即登出（活跃会话仍是 9 个），临时 Redis、号池替身、异步生图 worker 与两个前端都已停掉，`.env` 副本已删除。号池用替身意味着对话与生图验证的是 hono-api → 号池这一段链路与计费，不代表号池真实出字出图；生视频、画布内对话（依赖 Agents Bridge）未在这次端到端里跑，由对应单测覆盖。
-- 逐提交可构建：飞书、即梦、知识库管理、电商详情页及飞书的测试收尾这 5 笔提交逐一导出代码树补做了三端类型检查，结果都与当时的基线一致；其余提交在提交前都在工作树里跑过类型检查。
-- 过程中发现并修复的四个问题：
-  - 品牌提交直接改了系统内置「简短问候固定回复」的问候语，而这个工作流的版本行在库里不可改写：任务分支的临时实例一启动就抛 `version is immutable` 退出。已按机制发布新版本（`4c30a4c`）。本机业务库里因此多了一行新版本（`…0107`），问候语已是 Somnia Studio；主实例的旧代码若在合入前重启会把流程同步回旧文案；本机在合入后直接以新代码启动，流程未变（见下方合入记录）。
-  - 删掉 22 条死接口与厂商分支后各留下一个不再被引用的文件（`material-migration-analyzer.ts`、`task.http-utils.ts`），可达性复查时发现，已清理（`0c58ecb`）。
-  - 删掉提示词同步工具后，工具执行处理器 81 个返回点的联合类型推断触发 TS2589，补了显式返回类型 `Promise<Response>`。
-  - `VeoImageModal` 名字带 Veo，审计把它列成厂商专属界面；核实后它是所有支持首尾帧 / 首帧的模型共用的选择弹窗，保留。
-- 合入（CESH-40，2026-12-25）：17 笔提交按序 cherry-pick 到本地 `dev`（`beba829` → `0e5a1f8`），`git range-diff` 逐笔与原提交等价；本节与路线图括号里的仍是任务分支的 SHA，`git revert` 直接用它们即可。随后合入 CESH-39 的 `cfa4117`（落为 `f507b6c`），与品牌收口 `446dec0` 在两处冲突，都取 CESH-39 一侧：
-  - `email-channel.ts` 的阿里云 `fromAlias`：CESH-39 重写了这一行并已带 Somnia Studio 文案。其注释里「全局配置已填充旧品牌默认值」在本节把 `config.ts` 的缺省值改成 Somnia Studio 后不再成立，改为「品牌默认值」。
-  - `email-channel.test.ts` 的阿里云断言：另一侧引用了 CESH-39 已不再 mock 的 `sendAliyunEmail`。
-  - 其余 6 个文件自动合并，与原提交逐字节一致。
-- 合入后在主检出执行：`pnpm install --frozen-lockfile`（`@vercel/sandbox` 已从 `node_modules` 移除）、`pnpm --filter @tapcanvas/api build`（门禁仍是存量 130 条类型错误、未声明标识符 0 条）、`pnpm --filter agents build`、web 的 `tsc --noEmit` 与 `vite build --mode production`、admin-web 的 `vue-tsc --noEmit` 与 `vite build`，全部通过。邮件模板四个单测文件 47 条与注册单测 16 条通过；没有重跑全量单测，上文的 5626 / 2092 是任务分支上的数字。
-- 重启（CESH-40）：任务开始时本机刚重启过（05:47），旧进程都已不在，整套服务由 `start.sh` 在干净环境里拉起（进程环境里没有 `MULTICA_*` / `NEW_API_*` 变量，`TMPDIR` 是用户级临时目录）：`agents-bridge` 先于 `tapcanvas-api` 启动，没有双起；`async-image-worker` 带旧环境变量的老进程已随重启消失。启动日志为 `built-in greeting workflow unchanged`，问候语没有被旧代码同步回去。匿名探测 57 条已下线路由：40 条 404，17 条因先经过 `/public`、`/assets`、`/chapters`、`/materials`、`/commerce` 的鉴权中间件返回 401。
-
-回退命令：
-```bash
-# 合入 dev 之前：不合并该分支即可，dev 仍指向备份标签所在的提交
-git rev-parse backup/pre-phase2-cleanup-400abb2
-
-# 合入 dev 之后整体回退（其后没有别的提交时）
-git -C <仓库目录> reset --keep backup/pre-phase2-cleanup-400abb2
-
-# 只回退某个模块（按需选提交；回退后重启 tapcanvas-api、inprocess-worker、tapcanvas-web）
-git revert <模块提交 SHA>
-```
-单独回退时注意三组成对提交：`b513759`（飞书）与 `41d5996`（其测试收尾）；`446dec0`（品牌）必须与 `4c30a4c`（内置问候工作流的新版本）同进同退，只保留前者 API 起不来；回退 `00fcd06` 或 `4445a6f` 之前先回退 `0c58ecb`（它删掉了这两个模块不再使用的两个文件）。
-
 ## 阶段 1 实施：对话 SSE、并行队列、视频进度与计费修复（CESH-44）
 
 依据 CESH-43 规格（原规格文档未入库）第 2–6、8.2、8.3 节，在任务分支 `agent/deepseek/cesh-44-89f6540add41` 落地阶段 1（`S1-1 ~ S1-5`）与 `hono-api` 侧 `S2-6`。仅改动 `tapcanvas/` 与根目录文档；未改动 `muse2api/`，未 push，未重启本机服务。
@@ -347,32 +288,16 @@ git revert <模块提交 SHA>
 - **S1-5 首页视频时长目录化**：删除 `HOME_VIDEO_DURATIONS`，新增 `resolveHomeVideoDurations()` 从所选模型目录 + 定价过滤读取时长（目录不可用回落 `[6,10,15]`），首页下拉展示目录全部档位；服务端对号池视频按目录分辨率 + 时长推导规格键（`video:720p:{N}s`，未配置规格价时回落基础价）；生图分辨率标签改为「原图直出 · 约 250 万像素」（value 保持 `1K`，定价键不变）。
 - **S2-6 生图异步接口（hono 侧）**：`TAP_IMAGE_ASYNC_RELAY` 开关（默认开，仅对带 `forceTaskId` 的异步生图 worker 生效）下提交 `/v1/images/tasks` 并记录 `vendor_task_refs.pid`，`fetchMuseImageTaskResult()` 轮询 `/v1/images/tasks/{id}` 透出图片进度；worker 并发默认 2 → 4（`ASYNC_IMAGE_WORKER_CONCURRENCY` 可调）；`task.polling` 支持图片任务轮询，`credit-finalizer` 不再跳过有 `pid` 的图片任务，号池重启 404 时按失败释放预留。
 
-验证记录（任务分支 worktree）：
-- 局部单测：hono-api `task.credit-finalizer` / `task.muse-pool-relay` / `task.progress` / `task.polling` / `home-direct-chat` / `memory.home-sessions`（含 routes）/ `async-image.processor` / `async-image.queue` / `muse-models.service` / `task.muse-3d` / `task.muse-enhance` 共 12 个文件 121 条全部通过；web `useHomeComposer` / `SidebarConversations` / `homeConversation` / `homeComposerModel` / `HomeThread` / `homeGenerationQueue` / `homeGenerationStore` / `PortalSidebar` 共 8 个文件 70 条全部通过。
-- 类型检查与构建：web `tsc --noEmit` 0 错误；hono-api `tsc --noEmit` 存量 130 条、改动文件 0 新增错误；`pnpm --filter @tapcanvas/api build` 门禁放行（存量 130 条、未声明标识符 0 条）；web `vite build --mode production` 通过。
-
 本期不做与遗留：
 - 阶段 2 的 `muse2api` 补丁（S2-1 ~ S2-5）与双气泡根治（S2-3）不在本任务范围；S1-4 流式上线需与 S2-3 一同验收。
 - 未重启本机服务、未在真实浏览器/号池上跑端到端；`S2-6` 与 `S1-1` 需重启 `tapcanvas-api`、`inprocess-worker`、`async-image-worker` 后生效。
-- 未合入本地 `dev`，等待统合与验收。
+- 已由 CESH-47 逐笔 cherry-pick 合入本地 `dev`（记录见 `docs/history/acceptance-logs.md`）。
 
 ### 工程约束
 - worktree 并发开发；目录名、workspace 包名、环境变量前缀、协议字段与持久化键保持不变（CESH-13 例外：随网关移除，网关专属路由与环境变量一并更名）。
 - 严禁提交 `.env`、密钥、Cookie、数据库；公开仓库只接收经安全复检的干净提交，不推送本地 `dev` 的开发历史。
 
 > 旧 CDP 路线时期的阶段 2 实施记录（CESH-45）已归档至 `docs/history/muse2api-cdp-spec.md`。
-
-## 合入验收：CESH-44 + CESH-45 合入、真实端到端与公开发布（CESH-47）
-
-- **合入**：`agent/deepseek/cesh-44-89f6540add41` 9 笔（`aac9b8d` → `622f88e`）与 `agent/deepseek/cesh-45` 6 笔（`59c1a7d` → `29cabc4`）逐笔 cherry-pick 到本地 `dev`，跳过两端 `chore(agent): baseline` 脚手架提交与 `CESH-45` 临时 `attachments/CESH-43-spec.md` 增删提交；`git diff --name-only de73e70..HEAD` 共 53 个文件，仅含 `tapcanvas/`、`muse2api/`、`spec.md`、`roadmap.md`，无 `attachments/`；备份标签 `backup/pre-cesh47-merge-de73e70`。
-- **构建与迁移**：`hono-api` 构建门禁放行（存量类型错误 130 个、ReferenceError 族 0 个），web `vite build --mode production` 通过；`public_chat_messages` 增量列 `turn_status` / `turn_task_id` 已生效并观察到 `pending` 占位落库（`taskId` 随会话消息返回）；本机全套 10 个服务冷启动就绪（PostgreSQL、Redis、`muse2api`、`agents-bridge`、`tapcanvas-api`、`workflow-runtime-worker`、`async-image-worker`、`inprocess-worker`、`tapcanvas-web`、`admin-web`），进程 `TMPDIR` 均为用户级临时目录。
-- **端到端实测（真实浏览器 + 本机号池，管理员单会话）**：
-  - 对话 SSE：两轮接单 209ms / 115ms，首字（DOM）3.08s / 3.80s，总耗时 6.86s / 6.75s；SSE `content` 帧 12 / 16 条，增量拼接与 DOM 文本逐字一致（补测 6 帧 38 字）；0 双气泡重复，`【对话气泡切换】duplicate=False`；两轮均命中保温页面。
-  - 跨对话并行与同对话 FIFO：生图进行中新建会话并发送对话，侧栏保持 1 个运行呼吸点且可正常新建 / 切换；同会话第二条显示「排队中 · 第 1 位」，其请求严格在生图任务结束后发出；以生图 `pending` 占位（`task_85105fe8…`）刷新页面，1.6s 内恢复并续轮询至终态。
-  - 生图：接单「任务排队中…」→「准备生成」→「正在绘制」→ 30.96s 成图；原图 2048×1152 webp 840,892 字节可访问；目录分辨率标签「原图直出 · 约 250 万像素」；账本 reserve 1 / deduct 1，`vendor_task_refs.pid` 非空。
-  - 视频（6s）：时长下拉 9 档 `4/5/6/8/10/12/15/20/30s`，默认 6s，`muse-video` / `muse-video-2.0` 各档同价 1 积分；接单 128ms「收到，正在生成 6 秒视频…」，满 3 秒显示「已等待 N 秒」；`status_text` 已脱敏（无内部指令标记），池侧 `fetching(80)` → `downloading(85)` → `completed(100)`（76.45s → 86.76s → 88.41s），CDP 下载取片 1.65s，总耗时 90.71s；成片 1280×720 / 6s / 5,218,095 字节 mp4 可访问；`vendor_task_refs.pid = task_ee0f8c6c4c29486ba6bd` 非空，账本 reserve 1 / deduct 1（13:26:00 实扣，credits 99988→99987，frozen 0），无 `finalizer:orphan_release`；`/public/tasks/result` 不含 `raw.response.account` / `raw.response.api_prompt`。
-  - 号池自愈字段：`/admin/accounts` 输出 `consecutive_failures` / `cooldown_until` / `cooldown_reason` / `last_probe_at` / `probe_result`；失效账号 `e4cc5224e572` 连续失败 2 次进入 5 分钟冷却后被熔断避开，视频任务直接命中 `5f9c030c8b35` 并命中保温页面。
-- **发布**：全树安全扫描通过（0 密钥 / `.env` / `accounts.json` / `attachments`），以 `origin/main` 为基生成增量提交并快进推送 `origin/main`；本地 `main` 与 `dev` 同树。
 
 ## 本期不做
 
@@ -399,7 +324,7 @@ git revert <模块提交 SHA>
 
 ## 商业化 Phase A：单管理员、系统设置与 ZPAY 在线支付闭环（CESH-48）
 
-依据商业化管理端改版设计（原始设计稿未入库）第 2–4、6、8.1、9.1–9.3、10.1–10.4、11–12 章，在任务分支 `agent/deepseek/cesh-48` 落地商业化 Phase A（`A1 → A8`）。仍坚持单管理员架构、不引入卡密/兑换码、公众收款默认关闭；未改动 `muse2api/`，未 push，未重启本机服务。
+依据商业化管理端改版设计（原始设计稿未入库）第 2–4、6、8.1、9.1–9.3、10.1–10.4、11–12 章，在任务分支 `agent/deepseek/cesh-48` 落地商业化 Phase A（`A1 → A8`）。仍坚持单管理员架构、不引入卡密/兑换码、公众收款默认关闭；未改动 `muse2api/`，已合入本地 `dev` 并随 CESH-58/59 收口推送 `origin/main`（`5f56ba2`）。
 
 ### 架构与数据边界
 
@@ -416,13 +341,6 @@ git revert <模块提交 SHA>
 - 对话计费口径：`public-agents-chat.ts` 将停止对话结算收口为「系统失败/超时/空回复全额退，用户主动停止已出首 token 不退、未出首 token 全退」（CESH-75 补齐同步路径与 content-block 首 token 识别）；`task.credit-finalizer.ts` 与预占入口排除 `payment_refund` / `refund:` 保留前缀。
 - 管理端 `admin-web`：五组十五入口导航，新增经营总览、商品与权益、订单与退款、对账与差异、积分总账、系统设置与渠道配置、会话与操作日志页面，以及相应 API 封装（带 CSRF 与幂等键）；用户端订单标签补齐退款申请中/退款未成功/结果未知。
 
-### 验证记录（任务分支实测）
-
-- `src/modules/commercial` 全部 5 个文件 36 条通过（含 4 组 ZPAY MD5 向量、100 次并发通知只产生一笔主收款/两批积分/一次通知、退款不误扣签到 20 分、补偿后只退本单 5250 分、CSV 坏行拒绝与跨日结算、查单差异、经营总览、紧急下架、含 key 日志零泄露检查）。
-- 相关既有回归：`public-agents-chat.billing`、`task.credit-finalizer`、`chat-billing`、`team-credit-batch.service` 4 个文件 41 条全部通过。
-- 类型检查：hono-api `tsc --noEmit` 存量 131 条（唯一涉及改动文件的是既有 `public-agents-chat.ts:3043` 类型不匹配，本次新增逻辑 0 条错误）；web `tsc --noEmit` 0 错误；admin-web `vue-tsc --noEmit` 0 错误。
-- 构建：hono-api `pnpm build` 门禁放行（存量 131 条、ReferenceError 族 0 条）；web `vite build --mode production` 通过；admin-web `vite build` 通过。
-
 ### 上线前闸门与遗留
 
 - 公众真实收款仍默认关闭；须按第 11 章在隔离环境完成商户受控小额实收、回调、查单、发分、整单原路退款与银行日账逐笔核对（T24）后再单独开放。
@@ -430,7 +348,7 @@ git revert <模块提交 SHA>
 
 ## 商业化 Phase B：运营与风控治理（CESH-49）
 
-依据商业化管理端改版设计（原始设计稿未入库）第 2、4、5、6.10、7、8.2、9.4、10.5、12.2 章，在 Phase A 基线上落地 `B1 → B6`。未改动 `muse2api/`，未 push；已合入本地 `dev`，迁移已应用并重启本机服务。
+依据商业化管理端改版设计（原始设计稿未入库）第 2、4、5、6.10、7、8.2、9.4、10.5、12.2 章，在 Phase A 基线上落地 `B1 → B6`。未改动 `muse2api/`；已合入本地 `dev`（CESH-57）并随 CESH-58/59 收口推送 `origin/main`（`5f56ba2`），迁移已应用并重启本机服务。
 
 ### B1 · 十组系统设置（G01–G10）
 
@@ -479,22 +397,6 @@ git revert <模块提交 SHA>
 - admin-web 导航调整为 5 组 15 个入口；新增「门面与模板」「作品审核」「公告与站内通知」「号池与告警」页面，`GrowthOpsView` 增加周期会员订阅期次与纠错页签，`SettingsView` 补齐十组配置表单与通道测试。
 - 用户端新增门户公告宿主（横幅/首页弹窗/紧急维护）与站内消息活动通知偏好开关。
 
-### 验证记录（任务分支实测）
-
-- 新增局部单测并通过：公告时间窗/游客隔离/清洗/关闭策略（6）、站内信 5.4 样例指标 45%/40%/去重受众/模板渲染（6）、跨月末与闰年会员发放（5）、号池真实输出分类/失败率窗口/指纹与恢复（4）、门面审核与回滚过滤/十组设置校验（4）、邀请预算判定（3）；`account.settings` 旧测试补齐设置服务 DB stub 后 4 条通过。
-- 既有回归：`commercial`、`commerce`、`account`、`auth` 相关文件全部通过（含 ZPAY 向量、管理员安全契约、注册与验证码）。
-- 类型检查：hono-api `tsc --noEmit` 新增逻辑 0 条错误，构建门禁放行（存量 130 条、ReferenceError 族 0 条）；`web` `tsc --noEmit` 0 错误；`admin-web` `vue-tsc --noEmit` 0 错误。
-- 构建：`hono-api` `pnpm build` 通过；`web` `vite build --mode production` 通过；`admin-web` `vite build` 通过。
-- 未执行：管理员口令下的真浏览器端到端、真实号池探活/真实邮件/真实对象存储联调。
-
-### 合入与重启验收（CESH-57）
-
-- 已合入本地 `dev`（Phase B：`01474eb`；admin-web 适配：`9de721e`），未 push，未替换 `muse2api/` 引擎（仍为 `:18610`）。
-- 迁移 `202612270001_commercial_phase_b` 已在隔离测试库 `tapcanvas_cesh48_test` 与本机开发库 `tapcanvas` 幂等应用，存量用户/项目/积分总账行数不变。
-- 补跑商业化测试：`commercial`、`commerce`、`account`、`referral` 共 18 个文件 97 条全绿（含 `commercial.integration.test.ts` 18 条真实 PostgreSQL 集成）；三端类型检查/构建通过。
-- 冒烟时发现并修复两处 Phase B 后台查询的 PostgreSQL 时间类型比较（`announcements.service.ts` / `notifications.service.ts`，`8c7e21a`）；`account.settings.test.ts` 的新增类型断言错误已修复（`21dd7bf`）。
-- 6 个服务平滑重启后 34 项 HTTP 冒烟全部通过（健康检查、匿名 401、管理员登录后核心接口 200、用户端公告宿主与管理端新视图 200），后台 worker 轮询无错误。
-
 ### 遗留与部署注意
 
 - 新增迁移 `202612270001_commercial_phase_b` 需在部署/测试库执行；`schema.sql` 已同步幂等建表/加列，`schema.prisma` 已补充 `subscriptions` 与 `user_notifications` 新列。
@@ -513,14 +415,6 @@ git revert <模块提交 SHA>
 - **对话收尾尾延迟**：Rust worker 在 `delta.message_done`（非 commentary、无活跃子任务）后 800ms 静默窗口主动收尾，仍保留 `task.status` 终态兜底；普通文本对话不再被媒体等待循环按 daemon `/health` 拖住，流式/非流式收尾压到 1~2s 内。
 - **`admin-web` 适配**：`MusePoolView.vue` 按节点 `transport` 显示 `Noise 纯协议`（可带 Rust）或 `CDP 浏览器在线/待机`；新增熔断列（连续失败、冷却剩余、原因、探针结果兼容旧节点），视频冷却/额度列展示 Hades 扩展字段（24h/7d 秒数、重置时间等），冷却筛选与清冷却按钮同时覆盖视频冷却与熔断。
 - **低成本兼容项**：`noise`/`auto` 传输下 `POST /admin/accounts/{id}/test` 默认走纯 HTTP（`/api/session` + 额度）探测，保留 `?browser=true` 浏览器回退；`VideoRequest` 补 `seconds` 别名映射 `duration`（显式 `duration` 优先）。
-
-验证记录（独立目录 `:18611` + 单健康账号，未刷单；全部通过）：
-- 编译与单测：`cargo build --release`、`cargo test --release` 8 条通过；新增 `tests/test_account_breaker.py`、`tests/test_progress_stage.py` 与既有 `test_noise_client`、`test_video_rolling_cooldown`、`test_async_images`、`test_video_hedge`、`test_video_late_attachment` 通过；`admin-web` `vue-tsc --noEmit` 0 错误、`vite build` 通过。
-- `/test` 纯 HTTP 探测 9.88s，未拉起 Chrome（仅 Python + Rust 2 进程，RSS 71.5 → 85.8MB + 1.8MB）。
-- 流式对话（同脚本同提示）：收尾尾延迟从 CESH-53 的 8.13s / 11.13s 降至 0.7~1.1s（最终冷/热 `done - 最后正文`：0.27~0.80s；热态总耗时 5.11s / 8.08s，热态 TTFT 4.68s / 5.63s，冷态 TTFT 7.93s / 9.26s，受上游波动影响）；差分无重复重放；7 次采样中 1 次冷启动首轮出现上游下发第二条同文消息（不同 `message_id`），其余 6 次含最终冷/热复测均 0 双气泡。
-- 非流式对话：64 字回答总耗时 6.00s（CESH-53 同一句 19.44s）。
-- 生图同步任务：建单 7.5ms；进度 5(`preparing`) → 40/60(`generating`, `Generating image`/`Checking aspect ratio`) → 85(`downloading`) → 100(`completed`)，总耗时 17.82s，2048×1152 webp 642,184 字节；80(`fetching`) 在 85 前同序列发出（轮询仅捕获 85）。
-- 收尾清理：`:18611` 与 Rust worker 已停止、端口释放；bench 账号已删除（accounts=0），SQLite / 备份 / profile / 媒体 / 临时 env 已清理，密钥扫描 0 命中；`:18610` 原进程 PID 30625 健康在线，主检出 `dev` 工作区干净。
 
 ---
 
@@ -549,15 +443,6 @@ git revert <模块提交 SHA>
 - `start.sh` 在加载 `.env` 前检查 `JWT_SECRET` / `SETTINGS_ENCRYPTION_KEY`，缺失或占位时生成 64 位 hex 强随机值写回本机 `.env`（原子写、`chmod 600`、只打印键名不打印值）。
 - 新增 `docs/QUICKSTART.md`（技术栈、端口表、默认管理员与改密、管理端 G02/G03/G07/G08 零代码填 Key/测试/发布、建库迁移启动、常见报错排查）与 `scripts/reset-admin-password.mjs`；README 顶部置顶 QUICKSTART 入口。
 
-### 验证记录
-
-- 新增/相关后端单测：`settings-runtime.test.ts`（4）、`muse-media-proxy.test.ts`（4）、`asset.hosting-reuse.test.ts`（2）、`muse-pool.routes.test.ts`（28，含修复既有 DB 桩）、`muse-models.routes.test.ts`（6）、`task.muse-pool-relay.test.ts`（15）全部通过；auth / billing / account / referral 回归中仅既有基线失败（`email-channel` 4、`billing.service` 5、`muse-pricing` 4）保持不变。
-- 真实号池代理冒烟：本机 `:18610` 读取既有 webp 文件返回 200 `image/webp` + `Access-Control-Allow-Origin: *`；`Range: bytes=0-15` 返回 206、`Content-Range: bytes 0-15/487262`、`Content-Length: 16`、`Content-Disposition: attachment`，响应无 `authorization`；不存在文件 404；mp4 缩略图 200 `image/jpeg`。
-- 真实 PostgreSQL 验证 `effectiveMany` 查询 9 组配置返回 DEFAULT。
-- 三端：hono-api `tsc` 存量 130 条（与基线一致，新逻辑 0 新增）、`pnpm build` 通过；web `tsc` 0、生产构建通过；admin-web `vue-tsc` 0、构建通过；web 首页媒体/对话与资产库单测 23 条通过。
-- `start.sh` 语法检查通过；在临时 `.env` 上验证缺失/占位密钥会生成两个 64 位 hex 值、权限 600、无占位残留。
-- 未执行：重启本机运行中服务与管理员真浏览器端到端验收（按任务边界禁止重启本机服务）。
-
 ---
 
 ## 用户端充值与会员入口、收银台升级与 ZPAY 开收清单（CESH-59）
@@ -572,12 +457,6 @@ git revert <模块提交 SHA>
   - 我的订单支持继续支付、查看当前订单、整单原路退款申请；后端 `enabled: false` 或无上架商品时显示「在线充值暂未开放」占位。
 - **管理端示例套餐**：「商品与权益」新增「生成默认示例套餐（草稿）」按钮，按已有 SKU 幂等跳过并调用既有创建接口生成基础积分包 / 进阶积分包 / 月度会员草稿，绝不自动发布；列表新增类型列。
 - **上手手册**：`docs/QUICKSTART.md` 补充「ZPAY 正式开通 5 步检查表」（pid/key 与无参公网回调 → 连通性测试并发布 → 上架至少 1 个商品 → 解除停收 → 小额受控实测）。
-
-验证记录：
-- web 新增/相关单测：`billing/presentation.test.ts`（4）、`billing/BillingOrdersView.test.tsx`（2）、`portal/HomeThread.test.tsx`（10）、`portal/PortalAccountMenu.test.tsx`（3）、`portal/account/AccountCreditsView.test.ts`（3）全部通过；web `tsc --noEmit` 0 错误；`vite build --mode production` 通过（因 worktree 未装导演台依赖，按既有方式绕过 `prebuild` 导演台构建）。
-- admin-web `vue-tsc --noEmit` 0 错误、`vite build` 通过；hono-api `tsc --noEmit` 与基线一致（存量 130 条，无新增）、`pnpm build` 通过。
-- 未重启本机服务、未做真实支付联调与浏览器端到端验收（按任务边界）。
-
 
 ---
 
@@ -635,28 +514,6 @@ git revert <模块提交 SHA>
 - **失败文案与状态机**：agents-cli `chat-lifecycle.ts`、hono 状态/流错误与 web（`replyDisposition.ts`、`chatTurnRecovery.ts`、`agentsStreamError.ts`、`AiChatDialog.tsx`）统一把 `deepseek_harness_provider_error`、`delivery_verification_missing`、号池/代理/额度/超时错误映射为中文提示并保留脱敏请求 ID（如 `public-chat-turn:14da1fd2…7d0952`）。失败/取消终态清理运行中占位、补全 `logicalTaskStatus`，恢复投影不再覆盖已失败气泡，渲染层对失败态禁用 thinking 占位。
 - **个人团队素材**：新增 `resolveCollaborativeTeamId`，`MaterialLibraryPanel`、`StyleMaterialLibraryTab`、`StyleImagePickerModal` 不再把 `personal`/`personal_*` 当作协作团队请求团队素材接口。
 
-### 验证记录
-- Python：新增 `test_proxy_fallback.py` 10 passed（代理解析优先级、凭据脱敏、账号绑定、号池文案、流式首错/中段错）；`test_anthropic_messages` 14 passed、`test_account_breaker` 6、`test_noise_client` 13、`test_agent_compat` 5、`test_estimated_usage` 7、`test_thread_cache` 8、`test_chat_vision` 15、`test_mcp_server` 7、`test_multimodal_chat_files` 4、`test_runtime_settings` 1 全通过（`test_structured_output_protocol` 7 passed / 1 pre-existing 失败因 venv 缺 `httpx`）。
-- agents-cli：`chat-lifecycle.test.js` 6 passed；构建成功。Hono：`agents-llm-proxy.tool-protocol.test.ts` 2、`public-chat-failure-message.test.ts` 3、`public-agents-chat.test.ts` 75 全通过；`pnpm --filter @tapcanvas/api build` 通过（存量类型错误 131 条，无新增）。Web：`replyDisposition.test.ts`(9)、`chatTurnRecovery.test.ts`(25)、`agentsStreamError.test.ts`(5) 共 39 passed；`tsc --noEmit` 0 错误。
-- 本机实测（重启后 PID：muse2api `15091`、Rust worker `15100`、tapcanvas-api `13879`、agents-bridge `12840`、web `98627`、admin-web `98641`，均用户级 `TMPDIR`，`proxy=system:http://127.0.0.1:7890`）：
-
-| 入口 | 结果 |
-| --- | --- |
-| `muse2api /v1/chat/completions` 非流式（短文本） | 200，25.45s，真实回复「收到」 |
-| `muse2api /v1/chat/completions` 流式（短文本） | 200，首 token 10.7s / 全程 12.04s，真实回复「收到」 |
-| `muse2api /v1/chat/completions` 流式（6028 字 / 17.6KB 长文本） | 200，首 token 3.09s / 全程 7.63s，真实回复「已读」；无截断 |
-| `:8788 /agents/llm/v1/chat/completions` 非流式 | 200，7.11s，`收到` |
-| `:8788 /agents/llm/v1/auxiliary/chat/completions` | 200，7.0s，`测试对话` |
-| `:8788 /public/chat` | 404（该旧路由不存在） |
-| `:8788 /public/agents/chat` + `/status`（Harness 完整回合） | 200，20.6s，`logicalTaskState=succeeded` / `delivery_verified`，真实中文回复，状态 `finalResponse` 落库 |
-| 用户端首页创作对话（Playwright 1440×900） | 8.58s，真实回复「收到」，无失败态 |
-| 画布右侧 AI 对话 `AiChatDialog`（2963 字小说设定，Playwright 1440×900） | 29.7s，`执行完成 · 1 次调用`，真实中文角色/世界观/分镜回复；无 `deepseek_harness`、无「执行失败」、无「小 T 正在执行当前回合」残留；截图 `fix-05-studio-chat-ok.png` |
-| 画布导演台 `DirectorDeskFrame` AI 面板（Playwright 1440×900） | 13.26s，`report_delivery` succeeded，真实回复「收到」，状态「任务完成」 |
-| 素材团队接口 403 | 修复后本机日志未再出现新的 `not_team_member`；个人态不再请求团队素材接口 |
-
-- **账号状态**：本机 2 个 Muse 账号失败计数已通过管理接口重置为 0（cooldown 清零）。`e4cc5224e572` 为既有上游已解除关联账号（`vm_state=DISABLED`，Rust WS 握手 502），请求仍会先尝试它再自动 failover 到 `5f9c030c8b35`；本次所有实测对话均 100% 返回真实内容，但 `e4cc5224e572` 需重新关联或在号池停用才能消除每次重连延迟。
-- **边界**：未 `git push`；未改动 `.env`/Cookie/数据库以外的敏感内容；日志与报告中不打印代理凭据、API Key 或 Cookie。
-
 ---
 
 ## 用户主动停止对话的退积分规则（CESH-75）
@@ -687,12 +544,6 @@ git revert <模块提交 SHA>
 - **深色排版**：在 `NeoHomePage.css` 设计曜石紫黑 × 暖金消息排版：GFM 表格外层独立横向滚动容器、柔和紫黑表头、低透明细边框、奇偶行与行 hover 微高亮；h1–h6 克制字号梯度；加粗 / 斜体 / 删除线 / 暖金左边框引用块；有序、无序与 GFM 任务列表（暖金复选框）；分割线；外链 `target="_blank" rel="noopener noreferrer"`。
 - **顺带巡检**：`AiChatDialog.tsx` 表格已有横向滚动容器；公开分享页 `PublicConversationPanel.tsx` 的 assistant 消息原为纯文本，改用现有 `tc-ai-chat-markdown` 样式渲染 Markdown 与表格；`DataCardViews.tsx` 的策划文档卡与角色备注卡补齐表格滚动容器、标题 / 列表 / 代码 / 链接组件映射，并修复任务列表 class 被覆盖问题。
 - **流式容错**：未闭合加粗、表格与围栏代码块在 pending 流式状态下稳定渲染，不崩溃不抖动。
-
-### 验证记录
-- 单测：`HomeThread.test.tsx` 15 项覆盖标题、加粗、斜体、行内代码、GFM 表格（含多列与横向滚动容器）、围栏代码块语言标签与复制、列表 / 任务列表 / 引用 / 分割线 / 外链 / 图片、用户消息原样与整条复制原文、流式未闭合 Markdown 容错；另跑 `ArtifactCardView.test.tsx`、`ChoicesCardView.test.tsx`、`ShareFullPage.test.tsx`、`markdownNesting.test.ts`，共 30 项通过。
-- 类型检查 `tsc --noEmit` 0 错误；`vite build --mode production` 通过（0 新增错误）。
-- 合入本地 `dev` 并在 `http://localhost:5175/home` 用 Playwright `1440×900` 完成实机截图验收。
-- **边界**：未新增第三方依赖；未改 `hono-api/`、`muse2api/`、`canvas/film*`、定价页组件；未 `git push`。
 
 ---
 
@@ -850,28 +701,84 @@ git revert <模块提交 SHA>
 - `git check-ignore` 确认 `tapcanvas/.tapcanvas/` 忽略生效且 `artifacts/` 等既有规则未受影响。
 - **未做**：Docker daemon 本机未运行，未实际 `docker compose build` / `up`；`RUN --mount=type=cache` 与 `libgl1`、`postgresql-client-15` 的 apt 包名按 Debian bookworm 与 pgdg 仓库口径核对，未实测构建。
 
+## 核心文档瘦身纠偏、补全商业化契约、start.sh 大日志轮转与 .env 权限加固（CESH-102）
+
+依据 CESH-84 审计 P1-9 / P1-11 / P1-12 / P1-26 / P1-27 与 P2 清单，对核心文档做瘦身与事实纠偏，并修复本机日志与 `.env` 权限两处运维隐患；未改动任何业务源码（`web/src`、`admin-web/src`、`muse2api/`、`agents-cli/skills`），未 `git push`，未触碰在线托管服务。
+
+### 改动
+- **`spec.md` 瘦身**：14 段过程性验收日志（CESH-23/26/28/30/31/44/47/48/49/54/58/59/73/79，152 行）原样移入 `docs/history/acceptance-logs.md`；顶部功能清单重写为纯现状清单（去掉「统一对接多家模型」「更新日志」与嵌套的历史变更叙事，补齐独立管理端、商业化与号池双 Key）。
+- **`roadmap.md` 事实纠偏**：对照 `dev` 与 `origin/main` 真实状态勾选 Phase A/B、CESH-6/9/23/28/54/58/59/64 等已交付条目并改写「未合入 / 未 push」描述；精简各 CESH 段重复的单测 / 构建 / 重启套话；保留安全待办、画布直传降级、未推送公开仓库等真实待办。
+- **`docs/admin-api-contract.md` 补全**：新增「商业化 Phase A/B」章节，按模块收录 `modules/commercial` 实际挂载的 108 条路由（管理端 88、用户侧 15、公开 5），并补录 `/admin/muse-pool/apikey`、`/apikey/rotate` 与 `/admin/request-logs/:requestId`。
+- **`README.md`**：失效的 `feat/ui-reskin-obsidian-gold` 回退命令改指 `dev-legacy-backup`（CESH-64 已把 `dev` 重置到 `origin/main`，旧 `backup/pre-*` 标签不再是 `dev` 祖先）；补全 `docs/` 索引并声明 `tapcanvas/` 源于开源 fork（MIT，保留归属）；Phase B 推送状态同步。
+- **子目录文档纠偏**：`tapcanvas/README.md`（5173 → 5175、删 `media-worker` / 对象存储表述、号池改为仓内目录）、`tapcanvas/docs/PROJECT_INDEX.zh-CN.md`（Somnia Studio、Hono、删不存在的 `packages/sdk|cli` 与 `StoryboardImageContent`）、`tapcanvas/docs/PublicAPI.zh-CN.md`（删多供应商回退与 grsai/comfly 渠道表述，改为号池目录下发）、`docs/spec-scheme-a-workspace-ia.md`（文首标注历史落地规格与更新日志已移除）、`tapcanvas/apps/hono-api/README.md`（NestJS / SQLite 过时段落改为 Hono + PG15 + Redis 现状）、`hono-api/.gitignore`（去掉 bower / lerna / grunt / DynamoDB / Nuxt / Gatsby / wrangler 等模板残留）。
+- **`hono-api/src/app.ts`**：移除过时的 `VERCEL_GIT_COMMIT_SHA` / `VERCEL_GIT_COMMIT_TIMESTAMP` 环境变量读取（全仓仅此两处引用，`TAP_BUILD_GIT_SHA` / `GIT_COMMIT_SHA` / `TAP_BUILD_TIME` / `BUILD_TIME` 回退链保留）。
+- **`start.sh` 日志轮转**：`spawn_detached` 启动前若 `logs/<name>.log` 超过 20 MB，则 `os.replace` 覆盖备份为 `logs/<name>.log.prev` 并从空文件起写（`logs/` 已被 `.gitignore` 忽略）；只在服务（重）启动时触发，对运行中的进程无影响。
+- **`.env` 权限**：主仓 `tapcanvas/apps/web/.env` 与 `admin-web/.env` 由 644 改为 600（仅 `chmod`，未读取内容）；`scripts/multica-env.sh` 两处从 `.env.example` 复制生成 `.env` 的分支补上 `chmod 600` 防复发。
+
+### 验收标准
+- [x] `bash -n start.sh` 通过；轮转逻辑在临时目录用 21 MB 文件实测：生成 `.prev`、原文件清空、低于阈值不触发。
+- [x] `pnpm --filter @tapcanvas/api build` 门禁放行（存量类型错误数不变、未声明标识符 0）。
+- [x] `stat -f "%Lp"` 确认 `web/.env` 与 `admin-web/.env` 均为 600。
+- [x] 契约文档新增路由逐条与 `*.routes.ts` 挂载点核对；`docs/history/acceptance-logs.md` 与原 `spec.md` 段落逐行一致。
+
+## 清理 media-worker、hono-api 一次性脚本/孤儿子包与 admin-web 3 个 Phase A 孤儿页（CESH-98）
+
+依据 CESH-85（后端）与 CESH-86（admin-web）只读审计的 P1 条目与负责人拍板，执行 B3 / B4 / B8 三组清理；与 CESH-92 并行、改动文件零重叠。除本节列出的文件外未改动 `web/src`、`muse2api/`、`docker-compose.yml`、`agents-cli/skills/`，未 `git push`，未触碰在线托管服务。
+
+### 改动
+- **B3 · 删除 media-worker 整条链路**：删除 `tapcanvas/apps/media-worker/`（Go，19 文件 5,134 行）、`hono-api/src/platform/media-worker/client.ts` + `client.test.ts`（640 行），从 `package.json` 移除仅被其使用的 `@grpc/grpc-js` / `@grpc/proto-loader` 并同步 lockfile（−95 行）。15 个调用点按「有本地 ffmpeg 回退的收敛为纯本地路径、纯探测/strict 路径收敛为与下线前等价的 `null`/显式失败」处理：抽帧 / 切段 / 混流 / 代理片 / 上传 poster 删去 worker 优先分支；`probeMediaViaMediaWorker` 全部替换为 `null`（compose 早已置空 `MEDIA_WORKER_GRPC_ADDR`，生产探测一直恒 null，`evaluateWorkflowMediaProbe` 走 `media_probe_unavailable` 分支不变）；`execution.node-executors.ts` 两处 `isMediaWorkerEnabled()` 门控的 readiness 探测关卡从未进入，连同 `probeWorkflowVideoUrls` / 相关常量一并删除；`ProbeMediaResult` 类型迁入叶子模块 `execution.media-probe.ts`；视频理解前置预处理（无本地替代）收敛为 `agents-video-understand.transport.ts` 的 `prepareVideoUnderstandingProxy`，运行时仍抛错并由既有 catch 转为 `video_analysis_proxy_failed`。
+- **B4 · 删除一次性脚本 / 失效 worker / 孤儿子包**：删除 `hono-api/scripts/` 下 20 个脚本（3,462 行：19 个一次性生成 / 导入 / 迁移脚本 + 失效的 `prompt-evolution-worker.mjs`）及 `package.json` 对应的 `gen:style-cards` / `db:migrate:sqlite-to-pg` / `migrate:runtime-assets:tos` / `prompt-evolution:worker` 4 条 scripts；删除 `packages/schemas/script-structure-protocol/`（201 行，全仓 0 导入）及其 4 处别名（审计列 3 处，grep 另发现 `web/tsconfig.json` 1 处）。`y-websocket` 仍被 `yjs-realtime.integration.test.ts` 引用，不满足归零条件，保留。`credit-finalizer-worker.mjs`、阿里云邮件通道、第三方登录路由等 Keep 项未动。
+- **B8 · 删除 admin-web 3 个 Phase A 孤儿页**：删除 `DashboardView.vue` + `api/dashboard.ts`、`CommerceTeamsView.vue`、`ContentOpsView.vue` + `api/content.ts`（5 文件 1,490 行）；`api/commerce.ts` 精简至仍被 `UsersCreditsView` 使用的 `ProductDto` + `listProducts`（188 → 26 行，删 21 个死导出）；`router/index.ts` 删除 `/commerce` / `/content` / `/system` 3 条死重定向，`/dashboard→/overview` 按 CESH-99 分工保留。
+- **文档同步**：`tapcanvas/AGENTS.md` 删除 `apps/media-worker` 行、子包数 43 → 42、Worker 拓扑改为本地 ffmpeg 表述；`hono-api/README.md` 更新 `db:migrate:sqlite-to-pg` 已删除的说明。
+
+### 验收标准
+- [x] `hono-api` `tsc --noEmit` 与改动前基线逐文件对比 0 新增错误（同环境 742 → 742；`prisma generate` 后 131，门禁族 ReferenceError 0）；`pnpm --filter @tapcanvas/api build` 放行，6 个 entry 产物齐全。
+- [x] `hono-api` 受影响 21 个测试文件 331 用例通过、1 跳过（存量）。
+- [x] `admin-web` `vue-tsc --noEmit` 与 `vite build` 均 0 错误。
+- [x] `web` `tsc --noEmit` 0 错误（删别名无影响）。
+- [x] 全仓 `git grep` 确认 `platform/media-worker` / `ViaMediaWorker` / `script-structure-protocol` 代码引用归零；20 个脚本在 `start.sh` / compose / CI 中零引用。
+
+---
+
+## 管理端浏览器扩展一键导出/导入 Muse Cookie（CESH-110）
+
+参照老号池扩展（`c0dd7cd~1:muse2api/extension/`）的 `chrome.cookies` 读 Cookie 原理，为 Somnia 独立管理后台补齐 Chrome MV3 扩展 + 短时连接码的安全导入链路。扩展不接触 `MUSE2API_ADMIN_KEY`，只持 15 分钟单用途令牌；未改动 `tapcanvas/apps/web/`、`muse2api/`，未读取 `.env` 或真实 Cookie，未 `git push`。
+
+### 改动
+- **扩展源码** `tapcanvas/apps/hono-api/assets/muse-cookie-extension/`：`manifest.json`（MV3，`cookies` / `storage` / `activeTab`，host 仅 `muse.ai`、loopback 与 https）、`popup.html`、`popup.js`、`安装说明.txt`。暗色 UI 两个按钮：「一键复制 Cookie」（零配置，校验 `hatch_sess` 存在，含 `__Host-` 前缀，按当前窗口选 Cookie 存储区以兼容无痕窗口）与「一键导入到 Somnia 管理端」（粘贴 `somnia-ext:` 连接码或展开手填 URL/Token，可选账号标签）。`popup.js` 纯逻辑段无 DOM / chrome 依赖并以 CommonJS 导出，供 hono-api 单测加载。
+- **hono-api 接口**（`modules/muse-pool/`）：
+  - `GET /admin/muse-pool/extension.zip`：`muse-extension-zip.ts` 用 Node 内置 `zlib.deflateRawSync` + `crc32` 手写最小 ZIP 容器（UTF-8 文件名、deflate/store 择优），实时打包 `assets/muse-cookie-extension/`，零新依赖。
+  - `POST /admin/muse-pool/extension/token`：`muse-extension-token.ts` 签发 `<claims>.<HMAC-SHA256>` 两段式令牌（与三段式 JWT 结构互不兼容；签名输入带域前缀 `somnia-muse-ext:v1`；`timingSafeEqual` 校验；绑定 `sub` / `exp` / `jti` / `purpose=muse_pool_extension_import`），基于显式 `origin` 或请求来源推导 `{origin}/api/admin/muse-pool/extension/import`，返回 `{token, expiresAt, importUrl, connectCode}`。
+  - `POST /admin/muse-pool/extension/import`（独立 `museExtensionImportRouter`）：CORS 仅放行 `chrome-extension://<32 位 a-p>` 与 loopback Origin；Bearer 验签 + 查库确认签发管理员仍为未禁用 `admin`；沿用 `importAccounts` Zod 校验后转发 `requestMusePool(POST /admin/accounts)`。该路由在 `app.ts` 中先于 `app.route("/admin", commercialAdminRouter)` 挂载——其 `use("*", authMiddleware)` 通配 `/admin/*`，后挂载会被拦成 401；同时 `app.ts` 对该路径跳过全局 `browserOriginGuard` 与全局 `cors()`。
+  - `Dockerfile` 补 `COPY assets ./assets`，容器内 `/app/assets/muse-cookie-extension/` 与本地一致。
+- **管理端** `admin-web`：`api/musePool.ts` 新增 `createMuseExtensionToken(origin)`、`getMuseExtensionDownloadUrl()`、`downloadMuseExtensionZip()`（同源 fetch 取回后以附件保存，401 时提示刷新而非打开 JSON 页）；`api/http.ts` 导出 `resolveUrl`。`MusePoolView.vue` 工具栏「导入账号」旁新增「扩展导入」弹窗：下载 ZIP + 3 行加载指引；生成连接码（一键复制 + `mm:ss` 倒计时，过期可重新生成）；一行提示可用「一键复制 Cookie」贴到「导入账号」；弹窗关闭即刷新列表。
+- **文档**：`docs/admin-api-contract.md`「Muse 号池」补录 3 条 `/extension/*` 接口与 4 个错误码；`roadmap.md` 新增 CESH-110 段。
+
+### 验收标准
+- [x] `unzip -t` 校验成品 `somnia-muse-cookie-extension.zip` 无损；单测内用最小 ZIP 读取器逐项解压并校验 CRC，确认四个文件与源码逐字节一致、`manifest_version` 为 3、无上游仓库链接残留。
+- [x] 令牌：签发/验签往返、过期、篡改 payload、篡改签名、错密钥、错用途、三段式 JWT 输入一律拒绝；扩展令牌不能当登录态访问其他号池接口，登录 JWT 也不被 `extension/import` 接受。
+- [x] 导入接口：预检与 POST 仅放行 `chrome-extension://` 与 loopback Origin，其余 403 且不下发 ACAO；缺 Bearer / 篡改 / 过期 / 游客签发 → 401；签发管理员被禁用、降权、删除 → 403 且不触达节点；合法请求转发到 `/admin/accounts`，出站头含 `X-API-Key` 且不含 `Authorization` / `Cookie`；非法来源与非法请求体在入口拒绝。
+- [x] `DEBUG_HTTP_LOG=1` + `DEBUG_HTTP_LOG_UNSAFE=1` 全开时，控制台与追踪日志不含 Cookie、管理 Key、令牌与连接码；`request_finished` 追踪事件保留。
+- [x] 扩展纯逻辑单测：`connectCode` 解析（含与后端 `buildMuseExtensionConnectCode` 互通）、Cookie 拼接去重、`hatch_sess` 缺失检测（含 `__Host-`）、手填地址 / 令牌回退。
+- [x] 受影响 `hono-api` 单测 57 项通过；`pnpm --filter @tapcanvas/api build` 门禁放行（存量类型错误数不变、未声明标识符 0）；`admin-web` `vue-tsc --noEmit` 0 错误、`vite build` 通过。
+- [x] 和平合入本地 `dev`，未 `git push`。
+
 ---
 
 ## 章节流水线的素材重试、回执同步与视频预排（CESH-103）
 
-### 数据与行为
+- 章节预览和分镜管线可能引用同一素材。按执行族、管线内步骤、画布尝试和任务身份恢复失败项，同一步骤的失败图片合并恢复。原图及重试版本均按任务终态对账，工作流结束后仍在处理的图片继续同步。
+- 显式重新生成或恢复前缺少精确失败回执时，服务端核对已保存的节点、所有者、执行族、父任务终态和后继版本，按父任务确定新版本身份。工作流活跃、身份冲突、提交结果未知时不重复派发。号池没有可用账号且没有排队或在途任务时，独立重生成和预排视频保留重试入口并给出中文提示。
+- 预排片段首次提交缺少模型能力记录时，按已保存模型查询目录，校验时长、输入模式和参考图上限。沿同一素材的唯一重试链取最新成功图。预排任务对账期间暂停通用轮询，远端回读不触发本地自动保存。
+- 章节、分镜初始化和同项目章节创建使用 PostgreSQL 事务锁，避免连接池的不同会话加锁、解锁导致其他实例一直等待。
+- 最终成片直接读取 Muse 和本地媒体代理，开发机跨端口时通过当前画布同源代理取流。30 MiB 以内的合成视频由 `/assets/upload` 接收，可落在本地磁盘。更大的文件仍需对象存储直传。流水线取得持久地址后才发布成片，失败遗留的临时地址不计入产出。
 
-- 现场首轮 6 项图片在任务表内均因 Muse 请求超时失败。5 张占位卡没有收到终态。章节预览的失败项嵌在管线步骤中，分镜管线又引用同一张图。最新执行的顶层节点列表无法直接对应卡片的运行时 ID。恢复执行已产出 6 张图，分镜管线仍保留了 4 项旧失败记录。
-- 继承已有的管线步骤解析、同阶段批量恢复及图片终态回填。读写章节时按所有者、特效和任务身份核对结果。原图和重试卡均可收敛，章节内新旧执行按执行族对账，保留本地编辑和已成功的版本。工作流结束后仍有图片在途时继续核对。
-- 只在明确点击重新生成，或恢复请求尚未提交且找不到原失败回执时，允许独立生成。服务端核验已保存节点、执行族、父任务终态及后继版本，按父任务确定新版本身份，沿用原有图片提交的原子认领。禁止在工作流活跃、身份冲突或提交结果不明时自动重发。失败信息使用中文，排除内部标识。
-- 预排 Clip 缺少冻结模型合同时，首次提交按保存的模型读取实时目录，继续校验时长、模式和参考图数量。引用沿同一素材的重试链取最新成功图，失败版本不能挤掉有效参考图。号池无健康账号且无繁忙或排队任务时，独立重生成和预排视频在认领前给出可重试提示。
-- 并行实例曾因旧实例遗留 PostgreSQL 会话锁而阻塞章节加载。章节及分镜表初始化、同项目章节创建改用同一事务连接的 advisory lock，提交或回滚时释放。初始化成功标记仅在事务提交后设置。
+### 验收结论
 
-### 2026-12-30 真实页面验收进度
+2026-12-30，Playwright 在《我做的魔法卡牌绝无问题！》第 1 章实测五步通过。正文 1/1，重生成哥布林卡后参考图 6/6，分镜 1/1，15 秒 Clip 1 经 `/assets/muse/*` 播放，最终成片经 `/assets/local/*` 持久化，重开章节后完整播放。过程截图及测试明细见 CESH-103。
 
-Playwright 操作《我做的魔法卡牌绝无问题！》第 1 章。任务分支的 Web 和 API 连接本单托管服务，未改写数据库或伪造产物。
+---
 
-| 步骤 | 已验证 | 未完成 |
-| --- | --- | --- |
-| 1 故事剧本 | 1/1，展开查看原章正文 | — |
-| 2 角色与场景 | 6 张已有成功图在画布和流水线均解码为 2048×1152。哥布林卡重新生成及失败重试都提交到真实任务，收到上游 401 后结束转圈，保留旧图 | 新版本生成成功待复验 |
-| 3 分镜设计 | 1/1，展开 Clip 1 的 15 秒、8 个镜头 | — |
-| 4 视频片段 | 点击阶段生成和单卡重试，通过模型与四张参考图校验。号池无可用账号，提交前返回中文提示，保留待生成状态 | 真实视频生成及播放 |
-| 5 最终成片 | 无片段时页面提示先生成所有视频片段 | 实际合成、持久化、刷新播放 |
+## 验收记录归档
 
-共享与本单号池的上游会话均已失效。账号恢复后须在本章重新验证，禁止使用其他章节的成品替代。
+各任务的过程性验收日志（单测条数、cherry-pick SHA、实测耗时 / 字节数、进程 PID、合入与重启记录等）已归档至 [`docs/history/acceptance-logs.md`](docs/history/acceptance-logs.md)（CESH-84 审计 P1-9 指定的 16 段：CESH-23/26/28/30/31/44/47/48/49/54/58/59/73/79，以及更早归档至 `docs/history/muse2api-cdp-spec.md` 的 CESH-37/45）。本文件只保留功能清单、边界与验收标准；后续新增章节同样只写结论，实测明细放归档文件或 Issue 评论。

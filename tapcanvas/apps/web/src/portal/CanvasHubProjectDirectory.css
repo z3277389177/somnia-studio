@@ -286,49 +286,6 @@
   white-space: nowrap;
 }
 
-.canvas-hub-card__share {
-  position: absolute;
-  z-index: 2;
-  top: 12px;
-  right: 12px;
-  width: 30px;
-  height: 30px;
-  display: grid;
-  place-items: center;
-  padding: 0;
-  border: 0;
-  border-radius: 7px;
-  background: rgba(10, 10, 12, 0.72);
-  color: rgba(255, 255, 255, 0.66);
-  cursor: pointer;
-  opacity: 0;
-  transition: opacity 160ms ease, color 160ms ease, background 160ms ease;
-}
-
-.canvas-hub-card:hover .canvas-hub-card__share,
-.canvas-hub-card:focus-within .canvas-hub-card__share,
-.canvas-hub-card__share.is-shared {
-  opacity: 1;
-}
-
-.canvas-hub-card__share:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.16);
-  color: #fff;
-}
-
-.canvas-hub-card__share.is-shared {
-  color: #7dd3fc;
-}
-
-.canvas-hub-card__share:disabled {
-  cursor: not-allowed;
-  opacity: 0.34;
-}
-
-.canvas-hub-card__share-icon {
-  display: block;
-}
-
 .canvas-hub-folder-card.is-drop-target {
   border-color: rgba(125, 211, 252, 0.72);
   background: rgba(125, 211, 252, 0.08);
@@ -439,12 +396,6 @@
   font-size: 11px;
 }
 
-@media (hover: none) {
-  .canvas-hub-card__share {
-    opacity: 1;
-  }
-}
-
 @media (max-width: 768px) {
   .canvas-hub-directory__row {
     align-items: flex-start;
@@ -468,11 +419,5 @@
   .canvas-hub-folder-card__open {
     min-height: 160px;
     padding: 16px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .canvas-hub-card__share {
-    transition: none;
   }
 }

@@ -1,7 +1,8 @@
 import { Hono } from "hono";
-import type { z } from "zod";
+import { z } from "zod";
 import { resolveAuth, tryGetUserDbAuthState } from "../../middleware/auth";
 import { AppError } from "../../middleware/error";
+import { getConfig } from "../../config";
 import type { AppContext, AppEnv } from "../../types";
 import {
 	clearTasks, entityId, importAccounts, keepaliveForce, patchAccount, proxyTest,
@@ -9,9 +10,75 @@ import {
 } from "./muse-pool.schemas";
 import { fetchMusePoolApiKey, getMusePoolNode, requestMusePool, rotateMusePoolApiKey } from "./muse-pool.service";
 import { getOrCreateRequestId } from "../../httpDebugLog"; // EXP-84 H-01 / N-1
+import { buildMuseExtensionZip, MUSE_EXTENSION_ZIP_FILENAME } from "./muse-extension-zip";
+import {
+	buildMuseExtensionConnectCode, resolveMuseExtensionImportUrl, signMuseExtensionToken,
+	verifyMuseExtensionToken,
+} from "./muse-extension-token";
 
 export const MUSE_POOL_PROXY_PATH = "/admin/muse-pool";
 export const musePoolRouter = new Hono<AppEnv>();
+
+// ---------------- 浏览器扩展导入（CESH-110） ----------------
+// 扩展没有登录态，改用管理端签发的 15 分钟短时令牌。该路由必须先于
+// `app.route("/admin", commercialAdminRouter)` 挂载：那条子应用的 `use("*", authMiddleware)`
+// 通配 `/admin/*`，后挂载的路径会被它先拦成 401。CORS 由这里单独放行
+// （chrome-extension:// 与 loopback），app.ts 对该路径跳过全局 Origin 守卫与 CORS。
+const EXTENSION_IMPORT_PATH = "/extension/import";
+export const MUSE_EXTENSION_IMPORT_PATH = MUSE_POOL_PROXY_PATH + EXTENSION_IMPORT_PATH;
+export function isMuseExtensionImportPath(path: string): boolean {
+	return path.replace(/^\/api\//, "/") === MUSE_EXTENSION_IMPORT_PATH;
+}
+export const museExtensionImportRouter = new Hono<AppEnv>();
+
+const extensionOriginPattern = /^chrome-extension:\/\/[a-p]{32}$/;
+const loopbackOriginPattern = /^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/;
+
+/** 放行来源写入 CORS 头并返回 null；非空表示应直接返回的 403 响应。 */
+function applyExtensionCors(c: AppContext): Response | null {
+	const origin = c.req.header("origin");
+	if (origin && !extensionOriginPattern.test(origin) && !loopbackOriginPattern.test(origin)) {
+		return c.json({ error: "Origin not allowed", code: "origin_not_allowed" }, 403);
+	}
+	if (origin) {
+		c.header("Access-Control-Allow-Origin", origin);
+		c.header("Vary", "Origin");
+	}
+	c.header("Access-Control-Allow-Methods", "POST, OPTIONS");
+	c.header("Access-Control-Allow-Headers", "Authorization, Content-Type");
+	c.header("Access-Control-Max-Age", "600");
+	return null;
+}
+
+museExtensionImportRouter.options(EXTENSION_IMPORT_PATH, (c) => applyExtensionCors(c) ?? c.body(null, 204));
+
+museExtensionImportRouter.post(EXTENSION_IMPORT_PATH, async (c) => {
+	const rejected = applyExtensionCors(c);
+	if (rejected) return rejected;
+	c.header("Cache-Control", "no-store");
+
+	const authHeader = c.req.header("Authorization") || "";
+	const bearer = authHeader.startsWith("Bearer ") ? authHeader.slice("Bearer ".length).trim() : "";
+	const claims = bearer ? verifyMuseExtensionToken(bearer, getConfig(c.env).jwtSecret) : null;
+	if (!claims) {
+		throw new AppError("扩展导入令牌无效或已过期，请在管理端重新生成一键连接码", {
+			status: 401, code: "muse_pool_extension_token_invalid",
+		});
+	}
+	// 令牌只证明「签发时是管理员」，使用时仍以数据库当前状态为准。
+	const user = await tryGetUserDbAuthState(c.env.DB, claims.sub);
+	if (!user || user.role !== "admin" || user.disabled || user.deletedAt) {
+		throw new AppError("签发该连接码的管理员已失效，请重新登录管理端后生成", {
+			status: 403, code: "muse_pool_extension_admin_invalid",
+		});
+	}
+	c.set("userId", claims.sub);
+	const body = await readBody(c, importAccounts);
+	const payload = await requestMusePool(getMusePoolNode(c.env), {
+		method: "POST", path: "/accounts", body, signal: c.req.raw.signal,
+	}, { requestId: getOrCreateRequestId(c) });
+	return c.json(payload);
+});
 
 musePoolRouter.use("*", async (c, next) => {
 	c.header("Cache-Control", "no-store");
@@ -122,4 +189,36 @@ musePoolRouter.get("/apikey", async (c) => {
 musePoolRouter.post("/apikey/rotate", async (c) => {
 	const payload = await rotateMusePoolApiKey(getMusePoolNode(c.env), { requestId: getOrCreateRequestId(c) }); // EXP-84 H-01 / N-1
 	return c.json(payload);
+});
+
+// ---------------- 浏览器扩展分发（CESH-110） ----------------
+// 需管理员 Cookie 登录态。扩展只拿到 15 分钟短时令牌，MUSE2API_ADMIN_KEY 始终留在 hono-api。
+
+const extensionTokenRequest = z.object({
+	origin: z.string().trim().min(1).max(2048).optional(),
+}).strict().optional();
+
+musePoolRouter.get("/extension.zip", (c) => {
+	let zip: Buffer;
+	try {
+		zip = buildMuseExtensionZip();
+	} catch {
+		throw new AppError("扩展安装包缺失，请检查 hono-api assets/muse-cookie-extension 目录", {
+			status: 503, code: "muse_pool_extension_assets_missing",
+		});
+	}
+	return new Response(new Uint8Array(zip), {
+		status: 200,
+		headers: {
+			"Content-Type": "application/zip",
+			"Content-Disposition": `attachment; filename="${MUSE_EXTENSION_ZIP_FILENAME}"`,
+		},
+	});
+});
+
+musePoolRouter.post("/extension/token", async (c) => {
+	const { origin } = (await readBody(c, extensionTokenRequest)) ?? {};
+	const { token, expiresAt } = signMuseExtensionToken(c.get("userId") || "", getConfig(c.env).jwtSecret);
+	const importUrl = resolveMuseExtensionImportUrl(c, origin);
+	return c.json({ token, expiresAt, importUrl, connectCode: buildMuseExtensionConnectCode({ importUrl, token, expiresAt }) });
 });
