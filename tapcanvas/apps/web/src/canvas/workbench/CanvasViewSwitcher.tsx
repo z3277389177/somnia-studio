@@ -1,22 +1,20 @@
-import { ActionIcon, Tooltip } from '@mantine/core'
 import { IconLayoutDashboard, IconSchema } from '@tabler/icons-react'
 import { useWorkbenchViewStore } from './workbenchViewStore'
 import './workbench.css'
 
+/** Segmented switch between the free canvas and the five-step pipeline; both views share one graph. */
 export function CanvasViewSwitcher(): JSX.Element {
   const view = useWorkbenchViewStore((state) => state.view)
   const setView = useWorkbenchViewStore((state) => state.setView)
-  const label = view === 'canvas' ? '切换到流水线' : '切换到画布'
   return (
-    <Tooltip className="tc-workspace-mode-tooltip" label={label} openDelay={180}>
-      <ActionIcon className="tc-workspace-mode-switch" variant="subtle" size={32} aria-label={label}
-        aria-pressed={view === 'workbench'}
-        onMouseEnter={() => { void import('./CanvasWorkbench').catch(() => undefined) }}
-        onClick={() => setView(view === 'canvas' ? 'workbench' : 'canvas')}>
-        {view === 'canvas'
-          ? <IconLayoutDashboard className="tc-workspace-switch__icon" size={19} />
-          : <IconSchema className="tc-workspace-switch__icon" size={19} />}
-      </ActionIcon>
-    </Tooltip>
+    <div className="tc-view-switch" role="group" aria-label="工作区视图">
+      <button className="tc-view-switch__option" type="button" aria-pressed={view === 'canvas'} onClick={() => setView('canvas')}>
+        <IconSchema className="tc-view-switch__icon" size={15} />画布
+      </button>
+      <button className="tc-view-switch__option" type="button" aria-pressed={view === 'workbench'}
+        onMouseEnter={() => { void import('./CanvasWorkbench').catch(() => undefined) }} onClick={() => setView('workbench')}>
+        <IconLayoutDashboard className="tc-view-switch__icon" size={15} />流水线
+      </button>
+    </div>
   )
 }

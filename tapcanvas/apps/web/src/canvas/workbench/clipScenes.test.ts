@@ -6,7 +6,7 @@ function item(id: string, values: Partial<WorkbenchItem> = {}): WorkbenchItem {
   return {
     id, label: id, category: 'video', kind: 'video', status: 'success', busy: false,
     imageUrl: null, videoUrl: null, audioUrl: null, text: '', error: null, hasResult: true, canGenerate: false, upstreamIds: [],
-    clipIds: [], clipIndex: null, shotScript: '', durationSeconds: null, sceneRefs: [], ...values,
+    clipIds: [], clipIndex: null, shotScript: '', durationSeconds: null, sceneRefs: [], productionLayer: '', locked: false, library: null, frameInputIds: [], ...values,
   }
 }
 
