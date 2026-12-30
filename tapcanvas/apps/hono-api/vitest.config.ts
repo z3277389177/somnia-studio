@@ -36,10 +36,6 @@ export default defineConfig({
 				__dirname,
 				"../../packages/schemas/character-bible-protocol/index.ts",
 			),
-			"@tapcanvas/script-structure-protocol": path.resolve(
-				__dirname,
-				"../../packages/schemas/script-structure-protocol/index.ts",
-			),
 			"@tapcanvas/shot-table-protocol": path.resolve(
 				__dirname,
 				"../../packages/schemas/shot-table-protocol/index.ts",

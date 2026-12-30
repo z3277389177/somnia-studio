@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-	buildProductionGraphEvidenceWrites,
-	resolveFinalMediaProbeTimeoutMs,
-} from "./video-orchestrator.production-graph-evidence";
+import { buildProductionGraphEvidenceWrites } from "./video-orchestrator.production-graph-evidence";
 
 const verifiedNarrative = {
 	version: 1,
@@ -134,13 +131,6 @@ const verifiedFinishing = {
 } as const;
 
 describe("production graph evidence", () => {
-	it("scales final media probe timeouts with frozen film duration inside bounded limits", () => {
-		expect(resolveFinalMediaProbeTimeoutMs(null)).toBe(120_000);
-		expect(resolveFinalMediaProbeTimeoutMs(30)).toBe(120_000);
-		expect(resolveFinalMediaProbeTimeoutMs(180)).toBe(360_000);
-		expect(resolveFinalMediaProbeTimeoutMs(10_000)).toBe(900_000);
-	});
-
 	it("projects provider waits and durable clip results without treating a wait as completion", () => {
 		const writes = buildProductionGraphEvidenceWrites({
 			runId: "run-1",

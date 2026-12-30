@@ -65,6 +65,7 @@
   - [x] S2-5 视频取片改 CDP 下载与对话收尾消抖
 - [x] 剥离 Web 管理端并新建独立管理端 `admin-web`（Vue 3 + TS + Element Plus，CESH-6）：已交付 23 个视图，随 CESH-57 合入并推送 `origin/main`
 - [x] hono-api 管理端接口梳理与新增 Muse 号池对接模块（CESH-9）：`modules/muse-pool/` 路由、服务、注册表与契约文档 `docs/admin-api-contract.md`「Muse 号池」
+  - [x] 号池日志防泄漏（CESH-109 安全部分）。反代误留 `/api` 时仍跳过完整报文，HTTP 调试日志和追踪快照共用凭据字段脱敏规则。
 - [x] 全项目清理网关依赖，hono-api 直连 Muse 号池（CESH-13）
   - [x] 清理 hono-api 中面向其他厂商的请求体分支与历史模型键（CESH-31：删除 `/models/*`、`/model-catalog/*` 与厂商直连分支；豆包语音链路、用户端写死的历史模型键见「代码清理」阶段二遗留）
   - [x] 确认并清理本地旧网关的数据目录、二进制、日志与数据库（CESH-15）
@@ -380,5 +381,19 @@
 - [x] C1：`tapcanvas/README.md`、`PROJECT_INDEX.zh-CN.md`、`PublicAPI.zh-CN.md`、`spec-scheme-a-workspace-ia.md`、`hono-api/README.md`、`hono-api/.gitignore` 与 `app.ts` 过时内容纠偏
 - [x] C5：`start.sh` `spawn_detached` 启动前日志超过 20 MB 自动轮转为 `.log.prev`
 - [x] C5：主仓 `tapcanvas/apps/web/.env`、`admin-web/.env` 权限 644 → 600，`scripts/multica-env.sh` 生成 `.env` 时同步 `chmod 600`
+- [x] 合入本地 `dev`
+- [ ] 发布到公开仓库
+
+## 清理 media-worker、hono-api 一次性脚本/孤儿子包与 admin-web 3 个 Phase A 孤儿页（CESH-98）
+
+规格见 `spec.md`「清理 media-worker、hono-api 一次性脚本/孤儿子包与 admin-web 3 个 Phase A 孤儿页（CESH-98）」。依据 CESH-85 / CESH-86 审计 P1 条目与负责人拍板，与 CESH-92 并行执行。
+
+- [x] B3：删除 `apps/media-worker/`（Go 19 文件 5,134 行）、`hono-api` gRPC client + 测试（640 行）、`@grpc/grpc-js` / `@grpc/proto-loader` 依赖与 lockfile（−95 行）
+- [x] B3：15 个调用点收敛——有本地 ffmpeg 回退的保留纯本地路径；纯探测路径替换为 `null`（与 compose 置空 `MEDIA_WORKER_GRPC_ADDR` 后的生产行为等价）；`node-executors` 两处从未进入的 readiness 门控死块删除；`ProbeMediaResult` 迁入 `execution.media-probe.ts`；视频理解预处理无本地替代，收敛为显式失败保留 `video_analysis_proxy_failed`
+- [x] B4：删除 `hono-api/scripts/` 20 个一次性 / 失效脚本（3,462 行）及 4 条 `package.json` scripts；`y-websocket` 仍被集成测试引用，保留
+- [x] B4：删除 `packages/schemas/script-structure-protocol/`（201 行，0 导入）及 4 处别名（审计列 3 处，另发现 `web/tsconfig.json` 1 处）
+- [x] B8：删除 `DashboardView` / `CommerceTeamsView` / `ContentOpsView` 及独占 API 模块（5 文件 1,490 行）；`commerce.ts` 精简至 `ProductDto` + `listProducts`（删 21 个死导出）；删 3 条死重定向，`/dashboard→/overview` 留给 CESH-99
+- [x] 验证：`hono-api` tsc 0 新增 / build 放行 / 21 测试文件 331 用例通过；`admin-web` vue-tsc + vite build 0 错误；`web` tsc 0 错误
+- [x] 文档同步：`tapcanvas/AGENTS.md`、`hono-api/README.md`
 - [x] 合入本地 `dev`
 - [ ] 发布到公开仓库

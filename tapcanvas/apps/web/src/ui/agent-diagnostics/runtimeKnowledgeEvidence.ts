@@ -1,9 +1,69 @@
 import type { AgentExecutionProvenanceDto } from '../../api/server'
-import type {
-  ExecutionKnowledgeReceipt,
-  ExecutionKnowledgeSource,
-  ExecutionPromptAssembly,
-} from './executionGraph.types'
+
+export type ExecutionPromptAssemblySource = {
+  id: string
+  label: string
+  kind: 'user_contract' | 'generation_contract' | 'project_fact' | 'clip_fact' | 'skill' | 'skill_reference' | 'writer_output' | 'compiler' | 'asset_binding'
+  ref: string
+  status: 'applied' | 'not_used' | 'pending' | 'unavailable'
+  summary: string
+}
+
+export type ExecutionPromptAssemblyStep = {
+  id: string
+  order: number
+  title: string
+  explanation: string
+  sourceIds: string[]
+}
+
+export type ExecutionPromptAssembly = {
+  version: 2
+  artifactKey: string
+  clipIndex: number
+  state: 'complete' | 'partial' | 'pending'
+  assemblySummary: string
+  steps: ExecutionPromptAssemblyStep[]
+  sources: ExecutionPromptAssemblySource[]
+  contractSnapshot: {
+    sourceSpanText: string | null
+    dialogueScriptJson: string
+    temporalContextJson: string | null
+    sceneStateJson: string | null
+    characterStatesJson: string | null
+    characterStateVersionsJson: string | null
+    startKeyframe: string | null
+    endKeyframe: string | null
+    previousExitState: string | null
+    exitState: string | null
+    writerOutputJson: string | null
+  }
+  finalPrompt: {
+    label: string
+    characterCount: number
+    text: string
+    hash: string | null
+  } | null
+}
+
+export type ExecutionKnowledgeSource = {
+  id: string
+  label: string
+  kind: 'skill' | 'skill_reference' | 'knowledge' | 'project_fact' | 'clip_fact' | 'compiler' | 'asset_binding'
+  ref: string
+  status: 'applied' | 'not_used' | 'pending' | 'unavailable'
+  summary: string
+  usedBy: string[]
+  contentHash?: string
+}
+
+export type ExecutionKnowledgeReceipt = {
+  version: 1
+  state: 'complete' | 'partial' | 'pending'
+  rootExecutionId: string | null
+  summary: string
+  sources: ExecutionKnowledgeSource[]
+}
 
 const INCLUDED_PROMPT_SOURCE_KINDS = new Set([
   'project_fact',

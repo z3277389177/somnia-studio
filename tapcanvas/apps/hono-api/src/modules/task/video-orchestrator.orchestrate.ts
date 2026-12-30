@@ -179,7 +179,6 @@ import {
   buildVideoNarrativeDeliveryVerification,
   type VideoNarrativeDeliveryVerification,
 } from "./video-orchestrator.narrative-delivery-verification";
-import { resolveFinalMediaProbeTimeoutMs } from "./video-orchestrator.production-graph-evidence";
 import {
   parseAssetObjectContracts,
   type AssetObjectContract,
@@ -196,10 +195,7 @@ import {
   resolveClipDialogueAudioReferences,
 } from "./video-orchestrator.dialog-audio";
 import { repairMissingVoiceDurations } from "./video-orchestrator.voice-duration";
-import {
-  probeMediaViaMediaWorker,
-  type ProbeMediaResult,
-} from "../../platform/media-worker/client";
+import type { ProbeMediaResult } from "../execution/execution.media-probe";
 import {
   MAX_CLIP_REFERENCE_AUDIOS,
   SPEAKER_REFERENCE_AUDIO_LIMIT_EXCEEDED,
@@ -3105,8 +3101,8 @@ async function orchestrateVideoRunUnlocked(input: {
             colorMatch: false,
           };
         }
-        // 多段成片由独立 media-worker 在后台拼接并直接上传对象存储。API 容器不承载媒体字节，
-        // 浏览器是否打开也不再决定用户目标能否完成；worker 失败必须显式失败，不回退本地 ffmpeg。
+        // 多段成片经 concatVideosToCanvas 拼接后直接上传对象存储。浏览器是否打开也不再决定用户目标
+        // 能否完成；拼接失败必须显式失败，不隐式回退。
         if (concatNodeIds.length >= 2) {
           if (!durableRunForDrive) {
             throw new AppError(`concat requires a durable video run: ${plan.runId}`, {
@@ -3114,7 +3110,7 @@ async function orchestrateVideoRunUnlocked(input: {
               code: "video_concat_durable_run_missing",
             });
           }
-          // 合成是可能持续数分钟的同步 media-worker 调用。所有 clip 的真实 URL 已齐时，必须在
+          // 合成是可能持续数分钟的同步拼接调用。所有 clip 的真实 URL 已齐时，必须在
           // 发起该外部调用前先持久化并广播 composition 边界；否则整个阻塞窗口仍显示上一阶段
           // 的 11/N，阶段耗时也会被错误归入媒体生产。重复驱动已处于 concatenating 时不重写
           // artifact 的 startedAt，只复用现有持久事实继续幂等合成。
@@ -3870,11 +3866,7 @@ async function orchestrateVideoRunUnlocked(input: {
               try {
                 durationRepair = await repairMissingVoiceDurations({
                   bindings: voiceBindings,
-                  probeDuration: async (audioUrl) => {
-                    const metadata = await probeMediaViaMediaWorker({ url: audioUrl });
-                    const duration = Number(metadata?.durationSeconds);
-                    return Number.isFinite(duration) && duration > 0 ? duration : null;
-                  },
+                  probeDuration: async () => null,
                 });
               } catch (error) {
                 throw new AppError(String((error as Error).message || error), {
@@ -4280,23 +4272,12 @@ async function orchestrateVideoRunUnlocked(input: {
 
   let statusProjection: VideoRunStatusProjection | undefined;
   let narrativeVerification: VideoNarrativeDeliveryVerification | undefined;
-  let finalMediaProbe: Awaited<ReturnType<typeof probeMediaViaMediaWorker>> | undefined;
   const finalDeliveryUrl = masterVideoUrl || concatVideoUrl;
   if (
     mode === "drive" &&
     finalDeliveryUrl &&
     (state === "finished" || (state === "concatenated" && !plan.finishingContract))
   ) {
-    try {
-      finalMediaProbe = await probeMediaViaMediaWorker({
-        url: finalDeliveryUrl,
-        timeoutMs: resolveFinalMediaProbeTimeoutMs(plan.targetDurationSeconds),
-      }) ?? undefined;
-    } catch (error: unknown) {
-      console.error(
-        `[video-delivery-probe] runId=${plan.runId} final asset probe failed; asset preserved: ${error instanceof Error ? error.message : String(error)}`,
-      );
-    }
     const completedRun = await getVideoRun(plan.runId);
     if (completedRun) {
       let persistedEvidenceNodes: Array<Record<string, unknown>> | null = null;
@@ -4349,9 +4330,7 @@ async function orchestrateVideoRunUnlocked(input: {
             ? finishingVerification?.satisfied
               ? `✅ 商业母版已完成并通过技术核验；拼接源片保留，最终母版：${finalDeliveryUrl}`
               : `⚠️ 商业母版资产已生成并保留，但技术核验存在偏差：${finishingVerification?.missingCriteria.join("、") || "缺少核验证据"}。母版：${finalDeliveryUrl}`
-            : finalMediaProbe
-              ? `✅ 整章成片已完成，全部 clip 已按 clipIndex 合成并获得媒体探测证据。成片：${finalDeliveryUrl}`
-              : `⚠️ 整章成片已生成并保留，媒体探测证据暂缺。成片：${finalDeliveryUrl}`,
+            : `⚠️ 整章成片已生成并保留，媒体探测证据暂缺。成片：${finalDeliveryUrl}`,
         });
       } catch (error: unknown) {
         const message = error instanceof Error ? error.message : String(error);
@@ -4382,14 +4361,7 @@ async function orchestrateVideoRunUnlocked(input: {
     ...(concatVideoUrl ? { concatVideoUrl } : {}),
     ...(masterVideoUrl ? { masterVideoUrl } : {}),
     ...(finishingVerification ? { finishingVerification } : {}),
-    ...((narrativeVerification || finalMediaProbe)
-      ? {
-          deliveryEvidence: {
-            ...(narrativeVerification ? { narrativeVerification } : {}),
-            ...(finalMediaProbe ? { finalMediaProbe } : {}),
-          },
-        }
-      : {}),
+    ...(narrativeVerification ? { deliveryEvidence: { narrativeVerification } } : {}),
     ...(statusProjection ? { statusProjection } : {}),
     ...(projectionDiagnostics.length ? { projectionDiagnostics } : {}),
     nextStep,

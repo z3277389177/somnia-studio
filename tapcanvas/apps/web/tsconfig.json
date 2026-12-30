@@ -17,7 +17,6 @@
       "@tapcanvas/storyboard-selection-protocol": ["../../packages/schemas/storyboard-selection-protocol/index.ts"],
       "@tapcanvas/storyboard-adventure-protocol": ["../../packages/schemas/storyboard-adventure-protocol/index.ts"],
       "@tapcanvas/character-bible-protocol": ["../../packages/schemas/character-bible-protocol/index.ts"],
-      "@tapcanvas/script-structure-protocol": ["../../packages/schemas/script-structure-protocol/index.ts"],
       "@tapcanvas/shot-table-protocol": ["../../packages/schemas/shot-table-protocol/index.ts"],
       "@tapcanvas/video-orchestrator-protocol": ["../../packages/schemas/video-orchestrator-protocol/index.ts"],
       "@tapcanvas/workflow-kernel-protocol": ["../../packages/schemas/workflow-kernel-protocol/index.ts"],
