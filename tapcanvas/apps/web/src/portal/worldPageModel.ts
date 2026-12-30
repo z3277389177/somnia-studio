@@ -9,7 +9,7 @@ export const WORLD_KIND_OPTIONS: readonly { key: WorldInfoEntryKind; label: stri
   { key: 'scene', label: '场景' },
   { key: 'prop', label: '道具' },
   { key: 'style', label: '风格' },
-  { key: 'text', label: '其他' },
+  { key: 'text', label: '文本' },
 ]
 
 export const WORLD_KIND_FILTERS: readonly { key: WorldInfoKindFilter; label: string }[] = [
