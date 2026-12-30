@@ -2,7 +2,7 @@
 import { onMounted, reactive, ref } from 'vue'
 import { Refresh } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { listAuditLogs, listModerationCases, type AuditLogItem } from '@/api/commercial'
+import { listAuditLogs, listContentModerationCases, type AuditLogItem } from '@/api/commercial'
 import { listAdminSessions, revokeAdminSession, type AdminSessionItem } from '@/api/system'
 import { formatDateTime, formatJson } from '@/utils/format'
 
@@ -33,7 +33,7 @@ async function loadSessions() {
 async function loadModeration() {
   loading.value = true
   try {
-    const res = await listModerationCases()
+    const res = await listContentModerationCases()
     moderation.value = res.items || []
   } catch (err) { ElMessage.error(err instanceof Error ? err.message : '加载下架记录失败') } finally { loading.value = false }
 }

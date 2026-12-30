@@ -243,6 +243,6 @@ export interface AuditLogItem {
 export function listAuditLogs(query: Record<string, string | number | undefined>) {
   return apiRequest<{ items: AuditLogItem[]; nextCursor: string | null }>('/admin/audit-logs', { query })
 }
-export function listModerationCases() {
+export function listContentModerationCases() {
   return apiRequest<{ items: Array<Record<string, unknown>> }>('/admin/content/moderation-cases')
 }

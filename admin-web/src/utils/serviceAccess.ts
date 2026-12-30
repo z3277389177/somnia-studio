@@ -1,4 +1,5 @@
 import { ApiError } from '@/api/http'
+import type { MuseApiKeyRotateResult } from '@/api/musePool'
 
 /**
  * EXP-67 Key 管理面（api-contract.md v2）前端视图模型与纯函数。
@@ -10,13 +11,6 @@ import { ApiError } from '@/api/http'
  * - 错误处置：401 unauthorized 跳登录、403 forbidden 非 admin、
  *   401 muse_pool_upstream_auth 提示「管理凭证失效」。
  */
-
-export interface MuseApiKeyRotateResult {
-  ok: boolean
-  api_key_masked: string
-  previous_masked: string
-  notice: string
-}
 
 /** 契约 §四.C 前端处置分类。 */
 export type KeyAccessErrorKind = 'auth' | 'forbidden' | 'upstream_auth' | 'generic'
