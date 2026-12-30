@@ -2176,7 +2176,11 @@
   }
 }
 
-@media (max-width: 680px) {
+@media (max-width: 640px) {
+  .neo-home.is-workbench .somnia-entry-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .somnia-status {
     padding: 10px 16px 0;
     gap: 8px;
@@ -2208,5 +2212,32 @@
   .somnia-status__pulse {
     animation: none;
     transition: none;
+  }
+}
+
+/* 640px 移动端：输入框与入口卡单列、触控区与安全区 */
+@media (max-width: 640px) {
+  .somnia-dock {
+    padding-bottom: calc(12px + var(--tc-safe-bottom));
+  }
+
+  .somnia-composer__submit,
+  .somnia-mode-tabs button,
+  .somnia-quick-chip,
+  .somnia-select-pill,
+  .somnia-topbar__button {
+    min-height: 40px;
+  }
+
+  .somnia-entry-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .somnia-entry-card {
+    min-height: 64px;
+  }
+
+  .somnia-composer__toolbar {
+    flex-wrap: wrap;
   }
 }

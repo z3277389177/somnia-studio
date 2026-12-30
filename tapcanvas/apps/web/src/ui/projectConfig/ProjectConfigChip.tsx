@@ -3,6 +3,7 @@ import { ActionIcon, Box, Group, Popover, Stack, Text, Tooltip, UnstyledButton }
 import {
   IconChevronLeft,
   IconChevronRight,
+  IconCoins,
   IconFileText,
   IconMovie,
   IconPalette,
@@ -11,6 +12,7 @@ import {
   type TablerIcon,
 } from '@tabler/icons-react'
 import { useUIStore } from '../uiStore'
+import { openProjectCreditsModal } from '../../portal/account/ProjectCreditsDetailModal'
 import { DirectorPersonaChip } from '../DirectorPersonaChip'
 import { RoleSkillConfigModal } from '../chat/RoleSkillConfigModal'
 import { ProjectLookBibleChip } from '../projectLookBible/ProjectLookBibleChip'
@@ -64,6 +66,7 @@ export function ProjectConfigChip({
   showRoleSkillConfig = true,
 }: ProjectConfigChipProps = {}): JSX.Element | null {
   const projectId = useUIStore((state) => String(state.currentProject?.id || '').trim())
+  const projectName = useUIStore((state) => state.currentProject?.name || '')
   const [opened, setOpened] = React.useState(false)
   const [section, setSection] = React.useState<ProjectConfigSection>('overview')
   const [roleSkillOpened, setRoleSkillOpened] = React.useState(false)
@@ -151,6 +154,22 @@ export function ProjectConfigChip({
                   </UnstyledButton>
                 )
               })}
+              <UnstyledButton
+                className="project-config-section-row"
+                onClick={() => {
+                  handleOpenChange(false)
+                  openProjectCreditsModal({ projectId, projectName })
+                }}
+              >
+                <Box className="project-config-section-row__icon-shell">
+                  <IconCoins className="project-config-section-row__icon" size={17} />
+                </Box>
+                <div className="project-config-section-row__copy">
+                  <Text className="project-config-section-row__title" size="sm" fw={600}>积分明细</Text>
+                  <Text className="project-config-section-row__description" size="xs" c="dimmed">冻结、实扣、解冻与失败重试</Text>
+                </div>
+                <IconChevronRight className="project-config-section-row__chevron" size={15} />
+              </UnstyledButton>
             </div>
           </Stack>
         ) : (

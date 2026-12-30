@@ -172,6 +172,7 @@ export type ActivePanel =
   | 'template'
   | 'style-library'
   | 'character-library'
+  | 'visual-direction-studio'
   | 'assets'
   | 'project'
   | 'models'
