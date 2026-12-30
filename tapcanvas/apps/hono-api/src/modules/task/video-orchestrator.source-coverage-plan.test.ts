@@ -9,7 +9,7 @@ import {
 	beatSheetDraftBeatSchema,
 	sourceCoveragePlanSchema,
 } from "./video-orchestrator.tool-schema";
-import { buildSourceUnits, compileSourceCoverageSelection } from "./video-orchestrator.source-units";
+import { buildSourceUnits, compileSourceCoverageSelection } from "./test-fixtures/source-coverage-selection";
 
 const source = "第一段任意内容甲乙丙丁。第二段任意内容戊己庚辛。第三段任意内容壬癸子丑。";
 

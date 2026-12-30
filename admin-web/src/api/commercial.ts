@@ -51,11 +51,6 @@ export function previewAction(action: string, objectId: string, revision: number
   return adminWrite<PreviewResult>('/admin/action-previews', { action, objectId, revision, input })
 }
 
-export function formatYuan(fen: number | string | null | undefined): string {
-  const value = Number(fen ?? 0)
-  return `¥${(value / 100).toFixed(2)}`
-}
-
 // ---- Settings ----
 export interface SettingSecretState { configured: boolean; mask?: string; updatedAt?: string }
 export interface SettingState {
@@ -247,9 +242,6 @@ export interface AuditLogItem {
 }
 export function listAuditLogs(query: Record<string, string | number | undefined>) {
   return apiRequest<{ items: AuditLogItem[]; nextCursor: string | null }>('/admin/audit-logs', { query })
-}
-export function emergencyTakedown(body: { objectType: string; objectId: string } & ConfirmationInput) {
-  return adminWrite<{ caseId: string; state: string; notified: boolean }>('/admin/content/emergency-takedown', body)
 }
 export function listModerationCases() {
   return apiRequest<{ items: Array<Record<string, unknown>> }>('/admin/content/moderation-cases')
