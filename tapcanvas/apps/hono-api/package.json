@@ -13,6 +13,7 @@
 		"db:pg:migrate": "node scripts/migrate-deploy.mjs",
 		"db:pg:seed-patches": "node scripts/seed-postgres-patches.mjs",
 		"sync:system-skills": "node scripts/sync-system-skills.mjs",
+		"seed:prompt-library": "node -r ts-node/register/transpile-only -r tsconfig-paths/register scripts/seed-prompt-library.ts",
 		"sync:system-knowledge": "node scripts/sync-system-knowledge.mjs",
 		"sync:skill-marketplace": "node scripts/sync-skill-marketplace.mjs",
 		"sync:skill-marketplace:apply": "node scripts/sync-skill-marketplace.mjs --apply",

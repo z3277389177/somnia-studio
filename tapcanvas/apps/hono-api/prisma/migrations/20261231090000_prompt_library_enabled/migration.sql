@@ -1,0 +1,1 @@
+ALTER TABLE "prompt_library_entries" ADD COLUMN IF NOT EXISTS "enabled" INTEGER NOT NULL DEFAULT 1;

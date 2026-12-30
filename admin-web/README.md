@@ -19,6 +19,7 @@ pnpm dev
 
 - `VITE_API_BASE`：接口前缀，默认 `/api`（同源反代部署推荐）
 - `VITE_API_PROXY_TARGET`：开发期 Vite 反向代理目标，默认 `http://127.0.0.1:8788`；仅 `vite.config.ts` 读取，也可用同名进程环境变量覆盖（`.multica/environments.toml` 的 `admin` 环境即由此注入动态端口）
+- `VITE_PORTAL_BASE_URL`：用户端门户地址，供「首页装修」实时预览 iframe 使用，默认 `http://localhost:5175`
 
 ## 常用脚本
 
@@ -31,13 +32,13 @@ pnpm preview    # 预览构建产物（127.0.0.1:4176）
 
 ## 导航结构
 
-单管理员后台，左侧导航固定 5 组 18 个入口，均挂在 `AdminLayout` 下（`src/router/index.ts`）：
+单管理员后台，左侧导航固定 5 组 20 个入口，均挂在 `AdminLayout` 下（`src/router/index.ts`）：
 
 | 分组 | 入口 |
 | --- | --- |
 | 经营与交易 | 经营总览 `/overview` · 商品与权益 `/products` · 订单与退款 `/billing` · 对账与差异 `/reconciliation` · 积分总账 `/ledger` |
 | 用户与增长 | 用户与团队 `/users` · 会员与奖励 `/growth` |
-| 内容与运营 | 门面与模板 `/showcase` · 作品审核 `/moderation` · 公告与站内通知 `/announcements` |
+| 内容与运营 | 门面与模板 `/showcase` · 技能管理 `/skills` · 提示词库 `/prompts` · 作品审核 `/moderation` · 公告与站内通知 `/announcements` |
 | 算力与模型 | 模型与定价 `/models` · 号池与告警 `/pool-health` · 号池账号维护 `/muse-pool` · 服务接入 / Key 管理 `/service-access` · 任务排查 `/queue` |
 | 系统 | 系统设置与渠道配置 `/settings` · 会话与操作日志 `/audit` · 请求追踪 `/request-logs` |
 
@@ -67,7 +68,7 @@ admin-web/
 │   ├── stores/       # Pinia：auth 会话态
 │   ├── styles/       # theme.css：Element Plus 主题与公共样式变量
 │   ├── utils/        # format.ts 格式化；serviceAccess.ts Key 管理视图模型
-│   ├── views/        # 18 个页面视图 + LoginView
+│   ├── views/        # 20 个页面视图 + LoginView
 │   ├── App.vue
 │   ├── env.d.ts
 │   └── main.ts

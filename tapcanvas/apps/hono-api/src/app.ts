@@ -61,6 +61,7 @@ import { getRuntimeLifecycleStatus } from "./platform/node/runtime-lifecycle";
 import {
 	promptLibraryRouter,
 } from "./modules/prompt-library/prompt-library.routes";
+import { promptLibraryAdminRouter } from "./modules/prompt-library/prompt-library.admin.routes";
 
 const API_BOOT_TIME_ISO = new Date().toISOString();
 
@@ -398,6 +399,7 @@ export async function createTapCanvasApp(): Promise<OpenAPIHono<AppEnv>> {
 	// Agents: skills & presets
 	app.route("/agents", agentsRouter);
 	app.route("/admin/agents", adminAgentsRouter);
+	app.route("/admin/prompt-library", promptLibraryAdminRouter);
 
 	// Draft suggestion routes
 	app.route("/drafts", draftRouter);
