@@ -3,12 +3,13 @@ import type { LoginView } from '../auth/LoginOverlay'
 import { useAuth } from '../auth/store'
 import { CanvasLoadingScreen } from '../ui/CanvasLoadingScreen'
 import { ToastHost } from '../ui/toast'
-import { clearPricingLoginIntent, consumePricingLoginIntent, openPricing, spaReplace } from '../utils/spaNavigate'
+import { clearPricingLoginIntent, consumePricingLoginIntent, openPricing, spaNavigate, spaReplace } from '../utils/spaNavigate'
 import { PortalAtmosphere } from './PortalAtmosphere'
 import AnnouncementHost from './AnnouncementHost'
 import type { PortalRoute } from './PortalHeader'
 import { PortalShellContext } from './PortalShellContext'
 import { PortalSidebar } from './PortalSidebar'
+import { SomniaBrandMark } from '../ui/brand/SomniaBrandMark'
 import { loadAssetLibraryPage, loadCanvasHubPage, loadNeoHomePage, loadNeoTvPage, loadPromptDetailPage, loadPromptLibraryPage, loadSkillPortalPage } from './portalRouteModules'
 import './portal.css'
 
@@ -62,6 +63,76 @@ function toSidebarRoute(route: PortalPageRoute): PortalRoute {
   if (route === 'asset-library') return 'assets'
   if (route === 'prompt-detail') return 'prompts'
   return route
+}
+
+export function PortalNotFoundPage(): JSX.Element {
+  React.useEffect(() => {
+    document.title = '页面不存在 · Somnia Studio'
+    return () => { document.title = PORTAL_DOCUMENT_TITLE }
+  }, [])
+  return (
+    <div
+      className="portal-not-found"
+      role="main"
+      aria-label="页面不存在"
+      style={{
+        minHeight: '100vh',
+        display: 'grid',
+        placeItems: 'center',
+        padding: '32px 20px',
+        background: '#0a0a0b',
+        color: '#f4f5f7',
+      }}
+    >
+      <div style={{ width: '100%', maxWidth: 420, textAlign: 'center' }}>
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10, marginBottom: 28 }}>
+          <SomniaBrandMark size={26} />
+          <span style={{ fontSize: 14, fontWeight: 600, color: 'rgba(244, 245, 247, 0.72)' }}>Somnia Studio</span>
+        </div>
+        <p style={{ margin: 0, fontSize: 64, fontWeight: 700, lineHeight: 1, letterSpacing: '-0.04em', color: '#f4f5f7' }}>404</p>
+        <h1 style={{ margin: '14px 0 0', fontSize: 20, fontWeight: 600, color: '#f4f5f7' }}>页面不存在</h1>
+        <p style={{ margin: '8px 0 26px', fontSize: 13, lineHeight: 1.6, color: 'rgba(244, 245, 247, 0.56)' }}>
+          这个地址可能已失效或被移动。
+        </p>
+        <div style={{ display: 'flex', justifyContent: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            onClick={() => spaNavigate('/home')}
+            style={{
+              height: 38,
+              padding: '0 22px',
+              border: 0,
+              borderRadius: 10,
+              background: '#f4f5f7',
+              color: '#0a0a0b',
+              fontSize: 13,
+              fontWeight: 600,
+              cursor: 'pointer',
+            }}
+          >
+            返回首页
+          </button>
+          <button
+            type="button"
+            onClick={() => spaNavigate('/canvas')}
+            style={{
+              height: 38,
+              padding: '0 22px',
+              border: '1px solid rgba(212, 215, 220, 0.16)',
+              borderRadius: 10,
+              background: '#151517',
+              color: '#f4f5f7',
+              fontSize: 13,
+              fontWeight: 600,
+              cursor: 'pointer',
+            }}
+          >
+            我的画布
+          </button>
+        </div>
+      </div>
+    </div>
+  )
 }
 
 export function PortalRouter({ route, authEntry = null }: { route: PortalPageRoute; authEntry?: LoginView | null }): JSX.Element {

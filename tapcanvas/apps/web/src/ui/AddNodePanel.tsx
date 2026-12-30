@@ -404,13 +404,15 @@ export default function AddNodePanel({ className }: { className?: string }): JSX
                                 <span className="add-node-panel-option-label">{$(option.label)}</span>
                                 {normalizedQuery ? <span className="add-node-panel-option-category">{category.label}{option.group ? ' · ' + option.group : ''}</span> : null}
                               </span>
-                              <span className="add-node-panel-option-side add-node-panel-option-side--badge">
+                              <span className="add-node-panel-option-side add-node-panel-option-side--badge" style={{ overflow: 'visible' }}>
                                 {option.badge ? (
                                   <Badge
                                     className="add-node-panel-option-badge"
                                     size="xs"
                                     variant="light"
                                     color={option.badge === 'Admin' ? 'gray' : 'orange'}
+                                    style={{ overflow: 'visible', flexShrink: 0, whiteSpace: 'nowrap', paddingLeft: 5, paddingRight: 5 }}
+                                    styles={{ label: { overflow: 'visible', textOverflow: 'unset' } }}
                                   >
                                     {option.badge}
                                   </Badge>

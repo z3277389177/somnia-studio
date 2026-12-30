@@ -161,6 +161,25 @@ export default function NeoTvPage(): JSX.Element {
       .filter((skill): skill is AgentSkillDto => Boolean(skill)))
   }, [skillLibrary.officialSkills])
 
+  const officialFeaturedItems = React.useMemo<Array<{ key: string; title: string; imageUrl: string; linkUrl: string | null }>>(() => {
+    const slideItems = effectiveSlides
+      .filter((slide) => Boolean(slide.imageUrl?.trim()))
+      .map((slide, index) => ({
+        key: `slide-${index}`,
+        title: slide.title || '官方精选',
+        imageUrl: slide.imageUrl,
+        linkUrl: slide.linkUrl,
+      }))
+    if (slideItems.length > 0) return slideItems
+    return configuredSkillCards.map((card, index) => ({
+      key: `card-${index}`,
+      title: card.title,
+      imageUrl: card.imageUrl,
+      linkUrl: card.link,
+    }))
+  }, [configuredSkillCards, effectiveSlides])
+  const showOfficialFeatured = !videosLoading && !videosError && videos.length === 0 && officialFeaturedItems.length > 0
+
   const visibleVideos = React.useMemo(() => {
     const query = videoQuery.trim().toLocaleLowerCase('zh-CN')
     return videos.filter((asset) => {
@@ -338,7 +357,7 @@ export default function NeoTvPage(): JSX.Element {
         <main className="neo-tv-main">
         <section className="neo-tv-launcher" aria-labelledby="neo-tv-greeting">
           <div className="neo-tv-launcher__heading">
-            <h1 className="neo-tv-launcher__title" id="neo-tv-greeting">{greeting}，{userName}~</h1>
+            <h1 className="neo-tv-launcher__title" id="neo-tv-greeting">{greeting}，{userName}</h1>
             {!effectiveDecorationLoading && effectiveDecoration.greetingSubtitle ? (
               <p className="neo-tv-launcher__subtitle">{effectiveDecoration.greetingSubtitle}</p>
             ) : null}
@@ -544,24 +563,58 @@ export default function NeoTvPage(): JSX.Element {
           </div>
 
           {videosError ? <div className="neo-tv-inline-state neo-tv-inline-state--error" role="alert">{videosError}</div> : null}
-          {!videosLoading && visibleVideos.length === 0 && !videosError ? (
+          {!videosLoading && visibleVideos.length === 0 && !videosError && !showOfficialFeatured ? (
             <div className="neo-tv-inline-state">当前筛选下没有作品</div>
           ) : null}
-          <div className="neo-tv-feed__grid" aria-busy={videosLoading}>
-            {videosLoading ? WORK_SKELETON_KEYS.map((key) => (
-              <div className="neo-tv-work-card neo-tv-work-card--skeleton tc-portal-skeleton" aria-hidden="true" key={key} />
-            )) : null}
-            {visibleVideos.slice(0, visibleVideoCount).map((asset) => (
-              <NeoTvWorkCard
-                asset={asset}
-                onPreview={openViewer}
-                favoriteBusy={favoriteBusyIds.has(asset.id)}
-                onToggleFavorite={toggleFavorite}
-                key={asset.id}
-              />
-            ))}
-          </div>
-          {visibleVideoCount < visibleVideos.length ? (
+          {showOfficialFeatured ? (
+            <section className="neo-tv-official" aria-label="官方精选" style={{ marginBottom: 24 }}>
+              <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, margin: '4px 0 10px' }}>
+                <h2 style={{ margin: 0, color: '#f4f5f7', fontSize: 18, fontWeight: 650 }}>官方精选</h2>
+              </div>
+              <div className="neo-tv-feed__grid">
+                {officialFeaturedItems.map((item) => {
+                  const content = (
+                    <>
+                      <div className="neo-tv-work-card__media">
+                        <ManagedImage
+                          className="neo-tv-work-card__thumbnail"
+                          src={item.imageUrl}
+                          alt={item.title}
+                          priority="visible"
+                        />
+                      </div>
+                      <div className="neo-tv-work-card__info">
+                        <div className="neo-tv-work-card__title-row">
+                          <h3 className="neo-tv-work-card__title">{item.title}</h3>
+                        </div>
+                      </div>
+                    </>
+                  )
+                  return item.linkUrl ? (
+                    <a className="neo-tv-work-card" href={item.linkUrl} key={item.key} style={{ textDecoration: 'none' }}>{content}</a>
+                  ) : (
+                    <article className="neo-tv-work-card" key={item.key}>{content}</article>
+                  )
+                })}
+              </div>
+            </section>
+          ) : (
+            <div className="neo-tv-feed__grid" aria-busy={videosLoading}>
+              {videosLoading ? WORK_SKELETON_KEYS.map((key) => (
+                <div className="neo-tv-work-card neo-tv-work-card--skeleton tc-portal-skeleton" aria-hidden="true" key={key} />
+              )) : null}
+              {visibleVideos.slice(0, visibleVideoCount).map((asset) => (
+                <NeoTvWorkCard
+                  asset={asset}
+                  onPreview={openViewer}
+                  favoriteBusy={favoriteBusyIds.has(asset.id)}
+                  onToggleFavorite={toggleFavorite}
+                  key={asset.id}
+                />
+              ))}
+            </div>
+          )}
+          {!showOfficialFeatured && visibleVideoCount < visibleVideos.length ? (
             <div className="neo-tv-feed__load-more-wrap">
               <button
                 className="neo-tv-feed__load-more"

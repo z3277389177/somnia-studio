@@ -22,7 +22,7 @@ vi.mock('./PortalAccountRuntime', () => ({
 }))
 
 import PortalAuthSlot from './PortalAuthSlot'
-import { clearPricingLoginIntent, hasPricingLoginIntent } from '../utils/spaNavigate'
+import { clearPricingLoginIntent, clearPricingOrigin, hasPricingLoginIntent } from '../utils/spaNavigate'
 
 const OPEN = {
   passwordLogin: true,
@@ -45,12 +45,15 @@ describe('PortalAuthSlot', () => {
   beforeEach(() => {
     mocks.token = null
     mocks.getAuthProviders.mockResolvedValue(OPEN)
+    window.history.replaceState({}, '', '/home')
     clearPricingLoginIntent()
+    clearPricingOrigin()
   })
 
   afterEach(() => {
     cleanup()
     clearPricingLoginIntent()
+    clearPricingOrigin()
     vi.clearAllMocks()
   })
 
@@ -69,13 +72,14 @@ describe('PortalAuthSlot', () => {
     expect(screen.queryByTestId('account-menu')).toBeNull()
   })
 
-  it('remembers the pricing intent before asking a guest to sign in', async () => {
+  it('navigates guests straight to /pricing without asking them to sign in', async () => {
     const { onRequestLogin } = renderSlot()
 
     fireEvent.click(await screen.findByRole('button', { name: '会员定价' }))
 
-    expect(onRequestLogin).toHaveBeenCalledTimes(1)
-    expect(hasPricingLoginIntent()).toBe(true)
+    expect(window.location.pathname).toBe('/pricing')
+    expect(onRequestLogin).not.toHaveBeenCalled()
+    expect(hasPricingLoginIntent()).toBe(false)
   })
 
   it('only offers login when registration is closed', async () => {

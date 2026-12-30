@@ -24,13 +24,16 @@ import {
 } from '../utils/spaNavigate'
 import {
   billingRequest,
+  fetchSitePlans,
   orderPayable,
   type BillingOrder,
   type BillingProducts,
+  type CreditExample,
   type Product,
 } from './billingApi'
 import { CheckoutDialog } from './CheckoutDialog'
 import {
+  creditExampleText,
   formatCredits,
   formatMemberEndDate,
   formatMemberShortDate,
@@ -142,7 +145,7 @@ function PricingSkeleton(): JSX.Element {
   )
 }
 
-const FAQ_ITEMS: ReadonlyArray<{ question: string; answer: string }> = [
+const BASE_FAQ_ITEMS: ReadonlyArray<{ question: string; answer: string }> = [
   {
     question: '积分包的有效期是多久？',
     answer: '基础包和进阶包的积分均有效 365 天，赠送积分与基础积分同时到期。',
@@ -157,6 +160,25 @@ const FAQ_ITEMS: ReadonlyArray<{ question: string; answer: string }> = [
   },
 ]
 
+function buildFaqItems(examples: readonly CreditExample[]): Array<{ question: string; answer: string }> {
+  const summary = examples.map(creditExampleText).join('，')
+  return [
+    ...BASE_FAQ_ITEMS,
+    {
+      question: '积分是先冻结还是直接扣除？',
+      answer: '发起对话、生图或视频任务时会先按上限预扣冻结积分，任务完成后按实际模型单价结算，多冻结部分自动退回；上游失败、超时或异常时全额解冻。',
+    },
+    {
+      question: '什么情况下可以退款？',
+      answer: '已支付订单在积分尚未消耗且没有在途任务时，可在「我的订单」申请整单原路退款；已消耗积分不支持退款。',
+    },
+    {
+      question: '一次创作大约消耗多少积分？',
+      answer: summary ? `按当前定价示例：${summary}；实际以任务完成后的账单结算为准。` : '积分按所选模型与规格实时结算，可在「积分账单」查看每笔消耗明细。',
+    },
+  ]
+}
+
 export default function PricingPage(): JSX.Element {
   const auth = useAuth()
   const token = auth.token
@@ -168,6 +190,7 @@ export default function PricingPage(): JSX.Element {
   const [products, setProducts] = React.useState<Product[]>([])
   const [methods, setMethods] = React.useState<string[]>([])
   const [enabled, setEnabled] = React.useState(false)
+  const [examples, setExamples] = React.useState<CreditExample[]>([])
   const [productsLoading, setProductsLoading] = React.useState(false)
   const [productsError, setProductsError] = React.useState<string | null>(null)
 
@@ -192,19 +215,28 @@ export default function PricingPage(): JSX.Element {
 
   const membership = overview?.membership.current ?? null
   const guestRestricted = overview?.guestRestricted === true
-  const needsLogin = !token || guestRestricted
+  const restrictedGuest = Boolean(token && guestRestricted)
 
   const loadProducts = React.useCallback(async () => {
-    if (!token) return
     const sessionAtStart = sessionKey
     setProductsLoading(true)
     setProductsError(null)
     try {
+      if (!token) {
+        const data = await fetchSitePlans()
+        if (sessionRef.current !== sessionAtStart) return
+        setProducts(Array.isArray(data.products) ? data.products : [])
+        setMethods(Array.isArray(data.methods) ? data.methods : [])
+        setEnabled(Boolean(data.enabled))
+        setExamples(Array.isArray(data.examples) ? data.examples : [])
+        return
+      }
       const data = await billingRequest<BillingProducts>('/products')
       if (sessionRef.current !== sessionAtStart) return
       setProducts(Array.isArray(data.items) ? data.items : [])
       setMethods(Array.isArray(data.methods) ? data.methods : [])
       setEnabled(Boolean(data.enabled))
+      setExamples([])
     } catch (reason: unknown) {
       if (sessionRef.current !== sessionAtStart) return
       setProductsError(reason instanceof Error ? reason.message : '加载在售方案失败')
@@ -265,6 +297,13 @@ export default function PricingPage(): JSX.Element {
     snapshotRef.current = `${product.id}:${product.version}:${product.priceFen}`
     checkout.openProduct(product)
   }, [checkout])
+  const handleSelectProduct = React.useCallback((product: Product) => {
+    if (!token) {
+      setLoginOpen(true)
+      return
+    }
+    openCheckout(product)
+  }, [openCheckout, token])
 
   React.useEffect(() => {
     document.title = PRICING_TITLE
@@ -277,6 +316,7 @@ export default function PricingPage(): JSX.Element {
     setOverview(null)
     setOrders([])
     setProducts([])
+    setExamples([])
     setProductsError(null)
     setOrdersError(null)
     setOverviewError(null)
@@ -288,12 +328,11 @@ export default function PricingPage(): JSX.Element {
   React.useEffect(() => {
     if (!token) {
       setOverviewLoading(false)
-      setProductsLoading(false)
       setOrdersLoading(false)
-      return
     }
-    void loadOverview()
     void loadProducts()
+    if (!token) return
+    void loadOverview()
     void loadOrders()
   }, [token, sessionKey, loadOverview, loadProducts, loadOrders])
 
@@ -367,6 +406,8 @@ export default function PricingPage(): JSX.Element {
       ? `pricing-deck ${members.length === 1 ? 'pricing-deck--single' : 'pricing-deck--two'}`
       : 'pricing-deck'
   const pendingOrders = orders.filter((item) => orderPayable(item) && !['FULFILLED', 'REVERSED'].includes(item.fulfillmentState))
+  const imageExample = examples.find((item) => item.key === 'image')
+  const faqItems = React.useMemo(() => buildFaqItems(examples), [examples])
 
   return (
     <div className="pricing-page">
@@ -446,9 +487,19 @@ export default function PricingPage(): JSX.Element {
                 <span>账户概览加载失败 · 重试</span>
               </button>
             ) : (
-              <span className="pricing-wallet__plain">登录后查看积分余额与会员状态</span>
+              <span className="pricing-wallet__plain">登录后查看余额</span>
             )}
           </div>
+          {!token && examples.length > 0 ? (
+            <div className="pricing-wallet" aria-label="积分消耗示例">
+              {examples.map((example, index) => (
+                <React.Fragment key={example.key}>
+                  {index > 0 ? <span className="pricing-wallet__divider" aria-hidden="true" /> : null}
+                  <span className="pricing-wallet__item">{creditExampleText(example)}</span>
+                </React.Fragment>
+              ))}
+            </div>
+          ) : null}
           {showSwitch ? (
             <nav className="pricing-switch" aria-label="套餐分类">
               {([
@@ -476,15 +527,7 @@ export default function PricingPage(): JSX.Element {
           </div>
         ) : null}
 
-        {needsLogin && !token ? (
-          <div className="pricing-gate">
-            <div className="pricing-gate__icon"><IconCrown size={28} stroke={1.6} aria-hidden="true" /></div>
-            <p>登录个人账户后查看会员与积分方案</p>
-            <button type="button" className="pricing-btn pricing-btn--solid" onClick={() => setLoginOpen(true)}>
-              登录
-            </button>
-          </div>
-        ) : needsLogin ? (
+        {restrictedGuest ? (
           <div className="pricing-gate">
             <div className="pricing-gate__icon"><IconCrown size={28} stroke={1.6} aria-hidden="true" /></div>
             <p>受限游客账号无法购买，请登录个人账户</p>
@@ -527,7 +570,9 @@ export default function PricingPage(): JSX.Element {
                       product={product}
                       recommended={recommended}
                       current={current}
-                      onSelect={openCheckout}
+                      guest={!token}
+                      imageCredits={!token ? imageExample?.credits : null}
+                      onSelect={handleSelectProduct}
                       onViewRights={() => setRightsOpen(true)}
                     />
                   )
@@ -538,7 +583,7 @@ export default function PricingPage(): JSX.Element {
         )}
 
         <section className="pricing-faq" aria-label="常见问题">
-          {FAQ_ITEMS.map((item) => (
+          {faqItems.map((item) => (
             <details key={item.question}>
               <summary>
                 <span>{item.question}</span>
