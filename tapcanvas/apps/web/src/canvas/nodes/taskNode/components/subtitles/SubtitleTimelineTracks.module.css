@@ -36,6 +36,24 @@
 .segment:hover { background: var(--tc-color-surface-raised); }
 .segment[data-selected='true'] { z-index: 2; box-shadow: inset 2px 0 0 var(--mantine-color-blue-5); }
 .segment[data-dragging='true'] { z-index: 3; }
+.segment[data-dragging='true'] .action { cursor: grabbing; }
+
+/* 拖拽时悬浮在字幕块中央的时间气泡，窄块也可完整显示 */
+.dragPill {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 5;
+  padding: 1px 8px;
+  transform: translate(-50%, -50%);
+  color: #0a0b0c;
+  background: #f4f5f7;
+  border: 1px solid rgba(10, 11, 12, 0.6);
+  border-radius: 999px;
+  font: 11px/16px ui-monospace, SFMono-Regular, Menlo, monospace;
+  white-space: nowrap;
+  pointer-events: none;
+}
 
 .action {
   position: absolute;

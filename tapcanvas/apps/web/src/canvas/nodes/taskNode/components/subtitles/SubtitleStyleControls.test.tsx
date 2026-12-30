@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SubtitleStyleControls } from './SubtitleStyleControls'
 import type { SubtitleStyle } from './types'
+import { SUBTITLE_STYLE_PRESETS } from './subtitleStyle'
 afterEach(cleanup)
 
 function ControlledStyleEditor({ onChange }: { onChange: (style: SubtitleStyle) => void }) {
@@ -75,5 +76,69 @@ describe('subtitle style editor', () => {
     expect((option.closest('.mantine-Select-dropdown') as HTMLElement).style.zIndex).toBe('8400')
     fireEvent.click(option)
     expect(change.mock.lastCall?.[0].fontFamily).toBe('serif')
+  })
+})
+
+describe('extended subtitle style editor', () => {
+  it('applies a style preset in one click and marks it active', () => {
+    const change = vi.fn()
+    render(<ControlledStyleEditor onChange={change} />)
+    fireEvent.click(screen.getByRole('button', { name: '双语剧场' }))
+    expect(change).toHaveBeenLastCalledWith(SUBTITLE_STYLE_PRESETS.find((item) => item.id === 'cinema-bilingual')!.style)
+    expect(screen.getByRole('button', { name: '双语剧场' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: '清晰描边' })).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByLabelText('双语字幕')).toBeChecked()
+    expect(screen.getByLabelText('第二轨字号')).toHaveValue('78%')
+    expect(screen.getByLabelText('第二轨')).toBeTruthy()
+  })
+
+  it('hides the stroke colour while auto stroke is on and restores it when off', () => {
+    const change = vi.fn()
+    render(<ControlledStyleEditor onChange={change} />)
+    fireEvent.click(screen.getByLabelText('自动描边'))
+    expect(change.mock.lastCall?.[0]).toEqual({ color: '#FFFFFF', strokeColor: '#000000', backgroundColor: '#112233', backgroundOpacity: 0.4, autoStroke: true })
+    expect(screen.queryByLabelText('描边')).toBeNull()
+    expect(screen.getByLabelText('阴影')).toBeTruthy()
+    fireEvent.click(screen.getByLabelText('自动描边'))
+    expect(screen.getByLabelText('描边')).toBeTruthy()
+    expect(change.mock.lastCall?.[0].autoStroke).toBe(false)
+  })
+
+  it('writes shadow numbers within their ranges only', () => {
+    const change = vi.fn()
+    render(<ControlledStyleEditor onChange={change} />)
+    fireEvent.change(screen.getByLabelText('阴影模糊'), { target: { value: '9' } })
+    expect(change.mock.lastCall?.[0]).toMatchObject({ shadowBlur: 9 })
+    fireEvent.change(screen.getByLabelText('阴影偏移'), { target: { value: '3' } })
+    expect(change.mock.lastCall?.[0]).toMatchObject({ shadowBlur: 9, shadowOffset: 3 })
+    fireEvent.change(screen.getByLabelText('阴影模糊'), { target: { value: '99' } })
+    expect(change.mock.lastCall?.[0].shadowBlur).toBe(9)
+  })
+
+  it('toggles the second track, picks a platform safe zone and switches its guides', () => {
+    const change = vi.fn()
+    const guides = vi.fn()
+    function SafeZoneHarness() {
+      const [style, setStyle] = useState<SubtitleStyle>({})
+      return <MantineProvider><SubtitleStyleControls fontTier="md" style={style} safeAreaGuides
+        onChange={(next) => { setStyle(next); change(next) }} onChangeSafeAreaGuides={guides} /></MantineProvider>
+    }
+    render(<SafeZoneHarness />)
+    expect(screen.queryByLabelText('安全区参考线')).toBeNull()
+    fireEvent.click(screen.getByLabelText('双语字幕'))
+    expect(change.mock.lastCall?.[0]).toEqual({ secondary: { color: '#7FE3C6', fontScale: 0.8 } })
+    fireEvent.click(screen.getByLabelText('第二轨'))
+    expect(screen.getByLabelText('第二轨颜色')).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('第二轨字号'), { target: { value: '60' } })
+    expect(change.mock.lastCall?.[0]).toEqual({ secondary: { color: '#7FE3C6', fontScale: 0.6 } })
+    fireEvent.click(screen.getByLabelText('双语字幕'))
+    expect(change.mock.lastCall?.[0]).toEqual({})
+    expect(screen.queryByLabelText('第二轨')).toBeNull()
+    fireEvent.click(screen.getByLabelText('平台安全区', { selector: 'input' }))
+    fireEvent.click(screen.getByRole('option', { name: '抖音/小红书 · 9:16' }))
+    expect(change.mock.lastCall?.[0]).toEqual({ platformSafeZone: 'douyin' })
+    expect(screen.getByLabelText('安全区参考线')).toBeChecked()
+    fireEvent.click(screen.getByLabelText('安全区参考线'))
+    expect(guides).toHaveBeenLastCalledWith(false)
   })
 })

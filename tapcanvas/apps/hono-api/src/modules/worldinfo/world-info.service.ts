@@ -9,6 +9,7 @@ import {
 	type LabeledImage,
 	type MaterialLike,
 	type StyleBibleLike,
+	type WorldEntryKind,
 } from "./world-info.engine";
 
 export interface WorldInfoLoader {
@@ -17,11 +18,30 @@ export interface WorldInfoLoader {
 	loadStyleBible?: () => Promise<StyleBibleLike | null>;
 }
 
+export interface ResolvedWorldInfoHit {
+	id: string;
+	name?: string;
+	kind: WorldEntryKind;
+	hitKey?: string;
+	constant: boolean;
+}
+
 export interface ResolvedWorldInfo {
 	prompt: string;
 	negativePrompt: string;
 	referenceImages: LabeledImage[];
 	hitCount: number;
+	hits: ResolvedWorldInfoHit[];
+}
+
+/** 与生图/生视频调用点共用同一灰度开关口径。 */
+export function isWorldInfoInjectEnabled(env?: Record<string, unknown> | null): boolean {
+	const flag = String(
+		env?.WORLD_INFO_INJECT ?? globalThis.process?.env?.WORLD_INFO_INJECT ?? "",
+	)
+		.trim()
+		.toLowerCase();
+	return flag === "1" || flag === "true" || flag === "on";
 }
 
 export async function resolveWorldInfo(opts: {
@@ -44,5 +64,12 @@ export async function resolveWorldInfo(opts: {
 		negativePrompt: assembled.negative,
 		referenceImages: assembled.refs,
 		hitCount: out.injectedEntries.length,
+		hits: out.injectedEntries.map(({ entry, hitKey }) => ({
+			id: entry.id,
+			...(entry.name ? { name: entry.name } : {}),
+			kind: entry.kind,
+			...(hitKey ? { hitKey } : {}),
+			constant: Boolean(entry.constant),
+		})),
 	};
 }

@@ -10,25 +10,27 @@ import type { PortalRoute } from './PortalHeader'
 import { PortalShellContext } from './PortalShellContext'
 import { PortalSidebar } from './PortalSidebar'
 import { SomniaBrandMark } from '../ui/brand/SomniaBrandMark'
-import { loadAssetLibraryPage, loadCanvasHubPage, loadNeoHomePage, loadNeoTvPage, loadPromptDetailPage, loadPromptLibraryPage, loadSkillPortalPage } from './portalRouteModules'
+import { loadAssetLibraryPage, loadCanvasHubPage, loadNeoHomePage, loadNeoTvPage, loadPromptDetailPage, loadPromptLibraryPage, loadSkillPortalPage, loadWorldPage } from './portalRouteModules'
 import './portal.css'
 
 const NeoHomePageLazy = React.lazy(loadNeoHomePage)
 const NeoTvPageLazy = React.lazy(loadNeoTvPage)
 const CanvasHubPageLazy = React.lazy(loadCanvasHubPage)
 const AssetLibraryPageLazy = React.lazy(loadAssetLibraryPage)
+const WorldPageLazy = React.lazy(loadWorldPage)
 const SkillPortalPageLazy = React.lazy(loadSkillPortalPage)
 const PromptLibraryPageLazy = React.lazy(loadPromptLibraryPage)
 const PromptDetailPageLazy = React.lazy(loadPromptDetailPage)
 const PortalLoginRuntime = React.lazy(() => import('./PortalLoginRuntime'))
 const PortalAuthSlot = React.lazy(() => import('./PortalAuthSlot'))
 
-export type PortalPageRoute = 'home' | 'neo-tv' | 'prompts' | 'prompt-detail' | 'canvas-hub' | 'skills' | 'asset-library'
+export type PortalPageRoute = 'home' | 'neo-tv' | 'prompts' | 'prompt-detail' | 'canvas-hub' | 'skills' | 'asset-library' | 'world'
 
 const PORTAL_DOCUMENT_TITLE = 'Somnia Studio'
 const DOCUMENT_TITLES: Partial<Record<PortalPageRoute, string>> = {
   'canvas-hub': '我的画布 · Somnia Studio',
   'asset-library': '我的资产库 · Somnia Studio',
+  world: '角色与世界 · Somnia Studio',
 }
 
 /** `/login`、`/register`、`/forgot-password` 直接打开登录层的对应视图。 */
@@ -55,6 +57,7 @@ export function resolvePortalPageRoute(pathname: string): PortalPageRoute | null
     return 'canvas-hub'
   }
   if (pathname === '/assets' || pathname === '/assets/') return 'asset-library'
+  if (pathname === '/world' || pathname === '/world/') return 'world'
   return null
 }
 
@@ -212,6 +215,7 @@ export function PortalRouter({ route, authEntry = null }: { route: PortalPageRou
             {route === 'neo-tv' ? <NeoTvPageLazy /> : null}
             {route === 'canvas-hub' ? <CanvasHubPageLazy /> : null}
             {route === 'asset-library' ? <AssetLibraryPageLazy /> : null}
+            {route === 'world' ? <WorldPageLazy /> : null}
             {route === 'skills' ? <SkillPortalPageLazy /> : null}
             {route === 'prompts' ? <PromptLibraryPageLazy /> : null}
             {route === 'prompt-detail' ? <PromptDetailPageLazy /> : null}

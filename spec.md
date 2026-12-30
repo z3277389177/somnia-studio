@@ -794,6 +794,29 @@
 
 ---
 
+## 角色与世界工作台与 worldinfo 注入预览（CESH-129）
+
+把后端已接入生成链路的 `worldinfo` 引擎产品化为可见、可编辑的「角色与世界」工作台。条目复用 `material_assets` / `material_asset_versions`（`data.imageUrl` 与 `data.wi`），与 `world-info.loader` 的加载口径保持一致；不修改画布默认画风与生成提示词，`WORLD_INFO_INJECT` 仍为灰度开关。
+
+### 改动
+- **后端**（`hono-api/src/modules/worldinfo/`）：新增 `world-info.routes.ts` 并挂载 `/world-info`。
+  - `GET /world-info/workspace?projectId=`：返回项目条目（含最新版本 data）、`injectionEnabled`、项目风格上下文（`styleImages` / `styleLock`）与当前激活 Look Bible 摘要。
+  - `POST /world-info/entries`、`PUT /world-info/entries/:assetId`、`DELETE /world-info/entries/:assetId`：新建 / 保存（保留既有 data 字段，支持清空参考图与 wi）/ 删除条目，沿用 `material.service` 的归属校验；保存时规范化触发词与空白，无实质变化不追加版本。
+  - `POST /world-info/preview`：用 `createProjectWorldInfoLoader` + `resolveWorldInfo` 同源计算，返回 `prompt` / `negativePrompt` / `referenceImages` / `hitCount` / `hits`。
+  - `world-info.service.ts`：`resolveWorldInfo` 增加 `hits`（条目 id / 名称 / 类型 / 命中词 / 常驻标记）并暴露 `isWorldInfoInjectEnabled(env)`；`WorldEntry` 增加可选 `name`。
+  - `material.service.ts`：新增 `getMaterialAssetForOwnerAccess` 供工作台读写前校验。
+- **前端**：新增门户路由 `/world` 与 `portal/WorldPage.tsx` / `WorldPage.css` / `worldPageModel.ts`。
+  - 项目选择（URL `?project=` + 本地记忆）、类型筛选（全部 / 角色 / 场景 / 道具 / 风格 / 其他）、搜索；条目编辑含参考图 URL 与上传、触发词、正向锁定、负向提示、常驻注入、尾部重述、优先级；删除二次确认；新建条目弹窗；从 AI 角色库导入为角色条目。
+  - 实时注入预览：分镜脚本输入 240ms 防抖调用后端同源引擎，展示命中条目、正向 / 负向上下文与参考图；项目风格上下文展示锁定风格、风格图与 Look Bible（可跳转画布编辑）。
+  - 侧栏与移动端导航新增「角色与世界」；视觉采用中性科技灰 token（`#0a0a0b / #0f0f11 / #151517` + 1px 细边框 + 亮白主 CTA + 琥珀金强调），640px 以下单列适配。
+
+### 验收标准
+- [x] `hono-api` 受影响单测通过：`worldinfo` 4 文件 35 项、`material` 8 文件 39 项；`pnpm build` 通过（未新增类型错误）。
+- [x] `web` 受影响单测通过：`WorldPage` / `worldPageModel` / `PortalRouter` / `PortalSidebar` / `RouteEntrypoint` 共 7 文件 29 项；`tsc --noEmit` 0 错误；`vite build --mode production` 通过。
+- [x] 和平合入本地 `dev`（未 `git push`），主仓 `git status --short` 干净；UI 变更附 Playwright 实机截图。
+
+---
+
 ## 验收记录归档
 
 各任务的过程性验收日志（单测条数、cherry-pick SHA、实测耗时 / 字节数、进程 PID、合入与重启记录等）已归档至 [`docs/history/acceptance-logs.md`](docs/history/acceptance-logs.md)（CESH-84 审计 P1-9 指定的 16 段：CESH-23/26/28/30/31/44/47/48/49/54/58/59/73/79，以及更早归档至 `docs/history/muse2api-cdp-spec.md` 的 CESH-37/45）。本文件只保留功能清单、边界与验收标准；后续新增章节同样只写结论，实测明细放归档文件或 Issue 评论。公开仓库 `main` 各发布批次的内容见根目录 [`CHANGELOG.md`](CHANGELOG.md)。
