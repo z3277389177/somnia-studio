@@ -1,0 +1,197 @@
+{
+  "usage": "将 import.meta.env.BASE_URL 与 src 拼接。components 路径相对 tapcanvas/apps/web/src。",
+  "assets": [
+    {
+      "group": "starter",
+      "key": "upload-novel",
+      "src": "theme-assets/empty-novel-to-film.webp",
+      "width": 900,
+      "height": 506,
+      "bytes": 44950,
+      "purpose": "上传小说按章成片",
+      "components": [
+        "canvas/components/CanvasEmptyOverlay.tsx"
+      ],
+      "placement": "匹配 CORE_CARDS 的 key，标题放图下。"
+    },
+    {
+      "group": "starter",
+      "key": "storyboard-guide",
+      "src": "theme-assets/empty-storyboard-guide.webp",
+      "width": 900,
+      "height": 506,
+      "bytes": 44194,
+      "purpose": "故事板引导",
+      "components": [
+        "canvas/components/CanvasEmptyOverlay.tsx"
+      ],
+      "placement": "匹配 CORE_CARDS 的 key，标题放图下。"
+    },
+    {
+      "group": "starter",
+      "key": "scene-image",
+      "src": "theme-assets/empty-text-to-image.webp",
+      "width": 900,
+      "height": 506,
+      "bytes": 45072,
+      "purpose": "一句话出图",
+      "components": [
+        "canvas/components/CanvasEmptyOverlay.tsx"
+      ],
+      "placement": "匹配 CORE_CARDS 的 key，标题放图下。"
+    },
+    {
+      "group": "ambient",
+      "key": "silver-tide",
+      "src": "theme-assets/ambient-silver-tide.webp",
+      "width": 1600,
+      "height": 900,
+      "bytes": 96058,
+      "purpose": "银环海岸",
+      "components": [
+        "portal/NeoHomePage.tsx",
+        "auth/LoginMuseStage.tsx"
+      ],
+      "portraitObjectPosition": "97% 50%",
+      "placement": "左侧留白，适合官网首屏主标题或登录页静态海报。"
+    },
+    {
+      "group": "ambient",
+      "key": "lightwell",
+      "src": "theme-assets/ambient-lightwell.webp",
+      "width": 1600,
+      "height": 900,
+      "bytes": 74430,
+      "purpose": "光井阶梯",
+      "components": [
+        "portal/NeoHomePage.tsx",
+        "auth/LoginMuseStage.tsx"
+      ],
+      "portraitObjectPosition": "10% 50%",
+      "placement": "右侧留白，适合左图右文或登录表单。"
+    },
+    {
+      "group": "ambient",
+      "key": "cloud-ridge",
+      "src": "theme-assets/ambient-cloud-ridge.webp",
+      "width": 1600,
+      "height": 900,
+      "bytes": 71394,
+      "purpose": "云海山脊",
+      "components": [
+        "portal/NeoHomePage.tsx",
+        "auth/LoginMuseStage.tsx"
+      ],
+      "portraitObjectPosition": "88% 50%",
+      "placement": "上方留白，适合首页居中标题和输入区。"
+    },
+    {
+      "group": "pricing",
+      "key": "pack_basic",
+      "src": "theme-assets/pack-basic-coin.webp",
+      "width": 512,
+      "height": 512,
+      "bytes": 41724,
+      "purpose": "基础积分包",
+      "components": [
+        "billing/ProductCard.tsx"
+      ],
+      "importPath": "src/billing/assets/pack-basic-coin.webp",
+      "placement": "非 pack_pro 的积分包，透明底等比显示。"
+    },
+    {
+      "group": "pricing",
+      "key": "pack_pro",
+      "src": "theme-assets/pack-pro-coins.webp",
+      "width": 512,
+      "height": 512,
+      "bytes": 45878,
+      "purpose": "进阶积分包",
+      "components": [
+        "billing/ProductCard.tsx"
+      ],
+      "importPath": "src/billing/assets/pack-pro-coins.webp",
+      "placement": "按 SKU pack_pro 匹配，透明底等比显示。"
+    },
+    {
+      "group": "pricing",
+      "key": "MEMBER",
+      "src": "theme-assets/member-crown.webp",
+      "width": 512,
+      "height": 512,
+      "bytes": 27872,
+      "purpose": "会员",
+      "components": [
+        "billing/ProductCard.tsx"
+      ],
+      "importPath": "src/billing/assets/member-crown.webp",
+      "placement": "按商品类型 MEMBER 匹配，透明底等比显示。"
+    },
+    {
+      "group": "skill",
+      "key": "storyboard",
+      "src": "theme-assets/skill-storyboard.webp",
+      "width": 960,
+      "height": 540,
+      "bytes": 54274,
+      "purpose": "影视分镜",
+      "components": [
+        "portal/SkillPortalPage.tsx",
+        "ui/skills/SkillLogo.tsx"
+      ],
+      "placement": "对应分类缺少有效封面时使用。"
+    },
+    {
+      "group": "skill",
+      "key": "character",
+      "src": "theme-assets/skill-character.webp",
+      "width": 960,
+      "height": 540,
+      "bytes": 42914,
+      "purpose": "角色视觉",
+      "components": [
+        "portal/SkillPortalPage.tsx",
+        "ui/skills/SkillLogo.tsx"
+      ],
+      "placement": "对应分类缺少有效封面时使用。"
+    },
+    {
+      "group": "skill",
+      "key": "screenplay",
+      "src": "theme-assets/skill-screenplay.webp",
+      "width": 960,
+      "height": 540,
+      "bytes": 47566,
+      "purpose": "短剧剧本",
+      "components": [
+        "portal/SkillPortalPage.tsx",
+        "ui/skills/SkillLogo.tsx"
+      ],
+      "placement": "对应分类缺少有效封面时使用。"
+    },
+    {
+      "group": "skill",
+      "key": "productivity",
+      "src": "theme-assets/skill-productivity.webp",
+      "width": 960,
+      "height": 540,
+      "bytes": 16610,
+      "purpose": "通用效率",
+      "components": [
+        "portal/SkillPortalPage.tsx",
+        "ui/skills/SkillLogo.tsx"
+      ],
+      "placement": "分类无匹配且缺少有效封面时使用。"
+    }
+  ],
+  "homeFallback": [
+    "silver-tide",
+    "character",
+    "cloud-ridge",
+    "lightwell"
+  ],
+  "notes": [
+    "首页四个浮卡槽位按 homeFallback 的 key 顺序补图，角色与世界观设定复用角色视觉。竖裁时使用 object-fit: cover，按 portraitObjectPosition 定位，省略时居中。",
+    "登录图仅供静态展示。LoginMuseStage 播放时会使用独立视频，海报不会改变视频和时间线缩略图。"
+  ]
+}
