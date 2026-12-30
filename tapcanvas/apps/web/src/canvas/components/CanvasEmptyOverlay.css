@@ -1,0 +1,50 @@
+/* Starter cards with covers: the picture leads, the name and its step sit underneath. */
+.canvas-empty-overlay__recipes .canvas-empty-overlay__recipe-card[data-cover="true"] {
+  padding: 0;
+  gap: 0;
+  background: var(--tc-color-surface-raised, #151517);
+}
+
+.canvas-empty-overlay__recipe-cover {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  background: var(--tc-color-surface-subtle, #121317);
+  transition: filter var(--tc-motion-base, 220ms) var(--tc-ease-standard, ease);
+}
+
+.canvas-empty-overlay__recipe-card[data-cover="true"]:hover:not(:disabled) .canvas-empty-overlay__recipe-cover {
+  filter: brightness(1.08);
+}
+
+/* The step tag sits on the picture, so the name below has the full width. */
+.canvas-empty-overlay__recipe-card[data-cover="true"] .canvas-empty-overlay__recipe-top {
+  position: static;
+}
+
+.canvas-empty-overlay__recipe-card[data-cover="true"] .canvas-empty-overlay__step-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 2;
+  color: #f4f5f7;
+  background: rgba(10, 10, 11, 0.72);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.canvas-empty-overlay__recipe-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px 12px;
+}
+
+:root[data-mantine-color-scheme="light"] .canvas-empty-overlay__recipes .canvas-empty-overlay__recipe-card[data-cover="true"] {
+  background: rgba(255, 255, 255, 0.96);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .canvas-empty-overlay__recipe-cover { transition: none; }
+}
