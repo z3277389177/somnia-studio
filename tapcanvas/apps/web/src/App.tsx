@@ -17,6 +17,7 @@ import { createReusableWorkflowGraph, readReusableWorkflowGraph } from './canvas
 import KeyboardShortcuts from './KeyboardShortcuts'
 import { applyTemplate, captureCurrentSelection, deleteTemplate, listTemplateNames, saveTemplate, renameTemplate } from './templates'
 import { ToastHost, toast } from './ui/toast'
+import { ProjectCreditsDetailHost, openProjectCreditsModal } from './portal/account/ProjectCreditsDetailModal'
 import {
   serializeCreationSessionForPersistence,
   useUIStore,
@@ -58,6 +59,7 @@ import ProjectPanel from './ui/ProjectPanel'
 import AssetManagerDrawer from './ui/AssetManagerDrawer'
 import CanvasStyleLibraryPanel from './ui/styleLibrary/CanvasStyleLibraryPanel'
 import CanvasCharacterLibraryPanel from './ui/assets/CanvasCharacterLibraryPanel'
+import VisualDirectionStudio from './canvas/components/VisualDirectionStudio/VisualDirectionStudio'
 import PendingUploadsBar from './ui/PendingUploadsBar'
 import ModelPanel from './ui/ModelPanel'
 import HistoryPanel from './ui/HistoryPanel'
@@ -1762,6 +1764,7 @@ function CanvasApp({
 
       <KeyboardShortcuts className="app-keyboard-shortcuts" />
       <ToastHost className="app-toast-host" />
+      <ProjectCreditsDetailHost />
       <ExecutionLogModal className="app-exec-log-modal" opened={execLogOpen} executionId={execId} onClose={() => setExecLogOpen(false)} />
       <WorkflowExecutionSnapshotHost
         onOpenLog={(id) => {
@@ -1812,13 +1815,20 @@ function CanvasApp({
                       AI 执行台
                     </Button>
                   ) : null}
-                  <Badge
+                  <Button
                     className="app-credit-balance"
+                    size="xs"
                     variant="light"
                     leftSection={<IconCoins size={13} />}
+                    title="查看项目积分明细"
+                    onClick={() => {
+                      const project = useUIStore.getState().currentProject
+                      if (!project?.id) return
+                      openProjectCreditsModal({ projectId: project.id, projectName: project.name })
+                    }}
                   >
                     {headerPointsLoading ? '…' : headerPointsError ? '—' : String(Math.max(0, Number(headerTeam?.creditsAvailable || 0)))}
-                  </Badge>
+                  </Button>
                   <Button
                     className="app-credit-recharge-entry"
                     size="xs"
@@ -1904,6 +1914,7 @@ function CanvasApp({
         <TemplatePanel className="app-template-panel" />
         <CanvasStyleLibraryPanel />
         <CanvasCharacterLibraryPanel />
+        <VisualDirectionStudio />
         <ProjectPanel />
         <AssetManagerDrawer />
         <PendingUploadsBar />

@@ -516,6 +516,58 @@
 - [x] 和平合入本地 `dev`（未 `git push`），提交 `in_review`。
 - [ ] 发布到公开仓库（待负责人授权）
 
+---
+
+## 技能页焕新与资产库一键存为角色 / 风格（CESH-123）
+
+规格见 `spec.md`「技能页焕新与资产库一键存为角色 / 风格（CESH-123）」。整合 CESH-112 P0-3/P1-3/P1-4 与 CESH-114 T11/T25/T27，属 CESH-115 Stage 2。
+
+- [x] 技能封面兜底：`skillCoverFallback` 按 key / 分类映射中性科技灰主题封面与本地案例封面，`SkillLogo` 在无图或加载失败时回退到兜底封面与渐变首字；卡片高度与文字排版对齐。
+- [x] 内置方法论 SOP 技能包：8 个 agents-cli 方法论技能补齐中文简介、适用场景、封面与案例并置顶展示，新增「内置 SOP」分类与同 key 去重。
+- [x] 案例播放器：`SkillCasePlayer` 展示案例图 / 本地视频、工艺说明与缩略图切换，支持「带入新对话」与「收藏」，接入技能详情弹窗。
+- [x] 资产库「存为角色」「存为风格」：图片卡片与预览层调用既有角色库 `/assets/character-library` 与风格库 `/materials/assets`，视频不显示；失败 toast 提示。
+- [x] 已锁定资产摘要：Look Bible chip 与章节创意设置浮层展示锁定风格与已锁定角色卡，角色卡采用 `materialAssetPresentation` 中文标签。
+- [x] 受影响单测 14 文件 51 项通过；`web` `tsc --noEmit` 0 错误、`vite build --mode production` 通过；Playwright 实机截图并实测保存写入与清理。
+- [x] 和平合入本地 `dev`（未 `git push`），提交 `in_review`。
+
+---
+
+## 项目级积分明细、消费分类汇总与门户 640px 移动端适配（CESH-127）
+
+规格见 `spec.md`「项目级积分明细、消费分类汇总与门户 640px 移动端适配（CESH-127）」。打包收口 CESH-114 T28 与 T29 移动端，属 CESH-115 Stage 3。
+
+- [x] 后端新增 `GET /account/projects/:projectId/credits`（按项目归属团队只读聚合 `team_credit_ledger`，经 `public_chat_turn_runs` / `task_results` / `task_statuses` 的 `generationContext` 关联 `projectId`，返回冻结 / 实扣 / 解冻汇总、结算状态与失败任务重试锚点）与 `GET /account/credits/summary`（按对话 / 生图 / 生视频 / 合成 / 其他五类汇总 deduct）。
+- [x] 前端 `ProjectCreditsDetailModal` 接入画布顶栏积分区、项目配置菜单与画布卡片菜单；`AccountCreditsView` 增加五类消费汇总条。
+- [x] 门户与画布 / 流水线 640px 移动端：侧栏抽屉、顶栏动作折叠、卡片单列、40px 触控区、`safe-area-inset-*`；画布 / 流水线可浏览、查看进度、停止 / 重试且无横向溢出。
+- [x] `hono-api` account 模块 36 项单测通过（含新增 16 项）；`web` 受影响单测 13 项通过；`web` `tsc --noEmit` 0 错误、`vite build --mode production` 通过；`hono-api` `pnpm build` 通过。
+- [x] Playwright 实测（`localhost:5175` 真实后端）：1440×900 积分弹窗、390×844 积分弹窗 / 门户七页 / 画布 / 流水线 / 抽屉，页面 `scrollWidth === innerWidth`；项目积分弹窗显示 6 个失败任务重试入口与失败提示。
+- [x] 和平合入本地 `dev`（未 `git push`），主仓 `git status --short` 干净；附截图。
+
+---
+
+## 游客轻量官网首屏（LandingPage，中性科技灰电影级落地页）（CESH-128）
+
+规格见 `spec.md`「游客轻量官网首屏（LandingPage，中性科技灰电影级落地页）（CESH-128）」。补齐未登录游客第一眼转化门户（CESH-114 T30 & CESH-112 P2-1），属 CESH-115 Stage 4（S4-1 · P2-A）。
+
+- [x] P2-A 官网页面：新增 `portal/LandingPage.tsx` + `LandingPage.css`——吸顶极简导航（核心能力 / 精选成片 / 计费方式 + 登录 / 免费开始）、电影感 Hero（64px 无衬线主张 + 亮白胶囊「立即在线创作」+ 交互式四能力演示窗，悬停暂停、点击切换）、核心能力区、精选成片放映室（主卡 + 关键帧条，点击页内试看）、核心优势与透明计费（复用 `/site/plans` 积分示例与起步价，直达 `/pricing`）、收尾 CTA 与页脚；登录 / 注册复用 `PortalLoginRuntime` 浮层；全部使用 Somnia Studio 品牌与本地 / 自有素材。
+- [x] P2-A 路由：`RouteEntrypoint` 未登录访问 `/` 渲染官网，已登录访问 `/` 渲染门户首页并把地址栏落到 `/home`；`/home`、`/login` 等既有门户路径行为不变。
+- [x] P2-A 数据：`portal/landingPageModel.ts` 精选成片三级来源（门面官方精选 `GET /site/showcase?slot=home-showcase` → 已发布公开作品 `GET /assets/published?surface=homepage` → 本地演示片 `brand/auth-stage/tide-loop.mp4` 五帧），无封面时用视频首帧兜底；计费起步价取最低价积分包与会员。
+- [x] 单测：新增 21 项（模型 8 / 页面交互 8 / 路由分流 5）+ 既有 `RouteEntrypoint` / `PortalRouter.*` 14 项通过。
+- [x] `web` `tsc --noEmit` 0 错误、`vite build --mode production` 通过（官网拆为独立 chunk）；Playwright 1440×900 实机截图 10 张：游客首屏 / 完整长图 / 演示切换 / 精选成片 / 试看浮层 / 透明计费 / 收尾页脚 / 注册浮层 / 登录态 `/` 直达 `/home` / 390×844 移动端首屏（登录态为 route 注入，不写库）。
+
+---
+
+## 视觉定妆板与视觉方向工作室（CESH-130）
+
+规格见 `spec.md`「视觉定妆板与视觉方向工作室（CESH-130）」。落地 CESH-114 T32（P2-C），属 CESH-115 Stage 4。
+
+- [x] 定妆板：项目角色资产按 `identity_anchor` / `state_variant` / `pose` / `ensemble` / `voice` 聚合成角色定妆板，默认 / 变装 / 神态·姿态 / 群像 / 声音锚分组切换，身份锚主图旁读出四视图定妆合同（镜像后端 `identity_board_four_view`）、身份锚点、禁止漂移与审批状态；一键应用到画布。
+- [x] 视觉方向对比：候选 = 画布已有出图 / 项目风格素材 / 风格预设 / 已生成对比图（同图去重），最多 4 个方案并排（方向参考 + 定妆预览）；「生成对比图」复用既有 `imageEdit` 节点合同（与角色裂变同构）发起受控对比生成，不新增生成协议。
+- [x] 一键锁定（不触碰系统默认画风与提示词）：项目风格（`setLockedStyle`）/ 本章风格（`updateChapter.styleProfileOverride`）/ 项目视觉圣经（原文节点 + 受限工具策略交小T 编译新版本）。
+- [x] 单测：`web` 新增 15 项 + 既有 `FloatingNav` / `CanvasCharacterLibraryPanel` 通过；`tsc --noEmit` 0 错误、`vite build --mode production` 通过；Playwright 1440×900 实机截图 10 张（登录态与样例数据为 route 注入，不写库）。
+- [ ] 真实模型下的受控对比生成出图与视觉圣经编译实跑（待 Stage 5 全链路实测覆盖）。
+- [x] 和平合入本地 `dev`（未 `git push`），提交 `in_review`。
+
 ## 五步流水线看板化、分镜 Clip 缩略图、锁定/引用徽标与空画布起步体验（CESH-122）
 
 规格见 `spec.md`「五步流水线看板化、分镜 Clip 缩略图、锁定/引用徽标与空画布起步体验（CESH-122）」。整合 CESH-112 P0-4 / P1-1 / P1-3 与 CESH-114 T15–T17，属 CESH-115 Stage 2。
@@ -524,7 +576,7 @@
 - [x] T16 卡片元数据：`WorkbenchItem` 增 `productionLayer / locked / library / frameInputIds`；`assetBadges` 按 `upstreamIds` 与 `sceneRefs` 统计镜头引用，角色 / 场景 / 道具卡显示「已锁定」「被 N 镜头引用」「来自角色库 / 资产库」。
 - [x] T16 分镜缩略图：`ShotDesign` 增 `keyframes`（首尾帧端口 + 绑定分镜图）与 `references`；`ShotDesignCard` 显示「镜头 N · 时长 · N 张关键帧」与 16:9 关键帧条，无图提供「生成关键帧」（新建 `keyframe` 图片节点，接入同一组参考卡并连到 `in-first-frame` 后生成）。
 - [x] T17 空态主动作：五步各有唯一主动作（导入小说 / 生成角色卡 / 生成分镜 / 生成视频 / 合成），缺输入时改为指路并切步；意图类动作复用 `IntentConfigModal` + `dispatchIntent`。
-- [x] T17 空画布与引导：起步卡接入 `theme-assets` 封面；Dock 常用 4 项文字标签 + 「更多」收纳其余；`FeatureTour` 改 SVG spotlight 全层点击穿透、卡片避让 Dock、Esc 关闭；首进 `fitView` 退档 0.32→0.72 并等 fitView 落位再退档，实测章节首进占视口 51%×60%（原 23%×27%）。
+- [x] T17 空画布与引导：起步卡接入 `theme-assets` 封面；Dock 常用 4 项文字标签 + 「更多」收纳其余（含 CESH-130 的「视觉方向」工作室入口）；`FeatureTour` 改 SVG spotlight 全层点击穿透、卡片避让 Dock、Esc 关闭；首进 `fitView` 退档 0.32→0.72 并等 fitView 落位再退档，实测章节首进占视口 51%×60%（原 23%×27%）。
 - [x] 单测：`web` 受影响 113 项通过（新增 / 扩充 `CanvasWorkbench`、`FeatureTour`、`assetBadges`、`StageEmptyAction`、`shotDesign`、`pipelineStages`、`FloatingNav`）。
 - [x] `web` `tsc --noEmit` 0 错误、`vite build --mode production` 通过；Playwright 1440×900 实机截图 15 张（真实管理员会话 + `page.route` 注入样例画布，不写库）。
 - [x] 和平合入本地 `dev`（未 `git push`），提交 `in_review`。

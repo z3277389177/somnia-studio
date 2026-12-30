@@ -1,7 +1,7 @@
 import React from 'react'
 import { AsyncDialogLoading } from './AsyncLoadingFeedback'
 import { ActionIcon, Badge, Menu, Tooltip, useMantineColorScheme } from '@mantine/core'
-import { IconActivity, IconCpu, IconDots, IconHistory, IconPalette, IconPlus, IconTopologyStar3, IconUsersGroup } from '@tabler/icons-react'
+import { IconActivity, IconColumns3, IconCpu, IconDots, IconHistory, IconPalette, IconPlus, IconTopologyStar3, IconUsersGroup } from '@tabler/icons-react'
 
 import { useUIStore } from './uiStore'
 import { useRFStore } from '../canvas/store'
@@ -215,12 +215,16 @@ export default function FloatingNav({ className }: { className?: string }): JSX.
             <Menu.Target>
               <button className="floating-nav-item floating-nav-more__trigger" type="button" aria-label="更多" data-ux-floating
                 data-active={capabilityBayOpened || inWorkflowGroup || activePanel === 'generation-history' || activePanel === 'task-inbox'
-                  ? 'true' : 'false'}>
+                  || activePanel === 'visual-direction-studio' ? 'true' : 'false'}>
                 <IconDots className="floating-nav-item-icon" size={18} />
                 <span className="floating-nav-item-label">更多</span>
               </button>
             </Menu.Target>
             <Menu.Dropdown className="floating-nav-more__dropdown">
+              <Menu.Item className="floating-nav-more__item" leftSection={<IconColumns3 size={16} />} disabled={viewOnly || !currentProjectId}
+                onClick={() => { setActivePanel(activePanel === 'visual-direction-studio' ? null : 'visual-direction-studio') }}>
+                视觉方向
+              </Menu.Item>
               <Menu.Item className="floating-nav-more__item" leftSection={<IconCpu size={16} />}
                 onClick={() => {
                   clearCapabilityBayOpenRequest()

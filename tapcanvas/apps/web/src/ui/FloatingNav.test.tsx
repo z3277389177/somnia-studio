@@ -82,7 +82,8 @@ describe('FloatingNav character library entry', () => {
     expect(screen.queryByRole('button', { name: 'Agent 配置' })).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: '更多' }))
-    expect(await screen.findByRole('menuitem', { name: 'Agent 配置' })).toBeInTheDocument()
+    expect(await screen.findByRole('menuitem', { name: '视觉方向' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: 'Agent 配置' })).toBeInTheDocument()
     expect(screen.getByRole('menuitem', { name: /工作流|Workflow/ })).toBeInTheDocument()
     expect(screen.getByRole('menuitem', { name: '生成历史' })).toBeInTheDocument()
     expect(screen.getByRole('menuitem', { name: '创作动态' })).toBeInTheDocument()

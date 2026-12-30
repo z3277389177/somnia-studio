@@ -9,6 +9,7 @@ import AnnouncementHost from './AnnouncementHost'
 import type { PortalRoute } from './PortalHeader'
 import { PortalShellContext } from './PortalShellContext'
 import { PortalSidebar } from './PortalSidebar'
+import { ProjectCreditsDetailHost } from './account/ProjectCreditsDetailModal'
 import { SomniaBrandMark } from '../ui/brand/SomniaBrandMark'
 import { loadAssetLibraryPage, loadCanvasHubPage, loadMemoryPage, loadNeoHomePage, loadNeoTvPage, loadPromptDetailPage, loadPromptLibraryPage, loadSkillPortalPage, loadVoiceLibraryPage, loadWorldPage } from './portalRouteModules'
 import './portal.css'
@@ -231,6 +232,7 @@ export function PortalRouter({ route, authEntry = null }: { route: PortalPageRou
           </React.Suspense>
         </div>
         {showGlobalToastHost ? <ToastHost className="somnia-portal-toast" /> : null}
+        <ProjectCreditsDetailHost />
         {loginView ? (
           <React.Suspense fallback={null}>
             <PortalLoginRuntime opened onClose={closeLogin} initialView={loginView} />
