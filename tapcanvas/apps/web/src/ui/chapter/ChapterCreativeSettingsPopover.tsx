@@ -37,6 +37,7 @@ import {
   type LockedStyle,
 } from '../../canvas/projectImageSettingsStore'
 import { StyleLibraryPanel } from '../styleLibrary/StyleLibraryPanel'
+import { LockedAssetSummary } from '../projectLookBible/LockedAssetSummary'
 import { useUIStore } from '../uiStore'
 import { toast } from '../toast'
 
@@ -201,6 +202,8 @@ export function ChapterCreativeSettingsPopover({
               <Text className="chapter-creative-settings-status-label" size="xs" c={activeDirector || chapterStyle ? 'cyan' : 'dimmed'}>{statusLabel}</Text>
             </Group>
           </Group>
+
+          <LockedAssetSummary active={opened} style={effectiveSettings.lockedStyle} />
 
           <section className="chapter-creative-settings-section chapter-creative-settings-director-section">
             <Group className="chapter-creative-settings-section-head" justify="space-between" align="center">

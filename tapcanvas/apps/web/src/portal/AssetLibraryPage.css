@@ -238,6 +238,7 @@
 
 .asset-card__foot {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -253,6 +254,8 @@
 
 .asset-card__actions {
   display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 1px;
 }
 
@@ -439,6 +442,8 @@
 
 .asset-preview__actions {
   display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 8px;
 }
 
