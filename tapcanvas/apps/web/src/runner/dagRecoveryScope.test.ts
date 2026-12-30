@@ -1,14 +1,17 @@
 import type { Edge, Node } from '@xyflow/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WorkflowExecutionDto, WorkflowNodeRunDto } from '../api/server'
+import { MissingWorkflowMediaReceiptError } from './workflowMediaOutputExecution'
 import { runNodeDagToTarget } from './dag'
 
 const mocks = vi.hoisted(() => ({
-  execution: vi.fn(), runs: vi.fn(), resume: vi.fn(), resumeMany: vi.fn(), apply: vi.fn(),
+  regenerate: vi.fn(), execution: vi.fn(), runs: vi.fn(), resume: vi.fn(), resumeMany: vi.fn(), apply: vi.fn(),
 }))
 
 vi.mock('../api/server', () => ({ getWorkflowExecution: mocks.execution, listWorkflowNodeRuns: mocks.runs }))
-vi.mock('./workflowMediaOutputExecution', () => ({ resumeWorkflowMediaOutput: mocks.resume, resumeWorkflowMediaOutputs: mocks.resumeMany }))
+vi.mock('./preparedWorkflowMediaSubmission', () => ({ regenerateSavedImage: mocks.regenerate }))
+vi.mock('./syncChapterMediaAttempts', () => ({ syncChapterMediaAttempts: vi.fn() }))
+vi.mock('./workflowMediaOutputExecution', () => ({ MissingWorkflowMediaReceiptError: class extends Error {}, resumeWorkflowMediaOutput: mocks.resume, resumeWorkflowMediaOutputs: mocks.resumeMany }))
 vi.mock('../canvas/workflowExecutionProjection', () => ({ applyWorkflowNodeRuns: mocks.apply }))
 vi.mock('./remoteRunner', () => ({ runNodeRemote: vi.fn() }))
 vi.mock('./audioRunner', () => ({ runNodeAudio: vi.fn() }))
@@ -103,4 +106,29 @@ describe.each(['target', 'upstream'] as const)('workflow recovery scope: %s', (p
     expect(mocks.runs).not.toHaveBeenCalled()
     expect(mocks.apply).not.toHaveBeenCalled()
   })
+})
+
+it('仅回执缺失允许派发独立图，恢复提交失败不触发第二次提交', async () => {
+  const graph = createGraph('target')
+  graph.state.graphProvenanceKey = 'chapter:chapter'
+  graph.state.nodes[0]!.data.taskId = 'failed-task'
+  mocks.resume.mockRejectedValueOnce(new Error('提交结果未知'))
+  await expect(runNodeDagToTarget('image', graph.get, vi.fn())).rejects.toThrow('提交结果未知')
+  expect(mocks.regenerate).not.toHaveBeenCalled()
+  mocks.resume.mockRejectedValueOnce(new MissingWorkflowMediaReceiptError())
+  await runNodeDagToTarget('image', graph.get, vi.fn())
+  expect(mocks.regenerate).toHaveBeenCalledWith('image', 'failed-task', graph.get, expect.any(Function))
+  expect(mocks.regenerate).toHaveBeenCalledTimes(1)
+})
+
+it('查回执时版本已更新不能重提另一张图', async () => {
+  const graph = createGraph('target')
+  graph.state.graphProvenanceKey = 'chapter:chapter'
+  graph.state.nodes[0]!.data.taskId = 'old-task'
+  mocks.resume.mockImplementationOnce(async () => {
+    graph.state.nodes = graph.state.nodes.map(node => ({ ...node, data: { ...node.data, taskId: 'new-task' } }))
+    throw new MissingWorkflowMediaReceiptError()
+  })
+  await expect(runNodeDagToTarget('image', graph.get, vi.fn())).rejects.toThrow('版本已更新')
+  expect(mocks.regenerate).not.toHaveBeenCalled()
 })

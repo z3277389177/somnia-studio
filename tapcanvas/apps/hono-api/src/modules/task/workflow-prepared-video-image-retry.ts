@@ -11,51 +11,50 @@ export function authorizedImageRetryUrl(plannedNodeId: string, canvasNodes: read
   const imageNodes = canvasNodes.filter((node) => node.data.kind === "image" || node.data.kind === "imageEdit");
   const byId = new Map(imageNodes.map((node) => [node.id, node] as const));
   const planned = byId.get(plannedNodeId);
-  if (!planned || !["error", "failed"].includes(text(planned.data.status))
-    || readFirstImageResult(planned.data)) return "";
+  if (!planned) return "";
   const familyId = text(planned.data.workflowExecutionFamilyId);
   const assetReuseKey = text(planned.data.assetReuseKey);
   if (!familyId || !assetReuseKey) return "";
 
-  const visited = new Set<string>([plannedNodeId]);
-  const queue = [planned];
-  const resolved: string[] = [];
-  while (queue.length > 0) {
-    const parent = queue.shift();
-    if (!parent) break;
+  const visited = new Set<string>();
+  let parent = planned;
+  let latest = "";
+  while (!visited.has(parent.id)) {
+    visited.add(parent.id);
     const parentTaskId = text(parent.data.taskId) || text(parent.data.imageTaskId);
     const parentRuntimeNodeId = text(parent.data.workflowRuntimeNodeId);
-    if (!parentTaskId || !parentRuntimeNodeId || !["error", "failed"].includes(text(parent.data.status))
-      || readFirstImageResult(parent.data)) continue;
-    for (const child of imageNodes) {
-      if (visited.has(child.id)) continue;
+    const failed = ["error", "failed"].includes(text(parent.data.status)) && !readFirstImageResult(parent.data);
+    if (!parentTaskId || !parentRuntimeNodeId || (!failed && parent.data.status !== "success")) break;
+    const children = imageNodes.filter(child => {
       const authorization = child.data.workflowMediaRetry;
-      if (!authorization || typeof authorization !== "object" || Array.isArray(authorization)) continue;
+      if (!authorization || typeof authorization !== "object" || Array.isArray(authorization)) return false;
       const retry = authorization as Record<string, unknown>;
       const retryKey = text(retry.retryKey);
-      const mode = text(retry.executionMode);
-      const retryNodeId = text(retry.nodeId);
-      const retryItemId = text(retry.itemId);
-      const retryRuntimeNodeId = mode === "each"
-        && retryNodeId && retryItemId ? `${retryNodeId}::item::${encodeURIComponent(retryItemId)}`
-        : mode === "once" && retryNodeId ? retryNodeId : "";
-      if (text(retry.canvasNodeId) !== parent.id
-        || text(retry.taskId) !== parentTaskId
-        || text(retry.executorRef) !== "tapcanvas.image.generate/v1"
-        || retryRuntimeNodeId !== parentRuntimeNodeId
+      if (text(retry.canvasNodeId) !== parent.id || text(retry.taskId) !== parentTaskId
         || !retryKey || !child.id.endsWith(`::retry::${retryKey}`)
         || text(child.data.workflowRuntimeNodeId) !== parentRuntimeNodeId
         || text(child.data.workflowExecutionFamilyId) !== familyId
         || text(child.data.assetReuseKey) !== assetReuseKey
-        || text(child.data.workflowObjectId) !== text(planned.data.workflowObjectId)) continue;
-      visited.add(child.id);
-      if (child.data.status === "success") {
-        const result = readFirstImageResult(child.data);
-        if (result?.url && (text(child.data.assetId) || result.assetId)) resolved.push(result.url);
-      } else if (["error", "failed"].includes(text(child.data.status))) {
-        queue.push(child);
+        || text(child.data.workflowObjectId) !== text(planned.data.workflowObjectId)) return false;
+      if (retry.mode === "canvas") {
+        const effect = text(parent.data.workflowEffectId);
+        return !!effect && retryKey === parentTaskId && parent.data.workflowTaskId === parentTaskId
+          && child.data.workflowEffectId === effect.split("::retry::")[0] + "::retry::" + retryKey;
       }
+      const nodeId = text(retry.nodeId);
+      const itemId = text(retry.itemId);
+      const runtimeId = retry.executionMode === "each" && nodeId && itemId
+        ? `${nodeId}::item::${encodeURIComponent(itemId)}` : retry.executionMode === "once" ? nodeId : "";
+      return failed && retry.executorRef === "tapcanvas.image.generate/v1" && runtimeId === parentRuntimeNodeId;
+    });
+    if (!children.length) break;
+    if (children.length !== 1 || visited.has(children[0]!.id)) return "";
+    parent = children[0]!;
+    if (parent.data.status === "success") {
+      const result = readFirstImageResult(parent.data);
+      if (!result?.url || !(text(parent.data.assetId) || result.assetId)) return "";
+      latest = result.url;
     }
   }
-  return resolved.length === 1 ? resolved[0] ?? "" : "";
+  return latest;
 }

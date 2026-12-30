@@ -74,6 +74,9 @@ export function usePinnedWorkflowExecutionProjection(scopeKey: string): void {
     if (!node?.data || typeof node.data !== 'object' || Array.isArray(node.data)) return ''
     return readString((node.data as Record<string, unknown>).workflowStatus)
   })
+  const hasPendingImages = useRFStore(state => scopeKey.startsWith('chapter:') && state.nodes.some(({ data }) =>
+    (data.kind === 'image' || data.kind === 'imageEdit') && data.workflowTaskId && !data.imageUrl
+      && ['running', 'queued', 'submitting', 'submitted', 'pending', 'processing', 'waiting_external'].includes(String(data.status))))
   const lastMediaRead = React.useRef(0)
   const inFlightExecutionIdRef = React.useRef('')
   const reportedErrorRef = React.useRef('')
@@ -115,10 +118,10 @@ export function usePinnedWorkflowExecutionProjection(scopeKey: string): void {
       if (scopeKey.startsWith('chapter:') && hasPinnedCard
         && (!ACTIVE_EXECUTION_STATUSES.has(projection.executionStatus) || Date.now() - lastMediaRead.current > 5000)
         && useRFStore.getState().nodes.some(node => node.data.workflowExecutionFamilyId === projection.executionFamilyId
-          && node.data.workflowTaskId && !node.data.imageUrl && ['running', 'queued', 'submitting', 'error'].includes(String(node.data.status)))) {
+          && node.data.workflowTaskId && !node.data.imageUrl && ['running', 'queued', 'submitting', 'submitted', 'pending', 'processing', 'waiting_external', 'error'].includes(String(node.data.status)))) {
         lastMediaRead.current = Date.now()
         const { syncChapterMediaAttempts } = await import('../../runner/syncChapterMediaAttempts')
-        await syncChapterMediaAttempts(scopeKey.slice('chapter:'.length), projection.executionId)
+        await syncChapterMediaAttempts(scopeKey.slice('chapter:'.length), projection.executionId, projection.executionFamilyId ?? undefined)
       }
       consecutiveFailuresRef.current = 0
       reportedErrorRef.current = ''
@@ -155,12 +158,14 @@ export function usePinnedWorkflowExecutionProjection(scopeKey: string): void {
     let disposed = false
     let pollTimer: number | null = null
     const schedulePoll = (): void => {
-      if (disposed || !ACTIVE_EXECUTION_STATUSES.has(executionStatus)) return
+      // 工作流可能先结束，已登记的图片仍由异步 worker 对账。最后一张图片落定后停止轮询。
+      const active = ACTIVE_EXECUTION_STATUSES.has(executionStatus)
+      if (disposed || (!active && !hasPendingImages)) return
       if (pollTimer !== null) window.clearTimeout(pollTimer)
       pollTimer = window.setTimeout(() => {
         pollTimer = null
         void sync().then(() => { schedulePoll() })
-      }, resolveWorkflowExecutionSyncPollIntervalMs(consecutiveFailuresRef.current))
+      }, active ? resolveWorkflowExecutionSyncPollIntervalMs(consecutiveFailuresRef.current) : 10_000)
     }
     void sync().then(() => { schedulePoll() })
     const handleFocus = (): void => {
@@ -179,7 +184,7 @@ export function usePinnedWorkflowExecutionProjection(scopeKey: string): void {
       window.removeEventListener(WORKFLOW_EXECUTION_SYNC_REQUEST_EVENT, handleFocus)
       document.removeEventListener('visibilitychange', handleVisibilityChange)
     }
-  }, [currentScopeKey, executionId, executionStatus, scopeKey, sync])
+  }, [currentScopeKey, executionId, executionStatus, hasPendingImages, scopeKey, sync])
 
   React.useEffect(() => () => {
     if (!reportedErrorRef.current) return

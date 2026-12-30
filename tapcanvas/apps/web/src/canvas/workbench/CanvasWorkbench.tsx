@@ -126,7 +126,10 @@ export default function CanvasWorkbench({ active }: { active: boolean }): JSX.El
         <nav className="tc-pipeline-steps" aria-label="制作阶段">
           {stages.map((entry, index) => (
             <button key={entry.id} className="tc-pipeline-step" type="button" data-state={pipelineStageState(entry)}
-              aria-current={entry.id === stage.id ? 'step' : undefined} onClick={() => setChosenStage(entry.id)}>
+              aria-current={entry.id === stage.id ? 'step' : undefined} onClick={() => {
+                if (stage.id !== entry.id) setError('')
+                setChosenStage(entry.id)
+              }}>
               <StepMarker stage={entry} index={index} />
               <span className="tc-pipeline-step__body">
                 <strong className="tc-pipeline-step__name">{entry.label}</strong>

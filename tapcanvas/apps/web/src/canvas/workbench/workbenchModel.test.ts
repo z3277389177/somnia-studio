@@ -99,6 +99,12 @@ describe('canvas workbench projection', () => {
       videoUrl: 'https://assets.test/old.mp4' })
   })
 
+  it.each(['error', 'running'])('旧版合成上传失败遗留的临时地址不计入已产出（%s）', status => {
+    const videoUrl = 'blob:http://localhost:5173/955ea35e-d946-4723-89c0-2037b2636d5c'
+    const [item] = projectWorkbench([task('final', { kind: 'videoCompose', status, videoUrl })], [])
+    expect(item).toMatchObject({ category: 'final', hasResult: false, videoUrl: null })
+  })
+
   it('retains local composed video and uploaded image object URLs as actual results', () => {
     const videoUrl = 'blob:http://localhost:5173/955ea35e-d946-4723-89c0-2037b2636d5c'
     const imageUrl = 'blob:https://app.test/e6754389-f7ef-4b41-b5ae-f85038ca020d'

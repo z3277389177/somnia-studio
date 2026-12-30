@@ -29,3 +29,22 @@ it("仅对同一用户和特效绑定的图片回填真实终态，不覆盖已�
 	const restored = await projectChapterImageReceipts(db, "owner", { nodes: [stale], edges: [] });
 	expect(restored.nodes[0]?.data).toMatchObject({ taskId: nodes[0]?.data.workflowTaskId, workflowSubmissionState: "accepted" });
 });
+
+it("单条旧数据损坏不影响其他等待中的图片，成功后清除旧错误", async () => {
+	const nodes = ["pending", "processing", "waiting_external"].map(status => ({
+		id: status, data: { kind: "image", status, workflowExecutionFamilyId: "family", lastError: "旧错误",
+			workflowEffectId: status, workflowTaskId: buildWorkflowImageTaskId({ ownerId: "owner", effectId: status }) },
+	}));
+	const findMany = vi.fn().mockResolvedValue(nodes.map(({ id, data }) => ({
+		task_id: data.workflowTaskId, status: "succeeded", result: id === "pending" ? "{" : JSON.stringify({
+			id: data.workflowTaskId, kind: "text_to_image", status: "succeeded",
+			assets: [{ type: "image", url: "https://example.org/new.png" }],
+		}),
+	})));
+	const result = await projectChapterImageReceipts({ task_results: { findMany } } as unknown as PrismaClient, "owner", { nodes, edges: [] });
+	expect(result.nodes[0]).toBe(nodes[0]);
+	for (const node of result.nodes.slice(1)) {
+		expect(node.data).toMatchObject({ status: "success", imageUrl: "https://example.org/new.png" });
+		expect(node.data).not.toHaveProperty("lastError");
+	}
+});

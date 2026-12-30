@@ -4926,7 +4926,7 @@ export function registerPublicAgentsToolBridgeRoutes(publicApiRouter: OpenAPIHon
         devBypass,
         flowId,
         row,
-        bodyArgs: await preparedMediaArgs(c.env.DB, requestUserId, mapFlowRowToDto(row).data, imageGenerateArgs, "image"),
+        bodyArgs: await preparedMediaArgs(c, requestUserId, mapFlowRowToDto(row).data, imageGenerateArgs, "image"),
         ...(chapterCanvasId ? { chapterId: chapterCanvasId } : {}),
         ...(body.toolCallId ? { toolCallId: body.toolCallId } : {}),
       });
@@ -4963,7 +4963,7 @@ export function registerPublicAgentsToolBridgeRoutes(publicApiRouter: OpenAPIHon
         devBypass,
         flowId,
         row,
-        bodyArgs: await preparedMediaArgs(c.env.DB, requestUserId, mapFlowRowToDto(row).data, body.args, "video"),
+        bodyArgs: await preparedMediaArgs(c, requestUserId, mapFlowRowToDto(row).data, body.args, "video"),
         ...(chapterCanvasId ? { chapterId: chapterCanvasId } : {}),
       });
       return c.json(
