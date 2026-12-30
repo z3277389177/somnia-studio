@@ -760,11 +760,19 @@
     min-height: 44px;
   }
 
+  .somnia-sidebar__brand {
+    min-height: 40px;
+  }
+
   .somnia-sidebar__session-open,
   .somnia-sidebar__session-tool,
   .somnia-sidebar__session-choice,
   .somnia-sidebar__reward-card {
     min-height: 40px;
+  }
+
+  .somnia-sidebar__session-tool {
+    min-width: 40px;
   }
 
   .somnia-sidebar__collapse-btn,
