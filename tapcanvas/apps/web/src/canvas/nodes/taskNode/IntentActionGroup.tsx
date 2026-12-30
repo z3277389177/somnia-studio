@@ -8,7 +8,7 @@ import { dispatchIntent } from '../../dispatchIntent'
 import { useRFStore } from '../../store'
 import { resolveIntentChapterContext } from './intentChapterContext'
 import { IntentConfigModal } from './IntentConfigModal'
-import { ChapterFilmSpecModal, type ChapterFilmSpec } from './ChapterFilmSpecModal'
+import { ChapterFilmSpecModal, type ChapterFilmLaunchOptions, type ChapterFilmSpec } from './ChapterFilmSpecModal'
 import { useChatCommandStore } from '../../../ui/chat/chatCommandStore'
 import { useFilmLaunch } from '../../film/useFilmLaunch'
 import '../../film/CanvasOneClickFilm.css'
@@ -67,6 +67,12 @@ export function IntentActionGroup(props: Props) {
 
   const [pendingConfig, setPendingConfig] = useState<PendingConfig | null>(null)
   const [filmSpecOpened, setFilmSpecOpened] = useState(false)
+  // 规格弹窗提交前要做分段预览，需要章节 / 项目作用域：按弹窗打开时的图快照解析一次。
+  const filmChapterScope = React.useMemo(() => {
+    if (!filmSpecOpened) return null
+    const state = useRFStore.getState()
+    return resolveIntentChapterContext({ sourceNodeId: props.nodeId, nodes: state.nodes, edges: state.edges })
+  }, [filmSpecOpened, props.nodeId])
 
   const actions = INTENT_ACTIONS.filter((a) => !props.filmOnly &&
     a.applicableTo({
@@ -94,9 +100,9 @@ export function IntentActionGroup(props: Props) {
     launchTextFilm(props.nodeData)
   }
 
-  function handleFilmSpecConfirm(spec: ChapterFilmSpec) {
+  function handleFilmSpecConfirm(spec: ChapterFilmSpec, options?: ChapterFilmLaunchOptions) {
     setFilmSpecOpened(false)
-    void launchChapterFilm(spec)
+    void launchChapterFilm(spec, options)
   }
 
   function resolveContext() {
@@ -196,6 +202,8 @@ export function IntentActionGroup(props: Props) {
 
       <ChapterFilmSpecModal
         opened={filmSpecOpened}
+        chapterId={filmChapterScope?.chapterId ?? null}
+        projectId={filmChapterScope?.projectId ?? null}
         onCancel={() => setFilmSpecOpened(false)}
         onConfirm={handleFilmSpecConfirm}
       />

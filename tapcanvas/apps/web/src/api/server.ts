@@ -3977,6 +3977,90 @@ export async function getChapterWorkbench(chapterId: string): Promise<ChapterWor
   return r.json()
 }
 
+// ── 章级成片治理合同（CESH-124）──────────────────────────────────────────────
+
+export type ChapterFilmSpecDto = Readonly<{
+  deliveryScope?: 'full_chapter' | 'opening_duration'
+  targetDurationSeconds?: number
+  adaptationMode?: 'faithful' | 'creative'
+  onlyVideoNodes?: boolean
+  notes?: string
+  filmMode?: 'quick' | 'premium'
+  shotDurationStrategy?: 'uniform' | 'fast_cut' | 'slow_narrative' | 'custom'
+  customShotSeconds?: number
+  skillKeys?: readonly string[]
+  segmentPlan?: ChapterFilmSegmentPlanDto
+  updatedAt?: string
+}>
+
+export type ChapterFilmSegmentDto = Readonly<{ index: number; targetDurationSeconds: number; clipDurations: readonly number[] }>
+
+export type ChapterFilmSegmentPlanDto = Readonly<{
+  planHash: string
+  singlePlanMaxClips: number
+  videoModelKey: string
+  durationOptions: readonly number[]
+  shotDurationStrategy?: ChapterFilmSpecDto['shotDurationStrategy']
+  customShotSeconds?: number
+  nextSegmentIndex: number
+  segments: readonly ChapterFilmSegmentDto[]
+}>
+
+export type ChapterFilmPlanPreviewDto = Readonly<{
+  protocolVersion: '1'
+  planHash: string
+  overflow: boolean
+  singlePlanMaxClips: number
+  totalClips: number
+  videoModelKey: string
+  resolution: string | null
+  durationOptions: readonly number[]
+  shotDurationStrategy?: ChapterFilmSpecDto['shotDurationStrategy']
+  customShotSeconds?: number
+  segments: readonly (ChapterFilmSegmentDto & Readonly<{ clipCount: number; estimatedCredits: number | null }>)[]
+  totalEstimatedCredits: number | null
+  creditsChargedSoFar: 0
+}>
+
+/** 时长超限分段方案预览：纯计算，不写库、不预扣积分。 */
+export async function previewChapterFilmPlan(
+  chapterId: string,
+  request: Readonly<{
+    deliveryScope: 'opening_duration'
+    targetDurationSeconds: number
+    shotDurationStrategy?: ChapterFilmSpecDto['shotDurationStrategy']
+    customShotSeconds?: number
+  }>,
+): Promise<ChapterFilmPlanPreviewDto> {
+  const r = await apiFetch(`${API_BASE}/chapters/${encodeURIComponent(chapterId)}/film-plan/preview`, withAuth({
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(request),
+  }))
+  if (!r.ok) await throwApiError(r, `preview chapter film plan failed: ${r.status}`)
+  return r.json()
+}
+
+/** 写入章级成片规格；超限未确认时服务端返回 409（code=chapter_film_plan_confirmation_required）。 */
+export async function setChapterFilmSpec(
+  chapterId: string,
+  spec: Omit<ChapterFilmSpecDto, 'segmentPlan'> & Readonly<{ segmentPlan?: ChapterFilmSegmentPlanDto | null }>,
+): Promise<Readonly<{ ok: true; spec: ChapterFilmSpecDto }>> {
+  const r = await apiFetch(`${API_BASE}/chapters/${encodeURIComponent(chapterId)}/film-spec`, withAuth({
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(spec),
+  }))
+  if (!r.ok) await throwApiError(r, `set chapter film spec failed: ${r.status}`)
+  return r.json()
+}
+
+export async function getChapterFilmSpec(chapterId: string): Promise<Readonly<{ spec: ChapterFilmSpecDto | null }>> {
+  const r = await apiFetch(`${API_BASE}/chapters/${encodeURIComponent(chapterId)}/film-spec`, withAuth())
+  if (!r.ok) await throwApiError(r, `get chapter film spec failed: ${r.status}`)
+  return r.json()
+}
+
 export async function upsertProject(payload: { id?: string; name: string; teamId?: string | null }): Promise<ProjectDto> {
   const { teamId, ...rest } = payload
   const body = teamId ? { ...rest, teamId } : rest
