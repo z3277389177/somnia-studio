@@ -470,13 +470,6 @@ const enTranslations = {
 let currentLanguage: 'zh' | 'en' = 'zh';
 
 /**
- * 获取当前语言
- */
-export function getCurrentLanguage(): 'zh' | 'en' {
-  return currentLanguage;
-}
-
-/**
  * 设置当前语言
  */
 export function setLanguage(lang: 'zh' | 'en'): void {
@@ -535,20 +528,6 @@ export function $t(text: string, params?: Record<string, string | number>): stri
   }
 
   return result;
-}
-
-/**
- * React Hook
- */
-export function useI18n() {
-  return {
-    $,
-    $t,
-    currentLanguage,
-    setLanguage,
-    isEn: currentLanguage === 'en',
-    isZh: currentLanguage === 'zh',
-  };
 }
 
 // 初始化语言

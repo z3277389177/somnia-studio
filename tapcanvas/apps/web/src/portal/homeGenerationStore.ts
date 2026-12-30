@@ -43,7 +43,6 @@ import {
   hasInFlightQueueTurns,
   pickNextQueuedTurn,
   pollIntervalMs,
-  queuePositionOf,
   removeQueueTurn,
   shouldDetachPolling,
   type HomeQueueTurnStatus,
@@ -999,10 +998,6 @@ if (typeof authStore.subscribe === 'function') {
     const prevIdentity = `${prev.token ?? ''}:${prev.user?.sub ?? ''}`
     if (nextIdentity !== prevIdentity) resetHomeGeneration()
   })
-}
-
-export function queuePositionFor(sessionKey: string, turnId: string): number {
-  return queuePositionOf(readTurns(sessionKey), turnId)
 }
 
 export type { PublicConversationMessageDto }
