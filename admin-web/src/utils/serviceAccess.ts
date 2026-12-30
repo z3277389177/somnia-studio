@@ -11,13 +11,6 @@ import { ApiError } from '@/api/http'
  *   401 muse_pool_upstream_auth 提示「管理凭证失效」。
  */
 
-export interface MuseApiKeyInfo {
-  api_key_masked: string
-  base_url?: string
-  models_url?: string
-  media_url?: string
-}
-
 export interface MuseApiKeyRotateResult {
   ok: boolean
   api_key_masked: string

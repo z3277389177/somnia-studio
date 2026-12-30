@@ -1,8 +1,9 @@
-import { normalizeWithMap } from "./video-orchestrator.source-coverage";
+/** 仅测试使用：把 Agent 选择编译成规范化的原文覆盖计划，供校验器测试构造夹具；生产运行时不接入。 */
+import { normalizeWithMap } from "../video-orchestrator.source-coverage";
 import type {
 	SourceCoveragePlan,
 	SourceCoveragePlanSpan,
-} from "./video-orchestrator.source-coverage-plan";
+} from "../video-orchestrator.source-coverage-plan";
 
 const MIN_NON_EMPTY_SPAN_CHARS = 1;
 const TARGET_UNITS_PER_BEAT = 4;
@@ -16,38 +17,10 @@ export type SourceUnit = {
 	text: string;
 };
 
-export type SourceCoverageSelection = {
-	startUnitId?: string;
-	endUnitIds: string[];
-	speechLedger: unknown[];
-};
-
 export type CompiledSourceCoveragePlan = {
 	plan: SourceCoveragePlan;
 	units: SourceUnit[];
 };
-
-export function buildSourceUnitCatalogReceipt(input: {
-	chapterText: string;
-	expectedBeatCount: number;
-}): { sourceUnitCatalog: SourceUnit[] } {
-	return {
-		sourceUnitCatalog: buildSourceUnits(input),
-	};
-}
-
-export function buildSourceUnitFrontierReceipt(input: {
-	nextHeaderPatchField: string | null;
-	chapterText: string;
-	expectedBeatCount: number;
-}): { sourceUnitCatalog: SourceUnit[] } | Record<string, never> {
-	return input.nextHeaderPatchField === "sourceCoveragePlan"
-		? buildSourceUnitCatalogReceipt({
-			chapterText: input.chapterText,
-			expectedBeatCount: input.expectedBeatCount,
-		})
-		: {};
-}
 
 function sliceRawByNormalizedOffsets(input: {
 	chapterText: string;
@@ -211,7 +184,7 @@ export function buildSourceUnits(input: {
 	return units;
 }
 
-export function buildCanonicalSourceCoverageSpan(input: {
+function buildCanonicalSourceCoverageSpan(input: {
 	chapterText: string;
 	map: readonly number[];
 	clipIndex: number;
