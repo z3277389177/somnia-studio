@@ -1,9 +1,10 @@
 import { workbenchFailureMessage } from './workbenchFailure'
 import React, { useState } from 'react'
 import { ActionIcon, Button, Loader, Popover, Tooltip } from '@mantine/core'
-import { IconAlertCircle, IconFileText, IconMusic, IconPhoto, IconRefresh, IconSparkles } from '@tabler/icons-react'
+import { IconAlertCircle, IconFileText, IconLock, IconMusic, IconPhoto, IconRefresh, IconSparkles } from '@tabler/icons-react'
 import { ManagedImage } from '../../domain/resource-runtime/components/ManagedImage'
 import { WORKBENCH_CATEGORIES, type WorkbenchItem } from './workbenchModel'
+import { assetBadges } from './assetBadges'
 
 export type WorkbenchMedia = { url: string; kind: 'image' | 'video' | 'audio' }
 
@@ -40,6 +41,8 @@ type Props = {
   onPreview: (item: WorkbenchItem) => void
   /** Final deliverables play in place at full width. */
   hero?: boolean
+  /** Clips that read this asset; drives the reference badge on character, scene and prop cards. */
+  clipReferences?: number
 }
 
 function referenceSummary(references: readonly WorkbenchItem[]): string {
@@ -97,7 +100,7 @@ function Preview({ item, busy, pending, text }: { item: WorkbenchItem; busy: boo
 }
 
 export const WorkbenchCard = React.memo(function WorkbenchCard({
-  item, pending, readOnly, upstream, onGenerate, onPreview, hero = false,
+  item, pending, readOnly, upstream, onGenerate, onPreview, hero = false, clipReferences = 0,
 }: Props): JSX.Element {
   const [expanded, setExpanded] = useState(false)
   const busy = pending || item.busy
@@ -109,6 +112,7 @@ export const WorkbenchCard = React.memo(function WorkbenchCard({
   const media = workbenchMedia(item)
   const text = item.text
   const readable = !media && item.category === 'script' && Boolean(text)
+  const badges = assetBadges(item, clipReferences)
   const preview = <Preview item={item} busy={busy} pending={pending} text={text} />
   return (
     <article className="tc-workbench-card" data-hero={hero} data-has-error={Boolean(error) || undefined} data-busy={busy} data-state={state} data-category={item.category} data-node-id={item.id}
@@ -136,6 +140,11 @@ export const WorkbenchCard = React.memo(function WorkbenchCard({
           <h3 className="tc-workbench-card__name" title={item.label}>{item.label}</h3>
           <span className="tc-workbench-card__status" data-failed={state === 'failed'}>{workbenchStatus(item)}</span>
         </div>
+        {badges.length > 0 && <div className="tc-workbench-card__badges" aria-label="资产信息">
+          {badges.map((badge) => <span key={badge.key} className="tc-workbench-card__badge" data-tone={badge.tone}>
+            {badge.key === 'locked' && <IconLock size={11} stroke={2.2} aria-hidden />}{badge.label}
+          </span>)}
+        </div>}
         {upstream.length > 0 && <div className="tc-workbench-card__references" aria-label={`引用 ${upstream.length} 项素材`}>
           {imageReferences.map((reference) => <button className="tc-workbench-card__reference" key={reference.id} type="button"
             onClick={() => onPreview(reference)} title={reference.label} aria-label={`预览${reference.label}`}>

@@ -34,8 +34,12 @@ export type PipelineStageProjection = PipelineStage & Readonly<{
   readyCount: number
   busyCount: number
   issueCount: number
+  /** Items with no output yet that nothing is running or failing on. */
+  waitingCount: number
   statusLabel: string
 }>
+
+const hasIssue = (item: WorkbenchItem): boolean => Boolean(item.error) || item.status === 'error' || item.status === 'failed'
 
 /** Existing content, current execution and reported errors are independent facts. */
 export function projectPipelineStages(items: readonly WorkbenchItem[]): PipelineStageProjection[] {
@@ -43,13 +47,15 @@ export function projectPipelineStages(items: readonly WorkbenchItem[]): Pipeline
     const stageItems = items.filter((item) => STAGE_BY_CATEGORY[item.category] === stage.id)
     const readyCount = stageItems.filter((item) => item.hasResult).length
     const busyCount = stageItems.filter((item) => item.busy).length
-    const issueCount = stageItems.filter((item) => Boolean(item.error) || item.status === 'error' || item.status === 'failed').length
+    const issueCount = stageItems.filter(hasIssue).length
+    const waitingCount = stageItems.filter((item) => !item.hasResult && !item.busy && !hasIssue(item)).length
     return {
       ...stage,
       items: stageItems,
       readyCount,
       busyCount,
       issueCount,
+      waitingCount,
       statusLabel: busyCount > 0 ? `${busyCount} 生成中`
         : stageItems.length > 0 ? `${readyCount}/${stageItems.length} 已有内容`
           : '暂无内容',

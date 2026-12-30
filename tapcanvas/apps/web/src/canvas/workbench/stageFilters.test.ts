@@ -5,7 +5,7 @@ import { filterStageItems, stageCategoryCounts, stageStatusCounts } from './stag
 function item(partial: Partial<WorkbenchItem> & Pick<WorkbenchItem, 'id' | 'category'>): WorkbenchItem {
   return { label: partial.id, kind: 'image', status: 'success', busy: false, imageUrl: null, videoUrl: null, audioUrl: null,
     text: '', error: null, hasResult: true, canGenerate: true, upstreamIds: [],
-    clipIds: [], clipIndex: null, shotScript: '', durationSeconds: null, sceneRefs: [], ...partial }
+    clipIds: [], clipIndex: null, shotScript: '', durationSeconds: null, sceneRefs: [], productionLayer: '', locked: false, library: null, frameInputIds: [], ...partial }
 }
 
 const items = [

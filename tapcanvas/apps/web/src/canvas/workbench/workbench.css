@@ -1,8 +1,10 @@
-/* ---------- Mode switch: one icon; the glyph turns with the cube ---------- */
-.tc-workspace-mode-switch { flex-shrink: 0; color: var(--tc-color-text-secondary); perspective: 120px; }
-.tc-workspace-mode-switch:hover { color: var(--tc-color-text-primary); background: var(--tc-color-surface-subtle); }
-.tc-workspace-mode-switch:focus-visible, .tc-workbench button:focus-visible { outline: 2px solid var(--tc-color-cta); outline-offset: 3px; }
-.tc-workspace-switch__icon { animation: tc-switch-icon-in 520ms cubic-bezier(.65, 0, .25, 1); }
+/* ---------- View switch: a labeled segment per view; the active glyph turns in ---------- */
+.tc-view-switch { display: inline-flex; flex-shrink: 0; padding: 3px; border-radius: 9px; background: var(--tc-color-surface-subtle); box-shadow: inset 0 0 0 1px var(--tc-color-border-subtle); }
+.tc-view-switch__option { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--tc-color-text-secondary); font: inherit; font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer; transition: background var(--tc-motion-fast) var(--tc-ease-standard), color var(--tc-motion-fast) var(--tc-ease-standard); }
+.tc-view-switch__option:hover { color: var(--tc-color-text-primary); }
+.tc-view-switch__option[aria-pressed="true"] { background: var(--tc-color-surface-raised); color: var(--tc-color-text-primary); box-shadow: inset 0 0 0 1px var(--tc-color-border-subtle), inset 0 1px 0 rgba(255, 255, 255, .06); }
+.tc-view-switch__option:focus-visible, .tc-workbench button:focus-visible { outline: 2px solid var(--tc-color-cta); outline-offset: 3px; }
+.tc-view-switch__option[aria-pressed="true"] .tc-view-switch__icon { animation: tc-switch-icon-in 420ms var(--tc-ease-decelerate); }
 @keyframes tc-switch-icon-in { from { transform: rotateY(90deg); opacity: 0; } to { transform: none; opacity: 1; } }
 
 /* ---------- Cube: 3D only while turning, so the resting faces carry no transform ---------- */
@@ -82,8 +84,23 @@ body:has(.tc-canvas-workspace[data-view="workbench"]) [data-tour="floating-nav"]
 .tc-pipeline-rail__progress { display: flex; align-items: center; gap: 8px; font-size: 12px; }
 .tc-pipeline-rail__stop { justify-self: start; }
 
+/* Board: the five stages across the top of the content area; the rail stays as the vertical navigator. */
+.tc-pipeline-main { display: flex; flex-direction: column; gap: 16px; min-width: 0; min-height: 0; }
+.tc-board { display: flex; align-items: center; gap: 6px; flex-shrink: 0; padding: 10px 12px; background: var(--tc-color-surface); border-radius: 10px; }
+.tc-board__stage { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--tc-color-text-secondary); font: inherit; text-align: left; cursor: pointer; transition: background 160ms, color 160ms; }
+.tc-board__stage:hover { background: var(--tc-color-surface-subtle); color: var(--tc-color-text-primary); }
+.tc-board__stage[aria-current="step"] { background: var(--tc-color-surface-raised); color: var(--tc-color-text-primary); box-shadow: inset 0 0 0 1px var(--tc-color-border-subtle); }
+.tc-board__stage[data-state="issue"] .tc-board__counts { color: var(--tc-color-danger); }
+.tc-board__body { display: grid; gap: 2px; min-width: 0; }
+.tc-board__name { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tc-board__counts { display: flex; gap: 6px; flex-wrap: wrap; font-size: 11px; color: var(--tc-color-text-tertiary); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tc-board__stage[data-state="done"] .tc-board__counts { color: var(--tc-color-text-secondary); }
+/* Connector between stages; filled once the stage to its left is done. */
+.tc-board__link { flex: 0 1 36px; min-width: 12px; height: 2px; border-radius: 1px; background: var(--tc-color-border-subtle); }
+.tc-board__link[data-done="true"] { background: var(--tc-color-text-secondary); opacity: .55; }
+
 /* Stage: only the outputs of the selected step. */
-.tc-pipeline-stage { display: flex; flex-direction: column; gap: 16px; min-width: 0; min-height: 0; padding: 22px 24px 0; background: var(--tc-color-surface); border: 0; border-radius: 10px; animation: tc-stage-in 260ms ease-out; }
+.tc-pipeline-stage { flex: 1; display: flex; flex-direction: column; gap: 16px; min-width: 0; min-height: 0; padding: 22px 24px 0; background: var(--tc-color-surface); border: 0; border-radius: 10px; animation: tc-stage-in 260ms ease-out; }
 @keyframes tc-stage-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 .tc-pipeline-stage__header { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .tc-pipeline-stage__heading { display: grid; gap: 4px; min-width: 0; }
@@ -97,19 +114,21 @@ body:has(.tc-canvas-workspace[data-view="workbench"]) [data-tour="floating-nav"]
 .tc-pipeline-stage__generate:hover:not(:disabled) { background: var(--tc-color-cta-hover); }
 /* Top padding covers the card hover lift (translateY -3px) so its top border is never clipped. */
 .tc-pipeline-stage__content { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; margin: -6px -8px 0; padding: 8px 8px 24px; display: grid; gap: 16px; align-content: start; grid-auto-rows: max-content; }
-.tc-pipeline-stage__content[data-layout="grid"] { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); align-items: start; }
+.tc-pipeline-stage__content[data-layout="grid"] { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); align-items: start; }
 .tc-pipeline-stage__group { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; margin: 8px 0 -4px; font-size: 12px; font-weight: 600; color: var(--tc-color-text-secondary); }
 .tc-pipeline-stage__group:first-child { margin-top: 0; }
 .tc-pipeline-stage__group-scene { flex: none; width: 44px; height: 26px; padding: 0; overflow: hidden; border: 1px solid var(--tc-color-border-subtle); border-radius: 5px; background: transparent; cursor: zoom-in; }
 .tc-pipeline-stage__group-scene-image { display: block; width: 100%; height: 100%; object-fit: cover; }
 .tc-pipeline-stage__group-count { font-weight: 400; color: var(--tc-color-text-tertiary); font-variant-numeric: tabular-nums; }
-.tc-pipeline-stage__content[data-scenes] { --tc-scene-cell: 220px; display: flex; flex-wrap: wrap; align-items: flex-start; align-content: flex-start; }
-.tc-pipeline-stage__content[data-scenes][data-layout="shots"] { --tc-scene-cell: 320px; }
+.tc-pipeline-stage__content[data-scenes] { --tc-scene-cell: 260px; display: flex; flex-wrap: wrap; align-items: flex-start; align-content: flex-start; }
+.tc-pipeline-stage__content[data-scenes][data-layout="shots"] { --tc-scene-cell: 340px; }
 .tc-pipeline-scene { --tc-scene-pad: 12px; box-sizing: border-box; flex: var(--tc-scene-clips) 1 calc(var(--tc-scene-clips) * (var(--tc-scene-cell) + 12px) - 12px + 2 * var(--tc-scene-pad) + 2px); min-width: min(100%, calc(var(--tc-scene-cell) + 2 * var(--tc-scene-pad) + 2px)); max-width: 100%; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--tc-scene-cell)), 1fr)); gap: 12px; align-items: start; padding: var(--tc-scene-pad); border: 0; border-radius: 10px; background: var(--tc-color-surface-subtle); }
 .tc-pipeline-scene > .tc-pipeline-stage__group { margin: 0; min-width: 0; }
-.tc-pipeline-stage__content[data-layout="reading"] { grid-template-columns: minmax(0, 860px); }
-.tc-pipeline-stage__empty { grid-column: 1 / -1; display: grid; place-content: center; justify-items: center; gap: 8px; min-height: 320px; text-align: center; border: 0; border-radius: 0; }
-.tc-pipeline-stage__empty-title { font-size: 14px; color: var(--tc-color-text-secondary); }
+.tc-pipeline-stage__content[data-layout="reading"] { grid-template-columns: minmax(0, 1040px); }
+.tc-pipeline-stage__empty { grid-column: 1 / -1; display: grid; place-content: center; justify-items: center; gap: 10px; min-height: 320px; text-align: center; border: 0; border-radius: 0; }
+.tc-pipeline-stage__empty-title { margin-bottom: 2px; font-size: 14px; color: var(--tc-color-text-secondary); }
+.tc-pipeline-stage__primary { border-radius: 8px; background: var(--tc-cta-fill); color: var(--tc-color-on-cta); font-weight: 600; }
+.tc-pipeline-stage__primary:hover:not(:disabled) { background: var(--tc-color-cta-hover); }
 .tc-pipeline-stage__empty-description { margin: 0; max-width: 340px; font-size: 12px; line-height: 1.7; color: var(--tc-color-text-tertiary); }
 
 /* ---------- Output tile: same visual language as the workspace canvas cards (canvas-hub-card) ---------- */
@@ -141,6 +160,10 @@ body:has(.tc-canvas-workspace[data-view="workbench"]) [data-tour="floating-nav"]
 .tc-workbench-card__status { flex-shrink: 0; font-size: 11px; line-height: 16.5px; color: var(--tc-card-meta); }
 .tc-workbench-card[data-state="ready"] .tc-workbench-card__status { display: none; }
 .tc-workbench-card__status[data-failed="true"] { color: var(--tc-color-danger); }
+/* Asset facts under the name: locked (amber, a key state), how many clips use it, where it came from. */
+.tc-workbench-card__badges { display: flex; flex-wrap: wrap; gap: 4px; }
+.tc-workbench-card__badge { display: inline-flex; align-items: center; gap: 3px; height: 18px; padding: 0 6px; border-radius: 5px; font-size: 10.5px; font-weight: 500; line-height: 18px; white-space: nowrap; color: var(--tc-color-text-secondary); background: rgba(255, 255, 255, .05); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .06); }
+.tc-workbench-card__badge[data-tone="accent"] { color: var(--tc-color-gold, #e6b86a); background: color-mix(in srgb, var(--tc-color-gold, #e6b86a) 10%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tc-color-gold, #e6b86a) 28%, transparent); }
 .tc-workbench-card__error-badge { position: absolute; top: 14px; right: 14px; color: #fff; background: var(--tc-color-danger); box-shadow: 0 2px 8px rgba(0, 0, 0, .35); }
 .tc-workbench-card[data-has-error="true"] .tc-workbench-card__regenerate { right: 48px; }
 .tc-workbench-card__error-popover { font-size: 12px; line-height: 1.6; color: var(--tc-color-danger); overflow-wrap: anywhere; white-space: pre-wrap; user-select: text; }
@@ -187,9 +210,14 @@ div.tc-workbench-card__preview { cursor: default; }
 @media (max-width: 900px) {
   .tc-workbench { grid-template-columns: 200px minmax(0, 1fr); gap: 12px; }
   .tc-pipeline-stage { padding: 18px 16px 0; }
+  .tc-board { overflow-x: auto; scrollbar-width: none; }
+  .tc-board__stage { flex: 0 0 auto; }
+  .tc-board__link { flex: 0 0 20px; }
 }
 @media (max-width: 650px) {
   .tc-workbench { inset: 60px 10px 10px; display: flex; flex-direction: column; gap: 10px; }
+  /* The rail's step strip is already the horizontal navigator here. */
+  .tc-board { display: none; }
   .tc-pipeline-rail { flex-shrink: 0; gap: 10px; padding: 10px; overflow: visible; }
   .tc-pipeline-production { flex-direction: row; align-items: center; }
   .tc-pipeline-production__scope { flex: 1; }
@@ -205,7 +233,7 @@ div.tc-workbench-card__preview { cursor: default; }
 }
 @media (prefers-reduced-motion: reduce) {
   .tc-canvas-workspace[data-turning="true"] .tc-workspace-cube,
-  .tc-workspace-switch__icon, .tc-pipeline-stage { animation: none; }
+  .tc-view-switch__icon, .tc-pipeline-stage { animation: none; }
 }
 
 /* ---------- Stage navigator: tags filter, search locates; only when a stage is long ---------- */
@@ -232,18 +260,30 @@ div.tc-workbench-card__preview { cursor: default; }
   .tc-stage-nav__search { width: auto; }
 }
 
-/* ---------- Storyboard step: each clip's shot breakdown; staging diagrams are small references ---------- */
-.tc-pipeline-stage__content[data-layout="shots"] { grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); align-items: start; }
+/* ---------- Storyboard step: each clip's shot breakdown, keyframe strip and staging diagrams ---------- */
+.tc-pipeline-stage__content[data-layout="shots"] { grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); align-items: start; }
 .tc-shot-card { min-width: 0; display: flex; flex-direction: column; gap: 12px; padding: 14px 14px 12px; border: 0; border-radius: 8px; background: var(--tc-card-bg, rgba(25, 25, 27, .4)); content-visibility: auto; contain-intrinsic-size: auto 280px; transition: border-color 240ms ease, background 240ms ease; }
 .tc-shot-card:hover, .tc-shot-card:focus-within { border-color: rgba(245, 245, 245, .3); }
 .tc-shot-card__header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .tc-shot-card__heading { display: grid; gap: 2px; min-width: 0; }
 .tc-shot-card__name { margin: 0; font-size: 15px; font-weight: 650; line-height: 22px; color: var(--tc-color-text-primary); }
+.tc-shot-card__number { display: inline-grid; place-items: center; min-width: 22px; height: 18px; margin-right: 6px; padding: 0 5px; border-radius: 4px; font-family: var(--tc-font-mono); font-size: 10.5px; font-weight: 600; color: var(--tc-color-text-secondary); background: rgba(255, 255, 255, .05); vertical-align: 1px; }
 .tc-shot-card__meta { font-size: 11px; color: var(--tc-color-text-tertiary); font-variant-numeric: tabular-nums; }
 .tc-shot-card__staging { display: flex; flex-shrink: 0; gap: 6px; }
 .tc-shot-card__staging-thumb { width: 72px; aspect-ratio: 4 / 3; padding: 0; border: 0; border-radius: 0; overflow: hidden; background: #f6f4ef; cursor: zoom-in; transition: border-color 150ms, transform 150ms; }
 .tc-shot-card__staging-thumb:hover { border-color: var(--tc-color-text-secondary); transform: scale(1.04); }
 .tc-shot-card__staging-image, .tc-shot-card__staging-image img { display: block; width: 100%; height: 100%; object-fit: contain; }
+/* Keyframe strip: 16:9 stills from this clip; an empty slot and the action that fills it. */
+.tc-shot-card__keyframes { display: flex; align-items: center; gap: 6px; min-height: 56px; overflow-x: auto; scrollbar-width: none; }
+.tc-shot-card__keyframes::-webkit-scrollbar { display: none; }
+.tc-shot-card__frame { flex: 0 0 auto; width: 96px; aspect-ratio: 16 / 9; padding: 0; border: 0; border-radius: 6px; overflow: hidden; background: var(--tc-color-surface-subtle); color: var(--tc-color-text-tertiary); }
+button.tc-shot-card__frame { cursor: zoom-in; transition: border-color 150ms, transform 150ms; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .06); }
+button.tc-shot-card__frame:hover { border-color: var(--tc-color-text-secondary); transform: scale(1.03); }
+.tc-shot-card__frame-image, .tc-shot-card__frame-image img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.tc-shot-card__frame--empty, .tc-shot-card__frame--busy { display: grid; place-items: center; border-radius: 6px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .06); }
+.tc-shot-card__frame--busy { box-shadow: inset 0 0 0 1px var(--tc-color-text-primary); }
+.tc-shot-card__keyframe-cta { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid var(--tc-color-border-subtle); border-radius: 6px; background: transparent; color: var(--tc-color-text-secondary); font: inherit; font-size: 12px; font-weight: 500; white-space: nowrap; cursor: pointer; transition: background 150ms, color 150ms, border-color 150ms; }
+.tc-shot-card__keyframe-cta:hover { color: var(--tc-color-text-primary); background: var(--tc-color-surface-subtle); border-color: var(--tc-color-border-strong); }
 .tc-shot-card__play { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
 .tc-shot-card__play-icon { color: var(--tc-color-text-tertiary); }
 .tc-shot-card:hover .tc-shot-card__play-icon, .tc-shot-card__play:focus-visible .tc-shot-card__play-icon { color: var(--tc-color-text-primary); }
@@ -274,5 +314,5 @@ body:has(.tc-canvas-workspace[data-view="workbench"]) :is(.app-floating-nav, .tc
   .tc-pipeline-production__source { flex: 1 0 100%; order: 2; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .tc-workbench *, .tc-workspace-mode-switch * { animation: none !important; transition: none !important; }
+  .tc-workbench *, .tc-view-switch * { animation: none !important; transition: none !important; }
 }
