@@ -75,7 +75,7 @@ const navGroups = [
   },
 ]
 
-const currentTitle = computed(() => String(route.meta.title || '运营总览'))
+const currentTitle = computed(() => String(route.meta.title || '经营总览'))
 const currentGroup = computed(() => String(route.meta.group || ''))
 
 async function handleLogout() {
@@ -87,7 +87,7 @@ async function handleLogout() {
 <template>
   <div class="admin-shell">
     <aside class="admin-rail" :class="{ 'is-collapsed': collapsed }">
-      <div class="admin-brand" @click="router.push('/dashboard')">
+      <div class="admin-brand" @click="router.push('/overview')">
         <img class="admin-brand__mark" src="/somnia-favicon.svg" width="30" height="30" alt="" />
         <div v-if="!collapsed" class="admin-brand__text">
           <div class="admin-brand__name">Somnia Studio</div>

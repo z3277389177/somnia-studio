@@ -69,12 +69,13 @@ async function handleDeleteMuseTask(tid: string) {
 }
 
 async function handleClearMuseTasks() {
-  await ElMessageBox.confirm('确认清空全部 Muse 任务记录？', '清理任务', { type: 'warning' })
   try {
+    await ElMessageBox.confirm('确认清空全部 Muse 任务记录？', '清理任务', { type: 'warning' })
     const res = await clearMuseTasks(0)
     ElMessage.success(`已清理 ${res.removed} 条任务记录`)
     await loadMuseQueue()
   } catch (err) {
+    if (err === 'cancel' || err === 'close') return
     ElMessage.error(err instanceof Error ? err.message : '清理失败')
   }
 }

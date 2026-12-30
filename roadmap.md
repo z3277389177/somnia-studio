@@ -66,6 +66,7 @@
 - [x] 剥离 Web 管理端并新建独立管理端 `admin-web`（Vue 3 + TS + Element Plus，CESH-6）：已交付 23 个视图，随 CESH-57 合入并推送 `origin/main`
 - [x] hono-api 管理端接口梳理与新增 Muse 号池对接模块（CESH-9）：`modules/muse-pool/` 路由、服务、注册表与契约文档 `docs/admin-api-contract.md`「Muse 号池」
   - [x] 号池日志防泄漏（CESH-109 安全部分）。反代误留 `/api` 时仍跳过完整报文，HTTP 调试日志和追踪快照共用凭据字段脱敏规则。
+  - [x] 浏览器扩展一键导出/导入 Muse Cookie（CESH-110）：Chrome MV3 扩展随 `hono-api/assets/muse-cookie-extension/` 内置并实时打包下发，15 分钟 HMAC 短时连接码替代管理 Key，管理端「扩展导入」弹窗。
 - [x] 全项目清理网关依赖，hono-api 直连 Muse 号池（CESH-13）
   - [x] 清理 hono-api 中面向其他厂商的请求体分支与历史模型键（CESH-31：删除 `/models/*`、`/model-catalog/*` 与厂商直连分支；豆包语音链路、用户端写死的历史模型键见「代码清理」阶段二遗留）
   - [x] 确认并清理本地旧网关的数据目录、二进制、日志与数据库（CESH-15）
@@ -396,4 +397,16 @@
 - [x] 验证：`hono-api` tsc 0 新增 / build 放行 / 21 测试文件 331 用例通过；`admin-web` vue-tsc + vite build 0 错误；`web` tsc 0 错误
 - [x] 文档同步：`tapcanvas/AGENTS.md`、`hono-api/README.md`
 - [x] 合入本地 `dev`
+- [ ] 发布到公开仓库
+
+## 管理端浏览器扩展一键导出/导入 Muse Cookie（CESH-110）
+
+规格见 `spec.md`「管理端浏览器扩展一键导出/导入 Muse Cookie（CESH-110）」。
+
+- [x] A：Chrome MV3 扩展源码落到 `hono-api/assets/muse-cookie-extension/`（manifest / popup.html / popup.js / 安装说明.txt），「一键复制 Cookie」+「一键导入到 Somnia 管理端」，零第三方上报、无上游链接残留；`Dockerfile` 补 `COPY assets`。
+- [x] B：`GET /admin/muse-pool/extension.zip`（Node 内置 zlib 实时打包）、`POST /extension/token`（15 分钟 HMAC 短时令牌 + `somnia-ext:` 连接码）、`POST /extension/import`（专用 CORS、Bearer 验签、查库确认管理员、转发 `/admin/accounts`，`MUSE2API_ADMIN_KEY` 不出 hono-api）；独立 `museExtensionImportRouter` 先于 `/admin` 通配鉴权挂载，`app.ts` 对该路径跳过全局 Origin 守卫与 CORS。
+- [x] C：`admin-web` 新增 `createMuseExtensionToken` / `getMuseExtensionDownloadUrl` / `downloadMuseExtensionZip`，`MusePoolView` 工具栏「扩展导入」弹窗（下载 ZIP + 3 行指引 / 生成连接码 + 复制 + 倒计时）。
+- [x] 文档：`docs/admin-api-contract.md` 补录 3 条接口与 4 个错误码；`spec.md` / `roadmap.md` 同步。
+- [x] 单测与构建：`hono-api` 扩展相关单测 57 项通过（ZIP 结构 + CRC、令牌签发/过期/篡改/非管理员拒绝、CORS 预检与 POST 转发、日志脱敏、扩展纯逻辑）；`pnpm --filter @tapcanvas/api build` 门禁放行（存量类型错误 131 不变）；`admin-web` `vue-tsc --noEmit` 0 错误 + `vite build` 通过；成品 ZIP 经 `unzip -t` / `ditto` / Python `zipfile` 三重校验并作为 Issue 附件交付。
+- [x] 合入本地 `dev`（`39bddd0`，先以 `214d47e` 拉齐 dev 的 CESH-97/98/99）
 - [ ] 发布到公开仓库

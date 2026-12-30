@@ -229,7 +229,7 @@ function statusTagType(status: number | null): 'success' | 'warning' | 'danger' 
 }
 
 .empty-desc code {
-  background: var(--surface-hover, rgba(128, 128, 128, 0.12));
+  background: #f1f5f9;
   padding: 0 4px;
   border-radius: 4px;
 }

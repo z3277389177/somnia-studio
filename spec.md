@@ -27,6 +27,7 @@
 ### 号池（`muse2api/`）
 - `hono-api` 直连 Muse 号池：对话、生图、生视频、模型目录与就绪探测统一以号池为唯一上游；模型启停与积分定价由 hono-api 自有数据维护。
 - 号池管理路径在反代剥离 `/api` 前后均跳过完整 HTTP 调试日志。请求追踪保留状态码和请求 ID，遮盖结构化 Cookie、令牌和连接码字段，保留 `cookie_count` 等非敏感计数。
+- 浏览器扩展一键导出/导入 Muse Cookie（CESH-110）：`hono-api/assets/muse-cookie-extension/` 内置 Chrome MV3 扩展（`GET /admin/muse-pool/extension.zip` 用 Node 内置 zlib 实时打包，Docker 镜像同步内置），扩展用 `chrome.cookies` 读取当前窗口 `muse.ai` 含 HttpOnly 的 `hatch_sess` / `hatch_vml`，提供「一键复制 Cookie」与「一键导入到 Somnia 管理端」；后者由管理端 `POST /extension/token` 签发 15 分钟 HMAC 短时令牌并封装为 `somnia-ext:` 一键连接码，扩展 `POST /extension/import`（唯一跳过全局 Origin 守卫的入口，CORS 仅放行 `chrome-extension://` 与 loopback），Hono 验签并查库确认管理员有效后转发 `POST /admin/accounts`，`MUSE2API_ADMIN_KEY` 不出 hono-api。管理端「Muse 号池」工具栏提供「扩展导入」弹窗（下载 ZIP + 生成/复制连接码 + 倒计时）。
 - `muse2api/`：HadesDev99/muse2api 纯协议版号池服务（Python FastAPI + Rust Noise worker `:18619`，热路径零 Chromium），提供 OpenAI 兼容接口；管理面由管理端经 header 管理 Key 转发 `/admin/*`，双 Key（`m2a_` 生成 / `adm_` 管理）严格隔离。
 
 #### 模型上游改造（CESH-13）
@@ -736,6 +737,31 @@
 - [x] `admin-web` `vue-tsc --noEmit` 与 `vite build` 均 0 错误。
 - [x] `web` `tsc --noEmit` 0 错误（删别名无影响）。
 - [x] 全仓 `git grep` 确认 `platform/media-worker` / `ViaMediaWorker` / `script-structure-protocol` 代码引用归零；20 个脚本在 `start.sh` / compose / CI 中零引用。
+
+---
+
+## 管理端浏览器扩展一键导出/导入 Muse Cookie（CESH-110）
+
+参照老号池扩展（`c0dd7cd~1:muse2api/extension/`）的 `chrome.cookies` 读 Cookie 原理，为 Somnia 独立管理后台补齐 Chrome MV3 扩展 + 短时连接码的安全导入链路。扩展不接触 `MUSE2API_ADMIN_KEY`，只持 15 分钟单用途令牌；未改动 `tapcanvas/apps/web/`、`muse2api/`，未读取 `.env` 或真实 Cookie，未 `git push`。
+
+### 改动
+- **扩展源码** `tapcanvas/apps/hono-api/assets/muse-cookie-extension/`：`manifest.json`（MV3，`cookies` / `storage` / `activeTab`，host 仅 `muse.ai`、loopback 与 https）、`popup.html`、`popup.js`、`安装说明.txt`。暗色 UI 两个按钮：「一键复制 Cookie」（零配置，校验 `hatch_sess` 存在，含 `__Host-` 前缀，按当前窗口选 Cookie 存储区以兼容无痕窗口）与「一键导入到 Somnia 管理端」（粘贴 `somnia-ext:` 连接码或展开手填 URL/Token，可选账号标签）。`popup.js` 纯逻辑段无 DOM / chrome 依赖并以 CommonJS 导出，供 hono-api 单测加载。
+- **hono-api 接口**（`modules/muse-pool/`）：
+  - `GET /admin/muse-pool/extension.zip`：`muse-extension-zip.ts` 用 Node 内置 `zlib.deflateRawSync` + `crc32` 手写最小 ZIP 容器（UTF-8 文件名、deflate/store 择优），实时打包 `assets/muse-cookie-extension/`，零新依赖。
+  - `POST /admin/muse-pool/extension/token`：`muse-extension-token.ts` 签发 `<claims>.<HMAC-SHA256>` 两段式令牌（与三段式 JWT 结构互不兼容；签名输入带域前缀 `somnia-muse-ext:v1`；`timingSafeEqual` 校验；绑定 `sub` / `exp` / `jti` / `purpose=muse_pool_extension_import`），基于显式 `origin` 或请求来源推导 `{origin}/api/admin/muse-pool/extension/import`，返回 `{token, expiresAt, importUrl, connectCode}`。
+  - `POST /admin/muse-pool/extension/import`（独立 `museExtensionImportRouter`）：CORS 仅放行 `chrome-extension://<32 位 a-p>` 与 loopback Origin；Bearer 验签 + 查库确认签发管理员仍为未禁用 `admin`；沿用 `importAccounts` Zod 校验后转发 `requestMusePool(POST /admin/accounts)`。该路由在 `app.ts` 中先于 `app.route("/admin", commercialAdminRouter)` 挂载——其 `use("*", authMiddleware)` 通配 `/admin/*`，后挂载会被拦成 401；同时 `app.ts` 对该路径跳过全局 `browserOriginGuard` 与全局 `cors()`。
+  - `Dockerfile` 补 `COPY assets ./assets`，容器内 `/app/assets/muse-cookie-extension/` 与本地一致。
+- **管理端** `admin-web`：`api/musePool.ts` 新增 `createMuseExtensionToken(origin)`、`getMuseExtensionDownloadUrl()`、`downloadMuseExtensionZip()`（同源 fetch 取回后以附件保存，401 时提示刷新而非打开 JSON 页）；`api/http.ts` 导出 `resolveUrl`。`MusePoolView.vue` 工具栏「导入账号」旁新增「扩展导入」弹窗：下载 ZIP + 3 行加载指引；生成连接码（一键复制 + `mm:ss` 倒计时，过期可重新生成）；一行提示可用「一键复制 Cookie」贴到「导入账号」；弹窗关闭即刷新列表。
+- **文档**：`docs/admin-api-contract.md`「Muse 号池」补录 3 条 `/extension/*` 接口与 4 个错误码；`roadmap.md` 新增 CESH-110 段。
+
+### 验收标准
+- [x] `unzip -t` 校验成品 `somnia-muse-cookie-extension.zip` 无损；单测内用最小 ZIP 读取器逐项解压并校验 CRC，确认四个文件与源码逐字节一致、`manifest_version` 为 3、无上游仓库链接残留。
+- [x] 令牌：签发/验签往返、过期、篡改 payload、篡改签名、错密钥、错用途、三段式 JWT 输入一律拒绝；扩展令牌不能当登录态访问其他号池接口，登录 JWT 也不被 `extension/import` 接受。
+- [x] 导入接口：预检与 POST 仅放行 `chrome-extension://` 与 loopback Origin，其余 403 且不下发 ACAO；缺 Bearer / 篡改 / 过期 / 游客签发 → 401；签发管理员被禁用、降权、删除 → 403 且不触达节点；合法请求转发到 `/admin/accounts`，出站头含 `X-API-Key` 且不含 `Authorization` / `Cookie`；非法来源与非法请求体在入口拒绝。
+- [x] `DEBUG_HTTP_LOG=1` + `DEBUG_HTTP_LOG_UNSAFE=1` 全开时，控制台与追踪日志不含 Cookie、管理 Key、令牌与连接码；`request_finished` 追踪事件保留。
+- [x] 扩展纯逻辑单测：`connectCode` 解析（含与后端 `buildMuseExtensionConnectCode` 互通）、Cookie 拼接去重、`hatch_sess` 缺失检测（含 `__Host-`）、手填地址 / 令牌回退。
+- [x] 受影响 `hono-api` 单测 57 项通过；`pnpm --filter @tapcanvas/api build` 门禁放行（存量类型错误数不变、未声明标识符 0）；`admin-web` `vue-tsc --noEmit` 0 错误、`vite build` 通过。
+- [x] 和平合入本地 `dev`，未 `git push`。
 
 ---
 
