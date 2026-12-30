@@ -13143,6 +13143,143 @@ body.tc-director-console-open .tc-ai-chat {
   .somnia-sidebar {
     padding-bottom: var(--tc-safe-bottom);
   }
+
+  /* 画布顶栏：移动端折叠次要动作，只保留可点击积分/保存/项目配置/账户 */
+  .app-header-overlay {
+    top: calc(8px + var(--tc-safe-top));
+    right: calc(8px + var(--tc-safe-right));
+    left: calc(8px + var(--tc-safe-left));
+    padding-right: 0;
+    padding-left: 0;
+  }
+
+  .app-header {
+    gap: 6px;
+    margin: 0;
+  }
+
+  .app-header-left {
+    flex: 1 1 auto;
+    min-width: 0;
+    gap: 6px;
+  }
+
+  .app-header-actions {
+    flex: 0 0 auto;
+    gap: 4px;
+    overflow: visible;
+  }
+
+  .app-header-actions :is(
+    .app-credit-recharge-entry,
+    .app-chapter-canvas-entry,
+    .app-tidy-button,
+    .app-share-transfer-menu,
+    .app-header-divider
+  ) {
+    display: none !important;
+  }
+
+  .app-header-actions :is(.app-credit-balance, .app-save-button, .app-account-login) {
+    min-height: 40px;
+    border-radius: 10px !important;
+  }
+
+  .app-header-actions :is(.tc-workspace-mode-switch, .project-config-chip, .neo-portal-header__avatar-button, .mantine-ActionIcon-root) {
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    min-height: 40px;
+  }
+
+  .app-header-left .mantine-ActionIcon-root {
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    min-height: 40px;
+  }
+
+  /* 章节画布顶栏：折叠导演/视觉/角色技能/执行台/整理等次要入口 */
+  .app-header-actions :is(
+    .chapter-ai-admin-workbench-entry,
+    .chapter-creative-settings-trigger,
+    .project-look-bible-inline-trigger,
+    .project-look-bible-chip,
+    .role-skill-config-launcher,
+    .role-skill-config-launcher-button
+  ) {
+    display: none !important;
+  }
+
+  .app-header .project-config-trigger-target {
+    margin-inline: 0;
+  }
+
+  /* 移动端隐藏拖拽桌宠，避免遮挡内容区与顶栏 */
+  .director-pet-plane {
+    display: none !important;
+  }
+
+  /* 底部工具栏抬离安全区并支持横向滚动，保持 40px 触控 */
+  .app-floating-nav {
+    max-width: calc(100vw - 24px - var(--tc-safe-left) - var(--tc-safe-right));
+  }
+
+  .floating-nav--bottom {
+    bottom: calc(12px + var(--tc-safe-bottom)) !important;
+    max-width: calc(100vw - 24px - var(--tc-safe-left) - var(--tc-safe-right));
+  }
+
+  .floating-nav--bottom .floating-nav-card {
+    max-width: 100%;
+    padding: 6px 10px !important;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+  }
+
+  .floating-nav--bottom .floating-nav-card::-webkit-scrollbar {
+    display: none;
+  }
+
+  .floating-nav--bottom .floating-nav-item,
+  .floating-nav--bottom .floating-nav-add {
+    min-width: 40px;
+    min-height: 40px;
+  }
+
+  /* 流水线移动端：可浏览、查看进度、停止/重试，控件满足 40px 触控 */
+  .tc-workbench,
+  .tc-workbench-loading {
+    inset: calc(58px + var(--tc-safe-top)) calc(8px + var(--tc-safe-right)) calc(8px + var(--tc-safe-bottom)) calc(8px + var(--tc-safe-left));
+  }
+
+  .tc-workbench :is(
+    .tc-pipeline-production__launch,
+    .tc-pipeline-production__choose,
+    .tc-pipeline-production__source,
+    .tc-pipeline-production__film-entry button,
+    .tc-pipeline-rail__stop,
+    .tc-pipeline-stage__generate,
+    .tc-stage-nav__tag,
+    .tc-workbench-card__regenerate,
+    .tc-workbench-card__error-badge
+  ) {
+    min-height: 40px;
+  }
+
+  .tc-workbench-card__regenerate,
+  .tc-workbench-card__error-badge {
+    min-width: 40px;
+  }
+
+  .tc-pipeline-step {
+    min-height: 44px;
+  }
+
+  .tc-pipeline-rail__stop {
+    min-width: 44px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

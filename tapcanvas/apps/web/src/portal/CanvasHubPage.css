@@ -788,3 +788,29 @@
     transition: none;
   }
 }
+
+/* 640px 移动端：工具栏换行、卡片单列与 40px 触控区 */
+@media (max-width: 640px) {
+  .canvas-hub-tab,
+  .canvas-hub-toolbar__create,
+  .canvas-hub-size button,
+  .canvas-hub-directory__action,
+  .canvas-hub-pagination__button {
+    min-height: 40px;
+  }
+
+  .canvas-hub-toolbar__create {
+    width: 40px;
+    flex: 0 0 40px;
+  }
+
+  .canvas-hub-grid,
+  .canvas-hub-grid.is-large,
+  .canvas-hub-grid.is-small {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .canvas-hub-card {
+    min-height: 0;
+  }
+}

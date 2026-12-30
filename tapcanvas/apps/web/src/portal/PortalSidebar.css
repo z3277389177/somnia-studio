@@ -733,3 +733,43 @@
 @media (prefers-reduced-motion: reduce) {
   .somnia-sidebar, .somnia-mobile-panel { transition: none; }
 }
+
+/* 640px 移动端：抽屉贴合安全区，导航与操作满足 40px 触控 */
+@media (max-width: 640px) {
+  .somnia-sidebar {
+    width: min(300px, 86vw);
+    flex-basis: min(300px, 86vw);
+    padding-top: var(--tc-safe-top);
+    padding-bottom: var(--tc-safe-bottom);
+  }
+
+  .somnia-sidebar.is-collapsed {
+    width: min(300px, 86vw);
+    flex-basis: min(300px, 86vw);
+  }
+
+  .somnia-sidebar__header {
+    padding-top: 12px;
+  }
+
+  .somnia-sidebar__cta {
+    min-height: 44px;
+  }
+
+  .somnia-sidebar__item {
+    min-height: 44px;
+  }
+
+  .somnia-sidebar__session-open,
+  .somnia-sidebar__session-tool,
+  .somnia-sidebar__session-choice,
+  .somnia-sidebar__reward-card {
+    min-height: 40px;
+  }
+
+  .somnia-sidebar__collapse-btn,
+  .somnia-mobile-bar__menu {
+    width: 40px;
+    height: 40px;
+  }
+}

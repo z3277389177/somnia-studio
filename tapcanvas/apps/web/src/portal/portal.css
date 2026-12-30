@@ -1892,3 +1892,47 @@
   outline: 2px solid var(--tc-color-cta);
   outline-offset: -2px;
 }
+
+/* 640px 移动端：顶栏动作折叠、安全区与 40px 触控区 */
+@media (max-width: 640px) {
+  .somnia-mobile-bar {
+    height: calc(54px + var(--tc-safe-top));
+    flex-basis: calc(54px + var(--tc-safe-top));
+    padding-top: var(--tc-safe-top);
+    padding-right: calc(10px + var(--tc-safe-right));
+    padding-left: calc(10px + var(--tc-safe-left));
+    gap: 6px;
+  }
+
+  /* 会员 / 充值收进账户菜单，顶栏只保留签到与账户入口 */
+  .somnia-mobile-bar .pricing-entry {
+    display: none;
+  }
+
+  .somnia-mobile-bar__actions {
+    gap: 6px;
+  }
+
+  .tc-portal-scroll-area {
+    padding-bottom: var(--tc-safe-bottom);
+  }
+
+  .tc-portal-route {
+    padding-bottom: var(--tc-safe-bottom);
+  }
+
+  .neo-tv-project-shelf__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .neo-tv-project-shelf:not(.is-expanded) .neo-tv-project-shelf__grid .neo-tv-canvas-card:nth-child(n + 3) {
+    display: none;
+  }
+
+  .neo-tv-project-shelf__tool,
+  .neo-tv-feed__action,
+  .neo-portal-nav__item,
+  .neo-portal-header__login {
+    min-height: 40px;
+  }
+}

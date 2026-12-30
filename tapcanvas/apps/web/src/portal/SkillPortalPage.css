@@ -106,3 +106,19 @@
 @media (max-width: 1120px) { .skill-portal-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 920px) { .skill-portal-main { width: min(100% - 32px, 1440px); padding-top: 32px; } .skill-portal-heading { grid-template-columns: 1fr; align-items: stretch; } .skill-portal-search { width: 100%; } .skill-portal-create { justify-self: start; } .skill-portal-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 520px) { .skill-portal-grid { grid-template-columns: 1fr; } .skill-portal-card { min-height: 300px; } .skill-portal-card__visual { height: 154px; } .skill-portal-detail__header { grid-template-columns: 56px minmax(0, 1fr); } .skill-portal-detail__logo { width: 56px; height: 56px; } .skill-portal-detail__price { grid-column: 2; } }
+
+/* 640px 移动端：分类与卡片操作满足 40px 触控 */
+@media (max-width: 640px) {
+  .skill-portal-search,
+  .skill-portal-create,
+  .skill-portal-category,
+  .skill-portal-card__action,
+  .skill-portal-card__try {
+    height: 40px;
+    min-height: 40px;
+  }
+
+  .skill-portal-heading {
+    gap: 12px;
+  }
+}

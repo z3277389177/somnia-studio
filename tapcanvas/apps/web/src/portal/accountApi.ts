@@ -117,6 +117,49 @@ export type AccountCreditsPage = CursorPage<AccountCreditEntry> & {
   creditsAvailable: number
 }
 
+export type AccountCreditCategory = {
+  key: 'chat' | 'image' | 'video' | 'compose' | 'other' | string
+  label: string
+  credits: number
+  entries: number
+}
+
+export type AccountCreditCategorySummary = {
+  totalCredits: number
+  categories: AccountCreditCategory[]
+}
+
+export type ProjectCreditEntry = {
+  id: string
+  type: string
+  amount: number
+  taskId: string | null
+  taskKind: string | null
+  note: string | null
+  createdAt: string
+  settlesReservation: boolean
+  settlementState: 'settling' | 'settled' | 'released'
+  category: AccountCreditCategory['key']
+  taskStatus: string | null
+  nodeId: string | null
+  workflowExecutionId: string | null
+  failureReason: string | null
+}
+
+export type ProjectCreditsSummary = {
+  frozenCredits: number
+  deductedCredits: number
+  releasedCredits: number
+  settlingCount: number
+  settledCount: number
+  failedTaskCount: number
+}
+
+export type ProjectCreditsPage = CursorPage<ProjectCreditEntry> & {
+  project: { id: string; name: string }
+  summary: ProjectCreditsSummary
+}
+
 function accountContractRecord(value: unknown, scope: string): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     throw new Error(`${scope}响应合同不匹配：预期对象`)
@@ -182,6 +225,76 @@ export function parseAccountCreditsPage(value: unknown): AccountCreditsPage {
   }
 }
 
+export function parseAccountCreditSummary(value: unknown): AccountCreditCategorySummary {
+  const scope = '积分消费汇总'
+  const record = accountContractRecord(value, scope)
+  const rawCategories = record.categories
+  if (!Array.isArray(rawCategories)) throw new Error(`${scope}响应合同不匹配：categories 必须是数组`)
+  return {
+    totalCredits: accountContractNumber(record, 'totalCredits', scope),
+    categories: rawCategories.map((value, index) => {
+      const itemScope = `${scope}第 ${index + 1} 类`
+      const item = accountContractRecord(value, itemScope)
+      return {
+        key: accountContractString(item, 'key', itemScope),
+        label: accountContractString(item, 'label', itemScope),
+        credits: accountContractNumber(item, 'credits', itemScope),
+        entries: accountContractNumber(item, 'entries', itemScope),
+      }
+    }),
+  }
+}
+
+export function parseProjectCreditsPage(value: unknown): ProjectCreditsPage {
+  const scope = '项目积分明细'
+  const record = accountContractRecord(value, scope)
+  const project = accountContractRecord(record.project, `${scope}项目`)
+  const summary = accountContractRecord(record.summary, `${scope}汇总`)
+  const rawItems = record.items
+  if (!Array.isArray(rawItems)) throw new Error(`${scope}响应合同不匹配：items 必须是数组`)
+  const nextCursor = accountContractNullableString(record, 'nextCursor', scope)
+  const settlementStates = new Set(['settling', 'settled', 'released'])
+  return {
+    project: {
+      id: accountContractString(project, 'id', `${scope}项目`),
+      name: accountContractString(project, 'name', `${scope}项目`),
+    },
+    summary: {
+      frozenCredits: accountContractNumber(summary, 'frozenCredits', `${scope}汇总`),
+      deductedCredits: accountContractNumber(summary, 'deductedCredits', `${scope}汇总`),
+      releasedCredits: accountContractNumber(summary, 'releasedCredits', `${scope}汇总`),
+      settlingCount: accountContractNumber(summary, 'settlingCount', `${scope}汇总`),
+      settledCount: accountContractNumber(summary, 'settledCount', `${scope}汇总`),
+      failedTaskCount: accountContractNumber(summary, 'failedTaskCount', `${scope}汇总`),
+    },
+    nextCursor,
+    items: rawItems.map((value, index) => {
+      const itemScope = `${scope}第 ${index + 1} 条记录`
+      const item = accountContractRecord(value, itemScope)
+      const settlementState = accountContractString(item, 'settlementState', itemScope)
+      if (!settlementStates.has(settlementState)) {
+        throw new Error(`${itemScope}响应合同不匹配：settlementState 无效`)
+      }
+      return {
+        id: accountContractString(item, 'id', itemScope),
+        type: accountContractString(item, 'type', itemScope),
+        amount: accountContractNumber(item, 'amount', itemScope),
+        taskId: accountContractNullableString(item, 'taskId', itemScope),
+        taskKind: accountContractNullableString(item, 'taskKind', itemScope),
+        note: accountContractNullableString(item, 'note', itemScope),
+        createdAt: accountContractString(item, 'createdAt', itemScope),
+        settlesReservation: accountContractBoolean(item, 'settlesReservation', itemScope),
+        settlementState: settlementState as ProjectCreditEntry['settlementState'],
+        category: accountContractString(item, 'category', itemScope),
+        taskStatus: accountContractNullableString(item, 'taskStatus', itemScope),
+        nodeId: accountContractNullableString(item, 'nodeId', itemScope),
+        workflowExecutionId: accountContractNullableString(item, 'workflowExecutionId', itemScope),
+        failureReason: accountContractNullableString(item, 'failureReason', itemScope),
+      }
+    }),
+  }
+}
+
 type CursorPage<T> = { items: T[]; nextCursor: string | null }
 
 export const SAVED_ACCOUNT_PROBE_HEADER = 'X-TapCanvas-Source'
@@ -235,6 +348,10 @@ export const listAccountLikes = (cursor?: string | null): Promise<CursorPage<{
 }>> => accountRequest(cursorPath('/account/likes', cursor))
 export const listAccountCredits = async (cursor?: string | null): Promise<AccountCreditsPage> =>
   parseAccountCreditsPage(await accountRequest<unknown>(cursorPath('/account/credits', cursor)))
+export const getAccountCreditSummary = async (): Promise<AccountCreditCategorySummary> =>
+  parseAccountCreditSummary(await accountRequest<unknown>('/account/credits/summary'))
+export const getProjectCredits = async (projectId: string, cursor?: string | null): Promise<ProjectCreditsPage> =>
+  parseProjectCreditsPage(await accountRequest<unknown>(cursorPath(`/account/projects/${encodeURIComponent(projectId)}/credits`, cursor)))
 export const listAccountNotifications = (filter: 'all' | 'unread' | 'read', cursor?: string | null): Promise<CursorPage<AccountNotification> & { unreadCount: number }> => {
   const query = new URLSearchParams({ limit: '20', filter })
   if (cursor) query.set('cursor', cursor)
