@@ -46,7 +46,19 @@ export type DirectorDeskHostDeps = {
   canvasNodeId: string
   /** 成片上传时归属的项目；缺省则只挂到当前节点。 */
   currentProjectId?: string
+  /** 导演台工具执行器就绪（此时才能套预设 / 读场景）。 */
+  onToolsReady?: () => void
 }
+
+/**
+ * 宿主 → 导演台的单向状态提示（kind: 'notice'）。浏览器嵌入里成片上传、工程下载都发生在
+ * 宿主侧，导演台自己的进度条看不到这一段，需要宿主把进度/结果推过去显示。
+ */
+export type DirectorDeskNotice =
+  | { phase: 'uploading'; name: string; fraction: number }
+  | { phase: 'hosted'; name: string }
+  | { phase: 'downloading'; name: string }
+  | { phase: 'failed'; name: string; error: string }
 
 export type DirectorDeskHost = {
   /** iframe 挂载后调用，开始服务桥接请求。 */
@@ -54,6 +66,12 @@ export type DirectorDeskHost = {
   detach: () => void
   /** 关闭再打开时恢复的对话快照。 */
   conversation: () => DirectorDeskConversation
+  /** 直接调用导演台自己的工具（director_read / director_apply / director_job …）。 */
+  runTool: (name: string, args?: Record<string, unknown>) => Promise<DeskToolResult>
+  /** 给当前预览机位套一条运镜预设（走 director_apply，可撤销）。 */
+  applyCameraPreset: (preset: string, options?: { duration?: number; amplitude?: number; angle?: number; side?: 1 | -1 }) => Promise<DeskToolResult>
+  /** 给当前场景套一条光影预设。 */
+  applyLightingPreset: (preset: string) => Promise<DeskToolResult>
 }
 
 type BridgeCall = { id: number; method: string; args?: unknown }
@@ -64,6 +82,36 @@ function asErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
+/** 把宿主上传链路里的底层报错翻译成用户能据此行动的说明。 */
+export function describeExportError(error: unknown): string {
+  const message = asErrorMessage(error)
+  if (/upload asset failed: (\d+)/.test(message)) {
+    const status = message.match(/upload asset failed: (\d+)/)?.[1]
+    if (status === '401') return '登录状态已失效，请重新登录后再导出'
+    if (status === '413') return '成片超过了服务端上传上限，请缩短时长或降低分辨率'
+    return `成片上传失败（HTTP ${status}），请稍后重试`
+  }
+  if (/OSS PUT failed \((\d+)\)/.test(message)) {
+    const status = message.match(/OSS PUT failed \((\d+)\)/)?.[1]
+    if (status === '413') return '成片超过了存储上限，请缩短时长或降低分辨率后重新导出'
+    return `成片上传被对象存储拒绝（HTTP ${status}），请稍后重试或联系管理员`
+  }
+  if (/network error during direct upload|check TOS CORS/i.test(message)) return '成片上传中断：网络不稳定或存储跨域配置异常，请检查网络后重试'
+  if (/缺少可用 URL/.test(message)) return '成片上传完成但没有拿到可播放地址，请重新导出'
+  return `成片上传失败：${message}`
+}
+
+type DeskReadResult = {
+  revision?: number
+  cameraId?: string
+  duration?: number
+  entities?: Array<{ id: string; kind: string }>
+}
+
+function requestId(prefix: string): string {
+  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+}
+
 export function createDirectorDeskHost(deps: DirectorDeskHostDeps): DirectorDeskHost {
   let frame: HTMLIFrameElement | null = null
   let abortRun: (() => void) | null = null
@@ -71,12 +119,17 @@ export function createDirectorDeskHost(deps: DirectorDeskHostDeps): DirectorDesk
   let transcript = ''
   let profileId = deps.channels[0]?.id ?? ''
   let toolSeq = 0
+  let toolReady = false
   const toolWaiters = new Map<number, (reply: ToolReply) => void>()
 
   const conversation = (): DirectorDeskConversation => ({ sessionId, profileId, transcript })
 
   function post(message: Record<string, unknown>): void {
     frame?.contentWindow?.postMessage({ __tcDirectorDesk: true, ...message }, window.location.origin)
+  }
+
+  function notify(notice: DirectorDeskNotice): void {
+    post({ kind: 'notice', data: notice })
   }
 
   function emitEvent(event: Record<string, unknown>): void {
@@ -293,18 +346,24 @@ export function createDirectorDeskHost(deps: DirectorDeskHostDeps): DirectorDesk
 
         if (action === 'save-export') {
           if (!(data.bytes instanceof ArrayBuffer)) return { ok: false, error: '导出内容缺失，无法上传' }
+          const sizeMb = (data.bytes.byteLength / 1024 / 1024).toFixed(1)
           try {
             const blob = new Blob([data.bytes], { type: name.endsWith('.webm') ? 'video/webm' : 'video/mp4' })
+            notify({ phase: 'uploading', name, fraction: 0 })
             const hosted = await uploadDirectorDeskVideo({
               blob,
               label: name,
               ownerNodeId: deps.canvasNodeId,
               ...(deps.currentProjectId ? { projectId: deps.currentProjectId } : {}),
+              onProgress: (fraction) => notify({ phase: 'uploading', name, fraction }),
             })
             addDirectorDeskVideoNode({ url: hosted.url, assetId: hosted.assetId, name, directorNodeId: deps.canvasNodeId })
+            notify({ phase: 'hosted', name })
             return { ok: true, data: { saved: true, filename: name } }
           } catch (error) {
-            return { ok: false, error: asErrorMessage(error) }
+            const reason = describeExportError(error)
+            notify({ phase: 'failed', name, error: `${reason}（${sizeMb} MB）` })
+            return { ok: false, error: reason }
           }
         }
 
@@ -316,6 +375,7 @@ export function createDirectorDeskHost(deps: DirectorDeskHostDeps): DirectorDesk
           anchor.download = name
           anchor.click()
           window.setTimeout(() => URL.revokeObjectURL(url), 30_000)
+          notify({ phase: 'downloading', name })
           // 浏览器无法确认落盘结果，如实返回未确认，由导演台提示用户核对文件。
           return { ok: true, data: { saved: false } }
         }
@@ -350,11 +410,64 @@ export function createDirectorDeskHost(deps: DirectorDeskHostDeps): DirectorDesk
       return
     }
 
+    if (data.kind === 'toolsReady') {
+      if (!toolReady) {
+        toolReady = true
+        deps.onToolsReady?.()
+      }
+      return
+    }
+
     if (data.kind !== 'call') return
     void handleCall(data).then(
       (result) => post({ kind: 'result', id: data.id, result }),
       (error: unknown) => post({ kind: 'result', id: data.id, error: asErrorMessage(error) }),
     )
+  }
+
+  /** 读当前场景的 revision 与机位；预设必须带最新 revision 才能提交。 */
+  async function readDeskScene(sections: string[]): Promise<{ ok: true; data: DeskReadResult } | { ok: false; error: string }> {
+    const read = await callDeskTool('director_read', { sections })
+    if (!read.ok) return { ok: false, error: read.error || '读取场景失败' }
+    return { ok: true, data: (read.data ?? {}) as DeskReadResult }
+  }
+
+  async function applyCameraPreset(preset: string, options: { duration?: number; amplitude?: number; angle?: number; side?: 1 | -1 } = {}): Promise<DeskToolResult> {
+    const read = await readDeskScene(['entities'])
+    if (!read.ok) return read
+    const scene = read.data
+    const cameraId = scene.cameraId && scene.cameraId !== 'program'
+      ? scene.cameraId
+      : scene.entities?.find((entity) => entity.kind === 'camera')?.id
+    if (!cameraId) return { ok: false, error: '场景里还没有摄影机，请先添加一个机位再套运镜' }
+    const sceneDuration = typeof scene.duration === 'number' && scene.duration > 0 ? scene.duration : 5
+    const duration = Math.max(0.5, Math.min(options.duration ?? 5, sceneDuration))
+    const patch: Record<string, unknown> = {}
+    if (typeof options.amplitude === 'number') patch.amplitude = options.amplitude
+    if (typeof options.angle === 'number') patch.angle = options.angle
+    if (options.side === 1 || options.side === -1) patch.side = options.side
+    return callDeskTool('director_apply', {
+      revision: scene.revision,
+      requestId: requestId(`tc-camera-${preset}`),
+      operations: [{
+        operation: 'camera-motion',
+        id: cameraId,
+        asset: preset,
+        time: 0,
+        duration,
+        ...(Object.keys(patch).length ? { patch } : {}),
+      }],
+    })
+  }
+
+  async function applyLightingPreset(preset: string): Promise<DeskToolResult> {
+    const read = await readDeskScene([])
+    if (!read.ok) return read
+    return callDeskTool('director_apply', {
+      revision: (read.data ?? {}).revision,
+      requestId: requestId(`tc-light-${preset}`),
+      operations: [{ operation: 'lighting-preset', asset: preset }],
+    })
   }
 
   return {
@@ -370,8 +483,12 @@ export function createDirectorDeskHost(deps: DirectorDeskHostDeps): DirectorDesk
       abortRun = null
       for (const [, waiter] of toolWaiters) waiter({ id: 0, result: { ok: false, error: '导演台已关闭' } })
       toolWaiters.clear()
+      toolReady = false
       frame = null
     },
     conversation,
+    runTool: callDeskTool,
+    applyCameraPreset,
+    applyLightingPreset,
   }
 }

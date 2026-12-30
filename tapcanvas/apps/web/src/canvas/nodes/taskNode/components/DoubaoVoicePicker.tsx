@@ -4,6 +4,7 @@ import {
   Avatar,
   Box,
   Group,
+  Modal,
   Popover,
   ScrollArea,
   Stack,
@@ -13,12 +14,19 @@ import {
 } from '@mantine/core'
 import {
   IconChevronDown,
+  IconGridDots,
+  IconMicrophone,
   IconPlayerPauseFilled,
   IconPlayerPlayFilled,
   IconSearch,
 } from '@tabler/icons-react'
 import { ManagedImage } from '../../../../domain/resource-runtime/components/ManagedImage'
+import { toast } from '../../../../ui/toast'
 import { fetchSeedAudioVoices, type SeedAudioVoice } from '../../seedAudioVoiceService'
+import { attachVoiceCloneReference } from '../voiceCloneReference'
+import { CustomVoiceClonePicker } from '../../../../ui/voice-catalog/CustomVoiceClonePicker'
+import { useSeedAudioVoices, VoiceCatalogBrowser } from '../../../../ui/voice-catalog/VoiceCatalogBrowser'
+import { EMPTY_VOICE_CATALOG_FILTERS, type VoiceCatalogFilters } from '../../../../ui/voice-catalog/voiceCatalogModel'
 
 type Props = {
   value: string
@@ -28,6 +36,8 @@ type Props = {
   stopNodeDrag?: (event: React.SyntheticEvent) => void
   /** true：渲染为底部 toolbar 芯片样式（auto 宽、无边框文本），与其它控制芯片一致。 */
   compact?: boolean
+  /** 所属音频节点 id；传入后开放「克隆我的声音」（参考音频节点要连回它的 in-audio）。 */
+  nodeId?: string
 }
 
 const HOVER_PLAY_DELAY_MS = 150
@@ -38,11 +48,15 @@ const HOVER_PLAY_DELAY_MS = 150
  * 支持悬停自动试听（150ms 防抖，单个共享 <audio>）+ 行内 ▶ 按钮 + 选中高亮。
  * 后端配了 VOLC AK/SK → 富数据（头像+试听）；否则回落静态库（仍可选音色）。
  */
-export default function DoubaoVoicePicker({ value, onChange, stopNodeDrag, compact }: Props) {
+export default function DoubaoVoicePicker({ value, onChange, stopNodeDrag, compact, nodeId }: Props) {
   const [open, setOpen] = React.useState(false)
   const [keyword, setKeyword] = React.useState('')
   const [voices, setVoices] = React.useState<SeedAudioVoice[]>([])
   const [playingId, setPlayingId] = React.useState<string>('')
+  const [catalogOpen, setCatalogOpen] = React.useState(false)
+  const [catalogFilters, setCatalogFilters] = React.useState<VoiceCatalogFilters>(EMPTY_VOICE_CATALOG_FILTERS)
+  const [cloneOpen, setCloneOpen] = React.useState(false)
+  const catalog = useSeedAudioVoices()
 
   const audioRef = React.useRef<HTMLAudioElement | null>(null)
   const hoverTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -148,10 +162,26 @@ export default function DoubaoVoicePicker({ value, onChange, stopNodeDrag, compa
     }, 250)
   }
 
-  const selectVoice = (id: string) => {
+  const selectVoice = (id: string, name?: string) => {
     stopPlayback()
-    onChange(id, voices.find((v) => v.id === id)?.name || '')
+    const resolvedName = name ?? voices.find((v) => v.id === id)?.name ?? ''
+    onChange(id, resolvedName)
     setOpen(false)
+    setCatalogOpen(false)
+  }
+
+  const openCatalog = (event: React.MouseEvent) => {
+    event.stopPropagation()
+    stopPlayback()
+    setOpen(false)
+    setCatalogOpen(true)
+  }
+
+  const openClone = (event: React.MouseEvent) => {
+    event.stopPropagation()
+    stopPlayback()
+    setOpen(false)
+    setCloneOpen(true)
   }
 
   const filtered = React.useMemo(() => {
@@ -252,6 +282,7 @@ export default function DoubaoVoicePicker({ value, onChange, stopNodeDrag, compa
   }
 
   return (
+    <>
     <Popover
       opened={open}
       onChange={setOpen}
@@ -327,6 +358,50 @@ export default function DoubaoVoicePicker({ value, onChange, stopNodeDrag, compa
           >
             不指定音色（用文本/参考生成）
           </UnstyledButton>
+          <Group gap={6} grow wrap="nowrap">
+            <UnstyledButton
+              className="nodrag"
+              onClick={openCatalog}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 5,
+                padding: '7px 8px',
+                borderRadius: 8,
+                fontSize: 12,
+                fontWeight: 500,
+                border: '1px solid var(--mantine-color-default-border)',
+                background: 'var(--mantine-color-body)',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              <IconGridDots size={13} />
+              浏览音色库
+            </UnstyledButton>
+            {nodeId ? (
+              <UnstyledButton
+                className="nodrag"
+                onClick={openClone}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 5,
+                  padding: '7px 8px',
+                  borderRadius: 8,
+                  fontSize: 12,
+                  fontWeight: 500,
+                  border: '1px solid var(--mantine-color-default-border)',
+                  background: 'var(--mantine-color-body)',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                <IconMicrophone size={13} />
+                克隆我的声音
+              </UnstyledButton>
+            ) : null}
+          </Group>
           <ScrollArea.Autosize mah={300} type="auto" onScrollCapture={handleListScroll}>
             <Stack gap={4} onWheel={handleListScroll}>
               {filtered.length === 0 ? (
@@ -341,5 +416,54 @@ export default function DoubaoVoicePicker({ value, onChange, stopNodeDrag, compa
         </Stack>
       </Popover.Dropdown>
     </Popover>
+      <Modal
+        opened={catalogOpen}
+        onClose={() => setCatalogOpen(false)}
+        title={
+          <Group gap={8}>
+            <IconGridDots size={16} style={{ opacity: 0.7 }} />
+            <Text fw={600} size="sm">音色库</Text>
+          </Group>
+        }
+        size="xl"
+        centered
+        className="nodrag"
+      >
+        <div className="nodrag" style={{ maxHeight: '70vh', overflowY: 'auto', paddingRight: 4 }}>
+          <VoiceCatalogBrowser
+            voices={catalog.voices}
+            loading={catalog.loading}
+            filters={catalogFilters}
+            onFiltersChange={setCatalogFilters}
+            selectedId={value}
+            onSelect={(voice) => selectVoice(voice.id, voice.name)}
+          />
+        </div>
+      </Modal>
+      <Modal
+        opened={cloneOpen}
+        onClose={() => setCloneOpen(false)}
+        title={
+          <Group gap={8}>
+            <IconMicrophone size={16} style={{ opacity: 0.7 }} />
+            <Text fw={600} size="sm">克隆我的声音</Text>
+          </Group>
+        }
+        size="sm"
+        centered
+        className="nodrag"
+        withCloseButton={false}
+      >
+        <CustomVoiceClonePicker
+          compact
+          onCancel={() => setCloneOpen(false)}
+          onUpload={(file) => attachVoiceCloneReference({ nodeId: nodeId ?? '', file })}
+          onPicked={() => {
+            setCloneOpen(false)
+            toast('参考音频已连入克隆输入，重新运行即可用你的声音合成', 'success')
+          }}
+        />
+      </Modal>
+    </>
   )
 }

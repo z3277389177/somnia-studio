@@ -11,7 +11,7 @@
 
 ## 与上游的差异
 
-仅以下六处，其余文件与上游保持一致，便于对比升级：
+仅以下七处，其余文件与上游保持一致，便于对比升级：
 
 1. **移除 `desktop/`（Electron 外壳）**：TapCanvas 只嵌入 Web 构建产物，不需要桌面端进程、
    MCP 服务与自动更新链路。
@@ -33,6 +33,11 @@
    - `src/ui/ai-mcp.ts`：没有 `mcp` 能力时整块置灰并标注「桌面版提供」，并自行加载初始状态；
      `src/ui/ai-panel.ts` 不再把 `bridge.mcp()` 与渠道目录并列 `await`（否则 MCP 缺失会连带
      让渠道加载失败）。
+
+7. **宿主状态条（`public/tapcanvas-host-bridge.js`）**：成片上传与工程下载发生在 TapCanvas 宿主侧，
+   导演台自己的导出进度条看不到这一段。桥接脚本新增接收 `kind:'notice'`（uploading / hosted /
+   downloading / failed），在右下角渲染一条带真实上传百分比的状态条，失败时直接展示宿主翻译过的
+   可行动说明。只改桥接脚本，不动上游 UI。
 
 同时移除了仅桌面端可运行的 `tests/*.test.cjs`（AI host、MCP、文件权限、自动更新等），
 保留全部纯 Node 的 `tests/*.test.ts`。

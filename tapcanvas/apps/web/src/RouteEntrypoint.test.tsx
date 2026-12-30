@@ -33,6 +33,8 @@ vi.mock('./portal/portalRouteModules', async () => {
 		loadSkillPortalPage: loadProbe,
 		loadPromptLibraryPage: loadProbe,
 		loadPromptDetailPage: loadProbe,
+		loadVoiceLibraryPage: loadProbe,
+		loadMemoryPage: loadProbe,
 	}
 })
 

@@ -1,12 +1,14 @@
 import React from 'react'
 import {
   IconArtboard,
+  IconBrain,
   IconBraces,
   IconGift,
   IconLayoutSidebarLeftCollapse,
   IconLayoutSidebarLeftExpand,
   IconLibraryPhoto,
   IconMessageCircle,
+  IconMicrophone,
   IconMovie,
   IconPlus,
   IconSparkles,
@@ -43,6 +45,11 @@ const PRIMARY_NAV_ITEMS: readonly SidebarNavItem[] = [
 const INSPIRATION_NAV_ITEMS: readonly SidebarNavItem[] = [
   { key: 'prompts', label: '提示词灵感', href: '/prompts', icon: IconBraces },
   { key: 'skills', label: '技能与模板', href: '/skills', icon: IconSparkles },
+]
+
+const STUDIO_NAV_ITEMS: readonly SidebarNavItem[] = [
+  { key: 'voices', label: '音色库', href: '/voices', icon: IconMicrophone },
+  { key: 'memory', label: '创作记忆', href: '/memory', icon: IconBrain },
 ]
 
 function navigatePortalRoute(href: string): void {
@@ -200,6 +207,11 @@ export function PortalSidebar({
           <div className="somnia-sidebar__group">
             {!collapsed ? <div className="somnia-sidebar__group-label">灵感</div> : null}
             {INSPIRATION_NAV_ITEMS.map(renderNavItem)}
+          </div>
+
+          <div className="somnia-sidebar__group">
+            {!collapsed ? <div className="somnia-sidebar__group-label">创作工具</div> : null}
+            {STUDIO_NAV_ITEMS.map(renderNavItem)}
           </div>
         </nav>
 

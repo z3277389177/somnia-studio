@@ -18,6 +18,7 @@ import type {
 	HomeChatSessionTurnWriteRequest,
 	MemoryContextRequest,
 	MemoryEntryType,
+	MemoryEntryUpdateRequest,
 	MemorySearchRequest,
 	MemoryScopeType,
 	MemoryStatus,
@@ -870,6 +871,97 @@ export async function searchMemoryEntries(
 		rows.map((row) => row.id),
 	);
 	return rows.map((row) => ({ ...normalizeEntryRow(row), tags: tagsById.get(row.id) ?? [] }));
+}
+
+export type OwnedMemoryEntry = NormalizedMemoryEntry & { tags: string[] };
+
+async function loadOwnedMemoryEntry(
+	db: PrismaClient,
+	userId: string,
+	id: string,
+): Promise<OwnedMemoryEntry | null> {
+	const row = await queryOne<MemoryEntryRow>(
+		db,
+		"SELECT * FROM memory_entries WHERE id = ? AND user_id = ? LIMIT 1",
+		[id, userId],
+	);
+	if (!row) return null;
+	const tagsById = await loadTagsByMemoryIds(db, [row.id]);
+	return { ...normalizeEntryRow(row), tags: tagsById.get(row.id) ?? [] };
+}
+
+/**
+ * 创作记忆页的条目管理：只改用户可读字段与归档状态，scope/type/content 不动，
+ * 让已经写进去的记忆仍能被既有 scope 检索命中。
+ */
+export async function updateMemoryEntry(
+	db: PrismaClient,
+	userId: string,
+	id: string,
+	patch: MemoryEntryUpdateRequest,
+): Promise<OwnedMemoryEntry | null> {
+	await ensureMemorySchema(db);
+	const normalizedId = String(id || "").trim();
+	const normalizedUserId = String(userId || "").trim();
+	if (!normalizedId || !normalizedUserId) return null;
+	const owned = await loadOwnedMemoryEntry(db, normalizedUserId, normalizedId);
+	if (!owned) return null;
+	const nowIso = new Date().toISOString();
+	const assignments: string[] = ["updated_at = ?"];
+	const bindings: unknown[] = [nowIso];
+	if (patch.title !== undefined) {
+		assignments.push("title = ?");
+		bindings.push(patch.title?.trim() || null);
+	}
+	if (patch.summaryText !== undefined) {
+		assignments.push("summary_text = ?");
+		bindings.push(patch.summaryText?.trim() || null);
+	}
+	if (patch.status !== undefined) {
+		assignments.push("status = ?");
+		bindings.push(patch.status);
+	}
+	if (assignments.length > 1) {
+		await execute(
+			db,
+			`UPDATE memory_entries SET ${assignments.join(", ")} WHERE id = ? AND user_id = ?`,
+			[...bindings, normalizedId, normalizedUserId],
+		);
+	}
+	if (patch.tags !== undefined) {
+		const tags = Array.from(new Set(patch.tags.map((tag) => tag.trim()).filter(Boolean)));
+		await execute(db, "DELETE FROM memory_entry_tags WHERE memory_id = ?", [normalizedId]);
+		for (const tag of tags) {
+			await execute(
+				db,
+				"INSERT INTO memory_entry_tags (id, memory_id, tag, created_at) VALUES (?, ?, ?, ?)",
+				[randomUUID(), normalizedId, tag, nowIso],
+			);
+		}
+	}
+	return loadOwnedMemoryEntry(db, normalizedUserId, normalizedId);
+}
+
+export async function deleteMemoryEntry(db: PrismaClient, userId: string, id: string): Promise<boolean> {
+	await ensureMemorySchema(db);
+	const normalizedId = String(id || "").trim();
+	const normalizedUserId = String(userId || "").trim();
+	if (!normalizedId || !normalizedUserId) return false;
+	// 先确认归属再级联清理子表，避免把他人的 tag/link 一并删掉。
+	const owned = await queryOne<{ id: string }>(
+		db,
+		"SELECT id FROM memory_entries WHERE id = ? AND user_id = ? LIMIT 1",
+		[normalizedId, normalizedUserId],
+	);
+	if (!owned) return false;
+	await execute(db, "DELETE FROM memory_entry_tags WHERE memory_id = ?", [normalizedId]);
+	await execute(db, "DELETE FROM memory_links WHERE memory_id = ?", [normalizedId]);
+	await execute(
+		db,
+		"DELETE FROM memory_entries WHERE id = ? AND user_id = ?",
+		[normalizedId, normalizedUserId],
+	);
+	return true;
 }
 
 export async function buildMemoryContext(

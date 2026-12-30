@@ -13,6 +13,7 @@ import {
 	HomeChatSessionTitleUpdateSchema,
 	HomeChatSessionTurnWriteSchema,
 	MemoryContextRequestSchema,
+	MemoryEntryUpdateSchema,
 	MemoryProjectChatArtifactSessionsRequestSchema,
 	MemoryProjectSessionsRequestSchema,
 	MemorySearchRequestSchema,
@@ -24,7 +25,9 @@ import {
 	formatMemoryContextSummary,
 	listUserProjectChatArtifactSessions,
 	listUserProjectChatSessions,
+	deleteUserMemoryEntry,
 	searchUserMemoryEntries,
+	updateUserMemoryEntry,
 	writeUserExecutionTrace,
 	writeUserMemoryEntries,
 } from "./memory.service";
@@ -135,6 +138,31 @@ memoryRouter.post("/search", async (c) => {
 	}
 	const items = await searchUserMemoryEntries(c, userId, parsed.data);
 	return c.json({ items });
+});
+
+// 创作记忆页：改标题/摘要/标签或归档恢复。只动用户可读字段，scope 与 content 保持可检索。
+memoryRouter.patch("/entries/:id", async (c) => {
+	const userId = c.get("userId");
+	if (!userId) return c.json({ error: "Unauthorized" }, 401);
+	const body = (await c.req.json().catch(() => ({}))) ?? {};
+	const parsed = MemoryEntryUpdateSchema.safeParse(body);
+	if (!parsed.success) {
+		return c.json({ error: "Invalid request body", issues: parsed.error.issues }, 400);
+	}
+	if (Object.keys(parsed.data).length === 0) {
+		return c.json({ error: "没有可更新的字段" }, 400);
+	}
+	const item = await updateUserMemoryEntry(c, userId, c.req.param("id"), parsed.data);
+	if (!item) return c.json({ error: "找不到该记忆" }, 404);
+	return c.json({ item });
+});
+
+memoryRouter.delete("/entries/:id", async (c) => {
+	const userId = c.get("userId");
+	if (!userId) return c.json({ error: "Unauthorized" }, 401);
+	const deleted = await deleteUserMemoryEntry(c, userId, c.req.param("id"));
+	if (!deleted) return c.json({ error: "找不到该记忆" }, 404);
+	return c.body(null, 204);
 });
 
 memoryRouter.post("/project-chat-artifacts", async (c) => {

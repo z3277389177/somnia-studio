@@ -10,6 +10,9 @@
  *
  * 只提供当前确实存在的能力；桌面专属能力（软件更新、MCP 服务、本机文件目录）不伪装，
  * 相应入口由导演台按能力存在性自行降级。
+ *
+ * 成片上传与工程下载发生在父页面，导演台自己的导出进度条看不到这一段；父页面用
+ * kind:'notice' 把进度与结果推过来，这里在右下角渲染一条宿主状态条，不改导演台上游 UI。
  */
 (function installTapCanvasHostBridge() {
   'use strict';
@@ -22,6 +25,72 @@
   var eventHandlers = [];
   var toolHandler = null;
   var toolReadySent = false;
+  var noticeEl = null;
+  var noticeTimer = null;
+
+  function ensureNotice() {
+    if (noticeEl) return noticeEl;
+    if (!document.body) return null;
+    var style = document.createElement('style');
+    style.textContent = [
+      '#tc-host-notice{position:fixed;right:18px;bottom:18px;z-index:2147483000;display:flex;align-items:center;gap:10px;max-width:min(440px,calc(100vw - 36px));padding:10px 14px 10px 12px;border:1px solid rgba(212,215,220,.14);border-radius:12px;background:rgba(21,21,23,.96);box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 12px 32px rgba(0,0,0,.45);color:#f4f5f7;font:12px/1.45 Inter,-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;pointer-events:none}',
+      '#tc-host-notice .tc-host-notice__icon{flex:0 0 auto;width:8px;height:8px;border-radius:50%;background:#9aa1ac}',
+      '#tc-host-notice .tc-host-notice__text{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}',
+      '#tc-host-notice .tc-host-notice__bar{flex:0 0 72px;height:3px;border-radius:2px;background:rgba(255,255,255,.1);overflow:hidden}',
+      '#tc-host-notice .tc-host-notice__bar i{display:block;height:100%;width:0;background:#f4f5f7;transition:width 160ms ease}',
+      '#tc-host-notice--uploading .tc-host-notice__icon{background:#e6b86a;animation:tc-host-pulse 1.1s ease-in-out infinite}',
+      '#tc-host-notice--hosted .tc-host-notice__icon{background:#34d399}',
+      '#tc-host-notice--downloading .tc-host-notice__icon{background:#9aa1ac}',
+      '#tc-host-notice--failed{border-color:rgba(248,113,113,.4)}',
+      '#tc-host-notice--failed .tc-host-notice__icon{background:#f87171}',
+      '@keyframes tc-host-pulse{0%,100%{opacity:.45}50%{opacity:1}}',
+    ].join('');
+    document.head.appendChild(style);
+    noticeEl = document.createElement('div');
+    noticeEl.id = 'tc-host-notice';
+    noticeEl.setAttribute('role', 'status');
+    noticeEl.setAttribute('aria-live', 'polite');
+    noticeEl.innerHTML = '<span class="tc-host-notice__icon"></span><span class="tc-host-notice__text"></span><span class="tc-host-notice__bar"><i></i></span>';
+    document.body.appendChild(noticeEl);
+    return noticeEl;
+  }
+
+  function scheduleHide(delay) {
+    if (noticeTimer) clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(function () {
+      noticeTimer = null;
+      if (noticeEl && noticeEl.parentNode) noticeEl.parentNode.removeChild(noticeEl);
+      noticeEl = null;
+    }, delay);
+  }
+
+  function showNotice(data) {
+    var el = ensureNotice();
+    if (!el) return;
+    if (noticeTimer) { clearTimeout(noticeTimer); noticeTimer = null; }
+    var text = el.querySelector('.tc-host-notice__text');
+    var bar = el.querySelector('.tc-host-notice__bar');
+    var fill = bar.firstElementChild;
+    el.className = 'tc-host-notice tc-host-notice--' + (data.phase || 'uploading');
+    if (data.phase === 'uploading') {
+      var percent = Math.max(0, Math.min(100, Math.round((Number(data.fraction) || 0) * 100)));
+      text.textContent = '正在上传到画布 · ' + percent + '%' + (data.name ? ' · ' + data.name : '');
+      bar.style.display = '';
+      fill.style.width = percent + '%';
+    } else if (data.phase === 'hosted') {
+      text.textContent = '成片已添加到画布' + (data.name ? ' · ' + data.name : '');
+      bar.style.display = 'none';
+      scheduleHide(3200);
+    } else if (data.phase === 'downloading') {
+      text.textContent = '工程文件已开始下载，请在浏览器下载列表确认' + (data.name ? ' · ' + data.name : '');
+      bar.style.display = 'none';
+      scheduleHide(4200);
+    } else {
+      text.textContent = data.error || '成片上传失败';
+      bar.style.display = 'none';
+      scheduleHide(9000);
+    }
+  }
 
   function call(method, args) {
     return new Promise(function (resolve) {
@@ -52,6 +121,11 @@
       for (var i = 0; i < eventHandlers.length; i++) {
         try { eventHandlers[i](data.data); } catch (error) { /* 单个订阅者异常不影响其它订阅者 */ }
       }
+      return;
+    }
+
+    if (data.kind === 'notice') {
+      try { showNotice(data.data || {}); } catch (error) { /* 提示条失败不影响交付本身 */ }
       return;
     }
 

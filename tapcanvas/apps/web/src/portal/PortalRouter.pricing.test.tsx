@@ -40,6 +40,8 @@ vi.mock('./portalRouteModules', () => {
     loadSkillPortalPage: page('skills'),
     loadPromptLibraryPage: page('prompts'),
     loadPromptDetailPage: page('prompt detail'),
+    loadVoiceLibraryPage: page('voice library'),
+    loadMemoryPage: page('memory'),
   }
 })
 

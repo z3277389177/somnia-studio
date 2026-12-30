@@ -6873,6 +6873,7 @@ async function uploadServerAssetFileDirect(
   file: File,
   name: string | undefined,
   meta: UploadServerAssetMeta | undefined,
+  onProgress?: (fraction: number) => void,
 ): Promise<ServerAssetDto> {
   const contentType = (file?.type || '').split(';')[0].trim() || 'application/octet-stream'
   const presign = await presignAssetUpload({
@@ -6880,7 +6881,9 @@ async function uploadServerAssetFileDirect(
     size: file.size,
     fileName: typeof file.name === 'string' ? file.name : undefined,
   })
-  await putFileWithProgress(presign.uploadUrl, file, presign.requiredHeaders)
+  await putFileWithProgress(presign.uploadUrl, file, presign.requiredHeaders, (loaded, total) => {
+    if (onProgress && total > 0) onProgress(Math.min(1, loaded / total))
+  })
   return await commitAssetUpload({
     key: presign.key,
     name: typeof name === 'string' && name.trim() ? name.trim() : undefined,
@@ -6899,7 +6902,13 @@ async function uploadServerAssetFileDirect(
   })
 }
 
-export async function uploadServerAssetFile(file: File, name?: string, meta?: UploadServerAssetMeta): Promise<ServerAssetDto> {
+// onProgress 仅直传路径（视频/音频/大文件）会上报 0–1 进度；多部分表单路径没有可靠的浏览器进度事件。
+export async function uploadServerAssetFile(
+  file: File,
+  name?: string,
+  meta?: UploadServerAssetMeta,
+  onProgress?: (fraction: number) => void,
+): Promise<ServerAssetDto> {
   const requestKey = buildAssetUploadRequestKey(file, name, meta)
   const effectiveFileName =
     (typeof name === 'string' && name.trim()) ||
@@ -6928,7 +6937,7 @@ export async function uploadServerAssetFile(file: File, name?: string, meta?: Up
 
   const uploadPromise = (async (): Promise<ServerAssetDto> => {
     if (shouldUseDirectUpload(file, meta?.taskKind)) {
-      return await uploadServerAssetFileDirect(file, name, meta)
+      return await uploadServerAssetFileDirect(file, name, meta, onProgress)
     }
     const trimmedPrompt = typeof meta?.prompt === 'string' && meta.prompt.trim() ? meta.prompt.trim() : ''
     const trimmedVendor = typeof meta?.vendor === 'string' && meta.vendor.trim() ? meta.vendor.trim() : ''
@@ -7787,6 +7796,29 @@ export async function getMemoryContext(payload: MemoryContextRequestDto): Promis
   }))
   if (!r.ok) await throwApiError(r, '获取记忆上下文失败')
   return await r.json() as MemoryContextResponseDto
+}
+
+export type MemoryEntryUpdateRequestDto = {
+  title?: string | null
+  summaryText?: string | null
+  status?: MemoryStatus
+  tags?: string[]
+}
+
+export async function updateMemoryEntry(id: string, payload: MemoryEntryUpdateRequestDto): Promise<MemoryEntryDto> {
+  const r = await apiFetch(`${API_BASE}/memory/entries/${encodeURIComponent(id)}`, withAuth({
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  }))
+  if (!r.ok) await throwApiError(r, '更新记忆失败')
+  const data = await r.json() as { item: MemoryEntryDto }
+  return data.item
+}
+
+export async function deleteMemoryEntry(id: string): Promise<void> {
+  const r = await apiFetch(`${API_BASE}/memory/entries/${encodeURIComponent(id)}`, withAuth({ method: 'DELETE' }))
+  if (!r.ok) await throwApiError(r, '删除记忆失败')
 }
 
 export type ProjectChatArtifactAssetDto = {

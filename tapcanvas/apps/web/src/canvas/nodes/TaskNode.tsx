@@ -6280,6 +6280,7 @@ function TaskNodeInner({ id, data, selected, dragging }: NodeProps<TaskNodeType>
             <LazyDoubaoVoicePicker
               key="doubaoVoiceId"
               compact
+              nodeId={id}
               value={doubaoVoiceId}
               onChange={(vid, vname) => {
                 // 配音卡三字段同步（2026-07-17 根治）：改音色必须连带 voiceLabel 与
