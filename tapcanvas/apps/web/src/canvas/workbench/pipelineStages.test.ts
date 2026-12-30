@@ -8,7 +8,7 @@ function item(id: string, category: WorkbenchCategory, values: Partial<Workbench
     id, category, label: id, kind: '', status: 'idle', busy: false,
     imageUrl: null, videoUrl: null, audioUrl: null, text: '', error: null,
     hasResult: false, canGenerate: false, upstreamIds: [],
-    clipIds: [], clipIndex: null, shotScript: '', durationSeconds: null, sceneRefs: [], ...values,
+    clipIds: [], clipIndex: null, shotScript: '', durationSeconds: null, sceneRefs: [], productionLayer: '', locked: false, library: null, frameInputIds: [], ...values,
   }
 }
 
@@ -53,7 +53,7 @@ describe('pipeline stage projection', () => {
       task('ready', { kind: 'image', referenceType: 'prop', imageUrl: 'https://assets.test/prop.png' }),
     ], [])
     expect(projectPipelineStages(items).find((stage) => stage.id === 'assets')).toMatchObject({
-      readyCount: 2, busyCount: 0, issueCount: 1, statusLabel: '2/3 已有内容',
+      readyCount: 2, busyCount: 0, issueCount: 1, waitingCount: 1, statusLabel: '2/3 已有内容',
     })
     expect(projectPipelineStages([item('existing', 'final', { hasResult: true })])[4].statusLabel).toBe('1/1 已有内容')
   })
@@ -65,8 +65,12 @@ describe('pipeline stage projection', () => {
       item('failure-without-message', 'video', { status: 'error' }),
     ]
     expect(projectPipelineStages(items)[3]).toMatchObject({
-      readyCount: 1, busyCount: 2, issueCount: 2, statusLabel: '2 生成中',
+      readyCount: 1, busyCount: 2, issueCount: 2, waitingCount: 0, statusLabel: '2 生成中',
     })
+    // Waiting means no output, nothing running and nothing failing.
+    expect(projectPipelineStages([
+      item('idle', 'video'), item('failed', 'video', { status: 'failed' }), item('busy', 'video', { busy: true }),
+    ])[3]).toMatchObject({ readyCount: 0, waitingCount: 1, issueCount: 1 })
   })
 })
 

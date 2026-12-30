@@ -1,0 +1,26 @@
+/* Spotlight tour: an SVG mask cuts the hole, so nothing here needs to catch a click. */
+.feature-tour-spotlight {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.feature-tour-spotlight__dim {
+  fill: rgba(0, 0, 0, 0.45);
+}
+
+.feature-tour-spotlight__ring {
+  fill: none;
+  stroke: rgba(244, 245, 247, 0.32);
+  stroke-width: 1;
+}
+
+.feature-tour-tooltip-wrap {
+  pointer-events: none;
+}
+
+.feature-tour-card {
+  border-radius: 12px;
+}

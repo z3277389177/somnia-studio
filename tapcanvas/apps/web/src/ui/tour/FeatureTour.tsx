@@ -2,6 +2,7 @@ import React from 'react'
 import { Portal, Title, Text, Group, Button } from '@mantine/core'
 import { $ } from '../../canvas/i18n'
 import { PanelCard } from '../PanelCard'
+import './FeatureTour.css'
 
 export type FeatureTourStep = {
   id: string
@@ -9,6 +10,10 @@ export type FeatureTourStep = {
   title: string
   description: string
 }
+
+type Rect = { left: number; top: number; width: number; height: number }
+
+const DOCK_SELECTOR = '[data-tour="floating-nav"]'
 
 function clamp(n: number, min: number, max: number) {
   return Math.max(min, Math.min(max, n))
@@ -19,200 +24,174 @@ function getTargetElement(targetKey: string): HTMLElement | null {
   return document.querySelector(`[data-tour="${CSS.escape(targetKey)}"]`)
 }
 
-function getTargetRect(el: HTMLElement | null): DOMRect | null {
+function getTargetRect(el: HTMLElement | null): Rect | null {
   if (!el) return null
   const r = el.getBoundingClientRect()
   if (!Number.isFinite(r.left) || !Number.isFinite(r.top) || r.width <= 0 || r.height <= 0) return null
-  return r
+  return { left: r.left, top: r.top, width: r.width, height: r.height }
 }
 
-function computeTooltipPosition(opts: {
-  highlight: { left: number; top: number; width: number; height: number }
+function intersects(a: Rect, b: Rect | null): boolean {
+  if (!b) return false
+  return a.left < b.left + b.width && a.left + a.width > b.left && a.top < b.top + b.height && a.top + a.height > b.top
+}
+
+/**
+ * The card sits beside the highlight where there is the most room, and never on top of the dock:
+ * placements that would cover it lose to any that would not.
+ */
+export function computeTooltipPosition(opts: {
+  highlight: Rect | null
   tooltip: { width: number; height: number }
   viewport: { width: number; height: number }
+  avoid: Rect | null
   gap: number
   margin: number
-}) {
-  const { highlight, tooltip, viewport, gap, margin } = opts
-
-  const rightSpace = viewport.width - (highlight.left + highlight.width) - gap - margin
-  const leftSpace = highlight.left - gap - margin
-  const bottomSpace = viewport.height - (highlight.top + highlight.height) - gap - margin
-  const topSpace = highlight.top - gap - margin
-
-  const candidates: Array<{ placement: 'right' | 'left' | 'bottom' | 'top'; left: number; top: number; score: number }> = [
-    {
-      placement: 'right',
-      left: highlight.left + highlight.width + gap,
-      top: highlight.top + highlight.height / 2 - tooltip.height / 2,
-      score: rightSpace,
-    },
-    {
-      placement: 'left',
-      left: highlight.left - tooltip.width - gap,
-      top: highlight.top + highlight.height / 2 - tooltip.height / 2,
-      score: leftSpace,
-    },
-    {
-      placement: 'bottom',
-      left: highlight.left + highlight.width / 2 - tooltip.width / 2,
-      top: highlight.top + highlight.height + gap,
-      score: bottomSpace,
-    },
-    {
-      placement: 'top',
-      left: highlight.left + highlight.width / 2 - tooltip.width / 2,
-      top: highlight.top - tooltip.height - gap,
-      score: topSpace,
-    },
+}): { placement: 'right' | 'left' | 'bottom' | 'top' | 'center'; left: number; top: number } {
+  const { highlight, tooltip, viewport, avoid, gap, margin } = opts
+  if (!highlight) {
+    return {
+      placement: 'center',
+      left: Math.round((viewport.width - tooltip.width) / 2),
+      top: Math.round((viewport.height - tooltip.height) / 2),
+    }
+  }
+  const candidates: Array<{ placement: 'right' | 'left' | 'bottom' | 'top'; rect: Rect; score: number }> = [
+    { placement: 'right', rect: { left: highlight.left + highlight.width + gap, top: highlight.top + highlight.height / 2 - tooltip.height / 2, width: tooltip.width, height: tooltip.height },
+      score: viewport.width - (highlight.left + highlight.width) - gap - margin },
+    { placement: 'left', rect: { left: highlight.left - tooltip.width - gap, top: highlight.top + highlight.height / 2 - tooltip.height / 2, width: tooltip.width, height: tooltip.height },
+      score: highlight.left - gap - margin },
+    { placement: 'bottom', rect: { left: highlight.left + highlight.width / 2 - tooltip.width / 2, top: highlight.top + highlight.height + gap, width: tooltip.width, height: tooltip.height },
+      score: viewport.height - (highlight.top + highlight.height) - gap - margin },
+    { placement: 'top', rect: { left: highlight.left + highlight.width / 2 - tooltip.width / 2, top: highlight.top - tooltip.height - gap, width: tooltip.width, height: tooltip.height },
+      score: highlight.top - gap - margin },
   ]
+  const clear = candidates.filter((candidate) => !intersects(candidate.rect, avoid))
+  const pool = clear.length ? clear : candidates
+  const best = pool.sort((a, b) => b.score - a.score)[0]
+  let left = clamp(best.rect.left, margin, viewport.width - tooltip.width - margin)
+  let top = clamp(best.rect.top, margin, viewport.height - tooltip.height - margin)
+  // A clamped card can slide onto the dock; lift it above the dock when that is where it lands.
+  if (avoid && intersects({ left, top, width: tooltip.width, height: tooltip.height }, avoid)) {
+    const above = avoid.top - tooltip.height - gap
+    top = above >= margin ? above : clamp(avoid.top + avoid.height + gap, margin, viewport.height - tooltip.height - margin)
+  }
+  return { placement: best.placement, left: Math.round(left), top: Math.round(top) }
+}
 
-  const sorted = candidates.sort((a, b) => b.score - a.score)
-  const best = sorted[0]
-
+/** The spotlight hole: the target plus breathing room, kept inside the viewport. */
+export function computeHighlight(rect: Rect, viewport: { width: number; height: number }, padding = 10): Rect {
+  const left = clamp(rect.left - padding, 8, viewport.width - 16)
+  const top = clamp(rect.top - padding, 8, viewport.height - 16)
   return {
-    placement: best.placement,
-    left: clamp(best.left, margin, viewport.width - tooltip.width - margin),
-    top: clamp(best.top, margin, viewport.height - tooltip.height - margin),
+    left,
+    top,
+    width: clamp(rect.width + padding * 2, 24, viewport.width - left - 8),
+    height: clamp(rect.height + padding * 2, 24, viewport.height - top - 8),
   }
 }
 
+const rectKey = (rect: Rect | null): string => rect ? `${Math.round(rect.left)},${Math.round(rect.top)},${Math.round(rect.width)},${Math.round(rect.height)}` : ''
+
+/**
+ * A spotlight tour that never gets in the way: the dimmed layer passes every click through, so the
+ * highlighted control stays usable (the "+" opens the add panel mid-tour). The card is the only
+ * thing that takes clicks; it avoids the bottom dock and closes on 跳过 / 完成 / Esc.
+ */
 export function FeatureTour(props: {
   opened: boolean
   steps: FeatureTourStep[]
   onClose: () => void
   className?: string
 }) {
-  const { opened, steps, onClose, className } = props
+  const { opened, steps, onClose } = props
   const [activeIndex, setActiveIndex] = React.useState(0)
-  const [highlight, setHighlight] = React.useState<{ left: number; top: number; width: number; height: number } | null>(null)
+  const [highlight, setHighlight] = React.useState<Rect | null>(null)
+  const [spotlight, setSpotlight] = React.useState<Rect | null>(null)
   const tooltipRef = React.useRef<HTMLDivElement | null>(null)
   const [tooltipPos, setTooltipPos] = React.useState<{ left: number; top: number } | null>(null)
+  const onCloseRef = React.useRef(onClose)
+  onCloseRef.current = onClose
 
   React.useEffect(() => {
     if (!opened) return
     setActiveIndex(0)
   }, [opened])
 
+  React.useEffect(() => {
+    if (!opened) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onCloseRef.current()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [opened])
+
   const step = steps[activeIndex]
 
-  const recompute = React.useCallback(() => {
-    if (!opened || !step) return
-    const el = getTargetElement(step.target)
-    const rect = getTargetRect(el)
-
-    if (!rect) {
-      setHighlight(null)
-      setTooltipPos(null)
-      return
-    }
-
-    const padding = 10
-    const viewportW = window.innerWidth
-    const viewportH = window.innerHeight
-
-    const left = clamp(rect.left - padding, 8, viewportW - 16)
-    const top = clamp(rect.top - padding, 8, viewportH - 16)
-    const width = clamp(rect.width + padding * 2, 24, viewportW - left - 8)
-    const height = clamp(rect.height + padding * 2, 24, viewportH - top - 8)
-
-    setHighlight({ left, top, width, height })
-  }, [opened, step])
-
-  React.useLayoutEffect(() => {
+  React.useEffect(() => {
     if (!opened || !step) return
     try {
-      const el = getTargetElement(step.target)
-      el?.scrollIntoView?.({ block: 'center', inline: 'center' })
+      getTargetElement(step.target)?.scrollIntoView?.({ block: 'center', inline: 'center' })
     } catch {
       // ignore
     }
-    recompute()
-  }, [opened, step, recompute])
+  }, [opened, step])
 
+  // Follow the target and the dock frame by frame: panels opening, the dock sliding, scrolls and resizes
+  // all move them without any single event the card could listen to.
   React.useEffect(() => {
-    if (!opened) return
-    const onWin = () => recompute()
-    window.addEventListener('resize', onWin)
-    window.addEventListener('scroll', onWin, true)
-    return () => {
-      window.removeEventListener('resize', onWin)
-      window.removeEventListener('scroll', onWin, true)
+    if (!opened || !step) return
+    let frame = 0
+    let last = ''
+    const tick = () => {
+      const target = getTargetRect(getTargetElement(step.target))
+      const dock = getTargetRect(document.querySelector(DOCK_SELECTOR))
+      const tooltipSize = tooltipRef.current
+        ? { width: tooltipRef.current.offsetWidth || 360, height: tooltipRef.current.offsetHeight || 160 }
+        : { width: 360, height: 160 }
+      const viewport = { width: window.innerWidth, height: window.innerHeight }
+      const next = `${rectKey(target)}|${rectKey(dock)}|${tooltipSize.width}x${tooltipSize.height}|${viewport.width}x${viewport.height}`
+      if (next !== last) {
+        last = next
+        setHighlight(target)
+        setSpotlight(target ? computeHighlight(target, viewport) : null)
+        setTooltipPos(computeTooltipPosition({ highlight: target, tooltip: tooltipSize, viewport, avoid: dock, gap: 14, margin: 12 }))
+      }
+      frame = window.requestAnimationFrame(tick)
     }
-  }, [opened, recompute])
-
-  React.useLayoutEffect(() => {
-    if (!opened) return
-    const el = tooltipRef.current
-    if (!el) return
-
-    const viewport = { width: window.innerWidth, height: window.innerHeight }
-    const tooltip = { width: el.offsetWidth || 360, height: el.offsetHeight || 160 }
-
-    if (!highlight) {
-      setTooltipPos({
-        left: Math.round((viewport.width - tooltip.width) / 2),
-        top: Math.round((viewport.height - tooltip.height) / 2),
-      })
-      return
-    }
-
-    const pos = computeTooltipPosition({
-      highlight,
-      tooltip,
-      viewport,
-      gap: 14,
-      margin: 12,
-    })
-    setTooltipPos({ left: Math.round(pos.left), top: Math.round(pos.top) })
-  }, [opened, highlight, activeIndex])
+    frame = window.requestAnimationFrame(tick)
+    return () => window.cancelAnimationFrame(frame)
+  }, [opened, step])
 
   if (!opened || steps.length === 0 || !step) return null
 
   const isFirst = activeIndex === 0
   const isLast = activeIndex === steps.length - 1
 
-  const tourClassName = ['feature-tour', className].filter(Boolean).join(' ')
+  const tourClassName = ['feature-tour', props.className].filter(Boolean).join(' ')
+  const hole = spotlight
+    ? { x: spotlight.left, y: spotlight.top, width: spotlight.width, height: spotlight.height, rx: 14 }
+    : { x: 0, y: 0, width: 0, height: 0, rx: 0 }
 
   return (
     <Portal className="feature-tour-portal">
-      <div className={tourClassName} style={{ position: 'fixed', inset: 0, zIndex: 5000 }}>
-        {/* Block interactions */}
-        <div
-          className="feature-tour-backdrop"
-          style={{ position: 'absolute', inset: 0, background: highlight ? 'transparent' : 'rgba(0,0,0,0.55)' }}
-          onClick={onClose}
-        />
-
-        {/* Highlight with "hole" via huge shadow */}
-        {highlight && (
-          <div
-            className="feature-tour-highlight"
-            style={{
-              position: 'absolute',
-              left: highlight.left,
-              top: highlight.top,
-              width: highlight.width,
-              height: highlight.height,
-              borderRadius: 14,
-              boxShadow: '0 0 0 9999px rgba(0,0,0,0.55)',
-              outline: '1px solid rgba(255,255,255,0.22)',
-              background: 'transparent',
-              pointerEvents: 'none',
-            }}
-          />
-        )}
+      <div className={tourClassName} style={{ position: 'fixed', inset: 0, zIndex: 5000, pointerEvents: 'none' }} data-highlight={highlight ? 'true' : 'false'}>
+        <svg className="feature-tour-spotlight" width="100%" height="100%" aria-hidden="true">
+          <defs>
+            <mask id="feature-tour-hole">
+              <rect width="100%" height="100%" fill="white" />
+              <rect x={hole.x} y={hole.y} width={hole.width} height={hole.height} rx={hole.rx} fill="black" />
+            </mask>
+          </defs>
+          <rect className="feature-tour-spotlight__dim" width="100%" height="100%" mask="url(#feature-tour-hole)" />
+          {highlight && <rect className="feature-tour-spotlight__ring" x={hole.x} y={hole.y} width={hole.width} height={hole.height} rx={hole.rx} />}
+        </svg>
 
         <div
           className="feature-tour-tooltip-wrap"
           ref={tooltipRef}
-          style={{
-            position: 'absolute',
-            left: tooltipPos?.left ?? 0,
-            top: tooltipPos?.top ?? 0,
-            maxWidth: 380,
-            width: 360,
-          }}
+          style={{ position: 'absolute', left: tooltipPos?.left ?? 0, top: tooltipPos?.top ?? 0, maxWidth: 380, width: 360 }}
         >
           <PanelCard className="feature-tour-card glass" style={{ pointerEvents: 'auto' }}>
             <Group className="feature-tour-card-header" justify="space-between" align="flex-start" gap="sm" mb={6}>

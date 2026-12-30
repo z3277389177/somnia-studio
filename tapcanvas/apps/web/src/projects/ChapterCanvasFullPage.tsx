@@ -1,6 +1,6 @@
 import React from 'react'
-import { AppShell, Box, Group, ActionIcon, Tooltip } from '@mantine/core'
-import { IconArrowLeft, IconHome, IconDeviceFloppy, IconCheck, IconLayoutColumns, IconActivityHeartbeat } from '@tabler/icons-react'
+import { AppShell, Box, Group } from '@mantine/core'
+import { IconArrowLeft, IconHome, IconDeviceFloppy, IconCheck, IconLayoutColumns, IconActivityHeartbeat, IconLoader2, type IconProps } from '@tabler/icons-react'
 import { useUIStore } from '../ui/uiStore'
 import { useIsAdmin } from '../auth/isAdmin'
 import AgentAdminWorkbenchPanel from '../ui/AgentAdminWorkbenchPanel'
@@ -38,6 +38,7 @@ import type { ChapterCreativeOverride } from '../api/server'
 import { parseChapterCreativeOverride } from './chapterCreative'
 import { buildStudioUrl } from '../utils/appRoutes'
 import { spaNavigate } from '../utils/spaNavigate'
+import './ChapterCanvasFullPage.css'
 import {
   applyChapterProjectRouteMetadata,
   useChapterProjectRouteBinding,
@@ -59,6 +60,22 @@ type ChapterMeta = {
   chapterTitle: string
   chapterText: string
   creativeOverride: ChapterCreativeOverride | null
+}
+
+/** Header action with its name on it: icons alone left six unlabeled entries. */
+function ToolbarButton({ icon: Icon, label, onClick, loading = false, tone, className }: Readonly<{
+  icon: React.ComponentType<IconProps>
+  label: string
+  onClick: () => void
+  loading?: boolean
+  tone?: 'success'
+  className?: string
+}>): JSX.Element {
+  const Glyph = loading ? IconLoader2 : Icon
+  return <button type="button" className={['chapter-toolbar__button', className].filter(Boolean).join(' ')} onClick={onClick} disabled={loading} data-tone={tone}>
+    <Glyph className="chapter-toolbar__icon" size={16} aria-hidden />
+    <span>{label}</span>
+  </button>
 }
 
 // 章节 meta（标题/正文）按 chapterId 的进程内缓存。切章时 getChapterWorkbench 是异步网络请求，
@@ -267,63 +284,34 @@ export default function ChapterCanvasFullPage({
 
       <BodyPortal>
         <div className="app-header-overlay">
-          <Group className="app-header" justify="space-between" p="sm" wrap="nowrap">
-            <Group className="app-header-left" gap="xs" wrap="nowrap">
-              <Tooltip label="返回首页">
-                <ActionIcon variant="subtle" aria-label="返回首页" onClick={handleGoHome}>
-                  <IconArrowLeft size={18} />
-                </ActionIcon>
-              </Tooltip>
-              <Tooltip label="项目画布">
-                <ActionIcon variant="subtle" aria-label="打开项目画布" onClick={() => { void handleOpenProjectCanvas() }}>
-                  <IconHome size={18} />
-                </ActionIcon>
-              </Tooltip>
-              {/* 返回与项目画布各自有明确入口；章节标题已去除（标题在内容区可见）。 */}
+          <Group className="app-header chapter-toolbar" justify="space-between" p="sm" wrap="nowrap">
+            {/* 返回与项目画布各自有明确入口；章节标题已去除（标题在内容区可见）。 */}
+            <Group className="app-header-left chapter-toolbar__group" gap={4} wrap="nowrap">
+              <ToolbarButton icon={IconArrowLeft} label="首页" onClick={handleGoHome} />
+              <ToolbarButton icon={IconHome} label="项目画布" onClick={() => { void handleOpenProjectCanvas() }} />
             </Group>
-            <Group className="app-header-actions" gap="xs" wrap="nowrap">
+            <Group className="app-header-actions chapter-toolbar__group" gap={4} wrap="nowrap">
               <CanvasViewSwitcher />
-              {auth.user && !auth.user.guest ? (
-                <Tooltip label="AI 执行台：查看当前任务进度与交付证据">
-                  <ActionIcon
-                    className="chapter-ai-admin-workbench-entry"
-                    variant="subtle"
-                    aria-label="AI 执行台"
-                    onClick={() => setWorkbenchOpen(true)}
-                  >
-                    <IconActivityHeartbeat className="chapter-ai-execution-workbench-icon" size={18} />
-                  </ActionIcon>
-                </Tooltip>
-              ) : null}
-              <ChapterCreativeSettingsPopover
-                projectId={projectId}
-                chapterId={chapterId}
-                override={activeMeta?.creativeOverride ?? null}
-                onOverrideChange={handleChapterCreativeOverrideChange}
-              />
-              <ProjectLookBibleChip projectId={projectId} portalTargetId={null} />
-              {auth.user ? <RoleSkillConfigLauncher projectId={projectId} portalTargetId={null} /> : null}
-              <Tooltip label="一键整理：内容节点自动分列，工作流组按执行链对齐">
-                <ActionIcon
-                  className="app-tidy-button"
-                  variant="subtle"
-                  aria-label="一键整理"
-                  onClick={() => useRFStore.getState().tidyByCategory({ arrangeWorkflowGroups: true })}
-                >
-                  <IconLayoutColumns size={18} />
-                </ActionIcon>
-              </Tooltip>
-              <Tooltip label={saveState === 'saved' ? '已保存' : '手动保存'}>
-                <ActionIcon
-                  variant="subtle"
-                  aria-label="手动保存"
-                  loading={saveState === 'saving'}
-                  color={saveState === 'saved' ? 'teal' : undefined}
-                  onClick={handleManualSave}
-                >
-                  {saveState === 'saved' ? <IconCheck size={18} /> : <IconDeviceFloppy size={18} />}
-                </ActionIcon>
-              </Tooltip>
+              <span className="chapter-toolbar__divider" aria-hidden="true" />
+              <Group className="chapter-toolbar__cluster" gap={4} wrap="nowrap">
+                <ChapterCreativeSettingsPopover
+                  projectId={projectId}
+                  chapterId={chapterId}
+                  override={activeMeta?.creativeOverride ?? null}
+                  onOverrideChange={handleChapterCreativeOverrideChange}
+                />
+                <ProjectLookBibleChip projectId={projectId} portalTargetId={null} />
+                {auth.user ? <RoleSkillConfigLauncher projectId={projectId} portalTargetId={null} /> : null}
+              </Group>
+              <span className="chapter-toolbar__divider" aria-hidden="true" />
+              <Group className="chapter-toolbar__cluster" gap={4} wrap="nowrap">
+                {auth.user && !auth.user.guest ? (
+                  <ToolbarButton icon={IconActivityHeartbeat} label="执行台" onClick={() => setWorkbenchOpen(true)} />
+                ) : null}
+                <ToolbarButton className="app-tidy-button" icon={IconLayoutColumns} label="整理" onClick={() => useRFStore.getState().tidyByCategory({ arrangeWorkflowGroups: true })} />
+                <ToolbarButton icon={saveState === 'saved' ? IconCheck : IconDeviceFloppy} label={saveState === 'saved' ? '已保存' : '保存'}
+                  tone={saveState === 'saved' ? 'success' : undefined} loading={saveState === 'saving'} onClick={() => { void handleManualSave() }} />
+              </Group>
             </Group>
           </Group>
         </div>

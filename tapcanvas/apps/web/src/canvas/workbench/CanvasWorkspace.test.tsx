@@ -39,7 +39,7 @@ describe('canvas and pipeline views', () => {
   it('keeps the canvas mounted and preserves its state across a round trip', async () => {
     const { container } = renderWorkspace()
     fireEvent.change(screen.getByLabelText('节点位置'), { target: { value: '360,480' } })
-    fireEvent.click(screen.getByRole('button', { name: '切换到流水线' }))
+    fireEvent.click(screen.getByRole('button', { name: '流水线' }))
     expect(await screen.findByText('流水线内容')).toBeVisible()
     const canvas = container.querySelector('.tc-workspace-face--canvas')
     expect(canvas).toHaveAttribute('aria-hidden', 'true')
@@ -47,7 +47,7 @@ describe('canvas and pipeline views', () => {
     expect(lifecycle.mounted).toBe(1)
     expect(lifecycle.unmounted).toBe(0)
 
-    fireEvent.click(screen.getByRole('button', { name: '切换到画布' }))
+    fireEvent.click(screen.getByRole('button', { name: '画布' }))
     expect(screen.getByLabelText('节点位置')).toHaveValue('360,480')
     expect(canvas).toHaveAttribute('aria-hidden', 'false')
     expect(canvas).not.toHaveAttribute('inert')
@@ -58,7 +58,7 @@ describe('canvas and pipeline views', () => {
 
   it('settles the view when the cube finishes, and keeps stage animations independent', async () => {
     const { container } = renderWorkspace()
-    fireEvent.click(screen.getByRole('button', { name: '切换到流水线' }))
+    fireEvent.click(screen.getByRole('button', { name: '流水线' }))
     await screen.findByText('流水线内容')
     const workspace = container.querySelector('.tc-canvas-workspace')
     expect(workspace).toHaveAttribute('data-turning', 'true')
@@ -68,6 +68,6 @@ describe('canvas and pipeline views', () => {
     expect(workspace).toHaveAttribute('data-turning', 'false')
 
     act(() => useWorkbenchViewStore.getState().setView('canvas'))
-    expect(screen.getByRole('button', { name: '切换到流水线' })).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByRole('button', { name: '流水线' })).toHaveAttribute('aria-pressed', 'false')
   })
 })

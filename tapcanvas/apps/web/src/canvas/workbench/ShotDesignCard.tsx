@@ -1,27 +1,49 @@
 import React, { useState } from 'react'
-import { IconPlayerPlay } from '@tabler/icons-react'
+import { Loader } from '@mantine/core'
+import { IconPhoto, IconPlayerPlay, IconSparkles } from '@tabler/icons-react'
 import { ManagedImage } from '../../domain/resource-runtime/components/ManagedImage'
 import type { WorkbenchItem } from './workbenchModel'
 import type { ShotDesignItem } from './shotDesign'
 
-type Props = { item: ShotDesignItem; onPreview: (item: WorkbenchItem) => void; onPlay?: () => void }
+type Props = {
+  item: ShotDesignItem
+  pending: ReadonlySet<string>
+  readOnly: boolean
+  onPreview: (item: WorkbenchItem) => void
+  onPlay?: () => void
+  onGenerateKeyframe?: (item: ShotDesignItem) => void
+}
 
 /** Display the persisted clip script verbatim; reference relationships come from graph metadata. */
-export const ShotDesignCard = React.memo(function ShotDesignCard({ item, onPreview, onPlay }: Props): JSX.Element {
+export const ShotDesignCard = React.memo(function ShotDesignCard({
+  item, pending, readOnly, onPreview, onPlay, onGenerateKeyframe,
+}: Props): JSX.Element {
   const [expanded, setExpanded] = useState(false)
+  const { staging, keyframes } = item.shotDesign
+  const number = item.clipIndex === null ? '' : String(item.clipIndex + 1)
+  // Auto-numbered clips read as shot numbers; a custom label keeps its slate.
+  const autoNumbered = item.label === `Clip ${number}`
+  const title = <>{!autoNumbered && number && <span className="tc-shot-card__number">{number}</span>}
+    {autoNumbered ? `镜头 ${number}` : item.label}</>
+  const frames = keyframes.filter((frame) => frame.imageUrl || pending.has(frame.id))
+  const illustrated = keyframes.filter((frame) => frame.imageUrl).length
+  const canAddKeyframe = !readOnly && Boolean(onGenerateKeyframe) && illustrated === 0 && frames.length === 0
   return (
     <article className="tc-shot-card" data-node-id={item.shotDesign.videoId} data-expanded={expanded}>
       <header className="tc-shot-card__header">
         <div className="tc-shot-card__heading">
           <h3 className="tc-shot-card__name">{onPlay
             ? <button className="tc-shot-card__play" type="button" onClick={onPlay} aria-label={`播放${item.label}`}>
-              {item.label}<IconPlayerPlay className="tc-shot-card__play-icon" size={13} />
+              {title}<IconPlayerPlay className="tc-shot-card__play-icon" size={13} />
             </button>
-            : item.label}</h3>
-          {item.durationSeconds !== null && <span className="tc-shot-card__meta">{item.durationSeconds}s</span>}
+            : title}
+          </h3>
+          {(item.durationSeconds !== null || illustrated > 0) && <span className="tc-shot-card__meta">
+            {[item.durationSeconds !== null ? `${item.durationSeconds}s` : '', illustrated > 0 ? `${illustrated} 张关键帧` : ''].filter(Boolean).join(' · ')}
+          </span>}
         </div>
-        {item.shotDesign.staging.some((diagram) => diagram.imageUrl) && <div className="tc-shot-card__staging" aria-label="站位图">
-          {item.shotDesign.staging.map((diagram) => diagram.imageUrl
+        {staging.some((diagram) => diagram.imageUrl) && <div className="tc-shot-card__staging" aria-label="站位图">
+          {staging.map((diagram) => diagram.imageUrl
             ? <button className="tc-shot-card__staging-thumb" key={diagram.id} type="button" title={diagram.label}
               aria-label={`预览${diagram.label}`} onClick={() => onPreview(diagram)}>
               <ManagedImage className="tc-shot-card__staging-image" src={diagram.imageUrl} alt={diagram.label} ownerNodeId={diagram.id} priority="visible" />
@@ -29,6 +51,18 @@ export const ShotDesignCard = React.memo(function ShotDesignCard({ item, onPrevi
             : null)}
         </div>}
       </header>
+      <div className="tc-shot-card__keyframes" aria-label="关键帧">
+        {frames.map((frame) => frame.imageUrl
+          ? <button className="tc-shot-card__frame" key={frame.id} type="button" title={frame.label} aria-label={`预览${frame.label}`}
+            onClick={() => onPreview(frame)}>
+            <ManagedImage className="tc-shot-card__frame-image" src={frame.imageUrl} alt={frame.label} ownerNodeId={frame.id} priority="visible" />
+          </button>
+          : <div className="tc-shot-card__frame tc-shot-card__frame--busy" key={frame.id} role="status" aria-label="关键帧生成中"><Loader size="xs" /></div>)}
+        {frames.length === 0 && <span className="tc-shot-card__frame tc-shot-card__frame--empty" aria-hidden><IconPhoto size={16} stroke={1.5} /></span>}
+        {canAddKeyframe && <button className="tc-shot-card__keyframe-cta" type="button" onClick={() => onGenerateKeyframe?.(item)}>
+          <IconSparkles size={13} stroke={2} />生成关键帧
+        </button>}
+      </div>
       <p className="tc-shot-card__raw" style={expanded ? { maxHeight: 'none' } : undefined}>{item.text}</p>
       <button className="tc-shot-card__toggle" type="button" aria-expanded={expanded}
         onClick={() => setExpanded((value) => !value)}>{expanded ? '收起' : '展开完整镜头脚本'}</button>
