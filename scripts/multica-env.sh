@@ -79,6 +79,7 @@ ensure_app_deps() {
   fi
   if [ ! -f "$runtime/tapcanvas/apps/web/.env" ]; then
     cp "$runtime/tapcanvas/apps/web/.env.example" "$runtime/tapcanvas/apps/web/.env"
+    chmod 600 "$runtime/tapcanvas/apps/web/.env"
   fi
   ensure_hono_secret_defaults "$runtime/tapcanvas/apps/hono-api/.env"
 }
@@ -136,6 +137,7 @@ ensure_admin_deps() {
   fi
   if [ ! -f "$admin_dir/.env" ] && [ -f "$admin_dir/.env.example" ]; then
     cp "$admin_dir/.env.example" "$admin_dir/.env"
+    chmod 600 "$admin_dir/.env"
   fi
 }
 

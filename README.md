@@ -2,16 +2,16 @@
 
 > **第一次上手？** 先读 [上手手册（docs/QUICKSTART.md）](docs/QUICKSTART.md)：环境准备、端口一览、默认管理员 `admin / 123456` 与改密、管理端零代码填 Key（Resend/SMTP、Muse 号池、ZPAY）、建库迁移启动与常见报错排查。
 
-AI 无限画布、对话、生图与生视频创作中转平台。本仓库为当前 Git 版本目录，采用 worktree 并发开发模式。
+AI 无限画布、对话、生图与生视频创作中转平台。本仓库为当前 Git 版本目录，采用 worktree 并发开发模式。`tapcanvas/` 源自开源项目 TapCanvas 的 fork，`muse2api/` 源自 HadesDev99/muse2api，两者均为 MIT 许可并保留原作者版权声明（见「许可证」）；本项目在其上做了品牌收口、直连号池、商业化与清理改造。
 
 ## 目录
 
 | 目录 | 说明 |
 | --- | --- |
-| `tapcanvas/` | 无限画布用户端（`apps/web`，React + TS + Vite）、主后端（`apps/hono-api`，Hono + Prisma + PostgreSQL，直连 Muse 号池）、Agents Bridge（`apps/agents-cli`）、媒体 Worker 与 3D 导演台 |
+| `tapcanvas/` | 无限画布用户端（`apps/web`，React + TS + Vite）、主后端（`apps/hono-api`，Hono + Prisma + PostgreSQL，直连 Muse 号池）、Agents Bridge（`apps/agents-cli`）与 3D 导演台（`apps/director-desk`）；子目录开发约定见 [`tapcanvas/AGENTS.md`](tapcanvas/AGENTS.md) |
 | `admin-web/` | 独立管理端（Vue 3 + TS + Element Plus） |
 | `muse2api/` | HadesDev99/muse2api 纯协议版号池反代（Python FastAPI + Rust Noise worker，热路径零 Chromium），提供 OpenAI 兼容接口；管理面由管理端经 header 管理 Key 转发 |
-| `docs/` | 项目级文档（Docker 部署说明、管理端 API 契约、上手手册；历史快照见 `docs/history/`） |
+| `docs/` | 项目级文档（上手手册、Docker 部署说明、管理端 API 契约、工作区信息架构规格；历史快照与验收记录归档见 `docs/history/`） |
 | `start.sh` / `status.sh` / `stop.sh` | 本地一键启动、状态查看、停止 |
 
 ## Docker 部署（统一栈）
@@ -87,23 +87,7 @@ Agents Bridge 自身的兜底模型网关由 `AGENTS_API_BASE_URL` / `AGENTS_API
 
 用户端使用曜石紫黑、深紫玻璃和暖金材质，覆盖门户、账户中心、登录注册与无限画布。指针经过门户和画布时会点亮局部十字星芒和微尘。画布平移、拖节点或缩放时淡出。系统选择减少动态效果后保留静态星纹。
 
-本地备份标签为 `backup/pre-ui-reskin-031c73a`，特性分支为 `feat/ui-reskin-obsidian-gold`。在本地 `dev` 查找该分支对应的合并提交。有多个合并提交时，把最新的 SHA 放在首位。
-
-```bash
-git log dev --merges --first-parent --oneline --grep='feat/ui-reskin-obsidian-gold'
-```
-
-在 `dev` 上保留历史回退时，用实际 SHA 代入命令。只有一个合并提交时，传入一个 SHA。
-
-```bash
-git revert -m 1 <latest-merge-sha> <earlier-merge-sha>
-```
-
-需要把整个分支恢复至改版前时，先在仓库外备份未提交工作，并确认标签之后的所有变更都可以丢弃，再手动执行。
-
-```bash
-git reset --hard backup/pre-ui-reskin-031c73a
-```
+改版前的本地历史保留在分支 `dev-legacy-backup`（CESH-64 把 `dev` 重置到 `origin/main` 之前的完整旧线，含 `feat/ui-reskin-obsidian-gold` 的两次合并 `fae0e82` / `c58e4bf` 与 `backup/pre-ui-reskin-031c73a` 等全部 `backup/pre-*` 标签）。这些标签与合并提交在当前 `dev` 上不是祖先，`git revert` / `git reset` 回退命令只在该分支上有效，且当前 `dev` 已在此后叠加大量功能改动，整体回退不再现实；如需查看改版前视觉，从 `dev-legacy-backup` 单独检出查看即可。
 
 ### 注册、登录与找回密码
 
@@ -146,11 +130,11 @@ Hono 默认关闭自助注册。在管理端「系统设置与渠道配置 → G
 - 用户端不再有 Codex 节点与 `/preview/:id`、项目面板的即梦绑定、对话与作品广场的麦克风输入、「模型设置」里的 vendorCandidates 勾选；管理端 `/content` 只剩「项目与模板」「技能与节点预设」，`/models` 只剩号池模型与积分定价。
 - 仍在保留的部分：豆包语音合成与配音链路、`seedance-*` 技能包、已下线模块的数据表（观察一版后再删），以及技能案例的 38 段演示视频（仍指向远程文件服务器）。
 
-逐项清单、前后对比与回退命令见 [规格说明](spec.md)「废弃业务模块与死接口摘除、品牌收口（CESH-31）」。清理前的本地 `dev` 留有备份标签 `backup/pre-phase2-cleanup-400abb2`；阶段二清理已由 CESH-40 逐笔 cherry-pick 合入本地 `dev`。
+逐项清单与前后对比见 [规格说明](spec.md)「废弃业务模块与死接口摘除、品牌收口（CESH-31）」，当时的回退命令与合入记录见 [验收记录归档](docs/history/acceptance-logs.md)。清理前的备份标签 `backup/pre-phase2-cleanup-400abb2` 属于 CESH-64 重置前的历史线（现保留于 `dev-legacy-backup`），在当前 `dev` 上不可直接回退。
 
 ## 商业化 Phase A（CESH-48）
 
-管理端新增商业化 Phase A：单管理员与审计、系统设置与渠道配置（邮箱三通道 / ZPAY）、积分包商品版本与锁价、用户端收银台与订单恢复、ZPAY 异步通知与主动查单、积分总账与失败补偿、整单原路退款与人工终态、批量查单、CSV 对账与经营总览、最小紧急下架。公众收款默认关闭，须在隔离环境完成商户受控联验后通过部署开关开放；密钥由 `SETTINGS_ENCRYPTION_KEY` 加密落库，接口只回掩码。实现边界与验证记录见 [规格说明](spec.md)「商业化 Phase A」。
+管理端新增商业化 Phase A：单管理员与审计、系统设置与渠道配置（邮箱三通道 / ZPAY）、积分包商品版本与锁价、用户端收银台与订单恢复、ZPAY 异步通知与主动查单、积分总账与失败补偿、整单原路退款与人工终态、批量查单、CSV 对账与经营总览、最小紧急下架。公众收款默认关闭，须在隔离环境完成商户受控联验后通过部署开关开放；密钥由 `SETTINGS_ENCRYPTION_KEY` 加密落库，接口只回掩码。实现边界见 [规格说明](spec.md)「商业化 Phase A」，接口清单见 [管理端 API 契约](docs/admin-api-contract.md)「商业化 Phase A/B」，验证记录见 [验收记录归档](docs/history/acceptance-logs.md)。
 
 ## 专属定价页 /pricing（CESH-81）
 
@@ -169,19 +153,22 @@ Hono 默认关闭自助注册。在管理端「系统设置与渠道配置 → G
 ## 文档
 
 - [上手手册（QUICKSTART）](docs/QUICKSTART.md)（环境准备、端口、默认管理员、后台填 Key、建库迁移启动与常见报错）
-- [Docker 部署说明](docs/docker-deploy.md)（统一栈服务清单、环境变量、健康检查、数据卷）
-- [规格说明](spec.md) · [路线图](roadmap.md)（规格里含上游遗留模块去留定案、CESH-30 与 CESH-31 清理记录、验证码邮件品牌模板，路线图里含分阶段清理进度）
+- [Docker 部署说明](docs/docker-deploy.md)（统一栈服务清单、环境变量、健康检查、数据卷、与宿主机路线对照）
+- [管理端 API 契约](docs/admin-api-contract.md)（鉴权约定、号池、用户与积分、商品与团队、统计、商业化 Phase A/B 全部路由）
+- [规格说明](spec.md) · [路线图](roadmap.md)（规格里含上游遗留模块去留定案、CESH-30 与 CESH-31 清理记录、验证码邮件品牌模板；路线图里含分阶段清理进度与各任务勾选）
 - [工作区信息架构规格（方案 A：对话 / 画布 / 资产库分轨）](docs/spec-scheme-a-workspace-ia.md)
-- [tapcanvas 说明](tapcanvas/README.md) · [muse2api 说明](muse2api/README.md)
-- 历史快照（`docs/history/`）：[安全后门审计与来源/品牌信息清理报告](docs/history/security-and-cleanup-report.md) · [首页规格](docs/history/spec-home.md) · [管理端规格](docs/history/spec-admin-web.md) · [v1 验收报告](docs/history/v1-acceptance-report.md) · [muse2api CDP 旧规格](docs/history/muse2api-cdp-spec.md)
+- [tapcanvas 说明](tapcanvas/README.md) · [tapcanvas 开发约定](tapcanvas/AGENTS.md) · [tapcanvas 项目索引](tapcanvas/docs/PROJECT_INDEX.zh-CN.md) · [Public API 说明](tapcanvas/docs/PublicAPI.zh-CN.md) · [muse2api 说明](muse2api/README.md)
+- 历史快照（`docs/history/`）：[验收记录归档](docs/history/acceptance-logs.md)（各任务的单测条数、cherry-pick SHA、实测耗时与合入记录） · [安全后门审计与来源/品牌信息清理报告](docs/history/security-and-cleanup-report.md) · [首页规格](docs/history/spec-home.md) · [管理端规格](docs/history/spec-admin-web.md) · [v1 验收报告](docs/history/v1-acceptance-report.md) · [muse2api CDP 旧规格](docs/history/muse2api-cdp-spec.md)
+
+`tapcanvas/` 是开源项目 TapCanvas 的 fork：目录名、`@tapcanvas/*` 包名、`TAPCANVAS_*` 环境变量前缀与协议字段为兼容性保留；`tapcanvas/docs/` 仅保留项目索引与 Public API 说明两份现行文档，其余上游文档已随 CESH-94 删除。
 
 ## 许可证
 
-仓库内代码来源多元、许可证并存（MIT、Apache-2.0、CC0-1.0），分发前请逐一核对各目录下的 `LICENSE` / `NOTICE` 文件，对照表见 [tapcanvas/README.md](tapcanvas/README.md#许可证)。
+仓库内代码来源多元、许可证并存（MIT、Apache-2.0、CC0-1.0），分发前请逐一核对各目录下的 `LICENSE` / `NOTICE` 文件：`tapcanvas/` 为 MIT（Copyright (c) 2025 Beq，对照表见 [tapcanvas/README.md](tapcanvas/README.md#许可证)），`muse2api/` 为 MIT（Copyright (c) 2026 MUSE2API Authors）。不得删除原始版权与许可声明。
 
 ## 商业化 Phase B（CESH-49）
 
-管理端继续补齐运营与风控治理：十组系统设置（品牌/登录安全/发件/签到邀请预算/计费限流/存储媒体/号池告警/支付/内容字典/任务调度）；全站公告（横幅/首页弹窗/紧急维护、时间窗、游客隔离与关闭策略）；分群站内通知（受众快照、模板、分批投递、停发与撤回未读、送达与有效已读率）；门面版本发布/回滚、作品审核与下架申诉；周期会员（月/季/年锚点发分、跨月末与闰年不漂移、停机补发不重复）与邀请预算并发防超支；号池真实探活分层告警与隔离恢复、模型定价历史与任务成本分析。实现边界、迁移与验证记录见 [规格说明](spec.md)「商业化 Phase B」。已随 CESH-57 合入本地 `dev` 并应用迁移（未推送公开仓库）。
+管理端继续补齐运营与风控治理：十组系统设置（品牌/登录安全/发件/签到邀请预算/计费限流/存储媒体/号池告警/支付/内容字典/任务调度）；全站公告（横幅/首页弹窗/紧急维护、时间窗、游客隔离与关闭策略）；分群站内通知（受众快照、模板、分批投递、停发与撤回未读、送达与有效已读率）；门面版本发布/回滚、作品审核与下架申诉；周期会员（月/季/年锚点发分、跨月末与闰年不漂移、停机补发不重复）与邀请预算并发防超支；号池真实探活分层告警与隔离恢复、模型定价历史与任务成本分析。实现边界与迁移见 [规格说明](spec.md)「商业化 Phase B」，验证记录见 [验收记录归档](docs/history/acceptance-logs.md)。已随 CESH-57 合入本地 `dev` 并应用迁移，并随 CESH-58/59 收口推送公开仓库（`5f56ba2`）。
 
 ## 画布 AI 对话稳定性（CESH-73）
 

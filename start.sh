@@ -78,6 +78,10 @@ spawn_detached() {
   python3 - "$cwd" "$logfile" "$pidfile" "$@" <<'PY'
 import os, subprocess, sys
 cwd, logfile, pidfile, *cmd = sys.argv[1:]
+# 启动前轮转：日志超过 20 MB 时覆盖备份为 <name>.log.prev，再从空文件起写，避免长期涨爆磁盘
+if os.path.exists(logfile) and os.path.getsize(logfile) > 20 * 1024 * 1024:
+    os.replace(logfile, logfile + ".prev")
+    print(f"[start.sh] rotated {os.path.basename(logfile)} (> 20 MB) -> {os.path.basename(logfile)}.prev")
 with open(logfile, "ab", buffering=0) as log_f, open(os.devnull, "rb") as devnull:
     proc = subprocess.Popen(
         cmd,
