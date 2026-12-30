@@ -515,3 +515,18 @@
 - [ ] 画布内音频节点弹层与导演台顶部菜单实机截图（本地无真实登录态 / 豆包模型目录 / 项目作用域，待 Stage 5 全链路实测补拍）。
 - [x] 和平合入本地 `dev`（未 `git push`），提交 `in_review`。
 - [ ] 发布到公开仓库（待负责人授权）
+
+## 五步流水线看板化、分镜 Clip 缩略图、锁定/引用徽标与空画布起步体验（CESH-122）
+
+规格见 `spec.md`「五步流水线看板化、分镜 Clip 缩略图、锁定/引用徽标与空画布起步体验（CESH-122）」。整合 CESH-112 P0-4 / P1-1 / P1-3 与 CESH-114 T15–T17，属 CESH-115 Stage 2。
+
+- [x] T15 看板化：内容区顶部横向 5 阶段进度条（阶段名 + 状态点 + 已产出 / 待生成 / 生成中 / 异常计数，连线随阶段完成填实，与左轨同源切步）；`grid` 260 / `reading` 1040 铺满；`CanvasViewSwitcher` 改「画布｜流水线」文字分段控件；章节画布顶栏全部带文字标签并分四组。
+- [x] T16 卡片元数据：`WorkbenchItem` 增 `productionLayer / locked / library / frameInputIds`；`assetBadges` 按 `upstreamIds` 与 `sceneRefs` 统计镜头引用，角色 / 场景 / 道具卡显示「已锁定」「被 N 镜头引用」「来自角色库 / 资产库」。
+- [x] T16 分镜缩略图：`ShotDesign` 增 `keyframes`（首尾帧端口 + 绑定分镜图）与 `references`；`ShotDesignCard` 显示「镜头 N · 时长 · N 张关键帧」与 16:9 关键帧条，无图提供「生成关键帧」（新建 `keyframe` 图片节点，接入同一组参考卡并连到 `in-first-frame` 后生成）。
+- [x] T17 空态主动作：五步各有唯一主动作（导入小说 / 生成角色卡 / 生成分镜 / 生成视频 / 合成），缺输入时改为指路并切步；意图类动作复用 `IntentConfigModal` + `dispatchIntent`。
+- [x] T17 空画布与引导：起步卡接入 `theme-assets` 封面；Dock 常用 4 项文字标签 + 「更多」收纳其余；`FeatureTour` 改 SVG spotlight 全层点击穿透、卡片避让 Dock、Esc 关闭；首进 `fitView` 退档 0.32→0.72 并等 fitView 落位再退档，实测章节首进占视口 51%×60%（原 23%×27%）。
+- [x] 单测：`web` 受影响 113 项通过（新增 / 扩充 `CanvasWorkbench`、`FeatureTour`、`assetBadges`、`StageEmptyAction`、`shotDesign`、`pipelineStages`、`FloatingNav`）。
+- [x] `web` `tsc --noEmit` 0 错误、`vite build --mode production` 通过；Playwright 1440×900 实机截图 15 张（真实管理员会话 + `page.route` 注入样例画布，不写库）。
+- [x] 和平合入本地 `dev`（未 `git push`），提交 `in_review`。
+- [ ] `App.tsx` 引导第 1 步文案仍写「悬停展开」，待顺手修订（文件边界外）。
+- [ ] 发布到公开仓库（待负责人授权）

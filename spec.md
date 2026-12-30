@@ -7,7 +7,7 @@
 ## 功能清单（现状）
 
 ### 用户端（`tapcanvas/apps/web`）
-- 无限节点画布与创作流水线双视图，支持图片、视频、文本节点编排；字幕与视频合成器；作品广场与提示词灵感库。
+- 无限节点画布与创作流水线双视图，支持图片、视频、文本节点编排；流水线为五阶段生产看板——顶部阶段进度条、角色/场景卡的锁定·引用·来源徽标、分镜关键帧条、每步空态主动作与「画布｜流水线」文字分段切换（CESH-122）；字幕与视频合成器；作品广场与提示词灵感库。
 - AI 对话与 Agent 工作流（Skills、MCP、子代理），支持剪贴板粘贴参考图（截图 / 复制文件）与发送草稿状态协同。
 - 首页分空态创作台与沉浸式对话态：对话 / 生图 / 生视频结果进入同一条消息流，输入框停靠底部，`/home?conversation=<sessionKey>` 恢复会话；首页纯对话走轻量直连号池（`TAP_HOME_CHAT_DIRECT`），小 T 回复以 Markdown 渲染。
 - 双轨分轨工作区：左侧栏常驻「最近对话」（新建、切换、重命名、删除），对话内的参考图与生图 / 生视频结果完整持久化；画布、对话、素材分别归入「我的画布」「创作对话」「我的资产库」，三者可互相带入。
@@ -866,6 +866,40 @@
 - [x] Playwright 1440×900 实机截图 11 张：音色库游客态 / 登录态 / 筛选 / 克隆 tab，创作记忆真实后端空态 / 样例数据列表 / 展开 / 按范围筛选 / 编辑弹层 / 删除确认；登录态与样例记忆由 `page.route` 注入（Web 会话为 HttpOnly cookie，脚本环境无法取得真实登录态），不写库。
 - [ ] 画布内音频节点弹层与导演台顶部菜单的实机截图：本地环境没有真实登录态、豆包模型目录与项目作用域，未补拍；行为由单测覆盖。
 - [x] 和平合入本地 `dev`，未 `git push`。
+
+## 五步流水线看板化、分镜 Clip 缩略图、锁定/引用徽标与空画布起步体验（CESH-122）
+
+整合 CESH-112 P0-4 / P1-1 / P1-3 与 CESH-114 T15–T17，把五步流水线从单列文件柜升级为高密生产看板，并打磨空画布与首次引导体验。属 CESH-115 Stage 2。视觉严格延续中性科技灰暗色 token（亮白主 CTA、琥珀金仅用于「已锁定」这类关键状态），不修改画布 AI 生图默认画风与提示词（新关键帧节点只复用镜头脚本文本作为提示词）。
+
+### 改动
+- **看板化（T15）**
+  - `canvas/workbench/CanvasWorkbench.tsx`：内容区顶部新增横向阶段进度条 `nav.tc-board`（阶段名 + 状态点 + `已产出 / 待生成 / 生成中 / 异常` 计数，段间连线在左侧阶段完成后填实），数据复用 `pipelineStages.ts` 的 `projectPipelineStages` / `pipelineStageState`，与左轨导航同源、点击同样切步；内容区改为 `rail + main` 两栏，阶段面板在 `main` 内独立成面。
+  - `canvas/workbench/pipelineStages.ts`：`PipelineStageProjection` 新增 `waitingCount`（无产出、未在跑、未报错的项）。
+  - `canvas/workbench/workbench.css`：`grid` 最小列宽 220→260、`reading` 限宽 860→1040、场景块单元 220→260 / 分镜 320→340；≤650px 时隐藏顶部进度条（左轨已横向化）。
+  - `canvas/workbench/CanvasViewSwitcher.tsx`：改为带文字的分段控件「画布｜流水线」（`role="group"`，两项各带 `aria-pressed`），悬停「流水线」仍预加载工作台。
+  - `projects/ChapterCanvasFullPage.tsx` + 新增 `ChapterCanvasFullPage.css`：顶栏按钮全部带文字标签并分组——「首页 · 项目画布」｜「画布｜流水线」｜「导演 · 视觉 · 技能」｜「执行台 · 整理 · 保存」；自带的三个图标触发器（本章导演、项目视觉、角色技能配置）以 `::after` 补文字，不改其组件。
+- **卡片元数据与分镜缩略图（T16）**
+  - `canvas/workbench/workbenchModel.ts`：`WorkbenchItem` 新增 `productionLayer`、`locked`（`approvalStatus === 'approved'` 或 `characterAssetRole === 'identity_anchor'`）、`library`（`source === 'ai_character_library'` / `characterLibraryCharacterId` → `character`，`sourceMaterialAssetId` → `material`）与 `frameInputIds`（经首帧 / 尾帧端口接入的上游）。
+  - 新增 `canvas/workbench/assetBadges.ts`：`countClipReferences` 按视频片段的 `upstreamIds` 与 `sceneRefs` 统计每个资产被多少镜头引用；`assetBadges` 产出「已锁定（琥珀金）」「被 N 镜头引用」「来自角色库 / 来自资产库」徽标，`WorkbenchCard` 在名称下渲染。
+  - `canvas/workbench/shotDesign.ts`：`ShotDesign` 新增 `keyframes`（首尾帧端口输入 + 绑定到本 Clip 的分镜图）与 `references`（本 Clip 引用的角色 / 场景 / 道具卡）；站位图仅限 `productionLayer === 'blocking_diagram'`；新增 `keyframePrompt`（取镜头脚本的第一场标题 + 第一个「镜头N」行，无结构则原文）。
+  - `canvas/workbench/ShotDesignCard.tsx`：标题按「镜头 N」显示（自定义标签保留原标签并加数字角标），元信息为「时长 · N 张关键帧」；新增关键帧缩略图条（16:9 可点开预览，生成中显示占位），无图且非只读时提供「生成关键帧」。
+  - 新增 `canvas/workbench/StageEmptyAction.tsx` 的 `addClipKeyframe`：新建 `kind: 'image'`、`productionLayer: 'keyframe'`、继承 Clip 的 `clipIds / clipIndex` 的图片节点，把同一组参考卡连到它，再连到视频节点的 `in-first-frame`，随后走既有 `generateWorkbenchTargets` 生成。
+- **空态主动作（T17）**
+  - 新增 `canvas/workbench/StageEmptyAction.tsx`：`emptyStageAction` 为每个空步骤给出唯一主动作——故事剧本「导入小说」；角色与场景「生成角色卡」（`generate_scene_references`）/ 分镜设计「生成分镜」（`generate_shot_placeholders`），二者经既有 `IntentConfigModal` 选模型与分辨率后 `dispatchIntent`；视频片段在有分镜图时「生成视频」（`generate_video_nodes`）；最终成片在片段齐备时保留原「合成视频」入口。缺输入时主动作改为指路：无正文→「导入小说」，无分镜→「先生成分镜」，无片段→「先生成视频片段」，点击切到对应步骤。
+- **空画布与引导（T17）**
+  - `canvas/components/CanvasEmptyOverlay.tsx` + 新增 `CanvasEmptyOverlay.css`：3 张起步卡接入 CESH-117 的 `public/theme-assets/empty-*.webp` 电影级封面（按 `manifest.json` 的 key 对应），步骤角标叠在封面上，标题在图下。
+  - `ui/FloatingNav.tsx` + 新增 `FloatingNav.css`：底部 Dock 常用 4 项显示文字——「一键成片」「添加」「风格」「角色」（`aria-label` 仍为「添加节点 / 风格库 / 角色库」），Agent 配置 / 工作流 / 生成历史 / 创作动态（含未读角标）收进「更多」菜单，`?` 快捷键按钮保留在末位。
+  - `ui/tour/FeatureTour.tsx` + 新增 `FeatureTour.css`：改为 SVG 遮罩 spotlight，整层 `pointer-events: none`（引导中可直接点「+」等任意控件），仅引导卡片可点；卡片放置时避开底部 Dock（会盖住 Dock 的方位让位给不会盖住的，夹紧后落到 Dock 上则抬到其上方）；以 rAF 逐帧跟随目标与 Dock 位置；Esc / 跳过 / 完成关闭。
+  - `canvas/Canvas.tsx`（仅 fitView）：首屏退档系数 `DEFAULT_ZOOM_MULTIPLIER` 0.32→0.72（fitView padding 0.2 的 83% × 0.72 ≈ 60%）；新增 `fitThenSettle` 等 `fitView()` 的 promise 落位后再退档（React Flow 12 的 fitView 是排队执行，原先下一帧就读缩放会被后到的 fitView 覆盖，导致占比漂移），600ms 兜底；首进、切章重框、节点后到三条路径统一走它。
+- **文档与脚本**：`spec.md` / `roadmap.md` / `README.md` 同步；截图脚本 `apps/web/scripts/cesh122-ui-screenshots.mjs`。
+
+### 验收标准
+- [x] `web` 受影响单测 113 项通过：`CanvasWorkbench` 19（看板计数与切步、三类徽标、关键帧条与生成关键帧、五步空态动作与指路、只读无动作）、`CanvasWorkspace` 2、`FloatingNav` 5、`FeatureTour` 5（高亮几何、避让 Dock、点击穿透、Esc / 跳过）、`assetBadges` 2、`StageEmptyAction` 3、`shotDesign` 5、`pipelineStages` 7 及其余工作台测试。
+- [x] `web` `tsc --noEmit` 0 错误；`vite build --mode production` 通过（3635 modules）。
+- [x] 章节画布首进视口占比：本机真实章节实测由 zoom 0.10、占视口 23%×27% → zoom 0.23、占视口 51%×60%，三次复测一致（≥ 50%）。
+- [x] Playwright 1440×900 实机截图 15 张：章节首进（顶栏标签分组 + 分段切换 + Dock 标签）、Dock 更多菜单、看板第 2 步徽标、第 3 步关键帧条与生成关键帧、第 4 步片段、第 5 步成片、第 1 步剧本限宽、四步空态主动作、空画布起步卡封面、引导第 1 / 2 步与引导中点开添加面板。登录为真实管理员会话，流水线截图以 `page.route` 注入样例画布（PUT 全部拦截，不写库）。
+- [x] 和平合入本地 `dev`，未 `git push`。
+- [ ] 引导文案：`App.tsx` 的「浮动菜单」一步仍写「把鼠标移到图标上会在上方展开对应面板」（现为点击唤起），文案在本单文件边界外，待后续顺手修订。
 
 ---
 
