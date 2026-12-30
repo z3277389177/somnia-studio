@@ -215,7 +215,9 @@ export function projectWorkbench(nodes: readonly Node[], edges: readonly Edge[])
     const status = text(data.status) || 'idle'
     const busy = BUSY_STATUSES.has(status)
     const imageUrl = resultUrl(data, 'image') ?? (category === 'storyboard' ? storyboardCellUrl(data) : null)
-    const videoUrl = resultUrl(data, 'video')
+    const video = resultUrl(data, 'video')
+    const videoUrl = normalized === 'videoCompose' && video?.startsWith('blob:')
+      && (busy || status === 'error' || status === 'failed') ? null : video
     const audioUrl = resultUrl(data, 'audio')
     const resultText = outputText(data)
     const prompt = originalText(data.prompt)

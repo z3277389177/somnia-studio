@@ -351,7 +351,7 @@ async function runVideoComposeLocal(id: string, get: Getter, set: Setter): Promi
   // 标记为 running
   set((s: any) => ({
     nodes: (s.nodes as Node[]).map((n: Node) =>
-      n.id === id ? ({ ...n, data: { ...n.data, status: 'running', progress: 0 } } as Node) : n,
+      n.id === id ? ({ ...n, data: { ...n.data, status: 'running', progress: 0, lastError: undefined } } as Node) : n,
     ),
   }))
 
@@ -377,20 +377,17 @@ async function runVideoComposeLocal(id: string, get: Getter, set: Setter): Promi
     })
 
     const { useUIStore } = await import('../ui/uiStore')
-    const { buildComposeInitialPatch, buildComposeUrlSwapPatch } = await import('../canvas/nodes/taskNode/components/composeWriteback')
+    const { buildPersistedComposePatch } = await import('../canvas/nodes/taskNode/components/composeWriteback')
     const projectId = useUIStore.getState().currentProject?.id
-    const blobUrl = URL.createObjectURL(blob)
-    const uploadToken = crypto.randomUUID()
     const fresh = (get().nodes as Node[]).find(node => node.id === id)
     if (!fresh) throw new Error('成片节点已移除')
-    get().updateNodeData(id, { ...buildComposeInitialPatch(fresh.data.videoResults, blobUrl, uploadToken), progress: 100 })
     const file = new File([blob], `compose-${Date.now()}.mp4`, { type: 'video/mp4' })
     const asset = await uploadServerAssetFile(file, '最终成片', { projectId, taskKind: 'composeVideo' })
-    const durableUrl = asRecord(asset.data)?.url
-    if (typeof durableUrl !== 'string' || !durableUrl.trim()) throw new Error('成片已生成，但未取得持久化地址')
+    const durableUrl = readRemoteAssetUrl(asRecord(asset.data)?.url)
+    if (!durableUrl) throw new Error('成片已生成，但未取得持久化地址')
     const current = (get().nodes as Node[]).find(node => node.id === id)
-    const patch = buildComposeUrlSwapPatch(current?.data, blobUrl, durableUrl, uploadToken)
-    if (patch) get().updateNodeData(id, patch)
+    if (!current) throw new Error('成片节点已移除')
+    get().updateNodeData(id, buildPersistedComposePatch(current.data.videoResults, durableUrl))
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err)
     set((s: any) => ({

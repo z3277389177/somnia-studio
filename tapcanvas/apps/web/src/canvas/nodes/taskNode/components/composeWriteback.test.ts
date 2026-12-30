@@ -1,5 +1,13 @@
 import { describe, it, expect } from 'vitest'
-import { buildComposeInitialPatch, buildComposeUrlSwapPatch } from './composeWriteback'
+import { buildComposeInitialPatch, buildComposeUrlSwapPatch, buildPersistedComposePatch } from './composeWriteback'
+
+it('成片重试成功只清理残留的临时上传项，保留旧成片并将新文件选为主视频', () => {
+  const previous = { url: 'https://example.org/previous.mp4', title: '第一版' }
+  const url = 'http://localhost:41000/assets/local/clip.mp4'
+  const patch = buildPersistedComposePatch([previous, { url: 'blob:failed', uploadToken: 'tmp' }, { uploadToken: 'tmp2' }], url)
+  expect(patch).toMatchObject({ status: 'success', progress: 100, videoUrl: url, videoPrimaryIndex: 1,
+    videoResults: [previous, { url, title: '合成视频' }] })
+})
 
 describe('buildComposeInitialPatch', () => {
   it('appends the blob url as a new primary video on an empty node', () => {

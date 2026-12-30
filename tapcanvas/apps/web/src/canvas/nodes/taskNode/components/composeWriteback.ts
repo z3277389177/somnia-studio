@@ -8,6 +8,18 @@
 
 export type ComposeVideoResult = { url?: string; title?: string; uploadToken?: string }
 
+/** 流水线等上传完成再发布，重试时剔除旧版上传失败残留的临时结果。 */
+export function buildPersistedComposePatch(existing: unknown, url: string) {
+  const previous: ComposeVideoResult[] = Array.isArray(existing)
+    ? existing.filter(item => item && !(item.uploadToken && (!item.url || String(item.url).startsWith('blob:'))))
+    : []
+  return {
+    videoUrl: url, videoPrimaryIndex: previous.length,
+    videoResults: [...previous, { url, title: '合成视频' }],
+    status: 'success', progress: 100, lastError: undefined,
+  }
+}
+
 /** 立即写回用的节点 patch:把刚合成的 blob: URL 追加为新主视频。 */
 export function buildComposeInitialPatch(
   existingResults: unknown,
