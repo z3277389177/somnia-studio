@@ -179,7 +179,8 @@ async function main() {
   await settle(page);
   await settleImages(page);
   await shot(page, "03-casting-board-pose", studio);
-  // 4) 群像
+  // 4) 群像（群像素材没有 roleName，按资产名独立成板）
+  await studio.getByRole("listbox", { name: "角色" }).getByRole("option", { name: /客栈大堂群像/ }).click();
   await groupTab(studio, "群像").click();
   await settle(page);
   await settleImages(page);
