@@ -1,4 +1,3 @@
-import React from 'react'
 import { Group, Loader, Progress, Text } from '@mantine/core'
 
 type GenerationOverlayProps = {
@@ -52,5 +51,3 @@ export function GenerationOverlay({ visible, status, progress, label: explicitLa
     </div>
   )
 }
-
-export default React.memo(GenerationOverlay)

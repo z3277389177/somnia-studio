@@ -3,7 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { chromium } from "@playwright/test";
 
-const WEB_BASE = process.env.WEB_BASE || "http://127.0.0.1:5173";
+const WEB_BASE = process.env.WEB_BASE || "http://127.0.0.1:5175";
 const API_BASE = process.env.API_BASE || "http://localhost:8788";
 const JWT_SECRET = process.env.JWT_SECRET || "dev-secret-change-me";
 const SMOKE_USER_ID = process.env.SMOKE_USER_ID || "codex-local";
