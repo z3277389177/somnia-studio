@@ -562,3 +562,23 @@
     transition: none;
   }
 }
+
+/* 640px 移动端：搜索框与卡片单列、40px 触控区 */
+@media (max-width: 640px) {
+  .asset-library__tab,
+  .asset-library__refresh,
+  .asset-library__upload,
+  .asset-library__search {
+    min-height: 40px;
+  }
+
+  .asset-card__action,
+  .asset-card__menu-trigger {
+    min-width: 40px;
+    min-height: 40px;
+  }
+
+  .asset-library__grid {
+    grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+  }
+}

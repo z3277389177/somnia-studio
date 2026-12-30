@@ -1,0 +1,194 @@
+.project-credits-modal .mantine-Modal-content {
+  border: 1px solid var(--tc-color-border-subtle);
+  border-radius: 10px;
+  background: var(--tc-color-surface);
+  color: var(--tc-color-text-primary);
+  color-scheme: dark;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.58);
+  overflow: hidden;
+}
+
+.project-credits-modal .mantine-Modal-header {
+  min-height: 52px;
+  padding: 0 18px;
+  background: var(--tc-color-surface);
+  color: var(--tc-color-text-primary);
+  border-bottom: 1px solid var(--tc-color-border-subtle);
+}
+
+.project-credits-modal .mantine-Modal-title { min-width: 0; }
+.project-credits-modal .mantine-Modal-close { color: rgba(255, 255, 255, 0.72); }
+.project-credits-modal .mantine-Modal-close:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
+
+.project-credits-modal__title {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.project-credits-modal__title-icon { flex: 0 0 auto; color: var(--tc-color-gold); }
+
+.project-credits-modal__project {
+  overflow: hidden;
+  color: var(--tc-color-text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-credits-modal__body { padding: 16px 18px 20px; }
+
+.project-credits-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.project-credits-summary__tile {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  background: var(--tc-color-surface-raised);
+  border: 1px solid var(--tc-color-border-subtle);
+  border-radius: 8px;
+}
+
+.project-credits-summary__label { color: var(--tc-color-text-tertiary); font-size: 10px; font-weight: 600; }
+.project-credits-summary__value { color: var(--tc-color-text-primary); font-family: var(--tc-font-mono); font-size: 22px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.project-credits-summary__tile--deduct .project-credits-summary__value { color: var(--tc-color-gold); }
+.project-credits-summary__meta { color: var(--tc-color-text-tertiary); font-size: 10px; }
+
+.project-credits-failure-note {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 12px;
+  padding: 8px 11px;
+  color: #f2c27a;
+  background: rgba(230, 184, 106, 0.08);
+  border: 1px solid rgba(230, 184, 106, 0.22);
+  border-radius: 7px;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.project-credit-list { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+
+.project-credit-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 10px 12px;
+  background: var(--tc-color-surface-inline);
+  border: 1px solid var(--tc-color-border-subtle);
+  border-radius: 8px;
+}
+
+.project-credit-row__main { display: flex; min-width: 0; flex-direction: column; gap: 5px; }
+.project-credit-row__heading { display: flex; min-width: 0; align-items: center; gap: 7px; flex-wrap: wrap; }
+
+.project-credit-row__badge {
+  flex: 0 0 auto;
+  padding: 2px 6px;
+  color: var(--tc-color-text-secondary);
+  background: rgba(255, 255, 255, 0.06);
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.project-credit-row--deduct .project-credit-row__badge { color: var(--tc-color-gold); background: rgba(230, 184, 106, 0.1); }
+.project-credit-row--reserve .project-credit-row__badge { color: #b9bec8; }
+.project-credit-row--release .project-credit-row__badge { color: #86d3a4; background: rgba(80, 200, 120, 0.1); }
+
+.project-credit-row__title {
+  overflow: hidden;
+  min-width: 0;
+  color: var(--tc-color-text-primary);
+  font-size: 12px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-credit-row__status {
+  flex: 0 0 auto;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.project-credit-row__status--settling { color: #f2c27a; background: rgba(230, 184, 106, 0.12); }
+.project-credit-row__status--settled { color: #8ed8aa; background: rgba(80, 200, 120, 0.12); }
+.project-credit-row__status--released { color: #a9b0bb; background: rgba(255, 255, 255, 0.07); }
+.project-credit-row__status--failed { color: #ff8d92; background: rgba(229, 72, 77, 0.14); }
+
+.project-credit-row__meta { display: flex; min-width: 0; align-items: center; gap: 8px; flex-wrap: wrap; }
+.project-credit-row__time { color: var(--tc-color-text-tertiary); font-family: var(--tc-font-mono); font-size: 10px; }
+.project-credit-row__failure { display: inline-flex; min-width: 0; align-items: center; gap: 4px; color: #ff9a9e; font-size: 10px; }
+
+.project-credit-row__amount {
+  color: var(--tc-color-text-primary);
+  font-family: var(--tc-font-mono);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.project-credit-row--deduct .project-credit-row__amount { color: var(--tc-color-gold); }
+.project-credit-row--release .project-credit-row__amount { color: #8ed8aa; }
+
+.project-credit-row__retry { flex: 0 0 auto; }
+
+.project-credits-state {
+  display: flex;
+  min-height: 180px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--tc-color-text-tertiary);
+}
+
+.project-credits-state--error { flex-direction: column; color: #ff8d92; }
+.project-credits-state--inline { min-height: auto; padding-top: 12px; }
+.project-credits-state__message { font-size: 12px; }
+.project-credits-state__retry { font-size: 11px; }
+.project-credits-load-more { display: block; margin: 14px auto 0; }
+
+.project-credits-modal :is(button, a):focus-visible { outline: 2px solid var(--tc-color-cta); outline-offset: -2px; }
+
+@media (max-width: 640px) {
+  .project-credits-modal .mantine-Modal-content {
+    width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+    padding-top: var(--tc-safe-top);
+    padding-bottom: var(--tc-safe-bottom);
+  }
+
+  .project-credits-modal .mantine-Modal-inner { padding: 0; }
+
+  .project-credits-modal__body { padding: 12px 14px 18px; }
+
+  .project-credits-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .project-credits-summary__tile:last-child { grid-column: 1 / -1; }
+
+  .project-credit-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px 10px;
+  }
+
+  .project-credit-row__retry { grid-column: 1 / -1; justify-self: start; min-height: 40px; }
+  .project-credit-row__retry,
+  .project-credits-state__retry,
+  .project-credits-load-more { min-height: 40px; }
+}

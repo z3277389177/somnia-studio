@@ -1654,3 +1654,30 @@
 
 .tc-portal-shell .neo-home { background: transparent; }
 .somnia-home-title em { color: #ffffff; font-style: normal; }
+
+/* 640px 移动端：输入框与入口卡单列、触控区与安全区 */
+@media (max-width: 640px) {
+  .somnia-dock {
+    padding-bottom: calc(12px + var(--tc-safe-bottom));
+  }
+
+  .somnia-composer__submit,
+  .somnia-mode-tabs button,
+  .somnia-quick-chip,
+  .somnia-select-pill,
+  .somnia-topbar__button {
+    min-height: 40px;
+  }
+
+  .somnia-entry-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .somnia-entry-card {
+    min-height: 64px;
+  }
+
+  .somnia-composer__toolbar {
+    flex-wrap: wrap;
+  }
+}

@@ -1,7 +1,8 @@
 import React from 'react'
 import { Menu } from '@mantine/core'
-import { IconDots, IconEdit, IconShare3, IconTrash } from '@tabler/icons-react'
+import { IconCoins, IconDots, IconEdit, IconShare3, IconTrash } from '@tabler/icons-react'
 import type { ProjectDto } from '../api/server'
+import { openProjectCreditsModal } from './account/ProjectCreditsDetailModal'
 
 type ProjectCardActionsMenuProps = {
   project: ProjectDto
@@ -53,6 +54,13 @@ export function ProjectCardActionsMenu({
           onClick={() => onRename(project)}
         >
           重命名
+        </Menu.Item>
+        <Menu.Item
+          className="project-card-actions__command"
+          leftSection={<IconCoins className="project-card-actions__command-icon" size={14} />}
+          onClick={() => openProjectCreditsModal({ projectId: project.id, projectName: project.name })}
+        >
+          积分明细
         </Menu.Item>
         <Menu.Item
           className="project-card-actions__command"
