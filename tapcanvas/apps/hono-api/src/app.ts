@@ -72,13 +72,11 @@ function readRuntimeBuildVersionMeta(): {
 	const gitHash = String(
 		env.TAP_BUILD_GIT_SHA ||
 			env.GIT_COMMIT_SHA ||
-			env.VERCEL_GIT_COMMIT_SHA ||
 			"unknown",
 	).trim();
 	const buildTime = String(
 		env.TAP_BUILD_TIME ||
 			env.BUILD_TIME ||
-			env.VERCEL_GIT_COMMIT_TIMESTAMP ||
 			"unknown",
 	).trim();
 	const pidRaw = Number(processRef?.pid);

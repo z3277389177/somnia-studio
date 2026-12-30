@@ -1,4 +1,4 @@
-# Somnia Studio · 无限画布与模型网关（`tapcanvas/`）
+# Somnia Studio · 无限画布与主后端（`tapcanvas/`）
 
 面向 AI 影视、漫剧、商业短片与多模态内容生产的 Agent 原生无限画布：一句话创意或小说原文进入，角色锁定、分镜、配音、剪辑与完整成片输出。
 
@@ -15,13 +15,12 @@
 
 ## 当前架构
 
-主链路：**无限画布 → Agents Bridge → 生产工作流内核 → 任务与媒体 Workers → 可验证交付**。
+主链路：**无限画布 → Agents Bridge → 生产工作流内核 → 任务 Workers → 可验证交付**。
 
 - `apps/web`：Vite + React 18 + TypeScript + Mantine + React Flow，负责画布交互与确定性执行。
-- `apps/hono-api`：Hono + Prisma + PostgreSQL，负责协议契约、权限、持久任务账本与交付证据。
+- `apps/hono-api`：Hono + Prisma + PostgreSQL + Redis，负责协议契约、权限、持久任务账本与交付证据。
 - `apps/agents-cli`：Agents Bridge，负责 Skills、MCP 与子代理编排。
-- 号池上游：`muse2api`（仓库外独立部署），提供 OpenAI 兼容的对话、生图与生视频接口。
-- `apps/media-worker`：Go 媒体处理 Worker（ffmpeg 合成、对象存储读写）。
+- 号池上游：仓库同级目录 `../muse2api/`（HadesDev99/muse2api 纯协议版，Python FastAPI + Rust Noise worker），提供 OpenAI 兼容的对话、生图与生视频接口。
 - `apps/director-desk`：3D 导演台。
 - `packages/schemas`：前后端共享协议与类型契约。
 
@@ -33,7 +32,7 @@
 corepack enable
 pnpm -w install --frozen-lockfile
 npm --prefix apps/director-desk ci
-pnpm dev:web     # http://localhost:5173
+pnpm dev:web     # http://localhost:5175
 pnpm dev:api     # http://localhost:8788
 pnpm build       # 构建 web / api / agents
 pnpm test:web && pnpm test:api && pnpm test:agents
@@ -50,7 +49,7 @@ pnpm test:web && pnpm test:api && pnpm test:agents
 | 文档 | 内容 |
 | ---- | ---- |
 | [项目索引](./docs/PROJECT_INDEX.zh-CN.md) | 目录结构与模块职责速查 |
-| [Public API](./docs/PublicAPI.zh-CN.md) | 对外接口契约，含 `/public/agents/chat` |
+| [Public API](./docs/PublicAPI.zh-CN.md) | 对外接口契约（`X-API-Key` 鉴权的绘图 / 视频 / 任务轮询 / 图像理解），模型目录由号池下发 |
 | [API 与 AI 对话架构](./apps/hono-api/README.md) | Hono API、任务与 AI 对话链路 |
 | [Agents Bridge](./apps/agents-cli/README.md) | Agents Bridge 说明 |
 

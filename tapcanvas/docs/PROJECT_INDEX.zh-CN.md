@@ -1,14 +1,14 @@
-# TapCanvas 项目索引（for agents-cli）
+# Somnia Studio · tapcanvas 项目索引（for agents-cli）
 
-> 目标：给后续开发/排障提供稳定索引入口，优先服务 `agents-cli` 检索与任务编排。
+> 目标：给后续开发/排障提供稳定索引入口，优先服务 `agents-cli` 检索与任务编排。产品级规格与路线以仓库根目录 `spec.md` / `roadmap.md` 为准。
 
 ## 1. Monorepo 结构总览
 
 - 根工作区：`pnpm-workspace.yaml`
 - 前端画布：`apps/web`（Vite + React + Mantine + React Flow + Zustand）
-- 后端 API：`apps/hono-api`（NestJS Node 进程 + 挂载 Hono 路由）
-- 智能体 CLI：`apps/agents-cli`（agents-cli 主体）
-- 共享包：`packages/schemas`、`packages/sdk`、`packages/cli`
+- 后端 API：`apps/hono-api`（Hono + Prisma + PostgreSQL + Redis，Node 进程）
+- 智能体 CLI：`apps/agents-cli`（Agents Bridge 主体）
+- 共享包：`packages/schemas`
 - 文档：`docs`
 
 ## 2. 关键运行入口
@@ -50,7 +50,7 @@
 
 - 前端：
   - `apps/web/src/canvas/nodes/TaskNode.tsx`
-  - `apps/web/src/canvas/nodes/taskNode/components/StoryboardImageContent.tsx`
+  - `apps/web/src/canvas/nodes/taskNode/components/`（按内容类型拆分的节点组件）
 - 后端：
   - `apps/hono-api/src/modules/agents/agents.service.ts` -> `runStoryboardWorkflowShotEdit`
 
@@ -84,7 +84,7 @@
   - `apps/web/src/ui/AssetPanel.tsx`
 - 改分镜节点 UI（单节点/展开/子图按钮）：
   - `apps/web/src/canvas/nodes/TaskNode.tsx`
-  - `apps/web/src/canvas/nodes/taskNode/components/StoryboardImageContent.tsx`
+  - `apps/web/src/canvas/nodes/taskNode/components/`
 - 改工作流生图/合图/续写后端逻辑：
   - `apps/hono-api/src/modules/agents/agents.service.ts`
 - 改任务供应商路由/重试/轮询：
