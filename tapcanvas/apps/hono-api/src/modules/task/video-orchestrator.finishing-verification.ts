@@ -1,8 +1,5 @@
 import { createHash } from "node:crypto";
-import {
-	probeMediaViaMediaWorker,
-	type ProbeMediaResult,
-} from "../../platform/media-worker/client";
+import type { ProbeMediaResult } from "../execution/execution.media-probe";
 import type { VideoFinishingContract } from "./video-orchestrator.finishing-contract";
 
 export type VideoFinishingMediaFacts = {
@@ -123,6 +120,10 @@ type ProbeMedia = (input: {
 	url: string;
 	timeoutMs?: number;
 }) => Promise<ProbeMediaResult | null>;
+
+// 远程 ffprobe 探测器已随 media-worker 下线（CESH-98），当前没有本地实现；未显式注入时探测恒不可用，
+// 各 inspect 维持 pending 语义（与下线前 MEDIA_WORKER_GRPC_ADDR 未配置时的运行时行为一致）。
+const unavailableProbe: ProbeMedia = async () => null;
 
 function finiteNonNegative(value: unknown): number {
 	const numeric = Number(value);
@@ -448,7 +449,7 @@ export async function inspectVideoFinishingOutput(input: {
 	verifiedAt: string;
 	probe?: ProbeMedia;
 }): Promise<VideoFinishingInspectionResult> {
-	const probe = input.probe ?? ((request) => probeMediaViaMediaWorker(request));
+	const probe = input.probe ?? unavailableProbe;
 	const [source, master, ...clipProbes] = await Promise.all([
 		probe({ url: input.sourceVideoUrl, timeoutMs: 30_000 }),
 		probe({ url: input.masterVideoUrl, timeoutMs: 30_000 }),
@@ -490,7 +491,7 @@ export async function inspectVideoFinishingPreSubmission(input: {
 	clips: VideoFinishingClipInput[];
 	probe?: ProbeMedia;
 }): Promise<VideoFinishingPreSubmissionInspectionResult> {
-	const probe = input.probe ?? ((request) => probeMediaViaMediaWorker(request));
+	const probe = input.probe ?? unavailableProbe;
 	const [source, ...clipProbes] = await Promise.all([
 		probe({ url: input.sourceVideoUrl, timeoutMs: 30_000 }),
 		...input.clips.map((clip) => probe({ url: clip.videoUrl, timeoutMs: 30_000 })),
@@ -584,7 +585,7 @@ export async function inspectVideoFinishingSource(input: {
 	expectedDurationSeconds: number;
 	probe?: ProbeMedia;
 }): Promise<VideoFinishingSourceInspectionResult> {
-	const probe = input.probe ?? ((request) => probeMediaViaMediaWorker(request));
+	const probe = input.probe ?? unavailableProbe;
 	const source = await probe({ url: input.sourceVideoUrl, timeoutMs: 30_000 });
 	if (!source) return { state: "pending", reason: "source_media_probe_unavailable" };
 	return verifyVideoFinishingSourceDuration({

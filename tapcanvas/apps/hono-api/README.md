@@ -63,7 +63,7 @@ pnpm db:pg:seed-patches
 
 说明：
 
-- 当前运行时没有 SQLite 数据库（仅有 `agents-cli` 的本地会话库）；`db:migrate:sqlite-to-pg` 是上游早期从 SQLite 一次性迁到 Postgres 的遗留脚本，会先清空目标 Postgres 表，本项目无需执行。
+- 当前运行时没有 SQLite 数据库（仅有 `agents-cli` 的本地会话库）；上游早期的 SQLite→Postgres 一次性迁移脚本（`db:migrate:sqlite-to-pg`）已随 CESH-98 删除，Postgres 直接由下方 `schema.sql` / migration 链路建表。
 - 权威 schema 来源仍然是 `apps/hono-api/schema.sql`。
 - `db:pg:schema` 内置安全门：会阻止破坏性 SQL（`DROP/TRUNCATE/DELETE/ALTER ... DROP COLUMN`），只允许增量 schema 变更（`CREATE TABLE/INDEX IF NOT EXISTS`、`ALTER TABLE ... ADD COLUMN`）。
 - 生产链路固定先运行 `db:pg:schema`、再运行 `db:pg:migrate`。同一新增结构若同时进入 `schema.sql` 与 Prisma migration，migration 的 `CREATE TABLE/INDEX` 必须使用 `IF NOT EXISTS`，避免 bootstrap 已创建关系后触发 Prisma `P3018`。

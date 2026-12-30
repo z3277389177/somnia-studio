@@ -8,7 +8,6 @@ import { extractLastFrameToImage } from "./agents-tool-bridge.extract-last-frame
 const dependencies = vi.hoisted(() => ({
   createAssetRow: vi.fn(),
   createObjectStorageClientFromConfig: vi.fn(),
-  extractLastFrameViaMediaWorker: vi.fn(),
   resolveObjectStorageConfig: vi.fn(),
 }));
 
@@ -20,11 +19,6 @@ vi.mock("../asset/rustfs.client", () => ({
   createObjectStorageClientFromConfig:
     dependencies.createObjectStorageClientFromConfig,
   resolveObjectStorageConfig: dependencies.resolveObjectStorageConfig,
-}));
-
-vi.mock("../../platform/media-worker/client", () => ({
-  extractLastFrameViaMediaWorker:
-    dependencies.extractLastFrameViaMediaWorker,
 }));
 
 function makeRow(nodes: Array<Record<string, unknown>>): FlowRow {
@@ -43,7 +37,6 @@ describe("extractLastFrameToImage input resolution", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     dependencies.resolveObjectStorageConfig.mockReturnValue(undefined);
-    dependencies.extractLastFrameViaMediaWorker.mockResolvedValue(undefined);
   });
 
   it("throws missing-video when neither videoUrl nor a resolvable node is given", async () => {
@@ -91,74 +84,5 @@ describe("extractLastFrameToImage input resolution", () => {
       "agents_tool_extract_frame_storage_unconfigured",
       "agents_tool_extract_frame_failed",
     ]).toContain((err as AppError).code);
-  });
-
-  it("persists a worker-produced frame as an ID-addressable image asset without returning its URL", async () => {
-    const frameUrl = "https://file.beqlee.icu/generated/last-frame.png";
-    dependencies.resolveObjectStorageConfig.mockReturnValue({
-      endpoint: "https://storage.example.com",
-      region: "auto",
-      accessKeyId: "test",
-      secretAccessKey: "test",
-      bucket: "tapcanvas",
-      publicBase: "https://file.beqlee.icu",
-      forcePathStyle: true,
-    });
-    dependencies.createObjectStorageClientFromConfig.mockReturnValue({});
-    dependencies.extractLastFrameViaMediaWorker.mockResolvedValue({ frameUrl });
-    dependencies.createAssetRow.mockResolvedValue({
-      id: "asset-last-frame",
-      name: "视频尾帧 · n1",
-      data: JSON.stringify({ type: "image", url: frameUrl }),
-      owner_id: "user-1",
-      project_id: "project-1",
-      created_at: "2026-07-30T00:00:00.000Z",
-      updated_at: "2026-07-30T00:00:00.000Z",
-    });
-
-    const result = await extractLastFrameToImage({
-      c: { env: { DB: {} } } as AppContext,
-      ownerId: "user-1",
-      row: makeRow([
-        {
-          id: "n1",
-          type: "taskNode",
-          data: { kind: "video", videoUrl: "https://example.com/clip.mp4" },
-        },
-      ]),
-      bodyArgs: { nodeId: "n1" },
-    });
-
-    expect(result).toEqual({
-      ok: true,
-      reference: {
-        referenceId: "asset:asset-last-frame",
-        source: "asset",
-        nodeId: null,
-        assetId: "asset-last-frame",
-        assetRefId: null,
-        name: "视频尾帧 · n1",
-        mediaType: "image",
-        ready: true,
-      },
-      referenceAssetIds: ["asset-last-frame"],
-    });
-    expect(result).not.toHaveProperty("frameUrl");
-    expect(dependencies.createAssetRow).toHaveBeenCalledWith(
-      expect.anything(),
-      "user-1",
-      {
-        name: "视频尾帧 · n1",
-        data: {
-          kind: "generation",
-          type: "image",
-          url: frameUrl,
-          taskKind: "extract_last_frame",
-          sourceVideoNodeId: "n1",
-        },
-        projectId: "project-1",
-      },
-      expect.any(String),
-    );
   });
 });

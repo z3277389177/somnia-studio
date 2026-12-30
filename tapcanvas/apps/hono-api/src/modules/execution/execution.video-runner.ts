@@ -40,7 +40,6 @@ import {
 	WORKFLOW_VIDEO_EFFECT_OPERATION,
 	workflowVideoSubmissionFailureData,
 } from "../task/workflow-video-effect-claim";
-import { probeMediaViaMediaWorker } from "../../platform/media-worker/client";
 import { evaluateWorkflowMediaProbe, parseWorkflowMediaProbeEvidence } from "./execution.media-probe";
 import { resolveExecutionImageReferences } from "../task/agents-tool-bridge.image-reference-ids";
 import { renderClipPromptFromShots, type StructuredClip } from "../task/video-orchestrator.clip-shots";
@@ -1081,7 +1080,7 @@ export async function runWorkflowVideoNode(
 	const videoUrl = persistentHttpUrl(result.videoUrl);
 	if (!videoUrl) throw new Error(`Video node ${result.nodeId} completed without a persistent HTTP(S) URL`);
 	const mediaProbeEvidence = evaluateWorkflowMediaProbe(
-		await probeMediaViaMediaWorker({ url: videoUrl }),
+		null,
 		{
 			size: request.size || null,
 			aspectRatio: request.aspectRatio || null,

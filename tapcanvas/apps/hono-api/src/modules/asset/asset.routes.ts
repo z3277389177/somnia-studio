@@ -20,7 +20,6 @@ import {
 	tryGetUserDbAuthState,
 } from "../../middleware/auth";
 import { fetchWithHttpDebugLog } from "../../httpDebugLog";
-import { extractPosterViaMediaWorker } from "../../platform/media-worker/client";
 import {
 	CreateAssetSchema,
 	FinishProjectBookUploadSchema,
@@ -5348,27 +5347,6 @@ function getPublicBase(c: Pick<AppContext, "env" | "req">): string {
 	return resolvePublicAssetBaseUrl(c).trim().replace(/\/+$/, "");
 }
 
-/**
- * 上传视频的服务端 poster（best-effort）：对象此刻已在 TOS，让 media-worker 按 key 抽首帧。
- * 失败/未启用返回 null，asset 行照常落库——画布壳层仍有客户端抓帧兜底，但那会让每个新访客
- * 首开画布批量拉 mp4 range（存量已由 scripts/backfill-video-posters.ts 回填，这里堵新增源头）。
- */
-async function captureUploadedVideoPoster(
-	userId: string,
-	key: string,
-): Promise<string | null> {
-	try {
-		const viaWorker = await extractPosterViaMediaWorker({
-			videoR2Key: key,
-			userId,
-			timeoutMs: 30_000,
-		});
-		return viaWorker?.posterUrl ?? null;
-	} catch {
-		return null;
-	}
-}
-
 function detectUploadExtension(file: File): string {
 	const name = (file as any).name as string | undefined;
 	const rawType = file.type || "";
@@ -8466,7 +8444,7 @@ assetRouter.post("/upload", authMiddleware, async (c) => {
 						userId,
 						videoFilePath: localFilePath,
 					})
-				: await captureUploadedVideoPoster(userId, key);
+				: null;
 
 	const nowIso = new Date().toISOString();
 	const row = await createAssetRow(
@@ -8689,8 +8667,6 @@ assetRouter.post("/upload/commit", authMiddleware, async (c) => {
 
 	const publicBase = getPublicBase(c);
 	const url = publicBase ? `${publicBase}/${key}` : `/${key}`;
-	const thumbnailUrl =
-		kind === "video" ? await captureUploadedVideoPoster(userId, key) : null;
 
 	const nowIso = new Date().toISOString();
 	const row = await createAssetRow(
@@ -8702,7 +8678,6 @@ assetRouter.post("/upload/commit", authMiddleware, async (c) => {
 				kind: "upload",
 				type: kind,
 				url,
-				...(thumbnailUrl ? { thumbnailUrl } : {}),
 				contentType: headContentType,
 				size,
 				originalName: originalName || null,

@@ -719,6 +719,23 @@
 - [x] `stat -f "%Lp"` 确认 `web/.env` 与 `admin-web/.env` 均为 600。
 - [x] 契约文档新增路由逐条与 `*.routes.ts` 挂载点核对；`docs/history/acceptance-logs.md` 与原 `spec.md` 段落逐行一致。
 
+## 清理 media-worker、hono-api 一次性脚本/孤儿子包与 admin-web 3 个 Phase A 孤儿页（CESH-98）
+
+依据 CESH-85（后端）与 CESH-86（admin-web）只读审计的 P1 条目与负责人拍板，执行 B3 / B4 / B8 三组清理；与 CESH-92 并行、改动文件零重叠。除本节列出的文件外未改动 `web/src`、`muse2api/`、`docker-compose.yml`、`agents-cli/skills/`，未 `git push`，未触碰在线托管服务。
+
+### 改动
+- **B3 · 删除 media-worker 整条链路**：删除 `tapcanvas/apps/media-worker/`（Go，19 文件 5,134 行）、`hono-api/src/platform/media-worker/client.ts` + `client.test.ts`（640 行），从 `package.json` 移除仅被其使用的 `@grpc/grpc-js` / `@grpc/proto-loader` 并同步 lockfile（−95 行）。15 个调用点按「有本地 ffmpeg 回退的收敛为纯本地路径、纯探测/strict 路径收敛为与下线前等价的 `null`/显式失败」处理：抽帧 / 切段 / 混流 / 代理片 / 上传 poster 删去 worker 优先分支；`probeMediaViaMediaWorker` 全部替换为 `null`（compose 早已置空 `MEDIA_WORKER_GRPC_ADDR`，生产探测一直恒 null，`evaluateWorkflowMediaProbe` 走 `media_probe_unavailable` 分支不变）；`execution.node-executors.ts` 两处 `isMediaWorkerEnabled()` 门控的 readiness 探测关卡从未进入，连同 `probeWorkflowVideoUrls` / 相关常量一并删除；`ProbeMediaResult` 类型迁入叶子模块 `execution.media-probe.ts`；视频理解前置预处理（无本地替代）收敛为 `agents-video-understand.transport.ts` 的 `prepareVideoUnderstandingProxy`，运行时仍抛错并由既有 catch 转为 `video_analysis_proxy_failed`。
+- **B4 · 删除一次性脚本 / 失效 worker / 孤儿子包**：删除 `hono-api/scripts/` 下 20 个脚本（3,462 行：19 个一次性生成 / 导入 / 迁移脚本 + 失效的 `prompt-evolution-worker.mjs`）及 `package.json` 对应的 `gen:style-cards` / `db:migrate:sqlite-to-pg` / `migrate:runtime-assets:tos` / `prompt-evolution:worker` 4 条 scripts；删除 `packages/schemas/script-structure-protocol/`（201 行，全仓 0 导入）及其 4 处别名（审计列 3 处，grep 另发现 `web/tsconfig.json` 1 处）。`y-websocket` 仍被 `yjs-realtime.integration.test.ts` 引用，不满足归零条件，保留。`credit-finalizer-worker.mjs`、阿里云邮件通道、第三方登录路由等 Keep 项未动。
+- **B8 · 删除 admin-web 3 个 Phase A 孤儿页**：删除 `DashboardView.vue` + `api/dashboard.ts`、`CommerceTeamsView.vue`、`ContentOpsView.vue` + `api/content.ts`（5 文件 1,490 行）；`api/commerce.ts` 精简至仍被 `UsersCreditsView` 使用的 `ProductDto` + `listProducts`（188 → 26 行，删 21 个死导出）；`router/index.ts` 删除 `/commerce` / `/content` / `/system` 3 条死重定向，`/dashboard→/overview` 按 CESH-99 分工保留。
+- **文档同步**：`tapcanvas/AGENTS.md` 删除 `apps/media-worker` 行、子包数 43 → 42、Worker 拓扑改为本地 ffmpeg 表述；`hono-api/README.md` 更新 `db:migrate:sqlite-to-pg` 已删除的说明。
+
+### 验收标准
+- [x] `hono-api` `tsc --noEmit` 与改动前基线逐文件对比 0 新增错误（同环境 742 → 742；`prisma generate` 后 131，门禁族 ReferenceError 0）；`pnpm --filter @tapcanvas/api build` 放行，6 个 entry 产物齐全。
+- [x] `hono-api` 受影响 21 个测试文件 331 用例通过、1 跳过（存量）。
+- [x] `admin-web` `vue-tsc --noEmit` 与 `vite build` 均 0 错误。
+- [x] `web` `tsc --noEmit` 0 错误（删别名无影响）。
+- [x] 全仓 `git grep` 确认 `platform/media-worker` / `ViaMediaWorker` / `script-structure-protocol` 代码引用归零；20 个脚本在 `start.sh` / compose / CI 中零引用。
+
 ---
 
 ## 验收记录归档

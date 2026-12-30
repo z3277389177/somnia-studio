@@ -35,8 +35,8 @@ const INLINE_POSTER_MAX_BYTES = 12 * 1024;
 /**
  * Derive the tiny base64 inline poster from a local media file (video OR an already-extracted
  * poster jpg — ffmpeg treats both as "grab first frame"). Best-effort: returns null on any
- * failure or when the encode exceeds the inline budget. Standalone so BOTH poster paths
- * (media-worker gRPC and local-ffmpeg fallback) can attach an inline variant.
+ * failure or when the encode exceeds the inline budget. Standalone so BOTH local poster paths
+ * (to-storage and to-local-disk) can attach an inline variant.
  */
 export async function extractInlineVideoPoster(
 	mediaFilePath: string,

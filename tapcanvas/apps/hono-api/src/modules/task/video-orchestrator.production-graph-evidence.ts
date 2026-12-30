@@ -18,25 +18,6 @@ export type ProductionGraphEvidenceWrite = Readonly<{
 	error?: string | null;
 }>;
 
-const FINAL_MEDIA_PROBE_MIN_TIMEOUT_MS = 2 * 60_000;
-const FINAL_MEDIA_PROBE_MAX_TIMEOUT_MS = 15 * 60_000;
-
-/**
- * Final-film probing downloads the durable media before ffprobe. Give that
- * acquisition a budget proportional to the frozen film duration instead of a
- * short request-style timeout, while keeping the worker occupation bounded.
- */
-export function resolveFinalMediaProbeTimeoutMs(durationSeconds: unknown): number {
-	const duration = Number(durationSeconds);
-	const durationBudgetMs = Number.isFinite(duration) && duration > 0
-		? Math.ceil(duration * 2_000)
-		: FINAL_MEDIA_PROBE_MIN_TIMEOUT_MS;
-	return Math.min(
-		FINAL_MEDIA_PROBE_MAX_TIMEOUT_MS,
-		Math.max(FINAL_MEDIA_PROBE_MIN_TIMEOUT_MS, durationBudgetMs),
-	);
-}
-
 function readRecord(value: unknown): Record<string, unknown> | null {
 	return value !== null && typeof value === "object" && !Array.isArray(value)
 		? value as Record<string, unknown>

@@ -23,7 +23,6 @@
 			"@tapcanvas/storyboard-selection-protocol": ["../../packages/schemas/storyboard-selection-protocol/index.ts"],
 			"@tapcanvas/storyboard-adventure-protocol": ["../../packages/schemas/storyboard-adventure-protocol/index.ts"],
 			"@tapcanvas/character-bible-protocol": ["../../packages/schemas/character-bible-protocol/index.ts"],
-			"@tapcanvas/script-structure-protocol": ["../../packages/schemas/script-structure-protocol/index.ts"],
 			"@tapcanvas/shot-table-protocol": ["../../packages/schemas/shot-table-protocol/index.ts"],
 			"@tapcanvas/project-directory-protocol": ["./src/modules/project-directory/project-directory.contract.ts"],
 			"@tapcanvas/image-prompt-spec": ["../../packages/schemas/image-prompt-spec/index.d.ts"],
