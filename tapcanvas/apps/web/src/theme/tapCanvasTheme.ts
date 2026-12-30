@@ -37,8 +37,10 @@ export const tapCanvasDesignTokens = {
     h1: '30px'
   },
   shadow: {
-    subtle: '0 10px 24px rgba(0, 0, 0, 0.18)',
-    panel: '0 18px 40px rgba(0, 0, 0, 0.28)',
+    // 卡片无常驻投影，只保留顶部内高光；仅 Popover / Modal 保留克制投影
+    subtle: 'inset 0 1px 0 rgba(255, 255, 255, 0.06)',
+    panel: 'inset 0 1px 0 rgba(255, 255, 255, 0.06)',
+    popover: '0 12px 32px rgba(0, 0, 0, 0.4)',
     modal: '0 28px 64px rgba(0, 0, 0, 0.4)'
   },
   dark: {
@@ -53,8 +55,8 @@ export const tapCanvasDesignTokens = {
     textPrimary: 'var(--tc-color-text-primary)',
     textSecondary: 'var(--tc-color-text-secondary)',
     textTertiary: 'var(--tc-color-text-tertiary)',
-    accentBlue: 'var(--tc-color-lavender)',
-    accentCyan: 'var(--tc-color-lavender)',
+    accentBlue: 'var(--tc-color-cta)',
+    accentCyan: 'var(--tc-color-cta)',
     success: '#34d399',
     warning: '#fbbf24',
     danger: '#f87171',
@@ -63,12 +65,11 @@ export const tapCanvasDesignTokens = {
 } as const
 
 const sansSerifFontFamily = [
-  '"PingFang SC"',
-  'ui-sans-serif',
-  'system-ui',
+  'Inter',
   '-apple-system',
   'BlinkMacSystemFont',
-  '"Segoe UI"',
+  '"SF Pro Text"',
+  '"PingFang SC"',
   'sans-serif'
 ].join(', ')
 
@@ -76,8 +77,6 @@ const monospaceFontFamily = [
   'ui-monospace',
   '"SFMono-Regular"',
   'Menlo',
-  'Monaco',
-  'Consolas',
   'monospace'
 ].join(', ')
 
@@ -90,19 +89,19 @@ export function buildTapCanvasTheme(colorScheme: MantineColorScheme) {
     defaultRadius: 'xs',
     primaryColor: isDark ? 'gray' : 'dark',
     primaryShade: { light: 6, dark: 4 },
-    // 保留 Mantine 可计算的色阶，与曜石 CSS 表面令牌对齐。
+    // 中性科技灰色阶（亮 → 暗），与 CSS 表面令牌对齐，供 canvasTheme / useEdgeVisuals 按索引取色。
     colors: {
       dark: [
-        '#d7cde2',
-        '#bdb1c9',
-        '#a397b0',
-        '#6f617e',
-        '#514463',
-        '#352d43',
-        '#252031',
-        '#1c1727',
-        '#14111d',
-        '#0e0c15',
+        '#e4e6ea',
+        '#c4c7cd',
+        '#a8acb4',
+        '#7d818a',
+        '#5a5d65',
+        '#3a3c42',
+        '#26282d',
+        '#1a1b20',
+        '#121317',
+        '#0a0a0b',
       ],
     },
     fontFamily: sansSerifFontFamily,
@@ -147,7 +146,7 @@ export function buildTapCanvasTheme(colorScheme: MantineColorScheme) {
         h2: {
           fontSize: tapCanvasDesignTokens.fontSize.h2,
           lineHeight: tapCanvasDesignTokens.lineHeight.h2,
-          fontWeight: '650'
+          fontWeight: '700'
         },
         h3: {
           fontSize: tapCanvasDesignTokens.fontSize.title,
@@ -174,7 +173,7 @@ export function buildTapCanvasTheme(colorScheme: MantineColorScheme) {
     shadows: {
       xs: tapCanvasDesignTokens.shadow.subtle,
       sm: tapCanvasDesignTokens.shadow.subtle,
-      md: tapCanvasDesignTokens.shadow.panel,
+      md: tapCanvasDesignTokens.shadow.popover,
       lg: tapCanvasDesignTokens.shadow.modal,
       xl: tapCanvasDesignTokens.shadow.modal
     },
@@ -182,6 +181,13 @@ export function buildTapCanvasTheme(colorScheme: MantineColorScheme) {
       design: tapCanvasDesignTokens
     },
     components: {
+      Title: {
+        styles: {
+          root: {
+            letterSpacing: '-0.02em'
+          }
+        }
+      },
       Button: {
         defaultProps: {
           radius: 'xs',

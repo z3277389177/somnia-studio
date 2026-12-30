@@ -22,7 +22,7 @@
 .skill-portal-card:hover { background: var(--tc-color-surface-raised, #10161d); transform: translateY(-2px); }
 .skill-portal-card--skeleton { height: 330px; }
 .skill-portal-card__action { width: 100%; display: flex; flex-direction: column; padding: 0; border: 0; color: inherit; background: transparent; text-align: left; cursor: pointer; }
-.skill-portal-card__visual { height: 180px; display: grid; place-items: center; background: linear-gradient(145deg, #6d5ef523, #e6b86a0e); }
+.skill-portal-card__visual { height: 180px; display: grid; place-items: center; background: linear-gradient(145deg, #a8aeb823, #e6b86a0e); }
 .skill-portal-card.is-oiioii .skill-portal-card__visual { background: linear-gradient(145deg, rgba(240,106,92,.11), rgba(96,165,250,.055)); }
 .skill-portal-card__logo { width: 100%; height: 100%; border-radius: 0; }
 .skill-portal-card__logo img { width: 100%; height: 100%; object-fit: cover; }
@@ -31,9 +31,9 @@
 .skill-portal-card__footer { min-height: 40px; padding: 0 16px 12px; }
 .skill-portal-card__try, .skill-portal-card__favorite { height: 28px; padding: 0 9px; border: 0; border-radius: 6px; font-size: 11px; cursor: pointer; }
 .skill-portal-card__favorite { width: 28px; display: grid; place-items: center; margin-left: auto; padding: 0; color: var(--tc-color-text-tertiary, #73839a); background: transparent; }
-.skill-portal-card__favorite:hover, .skill-portal-card__favorite.is-active { color: var(--tc-color-lavender); background: #6d5ef51c; }
+.skill-portal-card__favorite:hover, .skill-portal-card__favorite.is-active { color: var(--tc-color-lavender); background: #a8aeb81c; }
 .skill-portal-card__favorite:disabled { cursor: wait; opacity: .45; }
-.skill-portal-card__try { margin-left: auto; color: var(--tc-color-on-gold); background: var(--tc-gold-fill); font-weight: 650; }
+.skill-portal-card__try { margin-left: auto; color: var(--tc-color-on-cta); background: var(--tc-cta-fill); font-weight: 650; }
 .skill-portal-card__price { color: var(--tc-color-gold); font-weight: 700; }
 .skill-portal-card__title { margin-top: 10px; overflow: hidden; font-size: 16px; line-height: 22px; text-overflow: ellipsis; white-space: nowrap; }
 .skill-portal-card__description { display: -webkit-box; margin-top: 6px; overflow: hidden; color: var(--tc-color-text-secondary, #aab7ca); font-size: 12px; line-height: 18px; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }

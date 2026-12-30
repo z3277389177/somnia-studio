@@ -48,14 +48,15 @@ export function useTaskNodeTheme(): TaskNodeTheme {
   return React.useMemo<TaskNodeTheme>(() => {
     const rgba = (color: string, alpha: number) =>
       typeof theme.fn?.rgba === 'function' ? theme.fn.rgba(color, alpha) : color
-    const accentPrimary = theme.colors.blue?.[isDarkUi ? 4 : 6] || '#767d8a'
-    const accentSecondary = theme.colors.cyan?.[isDarkUi ? 4 : 5] || '#a8aeb8'
-    const nodeShellBackground = isDarkUi ? 'rgba(15,20,28,0.96)' : 'rgba(255,255,255,0.98)'
+    const accentPrimary = isDarkUi ? '#f4f5f7' : (theme.colors.blue?.[6] || '#4dabf7')
+    const accentSecondary = isDarkUi ? '#a8acb4' : (theme.colors.cyan?.[5] || '#a8aeb8')
+    const nodeShellBackground = isDarkUi ? 'rgba(15, 15, 17, 0.96)' : 'rgba(255,255,255,0.98)'
     const nodeShellBorder = isDarkUi
-      ? '1px solid rgba(255,255,255,0.06)'
+      ? '1px solid rgba(212, 215, 220, 0.08)'
       : '1px solid rgba(17,18,21,0.08)'
+    // 卡片无常驻投影，仅保留顶部内高光；浅色模式沿用原轻投影
     const nodeShellShadow = isDarkUi
-      ? '0 18px 36px rgba(0, 0, 0, 0.5)'
+      ? 'inset 0 1px 0 rgba(255, 255, 255, 0.06)'
       : '0 16px 32px rgba(17, 18, 21, 0.12)'
     const nodeShellGlow = '0 0 0 rgba(0, 0, 0, 0)'
     const nodeShellText = isDarkUi ? theme.white : (theme.colors.gray?.[9] || '#131316')
@@ -63,32 +64,33 @@ export function useTaskNodeTheme(): TaskNodeTheme {
     const quickActionIconColor = rgba(nodeShellText, 0.55)
     const quickActionIconActive = accentPrimary
     const quickActionHint = rgba(nodeShellText, 0.55)
-    const mediaOverlayBackground = isDarkUi ? 'rgba(4, 7, 16, 0.92)' : 'rgba(246, 248, 255, 0.95)'
+    const mediaOverlayBackground = isDarkUi ? 'rgba(10, 10, 11, 0.92)' : 'rgba(246, 248, 255, 0.95)'
     const mediaOverlayText = nodeShellText
-    const toolbarBackground = isDarkUi ? 'rgba(4, 7, 16, 0.97)' : 'rgba(255,255,255,0.98)'
+    const toolbarBackground = isDarkUi ? 'rgba(15, 15, 17, 0.97)' : 'rgba(255,255,255,0.98)'
+    // 浮层工具栏保留克制投影，压过下方内容即可
     const toolbarShadow = isDarkUi
-      ? '0 22px 45px rgba(0,0,0,0.6)'
+      ? '0 12px 32px rgba(0, 0, 0, 0.45)'
       : '0 22px 50px rgba(17,18,21,0.14)'
     const subtleOverlayBackground = isDarkUi ? 'rgba(255,255,255,0.04)' : 'rgba(17,18,21,0.05)'
-    const mediaFallbackSurface = isDarkUi ? 'rgba(3,6,12,0.92)' : 'rgba(244,247,255,0.95)'
+    const mediaFallbackSurface = isDarkUi ? 'rgba(10, 10, 11, 0.92)' : 'rgba(244,247,255,0.95)'
     const mediaFallbackText = isDarkUi
       ? rgba(theme.colors.gray?.[4] || '#84878d', 0.85)
       : rgba(theme.colors.gray?.[6] || '#585b60', 0.85)
-    const videoSurface = isDarkUi ? 'rgba(11, 16, 28, 0.9)' : 'rgba(236, 241, 255, 0.9)'
+    const videoSurface = isDarkUi ? 'rgba(18, 19, 23, 0.9)' : 'rgba(236, 241, 255, 0.9)'
     const inlineDividerColor = rgba(nodeShellText, 0.12)
     const sleekChipBorderColor = rgba(nodeShellText, 0.08)
     const toolbarButtonBorderColor = rgba(nodeShellText, 0.12)
-    const galleryCardBackground = isDarkUi ? 'rgba(7,12,24,0.96)' : 'rgba(255,255,255,0.96)'
+    const galleryCardBackground = isDarkUi ? 'rgba(15, 15, 17, 0.96)' : 'rgba(255,255,255,0.96)'
     const placeholderIconColor = nodeShellText
     const iconBadgeBackground = isDarkUi ? rgba(accentPrimary, 0.2) : rgba(accentPrimary, 0.12)
     const iconBadgeShadow = isDarkUi
-      ? '0 10px 20px rgba(0,0,0,0.35)'
+      ? 'inset 0 1px 0 rgba(255, 255, 255, 0.06)'
       : '0 10px 20px rgba(17,18,21,0.1)'
-    const darkContentBackground = isDarkUi ? 'rgba(9,13,20,0.92)' : 'rgba(246,248,255,0.95)'
+    const darkContentBackground = isDarkUi ? 'rgba(12, 13, 15, 0.92)' : 'rgba(246,248,255,0.95)'
     const darkCardShadow = isDarkUi
-      ? '0 12px 24px rgba(0, 0, 0, 0.4)'
+      ? 'inset 0 1px 0 rgba(255, 255, 255, 0.06)'
       : '0 12px 24px rgba(17, 18, 21, 0.1)'
-    const lightContentBackground = isDarkUi ? 'rgba(9,14,28,0.3)' : 'rgba(227,235,255,0.7)'
+    const lightContentBackground = isDarkUi ? 'rgba(26, 27, 32, 0.3)' : 'rgba(227,235,255,0.7)'
 
     const summaryChipStyles: React.CSSProperties = {
       borderRadius: 999,

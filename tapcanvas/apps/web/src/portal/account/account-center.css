@@ -314,9 +314,9 @@
 .account-works-link button { color: var(--tc-color-lavender); }
 
 .account-center-modal :is(.account-rewards-section__action, .account-profile-view__save):enabled {
-  background: var(--tc-gold-fill);
-  color: var(--tc-color-on-gold);
+  background: var(--tc-cta-fill);
+  color: var(--tc-color-on-cta);
 }
-.account-center-modal :is(.account-rewards-section__action, .account-profile-view__save):enabled:hover { background: var(--tc-color-gold-hover); }
+.account-center-modal :is(.account-rewards-section__action, .account-profile-view__save):enabled:hover { background: var(--tc-color-cta-hover); }
 .account-center-modal :is(.mantine-TextInput-input, .mantine-Textarea-input) { background: var(--tc-color-input); border-color: var(--tc-color-border-subtle); }
-.account-center-modal :is(button, a):focus-visible { outline: 2px solid var(--tc-color-gold); outline-offset: -2px; }
+.account-center-modal :is(button, a):focus-visible { outline: 2px solid var(--tc-color-cta); outline-offset: -2px; }

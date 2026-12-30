@@ -1,24 +1,25 @@
-/* Somnia Studio 会员与积分定价页（曜石紫黑 × 暖金） */
+/* Somnia Studio 会员与积分定价页（中性科技灰 × 积分琥珀金） */
 .pricing-page,
 .pricing-checkout-modal,
 .pricing-rights-modal {
-  --pr-bg: var(--tc-color-app-bg, #0e0c15);
-  --pr-rail: var(--tc-color-rail, #14111d);
-  --pr-surface: var(--tc-color-surface, #1c1727);
-  --pr-raised: var(--tc-color-surface-raised, #252031);
-  --pr-ink: var(--tc-color-text-primary, #f4eef9);
-  --pr-mut: var(--tc-color-text-secondary, #bdb1c9);
-  --pr-dim: #a397b0;
-  --pr-line: var(--tc-color-border-subtle, #352d43);
-  --pr-edge: var(--tc-color-border-strong, #514463);
+  --pr-bg: var(--tc-color-app-bg, #0a0a0b);
+  --pr-rail: var(--tc-color-rail, #0f0f11);
+  --pr-surface: var(--tc-color-surface, #0f0f11);
+  --pr-raised: var(--tc-color-surface-raised, #151517);
+  --pr-ink: var(--tc-color-text-primary, #f4f5f7);
+  --pr-mut: var(--tc-color-text-secondary, #a8acb4);
+  --pr-dim: var(--tc-color-text-tertiary, #6f747c);
+  --pr-line: var(--tc-color-border-subtle, rgba(212, 215, 220, 0.08));
+  --pr-edge: var(--tc-color-border-strong, rgba(212, 215, 220, 0.18));
   --pr-gold: var(--tc-color-gold, #e6b86a);
   --pr-sun: var(--tc-color-gold-hover, #f3cc86);
-  --pr-lilac: var(--tc-color-lavender, #b8a8fb);
-  --pr-fill: var(--tc-gold-fill, linear-gradient(120deg, var(--tc-color-gold-hover, #f3cc86), var(--tc-color-gold, #e6b86a) 75%));
-  --pr-glass: var(--tc-glass, linear-gradient(150deg, var(--tc-color-surface-raised, #252031), var(--tc-color-surface, #1c1727) 72%));
-  --pr-serif: var(--tc-font-display, "Songti SC", "Noto Serif CJK SC", Georgia, serif);
-  --pr-system: var(--tc-font-system, "PingFang SC", system-ui, -apple-system, "Segoe UI", sans-serif);
-  --pr-mono: var(--tc-font-mono, "SFMono-Regular", Menlo, ui-monospace, monospace);
+  --pr-lilac: var(--tc-color-lavender, #f4f5f7);
+  --pr-fill: var(--tc-cta-fill, #f4f5f7);
+  --pr-on-fill: var(--tc-color-on-cta, #0a0b0c);
+  --pr-glass: linear-gradient(150deg, var(--tc-color-surface-raised, #151517), var(--tc-color-surface, #0f0f11) 72%);
+  --pr-serif: var(--tc-font-display, Inter, -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif);
+  --pr-system: var(--tc-font-system, Inter, -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif);
+  --pr-mono: var(--tc-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
 }
 
 .pricing-page {
@@ -29,7 +30,7 @@
   padding-bottom: 36px;
   overflow-x: clip;
   background:
-    radial-gradient(ellipse at 53% 35%, rgba(109, 94, 245, 0.08), transparent 63%),
+    radial-gradient(ellipse at 53% 35%, rgba(168, 174, 184, 0.08), transparent 63%),
     var(--pr-bg);
   color: var(--pr-ink);
   font-family: var(--pr-system);
@@ -44,10 +45,10 @@
   z-index: 0;
   pointer-events: none;
   background-image:
-    radial-gradient(ellipse 2.8px 0.65px, rgba(184, 168, 251, 0.7) 30%, transparent),
-    radial-gradient(ellipse 0.65px 2.8px, rgba(184, 168, 251, 0.7) 30%, transparent),
+    radial-gradient(ellipse 2.8px 0.65px, rgba(212, 215, 220, 0.7) 30%, transparent),
+    radial-gradient(ellipse 0.65px 2.8px, rgba(212, 215, 220, 0.7) 30%, transparent),
     radial-gradient(circle 1.05px, rgba(230, 184, 106, 0.72) 26%, transparent),
-    radial-gradient(circle 0.85px, rgba(184, 168, 251, 0.67) 20%, transparent);
+    radial-gradient(circle 0.85px, rgba(212, 215, 220, 0.67) 20%, transparent);
   background-size: 59px 67px, 59px 67px, 31px 37px, 49px 41px;
   background-position: 0 0, 0 0, 9px 7px, 21px 28px;
   opacity: 0.32;
@@ -88,13 +89,18 @@
   height: 360px;
   overflow: hidden;
   pointer-events: none;
-  background: radial-gradient(ellipse at 50% 40%, rgba(109, 94, 245, 0.11), transparent 57%);
+  background: radial-gradient(ellipse at 50% 40%, rgba(168, 174, 184, 0.11), transparent 57%);
 }
 
 .pricing-halo svg {
   display: block;
   width: 100%;
   height: 100%;
+}
+
+/* 顶饰丝线的渐变端点在 JSX 内联为紫调，CSS 覆盖为中性银灰（保留原透明度曲线） */
+.pricing-halo svg stop {
+  stop-color: #d4d7dc;
 }
 
 /* ===== 顶栏 ===== */
@@ -178,9 +184,9 @@
   overflow: hidden;
   border: 0;
   border-radius: 50%;
-  background: linear-gradient(145deg, #62547e, #302641);
-  box-shadow: inset 0 0 0 1px rgba(184, 168, 251, 0.27);
-  color: #eee8ff;
+  background: linear-gradient(145deg, var(--tc-color-surface-weak, #222328), var(--tc-color-surface-elevated, #1a1b20));
+  box-shadow: inset 0 0 0 1px rgba(212, 215, 220, 0.18);
+  color: var(--pr-ink);
   font-size: 12px;
   cursor: pointer;
   transition: box-shadow 160ms ease;
@@ -227,10 +233,9 @@
   margin: 0;
   font-family: var(--pr-serif);
   font-size: 40px;
-  font-weight: 680;
+  font-weight: 700;
   line-height: 1.22;
-  letter-spacing: -0.015em;
-  text-shadow: 0 2px 26px rgba(184, 168, 251, 0.2);
+  letter-spacing: -0.02em;
   outline: none;
 }
 
@@ -249,9 +254,9 @@
   min-height: 34px;
   margin: 18px auto 0;
   padding: 0 15px;
-  border: 1px solid rgba(81, 68, 99, 0.6);
+  border: 1px solid rgba(212, 215, 220, 0.6);
   border-radius: 999px;
-  background: rgba(28, 23, 39, 0.68);
+  background: rgba(26, 27, 32, 0.68);
   color: var(--pr-mut);
   font-size: 13px;
 }
@@ -319,7 +324,7 @@
 }
 
 .pricing-switch button[aria-pressed="true"] {
-  background: #352e46;
+  background: #1a1b20;
   color: var(--pr-ink);
   font-weight: 630;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.14), inset 0 0 0 1px rgba(255, 255, 255, 0.05);
@@ -388,35 +393,33 @@
   min-width: 0;
   min-height: 366px;
   padding: 28px;
-  border: 1px solid #443954;
+  border: var(--tc-border-card, 1px solid rgba(212, 215, 220, 0.08));
   border-radius: 14px;
-  background:
-    radial-gradient(ellipse at 88% 9%, rgba(184, 168, 251, 0.086), transparent 45%),
-    var(--pr-glass);
-  box-shadow: inset 0 1px rgba(255, 255, 255, 0.024), 0 16px 38px rgba(7, 5, 13, 0.26);
+  background: var(--pr-glass);
+  box-shadow: var(--tc-highlight-top, inset 0 1px 0 rgba(255, 255, 255, 0.06));
   transition: border-color 180ms ease, box-shadow 180ms ease;
 }
 
 .pricing-card:hover {
-  border-color: #9685b5;
+  border-color: var(--pr-edge);
 }
 
 .pricing-card--best {
   border-color: rgba(230, 184, 106, 0.81);
   background:
-    radial-gradient(ellipse at 83% 0%, rgba(230, 184, 106, 0.16), transparent 48%),
-    linear-gradient(155deg, #30252a, var(--pr-surface) 83%);
-  box-shadow: inset 0 1px rgba(255, 255, 255, 0.12), 0 0 32px rgba(230, 184, 106, 0.05);
+    radial-gradient(ellipse at 83% 0%, rgba(230, 184, 106, 0.12), transparent 48%),
+    linear-gradient(155deg, var(--tc-color-surface-elevated, #1a1b20), var(--pr-surface) 83%);
+  box-shadow: var(--tc-highlight-top, inset 0 1px 0 rgba(255, 255, 255, 0.06));
 }
 
 .pricing-card--best:hover {
   border-color: var(--pr-sun);
-  box-shadow: 0 0 26px rgba(230, 184, 106, 0.13);
+  box-shadow: var(--tc-highlight-top, inset 0 1px 0 rgba(255, 255, 255, 0.06));
 }
 
 .pricing-card--member {
   background:
-    radial-gradient(ellipse at 86% 0%, rgba(146, 112, 237, 0.165), transparent 55%),
+    radial-gradient(ellipse at 86% 0%, rgba(168, 174, 184, 0.06), transparent 55%),
     var(--pr-glass);
 }
 
@@ -452,9 +455,9 @@
 }
 
 .pricing-card__flag--current {
-  border-color: rgba(184, 168, 251, 0.42);
-  background: rgba(184, 168, 251, 0.14);
-  color: #d9ccff;
+  border-color: rgba(212, 215, 220, 0.42);
+  background: rgba(212, 215, 220, 0.14);
+  color: #f4f5f7;
 }
 
 .pricing-card__art {
@@ -465,7 +468,7 @@
   height: 112px;
   object-fit: contain;
   pointer-events: none;
-  filter: drop-shadow(0 8px 8px rgba(14, 12, 21, 0.33));
+  filter: drop-shadow(0 8px 8px rgba(15, 15, 17, 0.33));
 }
 
 .pricing-card__price {
@@ -569,7 +572,7 @@
 
 .pricing-btn:hover:not(:disabled) {
   border-color: var(--pr-lilac);
-  background: rgba(184, 168, 251, 0.09);
+  background: rgba(212, 215, 220, 0.09);
 }
 
 .pricing-btn:active:not(:disabled) {
@@ -586,13 +589,14 @@
 .pricing-btn--solid {
   border-color: transparent;
   background: var(--pr-fill);
-  color: #271b10;
+  color: var(--pr-on-fill);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
 }
 
 .pricing-btn--solid:hover:not(:disabled) {
-  border-color: var(--pr-sun);
-  background: var(--pr-sun);
-  color: #271b10;
+  border-color: transparent;
+  background: var(--tc-color-cta-hover, #ffffff);
+  color: var(--pr-on-fill);
 }
 
 .pricing-btn--solid:disabled {
@@ -602,9 +606,9 @@
 }
 
 .pricing-btn--vip {
-  border-color: rgba(184, 168, 251, 0.4);
-  background: rgba(184, 168, 251, 0.08);
-  color: #d9ccff;
+  border-color: rgba(212, 215, 220, 0.4);
+  background: rgba(212, 215, 220, 0.08);
+  color: #f4f5f7;
 }
 
 .pricing-btn--subtle {
@@ -680,7 +684,7 @@
   border: 1px dashed var(--pr-line);
   border-radius: 14px;
   color: var(--pr-mut);
-  background: rgba(28, 23, 39, 0.5);
+  background: rgba(26, 27, 32, 0.5);
   text-align: center;
   font-size: 13px;
 }
@@ -693,11 +697,11 @@
   max-width: 480px;
   margin: 24px auto 0;
   padding: 34px 28px;
-  border: 1px solid var(--pr-edge);
+  border: var(--tc-border-card, 1px solid rgba(212, 215, 220, 0.08));
   border-radius: 14px;
   background: var(--pr-glass);
   text-align: center;
-  box-shadow: 0 16px 38px rgba(7, 5, 13, 0.26);
+  box-shadow: var(--tc-highlight-top, inset 0 1px 0 rgba(255, 255, 255, 0.06));
 }
 
 .pricing-gate__icon {
@@ -723,7 +727,7 @@
 }
 
 .pricing-faq details {
-  border-bottom: 1px solid rgba(53, 45, 67, 0.53);
+  border-bottom: 1px solid rgba(212, 215, 220, 0.53);
 }
 
 .pricing-faq summary {
@@ -771,7 +775,7 @@
   border-radius: 14px;
   background: var(--pr-glass);
   color: var(--pr-ink);
-  box-shadow: 0 28px 64px rgba(0, 0, 0, 0.53);
+  box-shadow: var(--tc-shadow-modal, 0 28px 64px rgba(0, 0, 0, 0.4));
   overflow: hidden;
 }
 
@@ -855,9 +859,9 @@
   flex-direction: column;
   gap: 5px;
   padding: 18px 16px;
-  border: 1px solid rgba(81, 68, 99, 0.53);
+  border: 1px solid rgba(212, 215, 220, 0.53);
   border-radius: 10px;
-  background: rgba(20, 17, 29, 0.5);
+  background: rgba(18, 19, 22, 0.5);
 }
 
 .pricing-checkout__summary-row {
@@ -922,8 +926,8 @@
 }
 
 .pricing-method.is-selected {
-  border-color: var(--pr-gold);
-  background: rgba(230, 184, 106, 0.055);
+  border-color: var(--pr-lilac);
+  background: rgba(255, 255, 255, 0.055);
   color: var(--pr-ink);
 }
 
@@ -941,8 +945,8 @@
 }
 
 .pricing-method.is-selected i {
-  border-color: var(--pr-gold);
-  background: var(--pr-gold);
+  border-color: var(--pr-lilac);
+  background: var(--pr-lilac);
   box-shadow: inset 0 0 0 3px var(--pr-raised);
 }
 
@@ -1067,7 +1071,7 @@
 }
 
 .pricing-checkout__text-link:hover {
-  color: #d8ceff;
+  color: #f4f5f7;
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -1109,9 +1113,9 @@
   width: 100%;
   margin: 8px 0;
   padding: 16px;
-  border: 1px solid rgba(81, 68, 99, 0.53);
+  border: 1px solid rgba(212, 215, 220, 0.53);
   border-radius: 10px;
-  background: rgba(20, 17, 29, 0.5);
+  background: rgba(18, 19, 22, 0.5);
   font-size: 14px;
 }
 
