@@ -3,7 +3,7 @@ import type { AppContext, WorkerEnv } from "../types";
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
-function normalizedHttpOrigin(raw: string): string | null {
+export function normalizedHttpOrigin(raw: string): string | null {
 	try {
 		const url = new URL(raw);
 		if (url.protocol !== "http:" && url.protocol !== "https:") return null;
