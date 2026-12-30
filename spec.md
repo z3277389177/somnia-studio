@@ -17,6 +17,7 @@
 - 音色库 `/voices`：浏览 / 按场景、性别、风格筛选 / 搜索 / 试听豆包在线音色，一键带进画布配音或上传参考音频克隆自己的声音（CESH-131）；画布音频节点的音色芯片可直接打开音色库大面板选用，或把参考音频节点连到 `in-audio` 走声音复刻。
 - 创作记忆 `/memory`：浏览、搜索、编辑、归档、删除 Somnia 在对话与画布里沉淀的记忆，一键引用到新对话或新画布（CESH-131）；画布任务收件箱的记忆镜头提供「管理全部」入口与单条复制。
 - 3D 导演台顶部提供运镜 / 光影预设快捷菜单，成片上传与工程下载在导演台内显示宿主进度与可行动的错误说明（CESH-131）。
+- 游客轻量官网 `/`（CESH-128）：未登录访问根路径呈现电影级落地页（极简导航、交互式四能力演示窗、精选成片放映室与页内试看、复用公开定价数据的透明计费区、收尾 CTA），登录 / 注册在页内浮层完成；已登录访问 `/` 自动进入 `/home` 工作台。
 
 ### 独立管理端（`admin-web/`）
 - Vue 3 + TS + Element Plus 单管理员后台：用户、项目、技能与节点预设、号池与告警、模型与定价、系统设置（十组配置，发布即生效）、商品与权益、订单与退款、对账与差异、积分总账、公告与站内通知、门面与模板、作品审核、会话与操作日志、请求追踪。
@@ -907,6 +908,30 @@
 - [x] `web` 受影响单测 13 项通过（`accountApi.test.ts` 7、`ProjectCreditsDetailModal.test.ts` 3、`AccountCreditsView.test.ts` 3）；`tsc --noEmit` 0 错误；`vite build --mode production` 通过。
 - [x] Playwright 实机：1440×900 积分弹窗、390×844 积分弹窗与门户七页 / 画布 / 流水线 / 侧栏抽屉截图；所有实测页面无横向溢出，画布顶栏控件均在视口内且满足 40px 触控。
 - [x] 和平合入本地 `dev`（未 `git push`），主仓 `git status --short` 干净。
+
+---
+
+## 游客轻量官网首屏（LandingPage，中性科技灰电影级落地页）（CESH-128）
+
+补齐未登录游客第一眼转化门户（CESH-114 T30 & CESH-112 P2-1）：未登录访问 `/` 呈现专业电影级 AI 创作平台形象，登录后仍直达 `/home` 工作台。视觉严格延续中性科技灰暗色（`#0a0a0b / #0f0f11 / #151517` + 1px 细边框 + 亮白胶囊主 CTA，琥珀金只用于计费区的积分数值），复用 Stage 1 的 `theme-assets/` 氛围图，不修改画布 AI 生图默认画风与提示词；全部使用 Somnia Studio 品牌与本地 / 自有素材，零第三方外链。
+
+### 改动
+- **路由（`RouteEntrypoint.tsx`）**
+  - 订阅 `useAuth` 登录标记：未登录访问 `/` 懒加载 `LandingPage`；已登录访问 `/` 渲染门户首页，并由 `HomeRoute` 把地址栏 `spaReplace('/home')`。登录标记同步取自可读 cookie，已登录用户刷新 `/` 首帧即进入工作台、不会闪现官网；`/home`、`/login`、`/register`、`/forgot-password` 与其余门户路径行为不变。
+- **官网页面（`portal/LandingPage.tsx` + `LandingPage.css`）**
+  - 结构：吸顶极简导航（核心能力 / 精选成片 / 计费方式 + 登录 / 免费开始）→ 电影感 Hero（64px 无衬线主张、亮白胶囊「立即在线创作」、交互式四能力演示窗：对话 / 生图 / 生视频 / 一键成片轮播，悬停暂停、点击切换）→ 核心能力区 → 精选成片放映室（主卡 + 关键帧条，点击页内试看浮层，ESC / 遮罩关闭并锁定背景滚动）→ 核心优势与透明计费（`GET /site/plans` 积分消耗示例 + 最低价积分包 / 会员起步价，直达 `/pricing`）→ 收尾 CTA → 页脚。
+  - 登录 / 注册复用 `PortalLoginRuntime` 浮层：「免费开始」在邮箱注册开放时直达注册视图，未开放时落到登录视图；登录成功后由路由进入 `/home`。
+  - 样式：局部变量 `--lp-*` 全部映射到 `--tc-*` token；基础重置放在 `:where()` 内以保证单类选择器可覆盖；试看浮层经 portal 挂在 body 下，变量与重置同时覆盖 `.lp-dialog`。
+- **数据（`portal/landingPageModel.ts`）**
+  - `buildLandingShowcase`：门面官方精选（`GET /site/showcase?slot=home-showcase`）优先，已发布公开作品（`GET /assets/published?surface=homepage`）补足、按 id 去重、最多 6 条；两者皆无时落到本地演示片 `brand/auth-stage/tide-loop.mp4` 的 5 帧。无封面的条目由前端用视频首帧代替封面；已发布作品带 `/neo-tv?watch=<id>` 观看地址。
+  - `pickLandingPlanSummary`：各取价格最低的在售积分包与会员作为起步价。
+- **文档**：`spec.md` / `roadmap.md` / `README.md` 同步；截图脚本 `apps/web/scripts/cesh128-landing-screenshots.mjs`。
+
+### 验收标准
+- [x] `web` 新增单测 21 项（`landingPageModel` 8、`LandingPage` 8、`RouteEntrypoint.landing` 5）及既有 `RouteEntrypoint` / `PortalRouter.*` 14 项全部通过。
+- [x] `web` `tsc --noEmit` 0 错误；`vite build --mode production` 通过（官网拆为独立 chunk：JS 15.8 KB / CSS 16 KB）。
+- [x] Playwright 1440×900 实机截图 10 张：游客首屏、完整长图、演示窗切换、精选成片、试看浮层、透明计费、收尾与页脚、注册浮层、登录态 `/` 直达 `/home`、390×844 移动端首屏；脚本断言游客停留在 `/`、登录态落到 `/home` 且不渲染官网。登录态由 `page.route` 注入（Web 会话为 HttpOnly cookie，脚本环境无法取得真实登录态），不写库。
+- [x] 和平合入本地 `dev`，未 `git push`。
 
 ---
 

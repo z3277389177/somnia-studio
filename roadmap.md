@@ -542,3 +542,17 @@
 - [x] `hono-api` account 模块 36 项单测通过（含新增 16 项）；`web` 受影响单测 13 项通过；`web` `tsc --noEmit` 0 错误、`vite build --mode production` 通过；`hono-api` `pnpm build` 通过。
 - [x] Playwright 实测（`localhost:5175` 真实后端）：1440×900 积分弹窗、390×844 积分弹窗 / 门户七页 / 画布 / 流水线 / 抽屉，页面 `scrollWidth === innerWidth`；项目积分弹窗显示 6 个失败任务重试入口与失败提示。
 - [x] 和平合入本地 `dev`（未 `git push`），主仓 `git status --short` 干净；附截图。
+
+---
+
+## 游客轻量官网首屏（LandingPage，中性科技灰电影级落地页）（CESH-128）
+
+规格见 `spec.md`「游客轻量官网首屏（LandingPage，中性科技灰电影级落地页）（CESH-128）」。补齐未登录游客第一眼转化门户（CESH-114 T30 & CESH-112 P2-1），属 CESH-115 Stage 4（S4-1 · P2-A）。
+
+- [x] P2-A 官网页面：新增 `portal/LandingPage.tsx` + `LandingPage.css`——吸顶极简导航（核心能力 / 精选成片 / 计费方式 + 登录 / 免费开始）、电影感 Hero（64px 无衬线主张 + 亮白胶囊「立即在线创作」+ 交互式四能力演示窗，悬停暂停、点击切换）、核心能力区、精选成片放映室（主卡 + 关键帧条，点击页内试看）、核心优势与透明计费（复用 `/site/plans` 积分示例与起步价，直达 `/pricing`）、收尾 CTA 与页脚；登录 / 注册复用 `PortalLoginRuntime` 浮层；全部使用 Somnia Studio 品牌与本地 / 自有素材。
+- [x] P2-A 路由：`RouteEntrypoint` 未登录访问 `/` 渲染官网，已登录访问 `/` 渲染门户首页并把地址栏落到 `/home`；`/home`、`/login` 等既有门户路径行为不变。
+- [x] P2-A 数据：`portal/landingPageModel.ts` 精选成片三级来源（门面官方精选 `GET /site/showcase?slot=home-showcase` → 已发布公开作品 `GET /assets/published?surface=homepage` → 本地演示片 `brand/auth-stage/tide-loop.mp4` 五帧），无封面时用视频首帧兜底；计费起步价取最低价积分包与会员。
+- [x] 单测：新增 21 项（模型 8 / 页面交互 8 / 路由分流 5）+ 既有 `RouteEntrypoint` / `PortalRouter.*` 14 项通过。
+- [x] `web` `tsc --noEmit` 0 错误、`vite build --mode production` 通过（官网拆为独立 chunk）；Playwright 1440×900 实机截图 10 张：游客首屏 / 完整长图 / 演示切换 / 精选成片 / 试看浮层 / 透明计费 / 收尾页脚 / 注册浮层 / 登录态 `/` 直达 `/home` / 390×844 移动端首屏（登录态为 route 注入，不写库）。
+- [x] 和平合入本地 `dev`（未 `git push`），提交 `in_review`。
+- [ ] 发布到公开仓库（待负责人授权）
