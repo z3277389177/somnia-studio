@@ -1549,3 +1549,32 @@
     transform: none;
   }
 }
+
+/* 640px 移动端：顶栏链接、方案按钮与 FAQ 行满足 40px 触控并尊重安全区 */
+@media (max-width: 640px) {
+  .pricing-page {
+    padding-top: var(--tc-safe-top);
+    padding-bottom: calc(24px + var(--tc-safe-bottom));
+  }
+
+  .pricing-back,
+  .pricing-header__link,
+  .pricing-switch button,
+  .pricing-card__action,
+  .pricing-btn,
+  .pricing-faq summary,
+  .pricing-wallet__item {
+    min-height: 40px;
+  }
+
+  .pricing-avatar {
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+  }
+
+  .pricing-main {
+    padding-left: calc(16px + var(--tc-safe-left));
+    padding-right: calc(16px + var(--tc-safe-right));
+  }
+}

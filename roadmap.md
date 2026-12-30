@@ -518,6 +518,33 @@
 
 ---
 
+## 技能页焕新与资产库一键存为角色 / 风格（CESH-123）
+
+规格见 `spec.md`「技能页焕新与资产库一键存为角色 / 风格（CESH-123）」。整合 CESH-112 P0-3/P1-3/P1-4 与 CESH-114 T11/T25/T27，属 CESH-115 Stage 2。
+
+- [x] 技能封面兜底：`skillCoverFallback` 按 key / 分类映射中性科技灰主题封面与本地案例封面，`SkillLogo` 在无图或加载失败时回退到兜底封面与渐变首字；卡片高度与文字排版对齐。
+- [x] 内置方法论 SOP 技能包：8 个 agents-cli 方法论技能补齐中文简介、适用场景、封面与案例并置顶展示，新增「内置 SOP」分类与同 key 去重。
+- [x] 案例播放器：`SkillCasePlayer` 展示案例图 / 本地视频、工艺说明与缩略图切换，支持「带入新对话」与「收藏」，接入技能详情弹窗。
+- [x] 资产库「存为角色」「存为风格」：图片卡片与预览层调用既有角色库 `/assets/character-library` 与风格库 `/materials/assets`，视频不显示；失败 toast 提示。
+- [x] 已锁定资产摘要：Look Bible chip 与章节创意设置浮层展示锁定风格与已锁定角色卡，角色卡采用 `materialAssetPresentation` 中文标签。
+- [x] 受影响单测 14 文件 51 项通过；`web` `tsc --noEmit` 0 错误、`vite build --mode production` 通过；Playwright 实机截图并实测保存写入与清理。
+- [x] 和平合入本地 `dev`（未 `git push`），提交 `in_review`。
+
+---
+
+## 项目级积分明细、消费分类汇总与门户 640px 移动端适配（CESH-127）
+
+规格见 `spec.md`「项目级积分明细、消费分类汇总与门户 640px 移动端适配（CESH-127）」。打包收口 CESH-114 T28 与 T29 移动端，属 CESH-115 Stage 3。
+
+- [x] 后端新增 `GET /account/projects/:projectId/credits`（按项目归属团队只读聚合 `team_credit_ledger`，经 `public_chat_turn_runs` / `task_results` / `task_statuses` 的 `generationContext` 关联 `projectId`，返回冻结 / 实扣 / 解冻汇总、结算状态与失败任务重试锚点）与 `GET /account/credits/summary`（按对话 / 生图 / 生视频 / 合成 / 其他五类汇总 deduct）。
+- [x] 前端 `ProjectCreditsDetailModal` 接入画布顶栏积分区、项目配置菜单与画布卡片菜单；`AccountCreditsView` 增加五类消费汇总条。
+- [x] 门户与画布 / 流水线 640px 移动端：侧栏抽屉、顶栏动作折叠、卡片单列、40px 触控区、`safe-area-inset-*`；画布 / 流水线可浏览、查看进度、停止 / 重试且无横向溢出。
+- [x] `hono-api` account 模块 36 项单测通过（含新增 16 项）；`web` 受影响单测 13 项通过；`web` `tsc --noEmit` 0 错误、`vite build --mode production` 通过；`hono-api` `pnpm build` 通过。
+- [x] Playwright 实测（`localhost:5175` 真实后端）：1440×900 积分弹窗、390×844 积分弹窗 / 门户七页 / 画布 / 流水线 / 抽屉，页面 `scrollWidth === innerWidth`；项目积分弹窗显示 6 个失败任务重试入口与失败提示。
+- [x] 和平合入本地 `dev`（未 `git push`），主仓 `git status --short` 干净；附截图。
+
+---
+
 ## 视觉定妆板与视觉方向工作室（CESH-130）
 
 规格见 `spec.md`「视觉定妆板与视觉方向工作室（CESH-130）」。落地 CESH-114 T32（P2-C），属 CESH-115 Stage 4。

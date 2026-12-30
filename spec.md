@@ -870,6 +870,47 @@
 
 ---
 
+## 技能页焕新与资产库一键存为角色/风格（CESH-123）
+
+整合 CESH-112 P0-3/P1-3/P1-4 与 CESH-114 T11/T25/T27，让技能库与资产库可见、可复用；不修改画布 AI 生图默认画风与提示词。
+
+### 改动
+- **技能封面兜底**：`ui/skills/skillCoverFallback.ts` 按 key / 分类稳定映射 `public/theme-assets/skill-*.webp` 科技灰分类封面或 `public/skill-cases/covers/*` 本地封面，并派生首字与渐变底色；`SkillLogo.tsx` 在无 `logoUrl` 或图片加载失败时依次回退到兜底封面与渐变首字，不再出现「无图」。`SkillPortalPage.css` 统一卡片高度、标题与简介两行截断及亮白主 CTA。
+- **内置方法论 SOP 技能包**：`ui/skills/builtinSopSkills.ts` 从 agents-cli 精选 8 个方法论技能（视频提示词诊断与优化、角色定妆 / 视觉 DNA 锁定、反转带货短剧、爆款视频复刻、分镜导演、连续性审查、一键成片编排、视觉焦点分析），补齐中文简介、内容摘要、适用场景、封面与 2 组案例；`skillMarketplaceViewModel` 始终置顶内置 SOP；`SkillPortalPage` 合并展示并去重同 key 商城条目，新增「内置 SOP」分类与置顶徽标。
+- **案例播放器**：新增 `ui/skills/SkillCasePlayer.tsx` / `.css`，展示案例图或本地视频、工艺说明与缩略图切换，提供「带入新对话」（`startHomeConversation` 带入案例提示词）与「收藏」；详情弹窗展示内容摘要、适用场景与案例播放器。
+- **资产库存为角色 / 风格**：`portal/assetLibraryModel.ts` 新增图片判定与角色库 / 风格库载荷构造；`AssetLibraryPage.tsx` 卡片与预览层新增「存为角色」「存为风格」动作，分别调用 `POST /assets/character-library/characters` 与 `POST /materials/assets`（kind=style）；视频不显示这两个动作，失败以 toast 提示。
+- **已锁定资产摘要**：`ui/materialAssetPresentation.ts` 新增 `formatMaterialAssetLabel`；`ui/projectLookBible/lockedAssetSummaryModel.ts` 与 `LockedAssetSummary.tsx` 汇总当前锁定风格与已锁定角色卡（`identity_anchor` 或已确认）；`ProjectLookBibleChip` 与 `ChapterCreativeSettingsPopover` 嵌入该摘要，角色卡以「主身份锚 · 已确认」等中文标签展示。
+
+### 验收标准
+- [x] `web` 受影响单测通过：`skillCoverFallback` 3、`builtinSopSkills` 3、`SkillCasePlayer` 2、`SkillPortalPage` 3、`assetLibraryModel` 10、`AssetLibraryPage` 12、`lockedAssetSummaryModel` 2、`LockedAssetSummary` 2 及 `ProjectConfigChip` / `SkillPickerPopover` / `PortalRouter` / `RouteEntrypoint` / `projectLookBibleChatCommand` 全部通过（共 14 文件 51 项）。
+- [x] `web` `tsc --noEmit` 0 错误；`vite build --mode production` 通过。
+- [x] Playwright 1440×900 实机截图：技能页内置 SOP 置顶、案例播放器详情、资产库卡片与预览层新动作；实测存为风格 / 角色写入成功并清理测试记录。
+- [x] 和平合入本地 `dev`（未 `git push`），主仓 `git status --short` 干净。
+
+---
+
+## 项目级积分明细、消费分类汇总与门户 640px 移动端适配（CESH-127）
+
+补齐计费透明化最后一公里与移动端可用性（CESH-114 T28 + T29 移动端）；只读聚合既有账本，不改写账本契约与画布生图默认画风。
+
+### 改动
+- **后端**（`hono-api/src/modules/account/`）：
+  - `GET /account/projects/:projectId/credits`：校验项目归属后按项目团队只读查询 `team_credit_ledger`；`task_id` 经 `public_chat_turn_runs.request_id`、`task_results.result.raw.generationContext`、`task_statuses.data.job.request.extras.generationContext` 关联 `projectId`；返回 `frozenCredits` / `deductedCredits` / `releasedCredits` / `settlingCount` / `settledCount` / `failedTaskCount` 汇总、分页明细（`settlementState` 为 `settling` / `settled` / `released`，含失败原因、`nodeId` 与 `workflowExecutionId` 重试锚点）。
+  - `GET /account/credits/summary`：按对话 / 生图 / 生视频 / 合成 / 其他五类汇总 `entry_type = deduct` 的笔数与积分；`account.credit-categories.ts` 负责 `task_kind` 归类。
+- **前端**：
+  - 新增 `portal/account/ProjectCreditsDetailModal.tsx` / `.css`：汇总卡片、结算状态标签、失败任务提示与重试按钮（有 `workflowExecutionId` 时调用既有 `resumeWorkflowExecution`，否则定位画布节点）、加载失败与加载更多的重试；`ProjectCreditsDetailHost` 监听 `somnia:open-project-credits` 事件，在画布与门户各挂一次。
+  - 入口：画布顶栏积分徽标改为按钮、`ProjectConfigChip` 新增「积分明细」、`ProjectCardActionsMenu` 新增「积分明细」。
+  - `AccountCreditsView` 新增按类型消费汇总条（并行请求 `/account/credits/summary`，失败可单独重试）；`accountApi.ts` 增加响应合同解析与单测。
+  - 640px 移动端：统一补充各门户 CSS 的 640px 规则（侧栏抽屉宽度与安全区、移动端顶栏收起会员入口到账户菜单、画布顶栏折叠次要动作、画布与流水线控件 40px 触控、`safe-area-inset-*`、画布卡片 / 作品货架单列、移动端隐藏桌宠）；顶部工具栏与流水线无横向溢出。
+
+### 验收标准
+- [x] `hono-api` account 模块 36 项单测通过（新增 `account.project-credits.test.ts` 16 项）；`pnpm build` 通过（存量类型诊断 134 条不变）。
+- [x] `web` 受影响单测 13 项通过（`accountApi.test.ts` 7、`ProjectCreditsDetailModal.test.ts` 3、`AccountCreditsView.test.ts` 3）；`tsc --noEmit` 0 错误；`vite build --mode production` 通过。
+- [x] Playwright 实机：1440×900 积分弹窗、390×844 积分弹窗与门户七页 / 画布 / 流水线 / 侧栏抽屉截图；所有实测页面无横向溢出，画布顶栏控件均在视口内且满足 40px 触控。
+- [x] 和平合入本地 `dev`（未 `git push`），主仓 `git status --short` 干净。
+
+---
+
 ## 视觉定妆板与视觉方向工作室（CESH-130）
 
 落地 CESH-114 T32（P2-C）。基于既有 `identity_anchor` 角色资产与 `identity-board` 四视图合同做装配与展示，不自造新生成协议；视觉严格延续中性科技灰暗色 token（`#0a0a0b / #0f0f11 / #151517` + 1px 细边框 + 亮白主 CTA），**不修改画布 AI 生图默认画风与默认提示词**——所有锁定都只落在当前项目 / 章节作用域。

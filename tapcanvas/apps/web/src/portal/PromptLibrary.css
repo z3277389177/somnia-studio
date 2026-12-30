@@ -1457,3 +1457,20 @@
 
 .tc-portal-shell .prompt-library-page,
 .tc-portal-shell .prompt-detail-page { background: transparent; }
+
+/* 640px 移动端：筛选控件与卡片操作满足 40px 触控 */
+@media (max-width: 640px) {
+  .prompt-library-page__search,
+  .prompt-library-page__search-input,
+  .prompt-library-card__action,
+  .prompt-library-card__actions button,
+  .prompt-library-card__carousel-button,
+  .prompt-library-page__more-button {
+    min-height: 40px;
+  }
+
+  .prompt-model-select,
+  .prompt-sort-select {
+    width: 100%;
+  }
+}
