@@ -64,7 +64,7 @@ export function DurationOverflowConfirmModal({ opened, plan, onCancel, onConfirm
         </div>
         <Group justify="flex-end" gap="xs">
           <Button variant="default" size="xs" onClick={onCancel}>取消</Button>
-          <Button size="xs" onClick={onConfirm}>确认分段并开始第 1 段</Button>
+          <Button className="tc-film-modal-cta" size="xs" onClick={onConfirm}>确认分段并开始第 1 段</Button>
         </Group>
       </Stack>
     </Modal>

@@ -131,8 +131,24 @@ describe('buildFilmTrace · 成片追踪投影（T22）', () => {
     })
     const step = trace.stages.find((stage) => stage.id === 'production')!.steps[0]!
     expect(step.progress).toEqual({ completed: 1, total: 3 })
-    expect(step.label).toBe('步骤 1')
+    expect(step.label).toBe('视频生成提交')
     expect(step.elapsedMs).toBe(60_000)
+  })
+
+  it('不在画布上的工作流内部节点：按 operation / 节点 id 给出可读步骤名，失败定位不落到 nodeType', () => {
+    const trace = buildFilmTrace({
+      execution: execution({ status: 'failed', errorMessage: 'quota' }),
+      nodeRuns: [
+        run('builtin-video-production-v135:beat-sheet-agent', { outputRefs: { executorRef: 'agents.logical-task/v2' }, nodeType: 'taskNode' }),
+        run('concat', { status: 'failed', errorMessage: '缺少最终成片 URL', outputRefs: { operation: 'concat', executorRef: 'video.concat/v1' } }),
+        run('unknown-node', { nodeType: 'customNode' }),
+      ],
+      nowMs: T0 + 1000,
+    })
+    const labels = trace.stages.flatMap((stage) => stage.steps.map((step) => step.label))
+    expect(labels).toEqual(['章节剧情规划', 'customNode', '成片合成'])
+    expect(trace.failedStep?.label).toBe('成片合成')
+    expect(trace.summary).toBe('成片合成失败：缺少最终成片 URL')
   })
 
   it('视频运行记录折算成镜头进度写进摘要', () => {

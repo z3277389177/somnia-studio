@@ -150,7 +150,7 @@ export function FilmSkillLoadoutModal({ opened, projectId, selectedKeys, onClose
           <Text size="xs" c="dimmed">已装配 {selectedKnown.length} / {FILM_SKILL_KEYS_MAX}</Text>
           <Group gap="xs">
             <Button variant="default" size="xs" onClick={onClose}>取消</Button>
-            <Button size="xs" onClick={() => onConfirm(selectedKnown)}>保存装配</Button>
+            <Button className="tc-film-modal-cta" size="xs" onClick={() => onConfirm(selectedKnown)}>保存装配</Button>
           </Group>
         </Group>
       </Stack>

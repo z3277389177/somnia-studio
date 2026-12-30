@@ -161,7 +161,7 @@ function normalizeRunStatus(status: WorkflowNodeRunDto['status']): FilmTraceStep
 }
 
 function resolveStage(run: WorkflowNodeRunDto, meta: FilmTraceNodeMeta | undefined): FilmTraceStageId {
-  const operation = meta?.operation ?? (isRecord(run.outputRefs) && typeof run.outputRefs.operation === 'string' ? run.outputRefs.operation : '')
+  const operation = meta?.operation ?? readOperation(run)
   if (operation && STAGE_BY_OPERATION[operation]) return STAGE_BY_OPERATION[operation]!
   const executorRef = meta?.executorRef ?? (isRecord(run.outputRefs) && typeof run.outputRefs.executorRef === 'string' ? run.outputRefs.executorRef : '')
   if (executorRef && STAGE_BY_EXECUTOR_REF[executorRef]) return STAGE_BY_EXECUTOR_REF[executorRef]!
@@ -181,9 +181,79 @@ function readProgress(run: WorkflowNodeRunDto): Readonly<{ completed: number; to
   return { completed: count('completedItems', completed), total: count('totalItems', itemRuns.length) }
 }
 
+// 工作流内部节点不在画布上、没有 meta 可取，按 operation 给出可读步骤名，失败定位才看得懂。
+const STEP_LABELS_BY_OPERATION: Readonly<Record<string, string>> = {
+  canvas_source: '读取画布原文',
+  delivery_contract: '确定交付合同',
+  source_unit_authoring: '原文单位提取',
+  beat_sheet_authoring: '章节剧情规划',
+  chapter_asset_authoring: '章节资产规划',
+  chapter_sequence_authoring: '章节分镜序列',
+  chapter_sequence_project: '分镜序列投影',
+  clip_design_inputs: '镜头设计输入',
+  clip_design: '逐镜设计',
+  beat_sheet_assemble: '剧情节拍汇编',
+  max_clip: '镜头上限核算',
+  skill_requirement: '技能装配',
+  knowledge_search: '知识检索',
+  knowledge_read: '知识读取',
+  knowledge_reference: '知识引用',
+  blocking_background_split: '走位底图拆分',
+  blocking_diagram_materialize: '走位图生成',
+  image_generate: '生成场景底图',
+  chapter_asset_prepare: '章节资产准备',
+  chapter_assets_seeds: '资产种子',
+  chapter_assets_collect: '资产汇总',
+  asset_consumer_bind: '资产绑定',
+  asset_coverage: '资产覆盖检查',
+  asset_fan_out: '资产扇出',
+  fan_out: '镜头扇出',
+  clip_production_nodes_materialize: '镜头生产节点生成',
+  clip_production_media_project: '镜头媒体投影',
+  clip_writer: '逐镜提示词',
+  prompt_package: '提示词打包',
+  voice_manifest_empty: '配音清单',
+  estimate: '积分预估',
+  production_handoff: '制作交接',
+  condition: '条件判断',
+  video_prepare: '视频准备',
+  video_submission: '视频生成提交',
+  video_result: '视频结果回填',
+  clip_production_collect: '镜头结果汇总',
+  clip_production_aggregate: '镜头结果聚合',
+  concat: '成片合成',
+  delivery_verify: '交付验收',
+  terminal: '流程结束',
+}
+
+// Agent 节点通常只带 executorRef，没有 operation：按节点 id 关键词兜底。
+const STEP_LABELS_BY_NODE_ID_KEYWORD: Readonly<Readonly<[string, string]>[]> = [
+  ['source-unit', '原文单位提取'],
+  ['beat-sheet', '章节剧情规划'],
+  ['assets-agent', '章节资产规划'],
+  ['sequence', '章节分镜序列'],
+  ['delivery-contract', '确定交付合同'],
+  ['background-image', '生成场景底图'],
+  ['blocking', '走位图生成'],
+  ['clip-writer', '逐镜提示词'],
+  ['video-submit', '视频生成提交'],
+  ['video-result', '视频结果回填'],
+  ['video-prepare', '视频准备'],
+  ['concat', '成片合成'],
+  ['delivery-verify', '交付验收'],
+]
+
+function readOperation(run: WorkflowNodeRunDto): string {
+  return isRecord(run.outputRefs) && typeof run.outputRefs.operation === 'string' ? run.outputRefs.operation : ''
+}
+
 function resolveLabel(run: WorkflowNodeRunDto, meta: FilmTraceNodeMeta | undefined, index: number): string {
   const label = meta?.label?.trim()
   if (label) return label
+  const operation = meta?.operation ?? readOperation(run)
+  if (operation && STEP_LABELS_BY_OPERATION[operation]) return STEP_LABELS_BY_OPERATION[operation]!
+  const nodeIdHit = STEP_LABELS_BY_NODE_ID_KEYWORD.find(([keyword]) => run.nodeId.includes(keyword))
+  if (nodeIdHit) return nodeIdHit[1]
   if (run.toolName) return run.toolName
   if (run.nodeType) return run.nodeType
   return `步骤 ${index + 1}`

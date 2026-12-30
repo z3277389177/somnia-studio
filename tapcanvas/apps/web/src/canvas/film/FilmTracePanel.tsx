@@ -156,22 +156,24 @@ export function FilmTracePanel({ executionId, chapterId, onClose }: Props) {
                 <li key={step.nodeId} className="tc-film-trace__step" data-status={step.status}>
                   <span className="tc-film-trace__step-icon"><StepIcon step={step} /></span>
                   <span className="tc-film-trace__step-name" title={step.nodeId}>{step.label}</span>
-                  {step.progress && step.progress.total > 0 ? (
-                    <span className="tc-film-trace__step-progress">{step.progress.completed}/{step.progress.total}</span>
-                  ) : null}
-                  <span className="tc-film-trace__step-elapsed">{formatElapsed(step.elapsedMs)}</span>
-                  {step.retryCount > 0 ? <span className="tc-film-trace__step-retry">重试 {step.retryCount}</span> : null}
-                  {step.retryable ? (
-                    <button
-                      type="button"
-                      className="tc-film-btn-secondary tc-film-trace__retry"
-                      disabled={retryingNodeId !== null}
-                      onClick={() => { void retryStep(step) }}
-                    >
-                      <IconRefresh size={12} stroke={2} className={retryingNodeId === step.nodeId ? 'tc-film-spinner' : undefined} />
-                      重试此步
-                    </button>
-                  ) : null}
+                  <span className="tc-film-trace__step-meta">
+                    {step.progress && step.progress.total > 0 ? (
+                      <span className="tc-film-trace__step-progress">{step.progress.completed}/{step.progress.total}</span>
+                    ) : null}
+                    <span className="tc-film-trace__step-elapsed">{formatElapsed(step.elapsedMs)}</span>
+                    {step.retryCount > 0 ? <span className="tc-film-trace__step-retry">重试 {step.retryCount}</span> : null}
+                    {step.retryable ? (
+                      <button
+                        type="button"
+                        className="tc-film-btn-secondary tc-film-trace__retry"
+                        disabled={retryingNodeId !== null}
+                        onClick={() => { void retryStep(step) }}
+                      >
+                        <IconRefresh size={12} stroke={2} className={retryingNodeId === step.nodeId ? 'tc-film-spinner' : undefined} />
+                        重试此步
+                      </button>
+                    ) : null}
+                  </span>
                   {step.errorMessage ? (
                     <span className="tc-film-trace__step-error" title={step.errorMessage}>
                       <IconAlertTriangle size={12} stroke={2} aria-hidden="true" /> {step.errorMessage}

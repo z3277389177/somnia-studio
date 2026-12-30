@@ -1225,15 +1225,21 @@
 
 .tc-film-trace__step {
   display: grid;
-  grid-template-columns: 16px minmax(0, 1fr) auto auto auto;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 8px;
+  gap: 4px 8px;
   min-height: 28px;
   padding: 3px 8px;
   border-radius: 6px;
   border-bottom: 1px solid rgba(212, 215, 220, 0.06);
   font-size: 12px;
   color: #eceef2;
+}
+
+.tc-film-trace__step-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .tc-film-trace__step:last-child {
@@ -1455,6 +1461,22 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* 新增弹窗的主按钮沿用亮白 CTA，不走 Mantine 默认蓝 */
+.tc-film-modal-cta {
+  background: #f1f2f5;
+  color: #0e0f12;
+  font-weight: 600;
+}
+
+.tc-film-modal-cta:hover:not(:disabled) {
+  background: #ffffff;
+}
+
+:root[data-mantine-color-scheme="light"] .tc-film-modal-cta {
+  background: #141519;
+  color: #f6f7fa;
 }
 
 @media (prefers-reduced-motion: reduce) {
