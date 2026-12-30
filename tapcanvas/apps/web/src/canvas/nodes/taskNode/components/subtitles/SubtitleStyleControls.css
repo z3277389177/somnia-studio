@@ -20,3 +20,28 @@
 .subtitle-style-controls .mantine-Input-input[data-error] {
   border-color: var(--ve-danger, var(--mantine-color-error));
 }
+
+.subtitle-style-controls__presets {
+  row-gap: 6px;
+}
+
+.subtitle-style-controls__presets .mantine-Button-root {
+  color: var(--ve-text);
+  border-color: var(--tc-color-border, rgba(212, 215, 220, 0.08));
+  background: var(--ve-surface);
+}
+
+.subtitle-style-controls__presets .mantine-Button-root[aria-pressed='true'] {
+  color: #0a0b0c;
+  background: #f4f5f7;
+  border-color: #f4f5f7;
+}
+
+.subtitle-style-controls .mantine-Divider-root {
+  --divider-color: var(--tc-color-border, #2e2e2e);
+}
+
+.subtitle-style-controls .mantine-Divider-label {
+  color: var(--ve-muted);
+  font-size: 11px;
+}

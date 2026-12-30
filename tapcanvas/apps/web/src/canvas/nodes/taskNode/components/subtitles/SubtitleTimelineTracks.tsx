@@ -2,7 +2,7 @@ import React from 'react'
 import type { TimelineSubtitle } from './timeline'
 import {
   formatSubtitleTimelineTime, layoutSubtitleTimeline, updateSubtitleTiming,
-  type SubtitleTiming, type SubtitleTimingEdit,
+  type SubtitleSnapGuide, type SubtitleTiming, type SubtitleTimingEdit,
 } from './subtitleTimelineLayout'
 import classes from './SubtitleTimelineTracks.module.css'
 
@@ -10,6 +10,7 @@ const LANE_HEIGHT = 40
 const HANDLE_WIDTH = 10
 const DRAG_THRESHOLD_PX = 2
 const KEYBOARD_STEP_US = 10_000
+const US_PER_S = 1_000_000
 
 type SubtitleDrag = {
   key: string
@@ -37,12 +38,14 @@ export type SubtitleTimelineTracksProps = {
   onChangeTiming: (segmentId: string, timelineStartUs: number, timelineEndUs: number) => void
   selectedSegmentId?: string | null
   isBusy?: boolean
+  /** 磁力吸附：拖拽时起点/终点贴近吸附点即贴齐；键盘微调保持精确步进不吸附。 */
+  snap?: SubtitleSnapGuide
 }
 
 /** Subtitle geometry shares the compose timeline's zero point and pixel scale. */
 export function SubtitleTimelineTracks({
   timelineSubtitles, pxPerUs, totalUs, onSeek, onSelect, onChangeTiming,
-  selectedSegmentId, isBusy = false,
+  selectedSegmentId, isBusy = false, snap,
 }: SubtitleTimelineTracksProps) {
   const [localSelection, setLocalSelection] = React.useState<string | null>(null)
   const [draft, setDraft] = React.useState<{ key: string; timing: SubtitleTiming } | null>(null)
@@ -132,7 +135,7 @@ export function SubtitleTimelineTracks({
     if (!active.moved && Math.abs(deltaPx) <= DRAG_THRESHOLD_PX) return
     active.moved = true
     suppressClickRef.current = active.key
-    active.timing = updateSubtitleTiming(active.edit, active.subtitle.startUs, active.subtitle.endUs, deltaPx / pxPerUs, totalUs)
+    active.timing = updateSubtitleTiming(active.edit, active.subtitle.startUs, active.subtitle.endUs, deltaPx / pxPerUs, totalUs, snap)
     setDraft({ key: active.key, timing: active.timing })
   }
 
@@ -197,9 +200,10 @@ export function SubtitleTimelineTracks({
           const label = `${subtitle.text}，${interval}`
           const narrow = blockWidth < HANDLE_WIDTH * 3
           const selected = selectedId === subtitle.segmentId
+          const dragging = draft?.key === item.key
           return (
             <div className={classes.segment} key={item.key} title={label} data-testid="subtitle-timeline-segment"
-              data-subtitle-segment={item.key} data-lane={item.lane} data-selected={selected} data-dragging={dragRef.current?.key === item.key}
+              data-subtitle-segment={item.key} data-lane={item.lane} data-selected={selected} data-dragging={dragging}
               style={{ left: draft?.key === item.key ? timing.startUs * pxPerUs : item.leftPx, top: item.lane * LANE_HEIGHT + 3, width: blockWidth, height: LANE_HEIGHT - 6 }}
               onPointerMove={previewDrag} onPointerUp={finishDrag}
               onPointerCancel={(event) => { if (dragRef.current?.pointerId === event.pointerId) cancelDrag() }}
@@ -212,6 +216,9 @@ export function SubtitleTimelineTracks({
                 {blockWidth >= 22 && <span className={classes.text}>{subtitle.text || '（空字幕）'}</span>}
                 {blockWidth >= 96 && <span className={classes.interval}>{interval}</span>}
               </button>
+              {dragging && <span className={classes.dragPill} aria-hidden="true">
+                {interval} · {((timing.endUs - timing.startUs) / US_PER_S).toFixed(2)}s
+              </span>}
               {(['start', 'end'] as const).map((edit) => (
                 <button className={classes.handle} type="button" key={edit} disabled={!canInteract}
                   data-edge={edit} data-timing-edit={edit} style={edit === 'start' ? { left: narrow ? -HANDLE_WIDTH : 0 } : { right: narrow ? -HANDLE_WIDTH : 0 }}

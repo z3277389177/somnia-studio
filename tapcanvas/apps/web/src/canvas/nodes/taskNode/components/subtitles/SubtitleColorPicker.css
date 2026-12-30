@@ -3,8 +3,14 @@
 }
 
 .subtitle-color-picker__targets {
+  --sc-padding-xs: 3px;
+  --sc-font-size: 11px;
   background: var(--ve-surface, var(--tc-color-surface-inline));
   color: var(--ve-muted, var(--mantine-color-dimmed));
+}
+
+.subtitle-color-picker__target-name {
+  white-space: nowrap;
 }
 
 .subtitle-color-picker__targets .mantine-SegmentedControl-indicator {

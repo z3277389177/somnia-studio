@@ -38,9 +38,9 @@ export type PreparedAudioTrack = {
   title?: string
 }
 
-/** 烧录字幕输入：按时间排序的全局时间线（µs）；重叠字幕按数组顺序分行显示。 */
+/** 烧录字幕输入：按时间排序的全局时间线（µs）；重叠字幕按数组顺序分行显示，text2 为双语第二轨。 */
 export type ComposeSubtitlesInput = {
-  segments: Array<{ startUs: number; endUs: number; text: string }>
+  segments: Array<{ startUs: number; endUs: number; text: string; text2?: string }>
   fontSize: SubtitleFontSizeTier
   style?: SubtitleStyle
 }
@@ -209,7 +209,7 @@ export async function composeVideosToBlobInline(
     const subs = options?.subtitles
     if (subs && subs.segments.length > 0) {
       const clipped = subs.segments
-        .map((s) => ({ start: s.startUs, end: Math.min(s.endUs, totalDuration), text: s.text }))
+        .map((s) => ({ start: s.startUs, end: Math.min(s.endUs, totalDuration), text: s.text, ...(s.text2 ? { text2: s.text2 } : {}) }))
         .filter((s) => s.start < totalDuration && s.end - s.start > 0)
         .sort((a, b) => a.start - b.start)
       if (clipped.length > 0) {
