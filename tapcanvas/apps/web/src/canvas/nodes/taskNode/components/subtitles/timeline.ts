@@ -22,10 +22,18 @@ export type TimelineSubtitle = {
   startUs: number
   endUs: number
   text: string
+  text2?: string
   /** A visible instance ID, distinct from the persisted source segment ID. */
   segmentId: string
   sourceSegmentId?: string
   sourceRanges?: SubtitleSourceRange[]
+}
+
+/** 写入或清空第二轨文本；空文本不保留该键，旧草稿形状不变。 */
+export function withSubtitleText2(segment: SubtitleSegment, text2: string): SubtitleSegment {
+  const { text2: _previous, ...primary } = segment
+  const trimmed = text2.trim()
+  return trimmed ? { ...primary, text2: trimmed } : primary
 }
 
 /** Anonymous inputs are distinguished by occurrence within their own URL, not global order. */
@@ -86,7 +94,7 @@ export function projectSegmentsToTimeline(segments: SubtitleSegment[], windows: 
       } else {
         const instanceIndex = instanceCounts.get(window.sourceInstanceId) ?? 0
         instanceCounts.set(window.sourceInstanceId, instanceIndex + 1)
-        previous = { startUs, endUs, text: segment.text,
+        previous = { startUs, endUs, text: segment.text, ...(segment.text2 ? { text2: segment.text2 } : {}),
           segmentId: JSON.stringify([segment.id, window.sourceInstanceId, instanceIndex]),
           sourceSegmentId: segment.id, sourceRanges: [range] }
         out.push(previous)
@@ -96,7 +104,7 @@ export function projectSegmentsToTimeline(segments: SubtitleSegment[], windows: 
   return out.sort((a, b) => a.startUs - b.startUs || a.endUs - b.endUs)
 }
 
-type SubtitleInstanceEdit = { startUs: number; endUs: number } | { text: string } | { delete: true }
+type SubtitleInstanceEdit = { startUs: number; endUs: number } | { text: string } | { text2: string } | { delete: true }
 
 function subtractRanges(segment: SubtitleSourceRange, removed: SubtitleSourceRange[]): SubtitleSourceRange[] {
   return removed.reduce<SubtitleSourceRange[]>((remaining, range) => remaining.flatMap((part) => {
@@ -117,13 +125,14 @@ export function editTimelineSubtitle(
   const original = segments.find((segment) => segment.id === target?.sourceSegmentId)
   const originalRanges = target?.sourceRanges
   if (!target || !original || !originalRanges?.length) throw new Error('找不到所选字幕实例，请重新选择字幕')
-  const replacements = 'delete' in edit ? [] : 'text' in edit ? originalRanges : subtitleSourceRanges(edit.startUs, edit.endUs, windows)
+  const replacements = 'delete' in edit ? [] : 'text' in edit || 'text2' in edit ? originalRanges : subtitleSourceRanges(edit.startUs, edit.endUs, windows)
   const text = 'text' in edit ? edit.text : original.text
+  const text2 = 'text2' in edit ? edit.text2.trim() : original.text2
   const sourceInstances = original.sourceInstanceId !== undefined ? [original.sourceInstanceId]
     : [...new Set(windows.filter((window) => window.sourceUrl === original.sourceUrl).map((window) => window.sourceInstanceId))]
   const preserved = sourceInstances.flatMap((sourceInstanceId) => subtractRanges({ sourceUrl: original.sourceUrl, sourceInstanceId, startUs: original.startUs, endUs: original.endUs }, originalRanges)
     .map((range): SubtitleSegment => ({ ...original, ...range, id: createId() })))
-  const updated = replacements.map((range, index): SubtitleSegment => ({ ...original, ...range, id: index === 0 ? original.id : createId(), text }))
+  const updated = replacements.map((range, index): SubtitleSegment => ({ ...withSubtitleText2(original, text2 ?? ''), ...range, id: index === 0 ? original.id : createId(), text }))
   const next = segments.flatMap((segment) => segment.id === original.id ? [...preserved, ...updated] : [segment])
   const selected = updated[0] && projectSegmentsToTimeline(next, windows).find((item) => item.sourceSegmentId === updated[0].id)
   return { segments: next, selectedSegmentId: selected?.segmentId ?? null }

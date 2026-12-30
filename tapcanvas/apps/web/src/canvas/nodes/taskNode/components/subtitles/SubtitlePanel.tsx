@@ -3,6 +3,7 @@ import { Box, Button, Group, Text, Stack, ActionIcon, Textarea, SegmentedControl
 import { IconSparkles, IconTrash, IconPlus, IconX } from '@tabler/icons-react'
 import type { SubtitleSegment, SubtitleFontSizeTier, SubtitleStyle } from './types'
 import { SubtitleStyleControls } from './SubtitleStyleControls'
+import { DEFAULT_SUBTITLE_SECONDARY } from './subtitleStyle'
 import './SubtitlePanel.css'
 import type { ModelOption } from '../../../../../config/models'
 
@@ -37,17 +38,22 @@ export type SubtitlePanelProps = {
   onChangeModel: (value: string | null) => void
   onChangeFontTier: (t: SubtitleFontSizeTier) => void
   onUpdateText: (id: string, text: string) => void
+  /** 双语第二轨文本；仅在样式启用 secondary 时显示输入框。 */
+  onUpdateText2: (id: string, text2: string) => void
   onDelete: (id: string) => void
   onAddAtPlayhead: () => void
   onSeek: (timelineUs: number) => void
   onClosePanel: () => void
+  safeAreaGuides?: boolean
+  onChangeSafeAreaGuides?: (enabled: boolean) => void
 }
 
 export function SubtitlePanel(props: SubtitlePanelProps) {
   const {
     segments, selectedSegmentId, selectionRevision, onSelect, projected, fontTier, subtitleStyle, onChangeStyle, generating, error, skipped, canGenerate,
     modelOptions, selectedModel, modelLoading, modelError,
-    onGenerate, onChangeModel, onChangeFontTier, onUpdateText, onDelete, onAddAtPlayhead, onSeek, onClosePanel,
+    onGenerate, onChangeModel, onChangeFontTier, onUpdateText, onUpdateText2, onDelete, onAddAtPlayhead, onSeek, onClosePanel,
+    safeAreaGuides, onChangeSafeAreaGuides,
   } = props
 
   const [view, setView] = React.useState('content')
@@ -70,6 +76,9 @@ export function SubtitlePanel(props: SubtitlePanelProps) {
       return a.startUs - b.startUs
     })
   }, [segments, projected])
+
+  const secondary = subtitleStyle?.secondary
+  const secondaryColor = secondary?.color ?? DEFAULT_SUBTITLE_SECONDARY.color
 
   return (
     <Box className="subtitle-panel">
@@ -125,7 +134,8 @@ export function SubtitlePanel(props: SubtitlePanelProps) {
           <SegmentedControl className="subtitle-panel__font-presets" aria-label="字幕字号预设" size="xs" radius={0} fullWidth value={subtitleStyle?.fontSizeRatio === undefined ? fontTier : ''}
             onChange={(value) => { if (value === 'sm' || value === 'md' || value === 'lg') onChangeFontTier(value) }}
             data={[{ value: 'sm', label: '小字' }, { value: 'md', label: '中字' }, { value: 'lg', label: '大字' }]} />
-          <SubtitleStyleControls fontTier={fontTier} style={subtitleStyle} onChange={onChangeStyle} />
+          <SubtitleStyleControls fontTier={fontTier} style={subtitleStyle} onChange={onChangeStyle}
+            safeAreaGuides={safeAreaGuides} onChangeSafeAreaGuides={onChangeSafeAreaGuides} />
         </Stack> : <Stack className="subtitle-panel__segments" gap={6}>
           {ordered.length === 0 && !generating ? (
             <Text className="subtitle-panel__empty" size="xs" c="dimmed" ta="center" py={16}>
@@ -173,6 +183,20 @@ export function SubtitlePanel(props: SubtitlePanelProps) {
                   onChange={(e) => onUpdateText(seg.id, e.currentTarget.value)}
                   styles={{ input: { background: '#181818', color: '#eee', fontSize: 12 } }}
                 />
+                {secondary ? (
+                  <Textarea className="subtitle-panel__segment-text subtitle-panel__segment-text2"
+                    aria-label={`第二语言 ${fmtUs(seg.startUs)}`}
+                    placeholder="第二语言"
+                    size="xs"
+                    autosize
+                    minRows={1}
+                    maxRows={3}
+                    value={seg.text2 ?? ''}
+                    onFocus={() => onSelect?.(seg.id)}
+                    onChange={(e) => onUpdateText2(seg.id, e.currentTarget.value)}
+                    styles={{ input: { background: '#181818', color: secondaryColor, fontSize: 12 } }}
+                  />
+                ) : null}
               </Box>
             )
           })}

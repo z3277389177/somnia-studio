@@ -16,7 +16,7 @@
   align-items: center;
   padding: clamp(20px, 3.5vw, 64px);
   background:
-    radial-gradient(ellipse at 60% 41%, #6d5ef51e, transparent 64%),
+    radial-gradient(ellipse at 60% 41%, #a8aeb81e, transparent 64%),
     var(--tc-color-app-bg-strong);
 }
 
@@ -30,7 +30,7 @@
   border: 1px solid var(--tc-color-border-subtle);
   border-radius: 22px;
   background:
-    radial-gradient(ellipse at 72% 34%, #6d5ef525, transparent 66%),
+    radial-gradient(ellipse at 72% 34%, #a8aeb825, transparent 66%),
     linear-gradient(145deg, var(--tc-color-rail), var(--tc-color-input) 76%);
   box-shadow: 0 30px 75px #0503088c, inset 0 1px #ffffff09;
 }
@@ -69,7 +69,7 @@
   border: 1px solid var(--tc-color-border-subtle);
   border-radius: 11px;
   background: linear-gradient(155deg, var(--tc-color-surface-raised), var(--tc-color-surface));
-  box-shadow: 0 12px 32px #09061280, inset 0 1px #ffffff0b;
+  box-shadow: 0 12px 32px #0a0a0b80, inset 0 1px #ffffff0b;
 }
 
 .tc-login-muse__node::before {
@@ -79,7 +79,7 @@
   height: 1px;
   border-radius: inherit;
   pointer-events: none;
-  background: linear-gradient(90deg, transparent 33%, #d5c7ff9c 50%, transparent 67%);
+  background: linear-gradient(90deg, transparent 33%, #d4d7dc9c 50%, transparent 67%);
   background-size: 250% 100%;
   opacity: 0.5;
   animation: tc-login-edge-light 7s ease-in-out infinite;
@@ -87,8 +87,8 @@
 
 .tc-login-muse__node--preview {
   padding: 11px;
-  border-color: #b8a8fb66;
-  box-shadow: 0 0 30px #6d5ef525, inset 0 1px #ffffff12;
+  border-color: #d4d7dc66;
+  box-shadow: 0 0 30px #a8aeb825, inset 0 1px #ffffff12;
 }
 
 .tc-login-muse__node--timeline {
@@ -170,7 +170,7 @@
   padding: 0;
   border: 1px solid #f7d4a37a;
   border-radius: 50%;
-  background: #171223cf;
+  background: #151517cf;
   color: #fff2dc;
   cursor: pointer;
 }
@@ -186,7 +186,7 @@
   height: 100%;
   overflow: visible;
   pointer-events: none;
-  color: #b8a6ff;
+  color: #d4d7dc;
 }
 
 .tc-login-muse__wire--gold { color: #f3c681; }
@@ -277,7 +277,7 @@
   position: relative;
   flex: 0 0 460px;
   max-width: 100vw;
-  background: radial-gradient(ellipse at 45% 29%, #b8a8fb12, transparent 66%), var(--tc-color-rail);
+  background: radial-gradient(ellipse at 45% 29%, #d4d7dc12, transparent 66%), var(--tc-color-rail);
   border-left: 1px solid var(--tc-color-border-subtle);
   display: flex;
   align-items: safe center;
@@ -305,7 +305,7 @@
   border-radius: 18px;
   border: 1px solid var(--tc-color-border-subtle);
   background: var(--tc-glass);
-  box-shadow: 0 26px 60px #08061080, inset 0 1px #ffffff13;
+  box-shadow: 0 26px 60px #08080a80, inset 0 1px #ffffff13;
 }
 
 .tc-login__brand {
@@ -371,7 +371,7 @@
   cursor: pointer;
 }
 
-.tc-login__switch:hover { background: #b8a8fb19; }
+.tc-login__switch:hover { background: #d4d7dc19; }
 .tc-login__links { display: flex; align-items: center; justify-content: space-between; }
 .tc-login__links--center { justify-content: center; }
 
@@ -391,12 +391,12 @@
 .tc-login__panel .mantine-SegmentedControl-root { background: var(--tc-color-input); }
 .tc-login__panel .mantine-Divider-label { color: var(--tc-color-text-tertiary); }
 .tc-login__panel .tc-login-form__submit {
-  background: var(--tc-gold-fill);
-  color: var(--tc-color-on-gold);
-  box-shadow: 0 4px 16px #e6b86a22;
+  background: var(--tc-cta-fill);
+  color: var(--tc-color-on-cta);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
 }
-.tc-login__panel .tc-login-form__submit .mantine-Button-label { color: var(--tc-color-on-gold); }
-.tc-login__panel .tc-login-form__submit:hover:enabled { background: var(--tc-color-gold-hover); }
+.tc-login__panel .tc-login-form__submit .mantine-Button-label { color: var(--tc-color-on-cta); }
+.tc-login__panel .tc-login-form__submit:hover:enabled { background: var(--tc-color-cta-hover); }
 .tc-login__panel .tc-login-form__submit:disabled { opacity: 0.63; }
 
 .tc-login-form__third-party-divider { margin-top: 2px; }
@@ -411,7 +411,7 @@
 
 @media (max-width: 780px) {
   .tc-login__stage { position: absolute; inset: 0; padding: 0; }
-  .tc-login__panel { flex: 1 1 auto; background: #14111dec; backdrop-filter: blur(6px); border: 0; }
+  .tc-login__panel { flex: 1 1 auto; background: #0f0f11ec; backdrop-filter: blur(6px); border: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {

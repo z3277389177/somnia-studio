@@ -43,6 +43,9 @@ export function layoutSubtitleTimeline(
   return { items, laneCount: occupiedUntilUs.length }
 }
 
+/** 磁力吸附目标（片段边界、播放头）与像素阈值换算后的时间阈值。 */
+export type SubtitleSnapGuide = { pointsUs: readonly number[]; thresholdUs: number }
+
 /** Edits integer microseconds, preserving duration on moves and one microsecond on trims. */
 export function updateSubtitleTiming(
   edit: SubtitleTimingEdit,
@@ -50,21 +53,37 @@ export function updateSubtitleTiming(
   endUs: number,
   deltaUs: number,
   totalUs: number,
+  snap?: SubtitleSnapGuide,
 ): SubtitleTiming {
   if (![startUs, endUs, deltaUs, totalUs].every(Number.isFinite)
     || startUs < 0 || endUs <= startUs || endUs > totalUs || totalUs < 1) {
     throw new RangeError('字幕改时需要位于时间线内的有效区间')
   }
   const delta = Math.round(deltaUs)
+  const snapTo = (value: number, low: number, high: number) => {
+    if (!snap) return value
+    let snapped = value
+    let distance = snap.thresholdUs
+    for (const point of snap.pointsUs) {
+      if (point < low || point > high) continue
+      const current = Math.abs(point - value)
+      if (current <= distance) { snapped = point; distance = current }
+    }
+    return snapped
+  }
   if (edit === 'move') {
     const durationUs = endUs - startUs
-    const nextStartUs = Math.max(0, Math.min(totalUs - durationUs, startUs + delta))
+    const maxStartUs = totalUs - durationUs
+    let nextStartUs = Math.max(0, Math.min(maxStartUs, startUs + delta))
+    const byStart = snapTo(nextStartUs, 0, maxStartUs)
+    // 起点附近没有吸附点时再看终点：终点贴齐后整段平移
+    nextStartUs = byStart !== nextStartUs ? byStart : snapTo(nextStartUs + durationUs, durationUs, totalUs) - durationUs
     return { startUs: nextStartUs, endUs: nextStartUs + durationUs }
   }
   if (edit === 'start') {
-    return { startUs: Math.max(0, Math.min(endUs - 1, startUs + delta)), endUs }
+    return { startUs: snapTo(Math.max(0, Math.min(endUs - 1, startUs + delta)), 0, endUs - 1), endUs }
   }
-  return { startUs, endUs: Math.max(startUs + 1, Math.min(totalUs, endUs + delta)) }
+  return { startUs, endUs: snapTo(Math.max(startUs + 1, Math.min(totalUs, endUs + delta)), startUs + 1, totalUs) }
 }
 
 export function formatSubtitleTimelineTime(timeUs: number): string {

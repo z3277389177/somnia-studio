@@ -1489,8 +1489,10 @@ CREATE TABLE IF NOT EXISTS prompt_library_entries (
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   community_like_count INTEGER NOT NULL DEFAULT 0,
-  community_comment_count INTEGER NOT NULL DEFAULT 0
+  community_comment_count INTEGER NOT NULL DEFAULT 0,
+  enabled INTEGER NOT NULL DEFAULT 1
 );
+ALTER TABLE prompt_library_entries ADD COLUMN IF NOT EXISTS enabled INTEGER NOT NULL DEFAULT 1;
 CREATE INDEX IF NOT EXISTS idx_prompt_library_entries_media_latest ON prompt_library_entries(media_type, latest_source_at DESC);
 CREATE INDEX IF NOT EXISTS idx_prompt_library_entries_updated ON prompt_library_entries(updated_at DESC);
 

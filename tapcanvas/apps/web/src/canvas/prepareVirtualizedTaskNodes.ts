@@ -144,7 +144,8 @@ function buildTaskNodeHandles(handles: ResolvedHandle[], width: number, height: 
     const group = byPosition.get(handle.position) ?? [handle]
     return resolveHandleBounds(handle, group.indexOf(handle), group.length, width, height)
   })
-  const firstTarget = handles.find((handle) => handle.direction === 'target')
+  const firstTarget = handles.find((handle) => handle.direction === 'target' && handle.type === 'any')
+    ?? handles.find((handle) => handle.direction === 'target')
   const firstSource = handles.find((handle) => handle.direction === 'source')
   if (firstTarget) {
     measuredHandles.push({

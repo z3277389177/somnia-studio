@@ -479,6 +479,30 @@
 - [x] 推前核查：开放 PR 为 0；`origin/main..dev` 全量 diff 无 `.env` / 密钥 / Cookie / 数据库 / 截图 / 构建产物；主仓 `git status --short` 干净；`origin/backup/muse2api-cdp` 与 `v1.0-cdp-headless` 未触碰。
 - [x] 本地打保护标签 `backup/pre-main-release-ebfa01a`（不推送）；`dev` 以 `--no-ff` 合并到 `main`，仅执行 `git push origin main`；回切 `dev` 并与 `main` 拉齐。
 
+---
+
+## 角色与世界工作台与 worldinfo 注入预览（CESH-129）
+
+规格见 `spec.md`「角色与世界工作台与 worldinfo 注入预览（CESH-129）」。
+
+- [x] 后端 `/world-info` 路由：workspace（条目 + 风格库上下文 + Look Bible 摘要 + 注入开关）、条目新建/保存/删除、同源注入预览；`resolveWorldInfo` 输出 `hits` 与 `isWorldInfoInjectEnabled`。
+- [x] 前端 `/world` 门户页「角色与世界」：项目选择、类型筛选与搜索、条目编辑（参考图绑定、触发词、正负向提示词、常驻注入、尾部重述、优先级）、实时注入预览、删除二次确认、新建条目、从 AI 角色库导入、风格库与 Look Bible 只读上下文；侧栏与导航入口。
+- [x] 受影响前后端单测、`web` `tsc --noEmit`、`vite build` 与 `hono-api` `pnpm build` 通过；中性科技灰视觉与 640px 响应式。
+- [x] 合入本地 `dev` 并附 Playwright 实机截图，未 `git push`。
+
+---
+
+## 视频节点首尾帧输入端口与参考帧链路打通（CESH-125）
+
+规格见 `spec.md`「视频节点首尾帧输入端口与参考帧链路打通（CESH-125）」。
+
+- [x] 视频节点新增 `in-first-frame` / `in-last-frame` 图像输入端口、端口级连接校验与已连参考图缩略图。
+- [x] 首尾帧连线写入节点引用并随复制粘贴重映射；移除连线或删除节点时清理残留引用。
+- [x] Runner 优先按端口连线解析 `firstFrameUrl` / `lastFrameUrl`，经 Sora 预处理或任务 extras 透传；不支持首尾帧的模型展示中文提示。
+- [x] 受影响单测 9 文件 46 项通过；`web` `tsc --noEmit` 0 错误、`vite build --mode production` 通过；合入本地 `dev` 并附 Playwright 实机截图，未 `git push`。
+
+---
+
 ## 音色库浏览试听/克隆选择、创作记忆页面化与 3D 导演台 web-native 深化（CESH-131）
 
 规格见 `spec.md`「音色库浏览试听/克隆选择、创作记忆页面化与 3D 导演台 web-native 深化（CESH-131）」。打包收口 P2 三项增强（CESH-114 T33 / T34 / T35），属 CESH-115 Stage 4。

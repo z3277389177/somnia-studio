@@ -45,6 +45,7 @@ import { projectAdminRouter } from "./modules/project-admin/project-admin.routes
 import { productRouter } from "./modules/product/product.routes";
 import { commerceRouter } from "./modules/commerce/commerce.routes";
 import { materialRouter } from "./modules/material/material.routes";
+import { worldInfoRouter } from "./modules/worldinfo/world-info.routes";
 import { memoryRouter } from "./modules/memory/memory.routes";
 import type { AppContext, AppEnv } from "./types";
 import { browserOriginGuard, resolveAllowedCorsOrigin } from "./middleware/http-security";
@@ -60,6 +61,7 @@ import { getRuntimeLifecycleStatus } from "./platform/node/runtime-lifecycle";
 import {
 	promptLibraryRouter,
 } from "./modules/prompt-library/prompt-library.routes";
+import { promptLibraryAdminRouter } from "./modules/prompt-library/prompt-library.admin.routes";
 
 const API_BOOT_TIME_ISO = new Date().toISOString();
 
@@ -397,6 +399,7 @@ export async function createTapCanvasApp(): Promise<OpenAPIHono<AppEnv>> {
 	// Agents: skills & presets
 	app.route("/agents", agentsRouter);
 	app.route("/admin/agents", adminAgentsRouter);
+	app.route("/admin/prompt-library", promptLibraryAdminRouter);
 
 	// Draft suggestion routes
 	app.route("/drafts", draftRouter);
@@ -438,6 +441,7 @@ export async function createTapCanvasApp(): Promise<OpenAPIHono<AppEnv>> {
 	app.route("/products", productRouter);
 	app.route("/commerce", commerceRouter);
 	app.route("/materials", materialRouter);
+	app.route("/world-info", worldInfoRouter);
 	app.route("/memory", memoryRouter);
 	// Internal ops endpoints (token protected; not in OpenAPI docs)
 	app.route("/internal", internalRouter);

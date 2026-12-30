@@ -231,8 +231,17 @@ export async function listMaterialAssetsForOwner(
 	});
 }
 
-export async function listMaterialVersionsForOwner(
+/** 取单个素材的访问权与归属（供世界书工作台读写前校验）。 */
+export async function getMaterialAssetForOwnerAccess(
 	c: AppContext,
+	userId: string,
+	assetId: string,
+): Promise<{ asset: MaterialAssetDto; ownerId: string }> {
+	await ensureMaterialSchema(c.env.DB);
+	return requireMaterialAssetAccess(c, userId, assetId);
+}
+
+export async function listMaterialVersionsForOwner(	c: AppContext,
 	userId: string,
 	input: {
 		assetId: string;

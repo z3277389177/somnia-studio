@@ -12,6 +12,7 @@ import {
   IconMovie,
   IconPlus,
   IconSparkles,
+  IconWorld,
   IconX,
 } from '@tabler/icons-react'
 import { useAuth } from '../auth/store'
@@ -37,6 +38,7 @@ const PRIMARY_NAV_ITEMS: readonly SidebarNavItem[] = [
   { key: 'home', label: '创作对话', href: '/home', icon: IconMessageCircle },
   { key: 'projects', label: '我的画布', href: '/canvas', icon: IconArtboard },
   { key: 'assets', label: '我的资产库', href: '/assets', icon: IconLibraryPhoto },
+  { key: 'world', label: '角色与世界', href: '/world', icon: IconWorld },
   { key: 'neo-tv', label: '作品广场', href: '/neo-tv', icon: IconMovie },
 ]
 

@@ -1,0 +1,887 @@
+[
+  {
+    "key": "guofeng-ink-rain-swordsman",
+    "title": "水墨江湖·雨夜剑客",
+    "description": "雨幕中独行的白衣剑客，水墨笔触与电影光影融合的国风动态镜头。",
+    "promptText": "国风武侠电影镜头，雨夜古镇青石板长街，一位白衣束发的年轻剑客背对镜头缓步前行，右手按在古朴长剑的剑柄上，斗笠边缘不断滴落雨珠。青灰色屋檐下悬挂暖黄灯笼，雨丝在逆光中形成清晰斜线，地面水洼倒映剑客身影与远处楼阁灯火。镜头低机位跟拍，浅景深，35mm 电影镜头质感，水墨晕染的远景与写实近景融合，冷青灰主色调点缀暖金灯光，雾气在巷口缓慢流动。画面细节丰富，衣料湿润贴身，雨水飞溅轨迹清晰，电影级调色，8K 超清，无文字无水印。",
+    "mediaType": "video",
+    "categories": [
+      "国风漫剧",
+      "分镜运镜"
+    ],
+    "models": [
+      {
+        "slug": "muse-video-2.0",
+        "name": "Muse Video 2.0"
+      }
+    ],
+    "media": [
+      {
+        "kind": "image",
+        "url": "/theme-assets/ambient-silver-tide.webp"
+      }
+    ],
+    "metrics": {
+      "likes": 36,
+      "views": 860,
+      "shares": 12,
+      "comments": 5,
+      "bookmarks": 28,
+      "quotes": 6
+    },
+    "publishedAt": "2026-12-20T09:00:00.000Z"
+  },
+  {
+    "key": "guofeng-dunhuang-fresco-awaken",
+    "title": "敦煌飞天·壁画苏醒",
+    "description": "斑驳壁画中的飞天缓缓睁眼，金箔与矿物颜料质感的高级国风视觉。",
+    "promptText": "敦煌莫高窟壁画风格插画，飞天女神从斑驳壁画中苏醒，身体半嵌在土黄色壁面里，飘带与长裙随流云舒展，指尖轻触褪色的莲花纹样。画面保留壁画龟裂纹、剥落边缘与矿物颜料颗粒，金箔细节在侧光下微微反光，周围环绕青金石蓝、朱砂红与石绿色云气。正面中景构图，人物神态安详，眼神清亮，光影从洞窟天窗斜射而下，尘埃在光束中漂浮。国风东方美学，工笔重彩与壁画做旧质感结合，高细节，8K，无文字无水印。",
+    "mediaType": "image",
+    "categories": [
+      "国风漫剧",
+      "角色定妆"
+    ],
+    "models": [
+      {
+        "slug": "muse-image-2.0",
+        "name": "Muse Image 2.0"
+      }
+    ],
+    "media": [
+      {
+        "kind": "image",
+        "url": "/theme-assets/empty-text-to-image.webp"
+      }
+    ],
+    "metrics": {
+      "likes": 42,
+      "views": 1120,
+      "shares": 16,
+      "comments": 7,
+      "bookmarks": 33,
+      "quotes": 8
+    },
+    "publishedAt": "2026-12-19T09:00:00.000Z"
+  },
+  {
+    "key": "guofeng-green-mountain-sword-flight",
+    "title": "青绿山水·仙侠御剑",
+    "description": "青绿山水画卷中御剑穿云的仙侠长镜头，云雾与山峦层层展开。",
+    "promptText": "国风仙侠动态镜头，青绿山水画卷般的崇山峻岭间，一位青衣仙人身踏飞剑破云而出，衣袂与长发向后飘扬，脚下云海翻涌。远处主峰如屏风高耸，瀑布从山崖垂落，阳光穿透云层形成耶稣光，山间松树与飞鸟点缀。镜头从山脚缓慢拉升并跟随人物向前推进，大远景转中景，画面层次分明。工笔青绿设色结合电影写实光影，青绿与石青为主色，点缀金色霞光，云雾具有体积感。高细节，电影级调色，8K，无文字无水印。",
+    "mediaType": "video",
+    "categories": [
+      "国风漫剧",
+      "分镜运镜"
+    ],
+    "models": [
+      {
+        "slug": "doubao-seedance-2.5",
+        "name": "Seedance 2.5"
+      }
+    ],
+    "media": [
+      {
+        "kind": "image",
+        "url": "/theme-assets/ambient-cloud-ridge.webp"
+      }
+    ],
+    "metrics": {
+      "likes": 31,
+      "views": 740,
+      "shares": 10,
+      "comments": 4,
+      "bookmarks": 22,
+      "quotes": 5
+    },
+    "publishedAt": "2026-12-18T09:00:00.000Z"
+  },
+  {
+    "key": "guofeng-song-night-banquet",
+    "title": "宋韵夜宴·市井烟火",
+    "description": "宋代夜市灯火通明的繁华长卷，摊位蒸汽与人群细节扑面而来。",
+    "promptText": "北宋汴京夜市全景插画，临河长街灯火通明，木质楼阁与彩灯牌坊沿街延伸，小贩在摊位前忙碌，蒸笼热气与炊烟在暖光中升腾，行人提灯穿行，孩童追逐。河面停泊画舫，船头挂灯笼，水面倒映两岸灯火。高处俯视广角构图，画面纵深极强，前景是热气腾腾的汤饼摊，中景是熙攘人群，远景是城楼与夜空烟花。工笔风俗画结合电影写实光影，暖黄与朱红主色，细节密集而不杂乱。高细节，8K，无文字无水印。",
+    "mediaType": "image",
+    "categories": [
+      "国风漫剧",
+      "商业产品"
+    ],
+    "models": [
+      {
+        "slug": "gpt-image-2",
+        "name": "GPT Image 2"
+      }
+    ],
+    "media": [
+      {
+        "kind": "image",
+        "url": "/theme-assets/empty-novel-to-film.webp"
+      }
+    ],
+    "metrics": {
+      "likes": 27,
+      "views": 690,
+      "shares": 8,
+      "comments": 3,
+      "bookmarks": 19,
+      "quotes": 4
+    },
+    "publishedAt": "2026-12-17T09:00:00.000Z"
+  },
+  {
+    "key": "guofeng-opera-cyber-stage",
+    "title": "京剧脸谱·赛博戏台",
+    "description": "传统京剧武生站在霓虹戏台中央，东方戏曲与赛博朋克的大胆碰撞。",
+    "promptText": "国潮赛博朋克海报风格插画，京剧武生全副靠旗与脸谱立于霓虹戏台中央，凤翅盔与雉鸡翎在冷色灯管下泛着金属光泽，靠旗上的刺绣纹样清晰可见。背景是悬挂巨型全息戏曲脸谱与电子屏的舞台，红色灯笼与青色霓虹交错，地面反射湿亮光影。正面全身低机位构图，人物姿态威武，眼神凌厉，衣摆与靠旗略微扬起。高饱和红青撞色，传统纹样与电路线条融合，电影级灯光，高细节，8K，无文字无水印。",
+    "mediaType": "image",
+    "categories": [
+      "国风漫剧",
+      "角色定妆"
+    ],
+    "models": [
+      {
+        "slug": "muse-image-2.0",
+        "name": "Muse Image 2.0"
+      }
+    ],
+    "media": [
+      {
+        "kind": "image",
+        "url": "/skill-cases/covers/33-d310833e6a11c56f.jpg"
+      }
+    ],
+    "metrics": {
+      "likes": 24,
+      "views": 610,
+      "shares": 7,
+      "comments": 2,
+      "bookmarks": 17,
+      "quotes": 3
+    },
+    "publishedAt": "2026-12-16T09:00:00.000Z"
+  },
+  {
+    "key": "scifi-mecha-harbor-launch",
+    "title": "机甲列阵·港口出击",
+    "description": "重工业港口中巨型机甲列队启动，蒸汽与探照灯交织的硬核科幻画面。",
+    "promptText": "硬核科幻电影镜头，暴雨后的重工业港口，三台巨型人形机甲沿栈桥列阵向前推进，金属装甲表面布满铆钉、磨损与雨水痕迹，肩部探照灯刺破海雾，液压关节喷出白色蒸汽。背景是巨型吊机、货轮与远处城市灯火，海面翻涌。镜头从机甲脚部特写缓慢上摇至全身并向后拉远，低角度仰拍突出体量感，地面水洼倒映警示灯。冷蓝灰主色调，点缀橙色警示灯与引擎火光，体积雾，电影级质感，高细节，8K，无文字无水印。",
+    "mediaType": "video",
+    "categories": [
+      "科幻机甲",
+      "分镜运镜"
+    ],
+    "models": [
+      {
+        "slug": "muse-video-2.0",
+        "name": "Muse Video 2.0"
+      }
+    ],
+    "media": [
+      {
+        "kind": "image",
+        "url": "/skill-cases/covers/32-3da6a9d3d6f99a09.jpg"
+      }
+    ],
+    "metrics": {
+      "likes": 39,
+      "views": 980,
+      "shares": 14,
+      "comments": 6,
+      "bookmarks": 26,
+      "quotes": 5
+    },
+    "publishedAt": "2026-12-15T09:00:00.000Z"
+  },
+  {
+    "key": "scifi-deep-space-eva-repair",
+    "title": "深空舱外·失重维修",
+    "description": "宇航员在失重环境下维修空间站外壁，地球弧光与金属桁架构成宏大背景。",
+    "promptText": "硬科幻太空写实插画，一名宇航员在近地轨道空间站外壁进行维修作业，白色宇航服面罩反射地球蓝色弧光与空间站灯光，安全绳向画面边缘延伸。空间站金属桁架、太阳能帆板与机械臂结构精密，背景是巨大的蓝色地球、白色云层与深邃星空，阳光从侧后方照射形成强烈明暗对比。中景构图，人物位于画面黄金分割点，姿态舒展自然。冷蓝与银白主色，硬表面高细节，镜头畸变轻微，电影级渲染，8K，无文字无水印。",
+    "mediaType": "image",
+    "categories": [
+      "科幻机甲",
+      "角色定妆"
+    ],
+    "models": [
+      {
+        "slug": "muse-image-2.0",
+        "name": "Muse Image 2.0"
+      }
+    ],
+    "media": [
+      {
+        "kind": "image",
+        "url": "/skill-cases/covers/11-75b1d1202f6da53d.jpg"
+      }
+    ],
+    "metrics": {
+      "likes": 33,
+      "views": 820,
+      "shares": 11,
+      "comments": 4,
+      "bookmarks": 24,
+      "quotes": 4
+    },
+    "publishedAt": "2026-12-14T09:00:00.000Z"
+  },
+  {
+    "key": "scifi-cyber-rain-chase",
+    "title": "赛博雨夜·霓虹追逃",
+    "description": "高架桥下的霓虹雨夜追逐，反重力摩托划开积水与全息广告。",
+    "promptText": "赛博朋克动作电影镜头，午夜霓虹都市高架桥下，一名身穿机能风夹克的骑手驾驶流线型反重力摩托高速穿行，车轮卷起积水形成扇形水幕。两侧高楼布满竖排全息广告与湿漉漉的霓虹灯牌，红色与青色光线在雨幕中拉出光斑，远处磁悬浮列车驶过。镜头贴近地面低机位跟拍，快速横移并轻微晃动，画面充满速度感与雨滴轨迹。浅景深，运动模糊自然，冷青与洋红撞色，电影级调色，高细节，8K，无文字无水印。",
+    "mediaType": "video",
+    "categories": [
+      "科幻机甲",
+      "都市悬疑"
+    ],
+    "models": [
+      {
+        "slug": "doubao-seedance-2.5",
+        "name": "Seedance 2.5"
+      }
+    ],
+    "media": [
+      {
+        "kind": "image",
+        "url": "/theme-assets/ambient-lightwell.webp"
+      }
+    ],
+    "metrics": {
+      "likes": 35,
+      "views": 910,
+      "shares": 13,
+      "comments": 5,
+      "bookmarks": 25,
+      "quotes": 6
+    },
+    "publishedAt": "2026-12-13T09:00:00.000Z"
+  },
+  {
+    "key": "scifi-giant-hangar-inspection",
+    "title": "巨型机库·光影巡检",
+    "description": "阳光从机库天窗斜射而下，工程师仰视正在检修的巨型机甲。",
+    "promptText": "科幻工业场景概念插画，巨大机库内停放一台数十米高的重型机甲，脚手架与检修平台环绕其腿部，几名穿工装的工程师站在前景平台边缘仰视，人物与机甲形成强烈体量对比。机库顶部天窗投下数道粗大光柱，照亮空气中漂浮的尘埃与机甲装甲缝隙的蒸汽，地面画有警示标线并反射金属冷光。广角低机位构图，纵深层次清晰，冷灰蓝环境光与橙色工作灯点缀，写实硬表面细节，电影级质感，8K，无文字无水印。",
+    "mediaType": "image",
+    "categories": [
+      "科幻机甲",
+      "分镜运镜"
+    ],
+    "models": [
+      {
+        "slug": "gpt-image-2",
+        "name": "GPT Image 2"
+      }
+    ],
+    "media": [
+      {
+        "kind": "image",
+        "url": "/skill-cases/covers/36-9fcaaec1279af1ac.jpg"
+      }
+    ],
+    "metrics": {
+      "likes": 29,
+      "views": 720,
+      "shares": 9,
+      "comments": 3,
+      "bookmarks": 21,
+      "quotes": 4
+    },
+    "publishedAt": "2026-12-12T09:00:00.000Z"
+  },
+  {
+    "key": "urban-noir-window-reflection",
+    "title": "雨夜车窗·倒影疑云",
+    "description": "出租车后座望向雨窗，玻璃倒影中浮现第二个人影，悬疑氛围拉满。",
+    "promptText": "都市悬疑电影剧照风格，雨夜出租车后座视角，镜头透过布满雨珠的车窗看向霓虹街道，玻璃上叠加着乘客模糊的侧脸倒影，倒影后方隐约出现一个戴帽子的陌生身影。车窗外街灯与红色尾灯化成柔和光斑，雨水沿玻璃蜿蜒流下。近景构图，焦点在玻璃雨珠与倒影之间，人物面容半明半暗。冷青灰主色，点缀暖红尾灯，胶片颗粒质感，浅景深，压抑克制的悬疑氛围，高细节，8K，无文字无水印。",
+    "mediaType": "image",
+    "categories": [
+      "都市悬疑",
+      "分镜运镜"
+    ],
+    "models": [
+      {
+        "slug": "muse-image-2.0",
+        "name": "Muse Image 2.0"
+      }
+    ],
+    "media": [
+      {
+        "kind": "image",
+        "url": "/skill-cases/covers/10-d6d455851e5a144a.jpg"
+      }
+    ],
+    "metrics": {
+      "likes": 26,
+      "views": 660,
+      "shares": 8,
+      "comments": 3,
+      "bookmarks": 18,
+      "quotes": 4
+    },
+    "publishedAt": "2026-12-11T09:00:00.000Z"
+  },
+  {
+    "key": "urban-old-elevator-mirror",
+    "title": "旧楼电梯·镜面异常",
+    "description": "老式公寓电梯内镜面反射多出一格人影，冷白灯管频闪的压迫感镜头。",
+    "promptText": "都市悬疑恐怖短片镜头，老旧公寓电梯内部狭窄空间，冷白色灯管轻微频闪，金属墙面斑驳有划痕。一名穿风衣的乘客背对镜头站在中央，前方镜面反射出他的正面，但镜中走廊深处多出一个模糊的站立人影。镜头从电梯门外缓慢推进至镜面特写，焦点在镜中人影上，轻微手持晃动。低饱和青绿色调，阴影浓重，颗粒感，压迫氛围，电影级灯光，高细节，8K，无文字无水印。",
+    "mediaType": "video",
+    "categories": [
+      "都市悬疑",
+      "分镜运镜"
+    ],
+    "models": [
+      {
+        "slug": "muse-video-2.0",
+        "name": "Muse Video 2.0"
+      }
+    ],
+    "media": [
+      {
+        "kind": "image",
+        "url": "/skill-cases/covers/13-e0bba4c1cc517466.jpg"
+      }
+    ],
+    "metrics": {
+      "likes": 23,
+      "views": 590,
+      "shares": 7,
+      "comments": 2,
+      "bookmarks": 16,
+      "quotes": 3
+    },
+    "publishedAt": "2026-12-10T09:00:00.000Z"
+  },
+  {
+    "key": "urban-archive-cold-evidence",
+    "title": "档案室·冷光证物",
+    "description": "昏暗档案室里，台灯冷光下摊开的旧案卷与一张被圈出的照片。",
+    "promptText": "悬疑剧证物特写插画，昏暗档案室内，桌面只亮着一盏绿色台灯，灯光集中照在摊开的泛黄案卷上，纸页边缘卷曲，旁边摆放放大镜、牛皮纸档案袋与几张黑白照片，其中一张照片上的模糊人影被红笔圈出。背景是顶到天花板的铁皮档案架，深处隐没在阴影中。斜俯视近景构图，画面焦点在案卷文字与红圈上，其余自然虚化。冷绿与暖褐对比，空气中有细微浮尘，胶片质感，高细节，8K，无文字无水印。",
+    "mediaType": "image",
+    "categories": [
+      "都市悬疑"
+    ],
+    "models": [
+      {
+        "slug": "gpt-image-2",
+        "name": "GPT Image 2"
+      }
+    ],
+    "media": [
+      {
+        "kind": "image",
+        "url": "/theme-assets/skill-screenplay.webp"
+      }
+    ],
+    "metrics": {
+      "likes": 19,
+      "views": 480,
+      "shares": 5,
+      "comments": 2,
+      "bookmarks": 13,
+      "quotes": 2
+    },
+    "publishedAt": "2026-12-09T09:00:00.000Z"
+  },
+  {
+    "key": "urban-rooftop-standoff",
+    "title": "天台对峙·城市远景",
+    "description": "两人在暴雨将至的楼顶天台对峙，身后是万家灯火与翻涌乌云。",
+    "promptText": "都市悬疑电影镜头，傍晚城市高楼天台，两名主角相隔数米面对面站立，风衣下摆被大风吹起，地面有积水与杂物，天台边缘生锈护栏外是密集的城市天际线与逐渐亮起的万家灯火。天空乌云翻涌，远处闪电隐约照亮云层，风吹动人物头发与衣角。镜头从侧面中景缓慢环绕半圈，保持两人视线对峙的张力，背景城市轻微虚化。冷蓝灰主色，暖色窗灯点缀，戏剧性侧逆光，电影级质感，高细节，8K，无文字无水印。",
+    "mediaType": "video",
+    "categories": [
+      "都市悬疑",
+      "分镜运镜"
+    ],
+    "models": [
+      {
+        "slug": "doubao-seedance-2.5",
+        "name": "Seedance 2.5"
+      }
+    ],
+    "media": [
+      {
+        "kind": "image",
+        "url": "/skill-cases/covers/37-960730293c62c22c.jpg"
+      }
+    ],
+    "metrics": {
+      "likes": 28,
+      "views": 700,
+      "shares": 9,
+      "comments": 3,
+      "bookmarks": 20,
+      "quotes": 4
+    },
+    "publishedAt": "2026-12-08T09:00:00.000Z"
+  },
+  {
+    "key": "healing-cloud-bookstore",
+    "title": "云端书店·暖阳午后",
+    "description": "漂浮在云海之上的木质书店，阳光洒满书架与窗边打盹的橘猫。",
+    "promptText": "治愈系动画电影场景插画，漂浮在云海之上的小木屋书店，宽大的拱形窗外是柔软云层与金色夕阳，窗边木桌上摊开书本，一只橘猫蜷缩在阳光里打盹，空气中漂浮着细小的光尘。店内书架摆满彩色书脊，绿植从吊盆垂下，木地板纹理温润。暖橙色夕阳从侧窗斜射进来，在墙面和地板形成柔和光斑。平视中景构图，细节温柔，色彩柔和明亮，吉卜力式手绘质感结合细腻光影，高细节，8K，无文字无水印。",
+    "mediaType": "image",
+    "categories": [
+      "治愈动画"
+    ],
+    "models": [
+      {
+        "slug": "muse-image-2.0",
+        "name": "Muse Image 2.0"
+      }
+    ],
+    "media": [
+      {
+        "kind": "image",
+        "url": "/skill-cases/covers/29-8e90fb4961e89939.jpg"
+      }
+    ],
+    "metrics": {
+      "likes": 44,
+      "views": 1240,
+      "shares": 18,
+      "comments": 8,
+      "bookmarks": 36,
+      "quotes": 7
+    },
+    "publishedAt": "2026-12-07T09:00:00.000Z"
+  },
+  {
+    "key": "healing-seaside-last-train",
+    "title": "海边车站·末班列车",
+    "description": "夕阳下的海边小站，绿色列车缓缓驶来，海风吹动站牌与少女裙摆。",
+    "promptText": "治愈系动画镜头，黄昏时分的海边木质小车站，铁轨沿着海岸线延伸，一列复古绿色电车从远处缓缓驶来，车头灯亮起暖光。站台上一位穿浅色连衣裙的少女提着帆布包望向列车，海风吹动她的裙摆与发丝，站牌在风中轻晃。背景是橘粉色晚霞、平静海面与归航渔船，海鸥掠过。镜头从少女侧后方缓慢横移并跟随列车进站，画面温暖柔和。手绘动画质感，暖橘与海蓝主色，柔和光晕，高细节，8K，无文字无水印。",
+    "mediaType": "video",
+    "categories": [
+      "治愈动画",
+      "分镜运镜"
+    ],
+    "models": [
+      {
+        "slug": "muse-video-2.0",
+        "name": "Muse Video 2.0"
+      }
+    ],
+    "media": [
+      {
+        "kind": "image",
+        "url": "/skill-cases/covers/36-9fcaaec1279af1ac.jpg"
+      }
+    ],
+    "metrics": {
+      "likes": 38,
+      "views": 930,
+      "shares": 13,
+      "comments": 6,
+      "bookmarks": 27,
+      "quotes": 5
+    },
+    "publishedAt": "2026-12-06T09:00:00.000Z"
+  },
+  {
+    "key": "healing-forest-cabin-after-rain",
+    "title": "林间小屋·雨后天晴",
+    "description": "雨后初晴的森林木屋，水珠从树叶滴落，彩虹横跨山谷。",
+    "promptText": "治愈系动画风景插画，雨后初晴的森林山谷，一座石头烟囱的小木屋坐落在苔藓与野花之间，屋檐仍滴着水珠，门廊挂着雨衣，木桌上放着一杯冒热气的茶。远处森林间升起薄雾，一道淡彩虹横跨山谷，阳光穿过树冠洒下斑驳光束，地面小水洼反射天空。低机位广角构图，前景是被雨水打湿的蕨类植物与蘑菇，中景是木屋，远景是层叠山峦。清新翠绿与暖木色主色，湿润通透的空气感，手绘质感，高细节，8K，无文字无水印。",
+    "mediaType": "image",
+    "categories": [
+      "治愈动画"
+    ],
+    "models": [
+      {
+        "slug": "muse-image-2.0",
+        "name": "Muse Image 2.0"
+      }
+    ],
+    "media": [
+      {
+        "kind": "image",
+        "url": "/skill-cases/covers/19-772df9b8f3729354.jpg"
+      }
+    ],
+    "metrics": {
+      "likes": 30,
+      "views": 760,
+      "shares": 9,
+      "comments": 3,
+      "bookmarks": 21,
+      "quotes": 4
+    },
+    "publishedAt": "2026-12-05T09:00:00.000Z"
+  },
+  {
+    "key": "healing-cat-postman-morning",
+    "title": "猫咪邮差·清晨街角",
+    "description": "戴邮差帽的橘猫骑着自行车穿过清晨小镇，面包香与阳光一路相随。",
+    "promptText": "治愈系动画短片镜头，清晨阳光柔和的小镇石板街，一只戴蓝色邮差帽、背帆布邮包的橘猫骑着复古自行车轻快前行，车筐里装着几封信和一朵小雏菊。街道两旁是爬满藤蔓的矮墙、面包店橱窗与晾晒的床单，远处教堂钟楼被晨光镀成金色，面包店老板在门口挥手。镜头与自行车平行跟拍，略微摇晃增加亲切感，浅景深，背景柔和虚化。暖黄晨光，手绘水彩质感，色彩明亮柔和，高细节，8K，无文字无水印。",
+    "mediaType": "video",
+    "categories": [
+      "治愈动画"
+    ],
+    "models": [
+      {
+        "slug": "doubao-seedance-2.5",
+        "name": "Seedance 2.5"
+      }
+    ],
+    "media": [
+      {
+        "kind": "image",
+        "url": "/skill-cases/covers/08-2b35624d1538bc9c.jpg"
+      }
+    ],
+    "metrics": {
+      "likes": 34,
+      "views": 840,
+      "shares": 11,
+      "comments": 4,
+      "bookmarks": 23,
+      "quotes": 4
+    },
+    "publishedAt": "2026-12-04T09:00:00.000Z"
+  },
+  {
+    "key": "commercial-perfume-water-refraction",
+    "title": "香水静物·水波折射",
+    "description": "香水瓶立于浅水中，光影折射出通透琥珀色液体与细腻水纹。",
+    "promptText": "高端商业产品摄影，一只方形透明玻璃香水瓶立于浅水台面中央，瓶身简洁无商标，琥珀色液体在逆光中通透发亮，水波围绕瓶底形成细腻同心涟漪，水面折射出柔和焦散光斑。背景是渐变香槟色与雾面石材，远处有模糊的植物叶片投影。微距平视构图，焦点在瓶身与水面交界，浅景深，侧逆光勾勒玻璃边缘高光。极简奢华质感，细腻水纹与玻璃反射，商业广告级布光，8K，无文字无品牌标识。",
+    "mediaType": "image",
+    "categories": [
+      "商业产品"
+    ],
+    "models": [
+      {
+        "slug": "gpt-image-2",
+        "name": "GPT Image 2"
+      }
+    ],
+    "media": [
+      {
+        "kind": "image",
+        "url": "/skill-cases/covers/20-8bb0499689b52c46.jpg"
+      }
+    ],
+    "metrics": {
+      "likes": 32,
+      "views": 810,
+      "shares": 10,
+      "comments": 3,
+      "bookmarks": 22,
+      "quotes": 4
+    },
+    "publishedAt": "2026-12-03T09:00:00.000Z"
+  },
+  {
+    "key": "commercial-sneaker-liquid-metal",
+    "title": "运动鞋·液态金属飞溅",
+    "description": "未来感运动鞋悬浮在液态金属飞溅中，动感定格广告大片。",
+    "promptText": "运动鞋商业广告大片，一只白色与银色拼接的流线型运动鞋悬浮在画面中央，鞋底朝向镜头，周围环绕飞溅的液态金属水花，水珠在高速快门下凝固成锐利颗粒。背景是深灰渐变影棚，地面有镜面反射，侧后方打来冷白轮廓光与少量橙色高光，突出鞋面网布纹理与鞋底结构。低角度动态构图，鞋体清晰锐利，水花层次分明。高对比硬朗光影，潮流科技感，商业级修图质感，8K，无文字无品牌标识。",
+    "mediaType": "image",
+    "categories": [
+      "商业产品"
+    ],
+    "models": [
+      {
+        "slug": "muse-image-2.0",
+        "name": "Muse Image 2.0"
+      }
+    ],
+    "media": [
+      {
+        "kind": "image",
+        "url": "/theme-assets/skill-productivity.webp"
+      }
+    ],
+    "metrics": {
+      "likes": 25,
+      "views": 640,
+      "shares": 8,
+      "comments": 2,
+      "bookmarks": 17,
+      "quotes": 3
+    },
+    "publishedAt": "2026-12-02T09:00:00.000Z"
+  },
+  {
+    "key": "commercial-coffee-latte-slowmo",
+    "title": "咖啡拉花·慢速镜头",
+    "description": "浓缩咖啡注入牛奶形成天鹅拉花的慢动作特写，蒸汽与油脂细腻可见。",
+    "promptText": "咖啡商业广告镜头，俯视特写一只白色陶瓷杯，浓缩咖啡表面泛着金棕色油脂，奶缸倾斜注入绵密牛奶，白色奶泡在咖啡表面逐渐晕开形成天鹅拉花。镜头以慢动作捕捉牛奶与咖啡交融的细腻纹理，杯口热气缓缓升腾，背景是深色木质吧台与虚化的咖啡馆暖灯。顶光柔和，杯壁边缘高光干净，画面极简高级。微距浅景深，暖棕与奶白色调，商业级质感，高细节，8K，无文字无水印。",
+    "mediaType": "video",
+    "categories": [
+      "商业产品"
+    ],
+    "models": [
+      {
+        "slug": "muse-video-2.0",
+        "name": "Muse Video 2.0"
+      }
+    ],
+    "media": [
+      {
+        "kind": "image",
+        "url": "/skill-cases/covers/07-ca6d4cf004c2420c.jpg"
+      }
+    ],
+    "metrics": {
+      "likes": 21,
+      "views": 540,
+      "shares": 6,
+      "comments": 2,
+      "bookmarks": 14,
+      "quotes": 2
+    },
+    "publishedAt": "2026-12-01T09:00:00.000Z"
+  },
+  {
+    "key": "commercial-skincare-ice-crystal",
+    "title": "护肤品·冰晶光感",
+    "description": "精华液瓶身被冰晶与水滴环绕，冷调通透光感凸显成分纯净。",
+    "promptText": "高端护肤品商业静物摄影，一只磨砂玻璃滴管精华瓶立于画面中央，瓶身简约无文字，周围环绕半透明冰晶、细碎冰块与凝结水珠，瓶内淡蓝色精华液在冷光下通透发亮。背景是浅灰蓝渐变与柔和雾气，侧光在冰晶边缘折射出细碎高光，台面有薄薄一层水膜。平视微距构图，瓶身清晰，背景冰晶自然虚化。冷白与冰蓝色调，纯净科技感，商业广告级布光，8K，无文字无品牌标识。",
+    "mediaType": "image",
+    "categories": [
+      "商业产品"
+    ],
+    "models": [
+      {
+        "slug": "gpt-image-2",
+        "name": "GPT Image 2"
+      }
+    ],
+    "media": [
+      {
+        "kind": "image",
+        "url": "/skill-cases/covers/17-220d71acff0efac5.jpg"
+      }
+    ],
+    "metrics": {
+      "likes": 20,
+      "views": 510,
+      "shares": 5,
+      "comments": 1,
+      "bookmarks": 13,
+      "quotes": 2
+    },
+    "publishedAt": "2026-11-30T09:00:00.000Z"
+  },
+  {
+    "key": "character-ancient-heroine-turnaround",
+    "title": "古风女侠·定妆三视图",
+    "description": "黑衣佩剑的古风女侠正面、侧面、背面三视图定妆，服饰纹样清晰统一。",
+    "promptText": "角色定妆设定图，一位冷峻的古风女侠全身三视图（正面、侧面、背面）并排排列在浅灰纯色背景上，黑色劲装外罩暗纹披风，腰间佩短剑与皮质腰包，高马尾束发，几缕碎发垂在脸侧。服饰刺绣、护腕、靴子绑带等细节在三个视角保持严格一致，材质包括哑光布料、旧化皮革与冷色金属。中性柔和棚拍光，无强烈阴影，人物比例自然。设定集风格，线条与写实质感结合，高细节，8K，无文字无水印。",
+    "mediaType": "image",
+    "categories": [
+      "角色定妆"
+    ],
+    "models": [
+      {
+        "slug": "muse-image-2.0",
+        "name": "Muse Image 2.0"
+      }
+    ],
+    "media": [
+      {
+        "kind": "image",
+        "url": "/theme-assets/skill-character.webp"
+      }
+    ],
+    "metrics": {
+      "likes": 37,
+      "views": 880,
+      "shares": 12,
+      "comments": 5,
+      "bookmarks": 29,
+      "quotes": 5
+    },
+    "publishedAt": "2026-11-29T09:00:00.000Z"
+  },
+  {
+    "key": "character-wasteland-ranger",
+    "title": "废土游侠·全身定妆",
+    "description": "风沙废土中的独行游侠，防毒面具、破旧披风与改装步枪细节满满。",
+    "promptText": "废土题材角色定妆全身像，一名独行游侠站在浅灰背景前，头戴护目镜与半遮面防毒面具，身披拼接皮革与帆布制成的破旧披风，胸前挂满滤芯、水壶与工具袋，手持缠着布条的改装步枪，裤腿和靴子沾着沙尘与油污。整体配色以沙褐、军绿与锈红为主，材质磨损、缝线与金属划痕清晰。正面站立姿态，双臂自然垂放，中性棚拍光，比例写实。角色设定集风格，高细节，8K，无文字无水印。",
+    "mediaType": "image",
+    "categories": [
+      "角色定妆"
+    ],
+    "models": [
+      {
+        "slug": "gpt-image-2",
+        "name": "GPT Image 2"
+      }
+    ],
+    "media": [
+      {
+        "kind": "image",
+        "url": "/skill-cases/covers/34-bf92df6524fdc003.jpg"
+      }
+    ],
+    "metrics": {
+      "likes": 26,
+      "views": 650,
+      "shares": 7,
+      "comments": 3,
+      "bookmarks": 18,
+      "quotes": 3
+    },
+    "publishedAt": "2026-11-28T09:00:00.000Z"
+  },
+  {
+    "key": "character-cyber-girl-neon",
+    "title": "赛博少女·霓虹定妆",
+    "description": "霓虹灯下的赛博少女半身定妆，机械义肢与透明材质外套细节突出。",
+    "promptText": "赛博朋克角色定妆半身像，一位银灰短发少女站在深色背景前，右臂为精细机械义肢，关节处有青色发光纹路，身穿透明 PVC 材质外套与黑色高领内搭，颈部有极简金属项圈，妆容清冷，眼神直视镜头。背景是虚化的青色与洋红霓虹灯牌，轮廓光勾勒头发与透明外套边缘。正面半身构图，人物神态自然，机械结构与服装材质细节清晰。冷色霓虹光影，写实角色设定风格，高细节，8K，无文字无水印。",
+    "mediaType": "image",
+    "categories": [
+      "角色定妆",
+      "科幻机甲"
+    ],
+    "models": [
+      {
+        "slug": "muse-image-2.0",
+        "name": "Muse Image 2.0"
+      }
+    ],
+    "media": [
+      {
+        "kind": "image",
+        "url": "/skill-cases/covers/24-5aa184344b28eab3.jpg"
+      }
+    ],
+    "metrics": {
+      "likes": 30,
+      "views": 750,
+      "shares": 9,
+      "comments": 4,
+      "bookmarks": 21,
+      "quotes": 4
+    },
+    "publishedAt": "2026-11-27T09:00:00.000Z"
+  },
+  {
+    "key": "character-modern-lawyer-office",
+    "title": "现代律师·办公室定妆",
+    "description": "落地窗前的现代职场女性定妆，剪裁利落的西装与冷静知性的神态。",
+    "promptText": "现代都市角色定妆半身像，一位三十岁左右的职场女性站在落地窗前，身穿剪裁利落的深灰色西装外套与白色衬衫，佩戴细框眼镜与简洁腕表，手拿一份文件夹，神情冷静专注。背景是虚化的现代办公室，窗外可见城市高楼与柔和天光。正面微侧构图，人物比例自然，面料纹理、发丝与眼镜反光清晰。柔和自然侧光，低饱和灰蓝与米白主色，写实商业摄影质感，高细节，8K，无文字无水印。",
+    "mediaType": "image",
+    "categories": [
+      "角色定妆",
+      "都市悬疑"
+    ],
+    "models": [
+      {
+        "slug": "gpt-image-2",
+        "name": "GPT Image 2"
+      }
+    ],
+    "media": [
+      {
+        "kind": "image",
+        "url": "/skill-cases/covers/27-032d75820c8bbd69.jpg"
+      }
+    ],
+    "metrics": {
+      "likes": 22,
+      "views": 560,
+      "shares": 6,
+      "comments": 2,
+      "bookmarks": 15,
+      "quotes": 2
+    },
+    "publishedAt": "2026-11-26T09:00:00.000Z"
+  },
+  {
+    "key": "camera-dolly-corridor-follow",
+    "title": "推轨镜头·走廊跟拍",
+    "description": "稳定器从背后跟随人物穿过长走廊，景深与透视自然推进。",
+    "promptText": "电影分镜运镜演示镜头，一条昏暗狭长的老式办公楼走廊，两侧是斑驳的绿色墙裙与关闭的木门，顶部日光灯管有一盏微微闪烁。镜头以稳定器从人物背后约两米处跟随推进，人物穿深色风衣快步向前，脚步声在走廊回荡，焦点始终跟随人物背部，两侧门框产生连续透视变化。镜头平稳前推，保持水平，略微手持呼吸感。冷绿灰色调，低照度氛围，电影级画质，高细节，8K，无文字无水印。",
+    "mediaType": "video",
+    "categories": [
+      "分镜运镜",
+      "都市悬疑"
+    ],
+    "models": [
+      {
+        "slug": "muse-video-2.0",
+        "name": "Muse Video 2.0"
+      }
+    ],
+    "media": [
+      {
+        "kind": "image",
+        "url": "/skill-cases/covers/13-e0bba4c1cc517466.jpg"
+      }
+    ],
+    "metrics": {
+      "likes": 29,
+      "views": 730,
+      "shares": 9,
+      "comments": 3,
+      "bookmarks": 20,
+      "quotes": 4
+    },
+    "publishedAt": "2026-11-25T09:00:00.000Z"
+  },
+  {
+    "key": "camera-orbit-character-closeup",
+    "title": "环绕运镜·人物特写",
+    "description": "镜头围绕人物半圈环绕，背景光线随之流动，情绪张力十足。",
+    "promptText": "电影运镜演示镜头，一位短发人物站在空旷天台中央，镜头以人物为圆心从左向右缓慢环绕半圈，人物保持静止，仅眼神跟随镜头轻微移动，风吹动发丝与衣领。背景是黄昏城市天际线与流动的云层，环绕过程中逆光逐渐转为侧光，轮廓光在人物面部与肩线流动。中近景特写构图，浅景深，背景灯光形成柔和光斑。暖橙与冷蓝对撞的黄昏色调，画面稳定流畅，电影级质感，高细节，8K，无文字无水印。",
+    "mediaType": "video",
+    "categories": [
+      "分镜运镜",
+      "角色定妆"
+    ],
+    "models": [
+      {
+        "slug": "doubao-seedance-2.5",
+        "name": "Seedance 2.5"
+      }
+    ],
+    "media": [
+      {
+        "kind": "image",
+        "url": "/theme-assets/skill-character.webp"
+      }
+    ],
+    "metrics": {
+      "likes": 27,
+      "views": 680,
+      "shares": 8,
+      "comments": 3,
+      "bookmarks": 19,
+      "quotes": 4
+    },
+    "publishedAt": "2026-11-24T09:00:00.000Z"
+  },
+  {
+    "key": "camera-topdown-city-timelapse",
+    "title": "俯拍转场·城市延时",
+    "description": "高空垂直俯拍城市十字路口，车流延时与昼夜光影快速切换。",
+    "promptText": "城市延时摄影运镜镜头，镜头垂直俯拍繁华城市十字路口，高楼阴影缓慢移动，车流与斑马线行人形成规律流动的线条。画面从黄昏暖光平滑过渡到夜晚霓虹亮起，车灯拖出红白光轨，再转入清晨薄雾与第一缕阳光，整个过程镜头保持缓慢旋转与轻微下降。广角俯视构图，建筑几何线条清晰，地面标线与绿化带细节丰富。电影级调色，动态范围充足，高细节，8K，无文字无水印。",
+    "mediaType": "video",
+    "categories": [
+      "分镜运镜"
+    ],
+    "models": [
+      {
+        "slug": "muse-video-2.0",
+        "name": "Muse Video 2.0"
+      }
+    ],
+    "media": [
+      {
+        "kind": "image",
+        "url": "/skill-cases/covers/02-625db30b1b5499be.jpg"
+      }
+    ],
+    "metrics": {
+      "likes": 24,
+      "views": 620,
+      "shares": 7,
+      "comments": 2,
+      "bookmarks": 16,
+      "quotes": 3
+    },
+    "publishedAt": "2026-11-23T09:00:00.000Z"
+  }
+]

@@ -238,3 +238,37 @@ describe('SubtitleTimelineTracks', () => {
     expect(document.body).toHaveFocus()
   })
 })
+
+describe('SubtitleTimelineTracks magnet snapping and drag feedback', () => {
+  it('snaps pointer drags to guide points but keeps keyboard nudges exact', () => {
+    const view = renderTrack({ snap: { pointsUs: [1_050_000], thresholdUs: 60_000 } })
+    pointer(view.move(), 'pointerdown', 100)
+    pointer(view.block(), 'pointermove', 104)
+    expect(view.block().style.left).toBe('105px')
+    pointer(view.block(), 'pointerup', 104)
+    expect(view.props.onChangeTiming).toHaveBeenCalledWith('one', 1_050_000, 2_050_000)
+    // 未受控的父级没有回写，键盘微调从源时间 1.00–2.00s 精确步进 10ms，不吸附到 1.05s
+    fireEvent.keyDown(view.move(), { key: 'ArrowRight' })
+    expect(view.props.onChangeTiming).toHaveBeenLastCalledWith('one', 1_010_000, 2_010_000)
+  })
+
+  it('shows the live interval and duration in a pill while dragging', () => {
+    const view = renderTrack()
+    pointer(view.move(), 'pointerdown', 100)
+    pointer(view.block(), 'pointermove', 150)
+    expect(screen.getByText('00:01.50 – 00:02.50 · 1.00s')).toBeVisible()
+    expect(view.block()).toHaveAttribute('data-dragging', 'true')
+    pointer(view.block(), 'pointerup', 150)
+    expect(screen.queryByText('00:01.50 – 00:02.50 · 1.00s')).toBeNull()
+    expect(view.block()).toHaveAttribute('data-dragging', 'false')
+  })
+
+  it('resizes an edge onto a guide point within the threshold', () => {
+    const view = renderTrack({ snap: { pointsUs: [2_080_000], thresholdUs: 60_000 } })
+    const end = screen.getByRole('button', { name: '调整台词的结束时间' })
+    pointer(end, 'pointerdown', 100)
+    pointer(view.block(), 'pointermove', 105)
+    pointer(view.block(), 'pointerup', 105)
+    expect(view.props.onChangeTiming).toHaveBeenCalledWith('one', 1_000_000, 2_080_000)
+  })
+})

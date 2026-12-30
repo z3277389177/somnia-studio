@@ -1,9 +1,109 @@
+import { z } from "zod";
 import type { AppContext } from "../../types";
 import { execute, queryAll, queryOne, type SqlClient } from "../../db/db";
 import { audit, confirm, fail, once, type Confirmation, type Tx } from "./security";
+import { sanitizeHomepageDecoration, type HomepageDecoration } from "../asset/homepage-decoration";
 
-export const SHOWCASE_SLOTS = ["login-video", "home-ambient", "hub-carousel", "public-templates"] as const;
+// home-showcase：登录态首页「精选横滑」消费位，与既有 4 个 slot 同构；
+// 通过 GET /site/showcase?slot=home-showcase（或全量 /site/showcase 的 items['home-showcase']）读取 LIVE 版本。
+export const SHOWCASE_SLOTS = ["login-video", "home-ambient", "hub-carousel", "public-templates", "home-showcase"] as const;
 export type ShowcaseSlot = typeof SHOWCASE_SLOTS[number];
+
+const HOMEPAGE_DECORATION_ASSET_NAME = "homepageDecoration";
+
+const HomepageSkillCardInputSchema = z
+	.object({
+		title: z.string().trim().min(1, "技能卡片标题不能为空").max(80),
+		subtitle: z.string().trim().max(160).nullable().optional(),
+		imageUrl: z.string().trim().max(2_048).nullable().optional(),
+		link: z.string().trim().max(500).nullable().optional(),
+	})
+	.strict();
+
+export const HomepageDecorationInputSchema = z
+	.object({
+		greetingSubtitle: z.string().trim().max(120).nullable().optional(),
+		heroPlaceholder: z.string().trim().max(200).nullable().optional(),
+		skillCards: z.array(HomepageSkillCardInputSchema).max(20).optional(),
+	})
+	.strict();
+
+export type HomepageDecorationInput = z.infer<typeof HomepageDecorationInputSchema>;
+
+function nullableText(value: string | null | undefined): string | null {
+	const trimmed = typeof value === "string" ? value.trim() : "";
+	return trimmed || null;
+}
+
+export function normalizeHomepageDecorationInput(
+	input: HomepageDecorationInput,
+): { greetingSubtitle: string | null; heroPlaceholder: string | null; skillCards: HomepageDecoration["skillCards"] } {
+	return {
+		greetingSubtitle: nullableText(input.greetingSubtitle),
+		heroPlaceholder: nullableText(input.heroPlaceholder),
+		skillCards: (input.skillCards ?? []).map((card) => ({
+			title: card.title.trim(),
+			subtitle: nullableText(card.subtitle),
+			imageUrl: nullableText(card.imageUrl),
+			link: nullableText(card.link),
+		})),
+	};
+}
+
+function parseHomepageDecorationRaw(data: string | null | undefined): unknown {
+	if (!data) return null;
+	try {
+		return JSON.parse(data) as unknown;
+	} catch {
+		return null;
+	}
+}
+
+export async function getAdminHomepageDecoration(c: AppContext) {
+	const row = await queryOne<{ id: string; data: string | null; updated_at: string }>(
+		c.env.DB,
+		`SELECT id,data,updated_at FROM assets WHERE name=? ORDER BY created_at DESC LIMIT 1`,
+		[HOMEPAGE_DECORATION_ASSET_NAME],
+	);
+	return {
+		...sanitizeHomepageDecoration(parseHomepageDecorationRaw(row?.data)),
+		updatedAt: row?.updated_at ?? null,
+	};
+}
+
+export async function saveHomepageDecoration(c: AppContext, input: HomepageDecorationInput) {
+	const normalized = normalizeHomepageDecorationInput(input);
+	return c.env.DB.$transaction(async (tx) =>
+		once(tx, c, "showcase.homepage-decoration", normalized, async () => {
+			const row = await queryOne<{ id: string; data: string | null }>(
+				tx,
+				`SELECT id,data FROM assets WHERE name=? ORDER BY created_at DESC LIMIT 1`,
+				[HOMEPAGE_DECORATION_ASSET_NAME],
+			);
+			const existing = sanitizeHomepageDecoration(parseHomepageDecorationRaw(row?.data));
+			const next: HomepageDecoration = sanitizeHomepageDecoration({
+				greetingSubtitle: input.greetingSubtitle === undefined ? existing.greetingSubtitle : normalized.greetingSubtitle,
+				heroPlaceholder: input.heroPlaceholder === undefined ? existing.heroPlaceholder : normalized.heroPlaceholder,
+				skillCards: input.skillCards === undefined ? existing.skillCards : normalized.skillCards,
+				loginVideos: existing.loginVideos,
+			});
+			const nowIso = new Date().toISOString();
+			let assetId = row?.id ?? "";
+			if (!row) {
+				assetId = crypto.randomUUID();
+				await execute(
+					tx,
+					`INSERT INTO assets(id,name,data,owner_id,project_id,created_at,updated_at) VALUES(?,?,?,?,NULL,?,?)`,
+					[assetId, HOMEPAGE_DECORATION_ASSET_NAME, JSON.stringify(next), c.get("userId")!, nowIso, nowIso],
+				);
+			} else {
+				await execute(tx, `UPDATE assets SET data=?,updated_at=? WHERE id=?`, [JSON.stringify(next), nowIso, row.id]);
+			}
+			await audit(tx, c, "showcase.homepage-decoration", assetId, "保存首页装修", existing, next);
+			return { ...next, updatedAt: nowIso };
+		}),
+	);
+}
 
 export type ShowcaseContent = { assetIds: string[]; projectIds: string[]; weights: Record<string, number>; note?: string };
 export type ShowcaseRow = { id: string; slot: string; version: number; content: ShowcaseContent; start_at: string; end_at: string; state: string; created_at: string };

@@ -797,6 +797,45 @@
 
 ---
 
+## 角色与世界工作台与 worldinfo 注入预览（CESH-129）
+
+把后端已接入生成链路的 `worldinfo` 引擎产品化为可见、可编辑的「角色与世界」工作台。条目复用 `material_assets` / `material_asset_versions`（`data.imageUrl` 与 `data.wi`），与 `world-info.loader` 的加载口径保持一致；不修改画布默认画风与生成提示词，`WORLD_INFO_INJECT` 仍为灰度开关。
+
+### 改动
+- **后端**（`hono-api/src/modules/worldinfo/`）：新增 `world-info.routes.ts` 并挂载 `/world-info`。
+  - `GET /world-info/workspace?projectId=`：返回项目条目（含最新版本 data）、`injectionEnabled`、项目风格上下文（`styleImages` / `styleLock`）与当前激活 Look Bible 摘要。
+  - `POST /world-info/entries`、`PUT /world-info/entries/:assetId`、`DELETE /world-info/entries/:assetId`：新建 / 保存（保留既有 data 字段，支持清空参考图与 wi）/ 删除条目，沿用 `material.service` 的归属校验；保存时规范化触发词与空白，无实质变化不追加版本。
+  - `POST /world-info/preview`：用 `createProjectWorldInfoLoader` + `resolveWorldInfo` 同源计算，返回 `prompt` / `negativePrompt` / `referenceImages` / `hitCount` / `hits`。
+  - `world-info.service.ts`：`resolveWorldInfo` 增加 `hits`（条目 id / 名称 / 类型 / 命中词 / 常驻标记）并暴露 `isWorldInfoInjectEnabled(env)`；`WorldEntry` 增加可选 `name`。
+  - `material.service.ts`：新增 `getMaterialAssetForOwnerAccess` 供工作台读写前校验。
+- **前端**：新增门户路由 `/world` 与 `portal/WorldPage.tsx` / `WorldPage.css` / `worldPageModel.ts`。
+  - 项目选择（URL `?project=` + 本地记忆）、类型筛选（全部 / 角色 / 场景 / 道具 / 风格 / 其他）、搜索；条目编辑含参考图 URL 与上传、触发词、正向锁定、负向提示、常驻注入、尾部重述、优先级；删除二次确认；新建条目弹窗；从 AI 角色库导入为角色条目。
+  - 实时注入预览：分镜脚本输入 240ms 防抖调用后端同源引擎，展示命中条目、正向 / 负向上下文与参考图；项目风格上下文展示锁定风格、风格图与 Look Bible（可跳转画布编辑）。
+  - 侧栏与移动端导航新增「角色与世界」；视觉采用中性科技灰 token（`#0a0a0b / #0f0f11 / #151517` + 1px 细边框 + 亮白主 CTA + 琥珀金强调），640px 以下单列适配。
+
+### 验收标准
+- [x] `hono-api` 受影响单测通过：`worldinfo` 4 文件 35 项、`material` 8 文件 39 项；`pnpm build` 通过（未新增类型错误）。
+- [x] `web` 受影响单测通过：`WorldPage` / `worldPageModel` / `PortalRouter` / `PortalSidebar` / `RouteEntrypoint` 共 7 文件 29 项；`tsc --noEmit` 0 错误；`vite build --mode production` 通过。
+- [x] 和平合入本地 `dev`（未 `git push`），主仓 `git status --short` 干净；UI 变更附 Playwright 实机截图。
+
+---
+
+## 视频节点首尾帧输入端口与参考帧链路打通（CESH-125）
+
+把后端已就绪的首尾帧视频生成能力接到无限画布视频节点：在通用输入 `in-any` 之外提供独立的 `in-first-frame` / `in-last-frame` 图像输入端口，不改变画布 AI 生图默认画风与生成提示词。
+
+### 改动
+- **节点端口与校验**：`taskNodeSchema.ts` 为 `video` 节点新增 `in-first-frame` / `in-last-frame`（`image` 类型，标签「首帧」「尾帧」）；`edgeRules.ts` 与 `validation.ts` 增加端口级校验，仅允许图像节点连入首尾帧端口，拒绝非图像来源与错误目标节点；`Canvas.tsx` 在拖拽吸附、ReactFlow `isValidConnection` 与精确端口命中中接入校验，拖到节点主体仍默认连 `in-any`。
+- **缩略图与能力提示**：`TaskNodeHandles.tsx` 在端口旁渲染已连参考图缩略图；`TaskNode.tsx` / `TaskNodeCard.tsx` 从连线或已存帧 URL 取缩略图；`modelCatalogMeta.ts` 新增 `getVideoFirstLastFrameCapabilityNotice`，在不支持首尾帧的模型上于视频节点工具条展示中文提示。
+- **连线同步与复制**：`store.ts` 在连接首尾帧端口时写入 `firstFrameFromNodeId` / `lastFrameFromNodeId`，同端口覆盖旧连线，移除连线或删除节点时清理引用；`copyGraphTransform` 复制粘贴时重映射帧节点引用并保留目标端口句柄。
+- **Runner 传参**：`nodeReferenceInputs.ts` 新增 `resolveVideoFramePortUrls` 解析端口上游图像 URL；`remoteRunner.ts` 在 `prepareVideoTaskInput` 中优先使用端口 URL 填充 `firstFrameUrl` / `lastFrameUrl`，经 `videoReferenceAssetPrep` 预处理上传或 `buildVeoTaskExtras` 透传（支持仅连接尾帧）；首尾帧连线不再重复进入通用参考图集合。
+
+### 验收标准
+- [x] 受影响单测通过：`edgeRules` / `copyGraphTransform` / `prepareVirtualizedTaskNodes` / `TaskNodeHandles` / `nodeReferenceInputs` / `videoReferenceAssetPrep` / `storeFramePorts` / `modelCatalogMeta` 与 `directVideoGeneration` 共 9 文件 46 项；`web` `tsc --noEmit` 0 错误、`vite build --mode production` 通过。
+- [x] 和平合入本地 `dev`（未 `git push`），主仓 `git status --short` 干净；UI 变更附 Playwright 实机截图。
+
+---
+
 ## 音色库浏览试听/克隆选择、创作记忆页面化与 3D 导演台 web-native 深化（CESH-131）
 
 打包收口 P2 三项增强（CESH-114 T33 / T34 / T35）。视觉严格延续中性科技灰暗色（`#0a0a0b / #0f0f11 / #151517` + 1px 细边框 + 亮白主 CTA，琥珀金只用于偏好类型标签等关键状态），不触碰画布 AI 生图默认画风与提示词；不引入 Godot / 重型音乐工作室，导演台坚持纯浏览器导出。

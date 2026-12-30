@@ -323,8 +323,8 @@
   padding: 0 12px;
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 8px;
-  background: var(--tc-gold-fill);
-  color: var(--tc-color-on-gold);
+  background: var(--tc-cta-fill);
+  color: var(--tc-color-on-cta);
   font-size: 13px;
   font-weight: 640;
   cursor: pointer;
@@ -337,8 +337,8 @@
 }
 
 .canvas-hub-toolbar__create:hover:not(:disabled) {
-  background: var(--tc-color-gold-hover);
-  color: var(--tc-color-on-gold);
+  background: var(--tc-color-cta-hover);
+  color: var(--tc-color-on-cta);
 }
 
 .canvas-hub-toolbar__create:active:not(:disabled) {
@@ -570,8 +570,8 @@
   gap: 4px;
   padding: 3px 7px;
   border-radius: 6px;
-  background: rgba(38, 24, 55, 0.84);
-  color: #d8b4fe;
+  background: rgba(26, 27, 32, 0.84);
+  color: #d4d7dc;
   font-size: 10px;
 }
 
@@ -612,14 +612,14 @@
   align-items: center;
   justify-content: center;
   gap: 12px;
-  border-color: #e6b86a5c;
+  border-color: rgba(212, 215, 220, 0.18);
   border-style: dashed;
-  background: linear-gradient(150deg, #e6b86a0f, var(--tc-color-surface));
+  background: var(--tc-color-surface);
   text-align: center;
 }
 
 .canvas-hub-card--create:hover:not(:disabled) {
-  border-color: var(--tc-color-gold);
+  border-color: var(--tc-color-cta);
 }
 
 .canvas-hub-card__create-icon {
@@ -628,9 +628,9 @@
   display: grid;
   place-items: center;
   border-radius: 50%;
-  background: #e6b86a21;
-  color: var(--tc-color-gold);
-  transition: transform 220ms ease;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--tc-color-cta);
+  transition: transform var(--tc-motion-base) ease;
 }
 
 .canvas-hub-card--create:hover .canvas-hub-card__create-icon {

@@ -71,7 +71,11 @@ export type TaskNodeHandleConfig = {
   id: string
   type: string
   position?: Position
+  label?: string
 }
+
+export const VIDEO_FIRST_FRAME_HANDLE_ID = 'in-first-frame'
+export const VIDEO_LAST_FRAME_HANDLE_ID = 'in-last-frame'
 
 export type TaskNodeHandlesConfig =
   | {
@@ -270,7 +274,11 @@ const TASK_NODE_SCHEMAS: Record<TaskNodeKind, TaskNodeSchema> = {
       'characterMentions',
     ],
     handles: {
-      targets: [{ id: 'in-any', type: 'any', position: TARGET }],
+      targets: [
+        { id: VIDEO_FIRST_FRAME_HANDLE_ID, type: 'image', position: TARGET, label: '首帧' },
+        { id: 'in-any', type: 'any', position: TARGET },
+        { id: VIDEO_LAST_FRAME_HANDLE_ID, type: 'image', position: TARGET, label: '尾帧' },
+      ],
       sources: [{ id: 'out-video', type: 'video', position: SOURCE }],
     },
   },

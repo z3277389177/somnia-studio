@@ -1,4 +1,13 @@
 import { collectPublicFlowAnchorBindingImageUrls } from '@tapcanvas/flow-anchor-bindings'
+import type { Edge, Node } from '@xyflow/react'
+import {
+  getTaskNodeCoreType,
+  VIDEO_FIRST_FRAME_HANDLE_ID,
+  VIDEO_LAST_FRAME_HANDLE_ID,
+} from '../canvas/nodes/taskNodeSchema'
+import { pickPrimaryImageFromNode } from '../canvas/nodes/taskNode/upstreamReferences'
+import { isReferenceOnlyCanvasEdge } from '@tapcanvas/canvas-edge-semantics'
+import { isVideoFrameInputHandle } from '../canvas/utils/edgeRules'
 
 type AssetInputLike = {
   url?: unknown
@@ -74,4 +83,37 @@ export function readNodeFirstFrameUrl(nodeData: unknown): string {
 export function readNodeLastFrameUrl(nodeData: unknown): string {
   if (!isRecord(nodeData)) return ''
   return readRemoteUrl(nodeData.lastFrameUrl) || readRemoteUrl(nodeData.veoLastFrameUrl)
+}
+
+export type VideoFramePortUrls = Readonly<{
+  firstFrameUrl: string
+  lastFrameUrl: string
+}>
+
+/**
+ * 解析连接到视频节点首帧/尾帧端口的图像 URL。
+ * 端口连线是显式帧输入，运行期优先于节点 data 上可能残留的旧帧 URL。
+ */
+export function resolveVideoFramePortUrls(
+  nodeId: string,
+  nodes: readonly Node[],
+  edges: readonly Edge[],
+): VideoFramePortUrls {
+  let firstFrameUrl = ''
+  let lastFrameUrl = ''
+  const nodeById = new Map(nodes.map((node) => [node.id, node] as const))
+  for (const edge of edges) {
+    if (!edge || edge.target !== nodeId || isReferenceOnlyCanvasEdge(edge)) continue
+    if (!isVideoFrameInputHandle(edge.targetHandle)) continue
+    const sourceNode = nodeById.get(edge.source)
+    if (!sourceNode) continue
+    const sourceData = isRecord(sourceNode.data) ? sourceNode.data : {}
+    const sourceKind = typeof sourceData.kind === 'string' ? sourceData.kind : ''
+    if (getTaskNodeCoreType(sourceKind) !== 'image') continue
+    const url = readRemoteUrl(pickPrimaryImageFromNode(sourceNode))
+    if (!url) continue
+    if (edge.targetHandle === VIDEO_FIRST_FRAME_HANDLE_ID) firstFrameUrl = url
+    else if (edge.targetHandle === VIDEO_LAST_FRAME_HANDLE_ID) lastFrameUrl = url
+  }
+  return { firstFrameUrl, lastFrameUrl }
 }

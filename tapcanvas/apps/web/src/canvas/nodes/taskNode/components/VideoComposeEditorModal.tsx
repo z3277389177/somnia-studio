@@ -16,7 +16,7 @@ import { SubtitlePanel } from './subtitles/SubtitlePanel'
 import { SubtitleTimelineTracks } from './subtitles/SubtitleTimelineTracks'
 import { resolveSubtitleTextAtTime } from './subtitles/renderTimeline'
 import { drawSubtitleOverlay } from './subtitles/drawSubtitle'
-import { editTimelineSubtitle, projectSegmentsToTimeline, subtitleSourceInstanceIds, type ClipWindow } from './subtitles/timeline'
+import { editTimelineSubtitle, projectSegmentsToTimeline, subtitleSourceInstanceIds, withSubtitleText2, type ClipWindow } from './subtitles/timeline'
 import type { ComposeSubtitleState, SubtitleSegment, SubtitleFontSizeTier, SubtitleStyle } from './subtitles/types'
 import { safeSubtitleId } from './subtitles/types'
 import { parseSubtitleStyle } from './subtitles/subtitleStyle'
@@ -153,6 +153,7 @@ export function VideoComposeEditorModal({
   const [subtitleFontTier, setSubtitleFontTier] = React.useState<SubtitleFontSizeTier>('md')
   const [subtitleStyle, setSubtitleStyle] = React.useState<SubtitleStyle | undefined>()
   const [subtitlePanelOpen, setSubtitlePanelOpen] = React.useState(false)
+  const [subtitleSafeAreaGuides, setSubtitleSafeAreaGuides] = React.useState(true)
   const [selectedSubtitleId, setSelectedSubtitleId] = React.useState<string | null>(null)
   const [subtitleSelectionRevision, setSubtitleSelectionRevision] = React.useState(0)
   const [subtitleGenerating, setSubtitleGenerating] = React.useState(false)
@@ -247,6 +248,10 @@ export function VideoComposeEditorModal({
 
   const currentSubtitleText = React.useMemo(
     () => resolveSubtitleTextAtTime(timelineSubtitles, currentUs),
+    [timelineSubtitles, currentUs],
+  )
+  const currentSubtitleText2 = React.useMemo(
+    () => resolveSubtitleTextAtTime(timelineSubtitles, currentUs, 'text2'),
     [timelineSubtitles, currentUs],
   )
 
@@ -451,7 +456,9 @@ export function VideoComposeEditorModal({
           frameCacheRef.current = cache
         }
         cache.getContext('2d')?.drawImage(c, 0, 0)
-        drawSubtitleOverlay(c, subtitleTextRef.current, subtitleTierRef.current, subtitleStyleRef.current)
+        drawSubtitleOverlay(c, subtitleTextRef.current, subtitleTierRef.current, subtitleStyleRef.current, {
+          text2: subtitleText2Ref.current, safeAreaGuides: subtitleSafeAreaGuidesRef.current,
+        })
       })
       .catch(() => {})
       .finally(() => { renderingRef.current = false })
@@ -460,19 +467,23 @@ export function VideoComposeEditorModal({
   // 字幕文本/字号变化：只重合成（干净帧 + overlay），零解码（OCR 2026-07-14：此前字幕词变
   // 进解码 effect deps，播放中每次换词都整帧 decode 一次）。
   const subtitleTextRef = React.useRef('')
+  const subtitleText2Ref = React.useRef('')
   const subtitleTierRef = React.useRef<SubtitleFontSizeTier>('md')
   const subtitleStyleRef = React.useRef<SubtitleStyle | undefined>()
+  const subtitleSafeAreaGuidesRef = React.useRef(true)
   const frameCacheRef = React.useRef<HTMLCanvasElement | null>(null)
   React.useEffect(() => {
     subtitleTextRef.current = currentSubtitleText
+    subtitleText2Ref.current = currentSubtitleText2
     subtitleTierRef.current = subtitleFontTier
     subtitleStyleRef.current = subtitleStyle
+    subtitleSafeAreaGuidesRef.current = subtitleSafeAreaGuides
     const c = canvasRef.current
     const cache = frameCacheRef.current
     if (!c || !cache) return
     c.getContext('2d')?.drawImage(cache, 0, 0)
-    drawSubtitleOverlay(c, currentSubtitleText, subtitleFontTier, subtitleStyle)
-  }, [currentSubtitleText, subtitleFontTier, subtitleStyle])
+    drawSubtitleOverlay(c, currentSubtitleText, subtitleFontTier, subtitleStyle, { text2: currentSubtitleText2, safeAreaGuides: subtitleSafeAreaGuides })
+  }, [currentSubtitleText, currentSubtitleText2, subtitleFontTier, subtitleStyle, subtitleSafeAreaGuides])
 
   // ── Sync preview audio to playhead ─────────────────────────────────────────
   // canvas 只画帧、无声。这里用隐藏 <audio> 跟随播放头放「当前片段」的原声（含 seedance 原生对白）：
@@ -835,6 +846,11 @@ export function VideoComposeEditorModal({
     else setSubtitleSegments((segments) => segments.map((segment) => segment.id === segmentId ? { ...segment, text } : segment))
   }, [projectedById, applySubtitleEdit])
 
+  const handleUpdateSubtitleText2 = React.useCallback((segmentId: string, text2: string) => {
+    if (projectedById.has(segmentId)) applySubtitleEdit(segmentId, { text2 })
+    else setSubtitleSegments((segments) => segments.map((segment) => segment.id === segmentId ? withSubtitleText2(segment, text2) : segment))
+  }, [projectedById, applySubtitleEdit])
+
   const handleSubtitleTiming = React.useCallback((segmentId: string, startUs: number, endUs: number) => {
     setPlaying(false)
     applySubtitleEdit(segmentId, { startUs, endUs })
@@ -876,7 +892,7 @@ export function VideoComposeEditorModal({
       audioTracks: upstreamAudioTracks,
       subtitles: timelineSubtitles.length > 0
         ? {
-            segments: timelineSubtitles.map((t) => ({ startUs: t.startUs, endUs: t.endUs, text: t.text })),
+            segments: timelineSubtitles.map((t) => ({ startUs: t.startUs, endUs: t.endUs, text: t.text, ...(t.text2 ? { text2: t.text2 } : {}) })),
             fontSize: subtitleFontTier,
             style: subtitleStyle,
           }
@@ -906,6 +922,11 @@ export function VideoComposeEditorModal({
   const contentWidthPx = Math.max(400, (totalUs / US_PER_S) * pxPerSec)
   const playheadPx = currentUs * pxPerUs
   const step = rulerStep(pxPerSec)
+  // 字幕块拖拽的磁力吸附点：与标尺/片段轨共用片段边界，外加播放头
+  const subtitleSnapPoints = React.useMemo(() => {
+    const points = editClips.flatMap((ec, i) => [clipPositions[i], clipPositions[i] + usedDur(ec)])
+    return currentUs > 0 && currentUs < totalUs ? [...points, Math.round(currentUs)] : points
+  }, [editClips, clipPositions, currentUs, totalUs])
 
   return (
     <Modal
@@ -975,10 +996,13 @@ export function VideoComposeEditorModal({
               })
             }}
             onUpdateText={handleUpdateSubtitleText}
+            onUpdateText2={handleUpdateSubtitleText2}
             onDelete={handleDeleteSubtitle}
             onAddAtPlayhead={handleAddSubtitleAtPlayhead}
             onSeek={(us) => { setPlaying(false); setCurrentUs(us) }}
             onClosePanel={() => setSubtitlePanelOpen(false)}
+            safeAreaGuides={subtitleSafeAreaGuides}
+            onChangeSafeAreaGuides={setSubtitleSafeAreaGuides}
           />
         ) : null}
         <Box style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#0d0d0d', minHeight: 0, padding: 16 }}>
@@ -1111,6 +1135,7 @@ export function VideoComposeEditorModal({
                 totalUs={totalUs}
                 selectedSegmentId={selectedSubtitleId}
                 isBusy={composing || subtitleGenerating}
+                snap={snapEnabled ? { pointsUs: subtitleSnapPoints, thresholdUs: SNAP_THRESHOLD_PX / pxPerUs } : undefined}
                 onSeek={(us) => { setPlaying(false); setCurrentUs(us) }}
                 onSelect={handleSelectSubtitle}
                 onChangeTiming={handleSubtitleTiming}

@@ -2,7 +2,13 @@ import { imagePreviewOrigin } from './taskNode/imagePreviewOrigin'
 import React from 'react'
 import { Position, type NodeProps } from '@xyflow/react'
 import { IconMusic, IconDownload } from '@tabler/icons-react'
-import { getTaskNodeCoreType, getTaskNodeSchema, normalizeTaskNodeKind } from './taskNodeSchema'
+import {
+  getTaskNodeCoreType,
+  getTaskNodeSchema,
+  normalizeTaskNodeKind,
+  VIDEO_FIRST_FRAME_HANDLE_ID,
+  VIDEO_LAST_FRAME_HANDLE_ID,
+} from './taskNodeSchema'
 import {
   normalizeStoryboardEditorGrid,
   normalizeStoryboardEditorCells,
@@ -354,7 +360,18 @@ export const TaskNodeSkeleton = React.forwardRef<HTMLDivElement, { id: string; d
       state.onNodesChange(changes)
     }
 
-    const targets: { id: string; type: string; pos: Position; label?: string }[] = []
+    const storedFramePreview = (value: unknown) => (typeof value === 'string' && value.trim() ? value.trim() : '')
+    const framePreviewByHandle: Record<string, string | undefined> = coreKind === 'video'
+      ? {
+          [VIDEO_FIRST_FRAME_HANDLE_ID]: storedFramePreview(dataRecord.firstFrameUrl)
+            || storedFramePreview(dataRecord.veoFirstFrameUrl)
+            || undefined,
+          [VIDEO_LAST_FRAME_HANDLE_ID]: storedFramePreview(dataRecord.lastFrameUrl)
+            || storedFramePreview(dataRecord.veoLastFrameUrl)
+            || undefined,
+        }
+      : {}
+    const targets: { id: string; type: string; pos: Position; label?: string; previewUrl?: string }[] = []
     const sources: { id: string; type: string; pos: Position; label?: string }[] = []
     const schemaHandles = schema.handles
     const workflowPorts = isWorkflowNode ? readWorkflowCanvasPorts(data as Record<string, unknown>) : null
@@ -370,7 +387,13 @@ export const TaskNodeSkeleton = React.forwardRef<HTMLDivElement, { id: string; d
         pos: Position.Right,
       }))
     } else if (isStaticHandlesConfig(schemaHandles)) {
-      schemaHandles.targets?.forEach(h => targets.push({ id: h.id, type: h.type, pos: h.position ?? Position.Left }))
+      schemaHandles.targets?.forEach(h => targets.push({
+        id: h.id,
+        type: h.type,
+        pos: h.position ?? Position.Left,
+        label: h.label,
+        previewUrl: framePreviewByHandle[h.id],
+      }))
       schemaHandles.sources?.forEach(h => sources.push({ id: h.id, type: h.type, pos: h.position ?? Position.Right }))
     } else if (!isDynamicHandlesConfig(schemaHandles)) {
       targets.push({ id: 'in-any', type: 'any', pos: Position.Left })
@@ -380,7 +403,7 @@ export const TaskNodeSkeleton = React.forwardRef<HTMLDivElement, { id: string; d
     targets.push(...referenceHandles.targets)
     sources.push(...referenceHandles.sources)
     const handleLayoutMap = computeHandleLayout([...targets, ...sources])
-    const defaultInputType = targets[0]?.type || 'any'
+    const defaultInputType = targets.find((handle) => handle.type === 'any')?.type || targets[0]?.type || 'any'
     const defaultOutputType = sources[0]?.type || 'any'
     const wideHandleBase: React.CSSProperties = {
       position: 'absolute', pointerEvents: 'none', width: 16,

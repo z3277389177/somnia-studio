@@ -57,7 +57,8 @@ import { useIsAdmin } from '../auth/isAdmin'
 import { createFlowVersionSnapshot, generateWorkflowCapabilityDescription as requestWorkflowCapabilityDescription, getProjectDirectorPersona, listDirectorPersonas, listProjectFlows, listProjects, recoverUploadedServerAssetFile, saveProjectCoverMeta, saveProjectFlow, setProjectDirectorPersona, updateProjectTemplate, upsertProject, uploadServerAssetFile, type DirectorPersonaSummary, type ProjectDto } from '../api/server'
 import { genTaskNodeId } from './nodes/taskNodeHelpers'
 import { CANVAS_CONFIG } from './utils/constants'
-import { buildEdgeValidator } from './utils/edgeRules'
+import { buildEdgeValidator, isVideoFrameInputHandle } from './utils/edgeRules'
+import { isValidHandleConnectionType } from './utils/validation'
 import { buildCanvasThemeColors } from './utils/canvasTheme'
 import {
   createTaskNodeInitialData,
@@ -1493,7 +1494,7 @@ function CanvasInner({
     const sKind = (sNode.data as any)?.kind
     const tKind = (tNode.data as any)?.kind
     if (String(tKind || '').toLowerCase() === 'text') return false
-    if (!isValidEdgeByType(sKind, tKind)) return false
+    if (!isValidEdgeByType(sKind, tKind, { sourceHandle: from.handleId, targetHandle: meta.targetHandleId })) return false
     return true
   }, [createsCycle, edges, nodes])
 
@@ -1580,13 +1581,14 @@ function CanvasInner({
         ).filter((el) => !el.classList.contains('tc-handle--wide')) as HTMLElement[]
         if (!handlesInNode.length) return null
         if (!connectingType) return handlesInNode[0]
-        const exact = handlesInNode.find(el => (el.getAttribute('data-handle-type') || '') === connectingType)
-        if (exact) return exact
+        // 带通配端口（in-any）的节点，拖到节点主体默认仍连通用端口；首帧/尾帧需精确命中对应端口。
         const anyHandle = handlesInNode.find(el => {
           const type = el.getAttribute('data-handle-type')
           return !type || type === 'any'
         })
-        return anyHandle || handlesInNode[0]
+        if (anyHandle) return anyHandle
+        const exact = handlesInNode.find(el => (el.getAttribute('data-handle-type') || '') === connectingType)
+        return exact || handlesInNode[0]
       }
 
       const tryConnectViaNode = (nodeEl: HTMLElement | null) => {
@@ -1623,16 +1625,20 @@ function CanvasInner({
         return candidates
       }
 
+      const hoveredElement = document.elementFromPoint(release.x, release.y) as HTMLElement | null
+      // 指针直接落在具体端口上时优先按该端口连线（首帧/尾帧与通用端口共存于同一节点）。
+      if (hoveredElement) {
+        const hoveredHandle = hoveredElement.closest('.react-flow__handle-target') as HTMLElement | null
+        if (tryConnectWithHandle(hoveredHandle)) return true
+      }
+
       // A release inside a node body has an unambiguous target. Resolve it before global
       // handle snapping so a nearby endpoint cannot steal a connection intended for this node.
       for (const nodeEl of nodesAtRelease()) {
         if (tryConnectViaNode(nodeEl)) return true
       }
 
-      const hoveredElement = document.elementFromPoint(release.x, release.y) as HTMLElement | null
       if (hoveredElement) {
-        const hoveredHandle = hoveredElement.closest('.react-flow__handle-target') as HTMLElement | null
-        if (tryConnectWithHandle(hoveredHandle)) return true
         const hoveredNode = hoveredElement.closest('.react-flow__node') as HTMLElement | null
         if (tryConnectViaNode(hoveredNode)) return true
       }
@@ -4004,7 +4010,17 @@ function CanvasInner({
           if (createsCycle({ source: c.source, target: c.target })) { lastReason.current = $('连接会导致环'); return false }
           const dup = edges.some(e => e.source === c.source && e.target === c.target)
           if (dup) { lastReason.current = $('重复连接'); return false }
-          // 不做 feature/类型校验，仅阻止自连、重复和环路
+          if (isVideoFrameInputHandle(c.targetHandle)) {
+            const sNode = nodes.find(n => n.id === c.source)
+            const tNode = nodes.find(n => n.id === c.target)
+            const sKind = (sNode?.data as any)?.kind
+            const tKind = (tNode?.data as any)?.kind
+            if (!isValidHandleConnectionType(String(sKind || ''), String(tKind || ''), c.targetHandle)) {
+              lastReason.current = $('首尾帧端口仅支持图像节点输入')
+              return false
+            }
+          }
+          // 其余端口不做 feature/类型校验，仅阻止自连、重复和环路
           lastReason.current = null
           return true
         }}

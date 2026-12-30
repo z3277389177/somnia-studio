@@ -12,6 +12,8 @@ export type SubtitleSegment = {
   startUs: number
   endUs: number
   text: string
+  /** 双语第二轨文本（如译文）；缺省则该段只显示主轨。 */
+  text2?: string
   source: 'auto' | 'manual'
 }
 
