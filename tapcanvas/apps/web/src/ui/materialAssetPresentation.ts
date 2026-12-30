@@ -77,3 +77,11 @@ export function getMaterialAssetPresentation(asset: MaterialAssetDto): MaterialA
 export function getMaterialAssetImageUrl(asset: MaterialAssetDto): string {
   return getMaterialAssetPresentation(asset).imageUrl
 }
+
+export function formatMaterialAssetLabel(
+  presentation: Pick<MaterialAssetPresentation, 'kindLabel' | 'roleLabel' | 'approvalLabel'>,
+): string {
+  return [presentation.roleLabel ?? presentation.kindLabel, presentation.approvalLabel]
+    .filter(Boolean)
+    .join(' · ')
+}

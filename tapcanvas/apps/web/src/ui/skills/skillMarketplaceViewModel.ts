@@ -1,4 +1,5 @@
 import type { SkillMarketplaceItemDto } from '../../api/server'
+import { isBuiltinSopSkill } from './builtinSopSkills'
 
 export type SkillMarketplaceSort = 'latest' | 'ranking' | 'popular' | 'price-asc'
 
@@ -42,6 +43,10 @@ export function filterAndSortMarketplaceItems(input: {
     return matchesCategory && (!normalizedQuery || searchable.includes(normalizedQuery))
   })
   return [...filtered].sort((left, right) => {
+    const leftBuiltin = isBuiltinSopSkill(left)
+    const rightBuiltin = isBuiltinSopSkill(right)
+    if (leftBuiltin !== rightBuiltin) return leftBuiltin ? -1 : 1
+    if (leftBuiltin && rightBuiltin) return left.displayOrder - right.displayOrder
     if (input.sort === 'popular') {
       return right.realPurchaseCount - left.realPurchaseCount || left.rank - right.rank
     }

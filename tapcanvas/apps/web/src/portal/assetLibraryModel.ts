@@ -118,3 +118,52 @@ export function buildCanvasPrompt(item: Pick<AssetLibraryItem, 'kind' | 'prompt'
   if (item.kind === 'image') return item.prompt || '请以这张参考图为基础开始创作'
   return [item.prompt || '请基于这段视频继续创作', `参考视频：${item.url}`].join('\n\n')
 }
+
+// 只有图片能存为角色 / 风格；视频无法作为身份锚或风格参考图。
+export function canSaveAssetAsCharacter(item: Pick<AssetLibraryItem, 'kind'>): boolean {
+  return item.kind === 'image'
+}
+
+export function canSaveAssetAsStyle(item: Pick<AssetLibraryItem, 'kind'>): boolean {
+  return item.kind === 'image'
+}
+
+function assetSaveName(item: Pick<AssetLibraryItem, 'title' | 'prompt'>): string {
+  const title = item.title.trim()
+  if (title) return title
+  const prompt = item.prompt.trim()
+  if (!prompt) return '未命名素材'
+  return Array.from(prompt).slice(0, 24).join('')
+}
+
+export type AssetCharacterSavePayload = {
+  name: string
+  identity_hint: string
+  full_body_image_url: string
+  source_full_body_image_url: string
+}
+
+export function buildAssetCharacterSavePayload(item: AssetLibraryItem): AssetCharacterSavePayload {
+  const name = assetSaveName(item)
+  const prompt = item.prompt.trim()
+  return {
+    name,
+    identity_hint: prompt || name,
+    full_body_image_url: item.url,
+    source_full_body_image_url: item.url,
+  }
+}
+
+export type AssetStyleSavePayload = {
+  kind: 'style'
+  name: string
+  initialData: { imageUrl: string }
+}
+
+export function buildAssetStyleSavePayload(item: AssetLibraryItem): AssetStyleSavePayload {
+  return {
+    kind: 'style',
+    name: assetSaveName(item),
+    initialData: { imageUrl: item.url },
+  }
+}

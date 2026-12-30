@@ -1,25 +1,38 @@
 .tc-skill-logo {
+  position: relative;
   width: 40px;
   height: 40px;
   display: block;
   flex: 0 0 auto;
   overflow: hidden;
   border-radius: 7px;
+  background: linear-gradient(140deg, var(--tc-skill-logo-from, #1c1f24), var(--tc-skill-logo-to, #343b46));
+  container-type: size;
 }
 
-.tc-skill-logo--image {
-  object-fit: cover;
-}
-
-.tc-skill-logo--missing {
+.tc-skill-logo__initial {
+  position: absolute;
+  inset: 0;
   display: grid;
   place-items: center;
-  color: var(--tc-color-text-tertiary, #73839a);
-  background: var(--tc-color-surface-inline, rgba(255, 255, 255, 0.035));
+  color: rgba(244, 245, 247, 0.82);
+  font-size: 16px;
+  font-size: 32cqw;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  user-select: none;
 }
 
-.tc-skill-logo__missing-label {
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0;
+.tc-skill-logo__img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.tc-skill-logo__img img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }

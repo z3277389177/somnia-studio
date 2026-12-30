@@ -25,8 +25,10 @@ import { useUIStore } from '../uiStore'
 import { toast } from '../toast'
 import { useChatCommandStore } from '../chat/chatCommandStore'
 import { buildProjectLookBibleChatCommand } from './projectLookBibleChatCommand'
+import { LockedAssetSummary } from './LockedAssetSummary'
 import { useRFStore } from '../../canvas/store'
 import { saveCurrentCanvasSnapshot } from '../../canvas/persistence/saveCurrentCanvasSnapshot'
+import { useProjectImageSettings, useProjectImageSettingsStore } from '../../canvas/projectImageSettingsStore'
 
 const MAX_SOURCE_CHARACTERS = 120_000
 const ACCEPTED_FILE_EXTENSIONS = ['.txt', '.md', '.markdown'] as const
@@ -61,6 +63,12 @@ export function ProjectLookBibleChip({
   const [loadError, setLoadError] = React.useState('')
   const fileInputRef = React.useRef<HTMLInputElement | null>(null)
   const addNode = useRFStore((state) => state.addNode)
+  const lockedStyle = useProjectImageSettings(projectId).lockedStyle
+  const ensureHydrated = useProjectImageSettingsStore((state) => state.ensureHydratedStyleImages)
+
+  React.useEffect(() => {
+    if (projectId) ensureHydrated(projectId)
+  }, [ensureHydrated, projectId])
 
   const refreshActive = React.useCallback(async () => {
     if (!projectId) return
@@ -187,6 +195,8 @@ export function ProjectLookBibleChip({
               上传或粘贴影调、色调、灯光、时代等规则；小T保留未覆盖维度并创建新版本。
             </Text>
           </div>
+
+          <LockedAssetSummary active={embedded || opened} style={lockedStyle} />
 
           {active ? (
             <Box className="project-look-bible-active" style={{ background: 'var(--tc-color-surface-inline)', padding: 12 }}>
