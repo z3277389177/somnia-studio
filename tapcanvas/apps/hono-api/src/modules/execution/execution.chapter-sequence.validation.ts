@@ -125,7 +125,7 @@ function assertTimelineReferences(
 		}
 	}
 	const topology = durationPlan.providerSubmissionTopology;
-	if (topology && (topology.source === "user_clip_count" || topology.source === "user_clip_durations")
+	if (topology && (topology.source === "user_clip_count" || topology.source === "user_clip_durations" || topology.source === "shot_duration_strategy")
 		&& windows.length !== topology.expectedClipCount) {
 		throw new Error(`chapter-sequence clip count differs from frozen provider topology: expected=${topology.expectedClipCount}:actual=${windows.length}`);
 	}

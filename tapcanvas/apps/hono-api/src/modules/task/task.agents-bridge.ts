@@ -4744,6 +4744,8 @@ function buildEquippedWorkflowRunTool(
 			targetDurationSeconds: { type: "number", description: "目标成片总时长（秒）；仅声明总量，不声明 clip 分段。" },
 			requestedClipCount: { type: "number", minimum: 1, description: "用户明确指定的物理 clip 数量；未明确指定时必须省略。" },
 			requestedClipDurationsSeconds: { type: "array", minItems: 1, maxItems: 64, items: { type: "number", minimum: 1 }, description: "用户明确指定的逐物理 clip 有序时长（秒）；未逐段指定时必须省略。长度必须等于 requestedClipCount，总和必须等于 targetDurationSeconds。" },
+			shotDurationStrategy: { type: "string", enum: ["uniform", "fast_cut", "slow_narrative", "custom"], description: "用户在成片入口选择的镜头时长策略（均匀/快切/慢叙/自定义秒数）。章级已冻结时服务端会自动注入；用户派发词里明确了策略时必须逐字传入，并同时提供 targetDurationSeconds；不得与 requestedClipDurationsSeconds 同时使用。" },
+			customShotSeconds: { type: "number", minimum: 1, description: "仅 shotDurationStrategy=custom：用户指定的每镜秒数，必须命中当前视频模型的时长档位。" },
 			videoModelKey: {
 				type: "string",
 				minLength: 1,

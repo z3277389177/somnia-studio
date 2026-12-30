@@ -5,7 +5,7 @@ import { loadPublicChatEnabledModelCatalogSummary } from "../model-catalog/model
 import { listMuseModels } from "../muse-pool/muse-models.service";
 import { buildWorkflowProjectContextForRun } from "../execution/execution.project-context-runtime";
 import { freezeWorkflowUserIntent, WORKFLOW_USER_INTENT_FIELD } from "../execution/execution.workflow-user-intent";
-import { resolveOnlyVideoNodes } from "../task/workflow-video-delivery-selection";
+import { applyChapterFilmSpecToTriggerPayload } from "../task/workflow-video-delivery-selection";
 import { getChapterFilmSpec } from "../task/video-orchestrator.authoring.repo";
 import { readWorkflowCanvasGroupFromFlowData } from "../execution/execution.canvas-source-runner";
 import { startWorkflowExecution } from "../execution/execution.start-service";
@@ -377,11 +377,11 @@ export async function launchEquippedWorkflowFromUserSelection(
 		? { ...request.triggerPayload }
 		: undefined;
 	if (callerChapterId) {
-		const chapterSpec = await getChapterFilmSpec(callerChapterId);
-		triggerPayload = {
-			...(triggerPayload ?? {}),
-			onlyVideoNodes: resolveOnlyVideoNodes(request.triggerPayload?.onlyVideoNodes, chapterSpec?.onlyVideoNodes),
-		};
+		// 章级成片治理合同（onlyVideoNodes / filmMode / 镜头时长策略 / 分段计划）在受理时读取并冻结到 trigger。
+		triggerPayload = applyChapterFilmSpecToTriggerPayload({
+			triggerPayload,
+			chapterSpec: await getChapterFilmSpec(callerChapterId),
+		});
 	}
 	const authoredMedia = authoredMediaConfiguration(target.flow.data);
 	if (authoredMedia.hasVideoStage) {

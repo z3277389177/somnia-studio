@@ -240,6 +240,10 @@ export const EquippedWorkflowTriggerPayloadSchema = z.object({
 	targetDurationSeconds: z.number().int().positive().optional(),
 	requestedClipCount: z.number().int().positive().optional(),
 	requestedClipDurationsSeconds: z.array(z.number().int().positive()).min(1).max(64).optional(),
+	/** 章级成片治理合同：镜头时长策略（随 chapters.film_spec 冻结，受理时注入）。 */
+	shotDurationStrategy: z.enum(["uniform", "fast_cut", "slow_narrative", "custom"]).optional(),
+	customShotSeconds: z.number().int().positive().optional(),
+	filmMode: z.enum(["quick", "premium"]).optional(),
 	selectedAssetIds: z.array(z.string().trim().min(1).max(200)).max(100).optional(),
 }).strict();
 

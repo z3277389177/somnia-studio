@@ -19,6 +19,8 @@ import {
   type VideoAuthoringState,
 } from "@tapcanvas/video-orchestrator-protocol";
 import { VIDEO_RUN_COLLECTING_STATE } from "./video-run.repo";
+import { readShotDurationStrategy, type ShotDurationStrategy } from "./video-orchestrator.clip-plan";
+import { readFilmMode, type ChapterFilmSpecSegmentPlan, type FilmMode } from "../chapter/chapter.film-spec";
 import {
 	AUTHORING_ASSET_COVERAGE_NODE_KEY,
   AUTHORING_ASSEMBLY_NODE_KEY,
@@ -2491,6 +2493,16 @@ export type ChapterFilmSpec = {
    * 让领域知识卡按题材命中而不是赌派发词。此前 filmGenre 有申报无消费（装饰品）。
    */
   filmGenre?: string;
+  /** 成片模式：quick＝跳过试读/终剪润色；premium＝完整链路。缺省（缺字段）＝premium，旧行为不变。 */
+  filmMode?: FilmMode;
+  /** 镜头时长策略（仅开头片段）；缺省不介入。 */
+  shotDurationStrategy?: ShotDurationStrategy;
+  /** 仅 shotDurationStrategy=custom。 */
+  customShotSeconds?: number;
+  /** 成片前装配的技能 key（项目/全局），派发时随 requiredSkills 透传。 */
+  skillKeys?: string[];
+  /** 时长超限并经用户确认后冻结的分段计划。 */
+  segmentPlan?: ChapterFilmSpecSegmentPlan;
   updatedAt?: string;
 };
 
@@ -2501,7 +2513,7 @@ export type ChapterFilmSpec = {
  */
 export function mergeFilmSpecAuthority(
   target: Record<string, unknown>,
-  spec: Pick<ChapterFilmSpec, "deliveryScope" | "targetDurationSeconds" | "adaptationMode"> | null | undefined,
+  spec: Pick<ChapterFilmSpec, "deliveryScope" | "targetDurationSeconds" | "adaptationMode" | "filmMode" | "shotDurationStrategy" | "customShotSeconds"> | null | undefined,
 ): string[] {
   const warnings: string[] = [];
   if (!spec) return warnings;
@@ -2519,6 +2531,11 @@ export function mergeFilmSpecAuthority(
   if (spec.adaptationMode === "faithful" || spec.adaptationMode === "creative") {
     target.adaptationMode = spec.adaptationMode;
   }
+  if (spec.filmMode) target.filmMode = spec.filmMode;
+  if (spec.shotDurationStrategy) {
+    target.shotDurationStrategy = spec.shotDurationStrategy;
+    if (spec.shotDurationStrategy === "custom") target.customShotSeconds = spec.customShotSeconds;
+  }
   return warnings;
 }
 
@@ -2528,12 +2545,19 @@ export async function getChapterFilmSpec(chapterId: string): Promise<ChapterFilm
     where: { id: chapterId },
     select: { film_spec: true },
   });
-  const raw = (row?.film_spec as string | null) ?? null;
+  return parseStoredChapterFilmSpec((row?.film_spec as string | null) ?? null);
+}
+
+/** 解析 chapters.film_spec 文本；只认已定型的字段，未知/非法字段静默丢弃。 */
+export function parseStoredChapterFilmSpec(raw: string | null): ChapterFilmSpec | null {
   if (!raw) return null;
   try {
     const parsed: unknown = JSON.parse(raw);
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
     const record = parsed as Record<string, unknown>;
+    const shotDurationStrategy = readShotDurationStrategy(record.shotDurationStrategy);
+    const filmMode = readFilmMode(record.filmMode);
+    const segmentPlan = parseStoredSegmentPlan(record.segmentPlan);
     return {
       ...(record.adaptationMode === "faithful" || record.adaptationMode === "creative"
         ? { adaptationMode: record.adaptationMode }
@@ -2547,11 +2571,47 @@ export async function getChapterFilmSpec(chapterId: string): Promise<ChapterFilm
       onlyVideoNodes: record.onlyVideoNodes === true,
       ...(typeof record.notes === "string" ? { notes: record.notes } : {}),
       ...(typeof record.filmGenre === "string" ? { filmGenre: record.filmGenre } : {}),
+      ...(filmMode ? { filmMode } : {}),
+      ...(shotDurationStrategy ? { shotDurationStrategy } : {}),
+      ...(shotDurationStrategy === "custom" && Number.isInteger(record.customShotSeconds) && Number(record.customShotSeconds) > 0
+        ? { customShotSeconds: Number(record.customShotSeconds) }
+        : {}),
+      ...(Array.isArray(record.skillKeys) ? { skillKeys: record.skillKeys.filter((key): key is string => typeof key === "string" && key.trim().length > 0) } : {}),
+      ...(segmentPlan ? { segmentPlan } : {}),
       ...(typeof record.updatedAt === "string" ? { updatedAt: record.updatedAt } : {}),
     };
   } catch {
     return null;
   }
+}
+
+function parseStoredSegmentPlan(value: unknown): ChapterFilmSpecSegmentPlan | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const record = value as Record<string, unknown>;
+  if (typeof record.planHash !== "string" || typeof record.videoModelKey !== "string"
+    || typeof record.singlePlanMaxClips !== "number" || !Array.isArray(record.segments) || record.segments.length === 0
+    || typeof record.nextSegmentIndex !== "number" || !Array.isArray(record.durationOptions)) return null;
+  const segments: ChapterFilmSpecSegmentPlan["segments"][number][] = [];
+  for (const [position, raw] of record.segments.entries()) {
+    const segment = raw && typeof raw === "object" && !Array.isArray(raw) ? raw as Record<string, unknown> : null;
+    if (!segment || segment.index !== position + 1 || typeof segment.targetDurationSeconds !== "number" || !Array.isArray(segment.clipDurations)) return null;
+    segments.push({
+      index: position + 1,
+      targetDurationSeconds: segment.targetDurationSeconds,
+      clipDurations: segment.clipDurations.filter((duration): duration is number => typeof duration === "number"),
+    });
+  }
+  const shotDurationStrategy = readShotDurationStrategy(record.shotDurationStrategy);
+  return {
+    planHash: record.planHash,
+    singlePlanMaxClips: record.singlePlanMaxClips,
+    videoModelKey: record.videoModelKey,
+    durationOptions: record.durationOptions.filter((duration): duration is number => typeof duration === "number"),
+    ...(shotDurationStrategy ? { shotDurationStrategy } : {}),
+    ...(typeof record.customShotSeconds === "number" ? { customShotSeconds: record.customShotSeconds } : {}),
+    nextSegmentIndex: record.nextSegmentIndex,
+    segments,
+  };
 }
 
 export async function setChapterFilmSpec(input: {

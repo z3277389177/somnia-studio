@@ -148,10 +148,13 @@ import {
   buildClipPlan,
   buildClipTimingPlan,
   extractExplicitClipDurations,
+  readShotDurationStrategy,
   shouldReanchorClipFirstFrame,
+  shotDurationStrategyLabel,
   type ClipPlanItem,
   type ClipTimingPlanItem,
   type EditingStyle,
+  type ShotDurationStrategy,
 } from "./video-orchestrator.clip-plan";
 import {
   parseVideoGenerationContract,
@@ -476,6 +479,12 @@ export type StoryPlan = {
    * （最短镜，时尚大片/MV/广告）｜`continuous`=连续拉满长镜（**逃生口**，仅 >15s 一条装不下的连续动作·串行续写）。
    */
   editingStyle?: EditingStyle;
+  /** 成片模式：quick＝保留导演规划与画质，跳过试读/终剪润色；缺省＝完整链路。 */
+  filmMode?: "quick" | "premium";
+  /** 章级镜头时长策略（用户显式选择，随 film-spec 冻结）；缺省不介入。 */
+  shotDurationStrategy?: ShotDurationStrategy;
+  /** 仅 shotDurationStrategy=custom。 */
+  customShotSeconds?: number;
   /**
    * 题材标签（节奏/对白门禁的语境）：叙事类（叙事/剧情/漫剧/短剧/故事）强制对白；
    * 电商/广告/时尚/MV/复刻/转场/B-roll 等天然无对白题材自动豁免对白门禁（用户定调 2026-06-14）。
@@ -1078,6 +1087,49 @@ export function validateStoryPlan(raw: unknown): StoryPlan {
     }
     visualPreproduction = { kind: "storyboard", requiredClipIndexes, requiredAssetNodeIdsByClip };
   }
+  const editingStyle = readEditingStyle(record.editingStyle) ?? undefined;
+  // 章级成片治理合同（随 film-spec 冻结后由受理注入 storyPlan）：校验不支持的组合并报中文错误。
+  const filmModeRaw = record.filmMode;
+  if (filmModeRaw !== undefined && filmModeRaw !== "quick" && filmModeRaw !== "premium") {
+    throw new AppError("不支持的成片模式，仅支持快速（quick）或精品（premium）", {
+      status: 400,
+      code: "video_orchestrate_film_mode_invalid",
+    });
+  }
+  const filmMode = filmModeRaw as "quick" | "premium" | undefined;
+  const shotDurationStrategyRaw = record.shotDurationStrategy;
+  const shotDurationStrategy = readShotDurationStrategy(shotDurationStrategyRaw);
+  if (shotDurationStrategyRaw !== undefined && !shotDurationStrategy) {
+    throw new AppError("不支持的镜头时长策略，仅支持均匀（uniform）、快切（fast_cut）、慢叙（slow_narrative）或自定义秒数（custom）", {
+      status: 400,
+      code: "video_orchestrate_shot_duration_strategy_invalid",
+    });
+  }
+  const customShotSeconds = record.customShotSeconds;
+  if (shotDurationStrategy === "custom" && !(typeof customShotSeconds === "number" && Number.isInteger(customShotSeconds) && customShotSeconds > 0)) {
+    throw new AppError("自定义镜头时长策略需要正整数秒数 customShotSeconds", {
+      status: 400,
+      code: "video_orchestrate_custom_shot_seconds_required",
+    });
+  }
+  if (shotDurationStrategy !== "custom" && customShotSeconds !== undefined) {
+    throw new AppError("只有自定义秒数策略才允许填写 customShotSeconds", {
+      status: 400,
+      code: "video_orchestrate_custom_shot_seconds_unexpected",
+    });
+  }
+  if (shotDurationStrategy === "fast_cut" && editingStyle === "continuous") {
+    throw new AppError("镜头时长策略「快切」与拆段语态 continuous（连续长镜串行续写）冲突，请二选一", {
+      status: 400,
+      code: "video_orchestrate_film_spec_conflict",
+    });
+  }
+  if ((shotDurationStrategy === "slow_narrative" || shotDurationStrategy === "uniform") && editingStyle === "montage") {
+    throw new AppError(`镜头时长策略「${shotDurationStrategyLabel(shotDurationStrategy)}」与拆段语态 montage（最短档切碎）冲突，请二选一`, {
+      status: 400,
+      code: "video_orchestrate_film_spec_conflict",
+    });
+  }
   return {
     runId,
     videoModel,
@@ -1091,8 +1143,10 @@ export function validateStoryPlan(raw: unknown): StoryPlan {
     ...(readTrimmedString(record.recipeId)
       ? { recipeId: readTrimmedString(record.recipeId) }
       : {}),
-    ...(readEditingStyle(record.editingStyle)
-      ? { editingStyle: readEditingStyle(record.editingStyle)! }
+    ...(editingStyle ? { editingStyle } : {}),
+    ...(filmMode ? { filmMode } : {}),
+    ...(shotDurationStrategy
+      ? { shotDurationStrategy, ...(shotDurationStrategy === "custom" ? { customShotSeconds: customShotSeconds as number } : {}) }
       : {}),
     ...(readTrimmedString(record.filmGenre)
       ? { filmGenre: readTrimmedString(record.filmGenre) }
@@ -2784,6 +2838,9 @@ async function orchestrateVideoRunUnlocked(input: {
       targetDurationSeconds: plan.targetDurationSeconds,
       durationOptions,
       ...(plan.editingStyle ? { editingStyle: plan.editingStyle } : {}),
+      ...(plan.shotDurationStrategy
+        ? { shotDurationStrategy: plan.shotDurationStrategy, customShotSeconds: plan.customShotSeconds }
+        : {}),
     });
     assertFrozenClipTopology(plan, timingPlan);
     return {
@@ -2809,6 +2866,9 @@ async function orchestrateVideoRunUnlocked(input: {
     durationOptions,
     ...(explicitDurations ? { explicitDurations } : {}),
     ...(plan.editingStyle ? { editingStyle: plan.editingStyle } : {}),
+    ...(plan.shotDurationStrategy
+      ? { shotDurationStrategy: plan.shotDurationStrategy, customShotSeconds: plan.customShotSeconds }
+      : {}),
     // reference_video 是唯一会产生运行时上一镜依赖的连续性合同；其余模式可并发。
     continuityModes: plan.clips.map((clip) => clip.continuityMode),
   });
@@ -4233,11 +4293,14 @@ async function orchestrateVideoRunUnlocked(input: {
 
   let masterVideoUrl = "";
   let finishingVerification: VideoFinishingTechnicalVerification | undefined;
+  // 快速模式：保留导演规划与画质，跳过终剪润色（商业后期）与试读（人声审计），拼接片即最终交付。
+  const skipFinishing = plan.filmMode === "quick";
   if (
     mode === "drive" &&
     state === "concatenated" &&
     concatVideoUrl &&
-    plan.finishingContract
+    plan.finishingContract &&
+    !skipFinishing
   ) {
     const finishing = await driveVideoFinishing({
       c: input.c,
@@ -4276,10 +4339,15 @@ async function orchestrateVideoRunUnlocked(input: {
   if (
     mode === "drive" &&
     finalDeliveryUrl &&
-    (state === "finished" || (state === "concatenated" && !plan.finishingContract))
+    (state === "finished" || (state === "concatenated" && (!plan.finishingContract || skipFinishing)))
   ) {
     const completedRun = await getVideoRun(plan.runId);
     if (completedRun) {
+      if (skipFinishing && (plan.finishingContract || plan.speechAuditContract)) {
+        projectionDiagnostics.push(
+          `film_mode_quick:skipped=${[plan.finishingContract ? "finishing" : "", plan.speechAuditContract ? "speech_audit" : ""].filter(Boolean).join(",")}`,
+        );
+      }
       let persistedEvidenceNodes: Array<Record<string, unknown>> | null = null;
       try {
         const evidenceRow = await freshReadFlowRow({

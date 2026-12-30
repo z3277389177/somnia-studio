@@ -1,11 +1,11 @@
-import { computeClipDurations } from "./video-orchestrator.clip-plan";
+import { computeClipDurations, type ShotDurationStrategy } from "./video-orchestrator.clip-plan";
 import type { VideoGenerationContract } from "./video-orchestrator.generation-contract";
 
 export type VideoProviderSubmissionTopology = {
 	targetDurationSeconds: number;
 	expectedClipCount: number;
 	minimumClipDurations: number[];
-	source: "user_clip_durations" | "user_clip_count" | "model_max_duration";
+	source: "user_clip_durations" | "user_clip_count" | "model_max_duration" | "shot_duration_strategy";
 };
 
 export type VideoPreflightSubmissionTopology = {
@@ -18,6 +18,10 @@ export type VideoProviderDurationTopologyInput = {
 	durationOptions: readonly number[];
 	requestedClipCount?: number | null;
 	explicitDurations?: readonly number[] | null;
+	/** 章级镜头时长策略；缺省不介入（沿用拉满最大档）。 */
+	shotDurationStrategy?: ShotDurationStrategy;
+	/** 仅 shotDurationStrategy=custom 使用。 */
+	customShotSeconds?: number;
 };
 
 function readRecord(value: unknown): Record<string, unknown> | null {
@@ -88,8 +92,8 @@ export function resolveVideoProviderSubmissionTopology(input: {
 /**
  * Shared deterministic provider topology resolver for every video entrypoint.
  * Creative beat density never participates: only an explicit target duration,
- * the live model catalog and an optional user-authored provider clip count may
- * affect the physical submission plan.
+ * the live model catalog, an optional user-authored provider clip count and the
+ * frozen chapter shot-duration strategy may affect the physical submission plan.
  */
 export function resolveVideoProviderDurationTopology(
 	input: VideoProviderDurationTopologyInput,
@@ -99,13 +103,25 @@ export function resolveVideoProviderDurationTopology(
 		throw new Error("video_provider_topology_target_duration_required");
 	}
 	const requestedClipCount = readPositiveInteger(input.requestedClipCount);
+	// 用户显式逐镜时长 > 自定义镜头秒数（章级冻结合同，等价于用户逐镜指定）> 导演显式时长。
+	const explicitDurations = input.explicitDurations?.length
+		? [...input.explicitDurations]
+		: input.shotDurationStrategy === "custom"
+			? computeClipDurations({
+				targetDurationSeconds,
+				durationOptions: [...input.durationOptions],
+				shotDurationStrategy: "custom",
+				customShotSeconds: Number(input.customShotSeconds),
+			})
+			: null;
+	const strategyDriven = explicitDurations === null && input.shotDurationStrategy !== undefined;
 	let minimumClipDurations: number[];
 	try {
-		if (input.explicitDurations?.length) {
+		if (explicitDurations) {
 			minimumClipDurations = computeClipDurations({
 				targetDurationSeconds,
 				durationOptions: [...input.durationOptions],
-				explicitDurations: [...input.explicitDurations],
+				explicitDurations,
 			});
 		} else if (requestedClipCount !== null) {
 			minimumClipDurations = partitionDurationWithExactCount({
@@ -122,6 +138,7 @@ export function resolveVideoProviderDurationTopology(
 			minimumClipDurations = computeClipDurations({
 				targetDurationSeconds,
 				durationOptions: [...input.durationOptions],
+				...(input.shotDurationStrategy ? { shotDurationStrategy: input.shotDurationStrategy } : {}),
 			});
 		}
 	} catch (error: unknown) {
@@ -142,10 +159,10 @@ export function resolveVideoProviderDurationTopology(
 		);
 	}
 
-	if (input.explicitDurations?.length && requestedClipCount !== null
-		&& requestedClipCount !== minimumClipDurations.length) {
+	if (explicitDurations && requestedClipCount !== null
+		&& requestedClipCount !== explicitDurations.length) {
 		throw new Error(
-			`video_provider_topology_clip_count_duration_mismatch:requested=${requestedClipCount}:durations=${minimumClipDurations.length}`,
+			`video_provider_topology_clip_count_duration_mismatch:requested=${requestedClipCount}:durations=${explicitDurations.length}`,
 		);
 	}
 	if (requestedClipCount !== null && requestedClipCount < minimumClipDurations.length) {
@@ -158,11 +175,13 @@ export function resolveVideoProviderDurationTopology(
 		targetDurationSeconds,
 		expectedClipCount: requestedClipCount ?? minimumClipDurations.length,
 		minimumClipDurations,
-		source: input.explicitDurations?.length
+		source: explicitDurations
 			? "user_clip_durations"
-			: requestedClipCount === null
-				? "model_max_duration"
-				: "user_clip_count",
+			: strategyDriven
+				? "shot_duration_strategy"
+				: requestedClipCount === null
+					? "model_max_duration"
+					: "user_clip_count",
 	};
 }
 
