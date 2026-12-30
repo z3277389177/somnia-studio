@@ -1562,8 +1562,15 @@
   .pricing-switch button,
   .pricing-card__action,
   .pricing-btn,
-  .pricing-faq summary {
+  .pricing-faq summary,
+  .pricing-wallet__item {
     min-height: 40px;
+  }
+
+  .pricing-avatar {
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
   }
 
   .pricing-main {
