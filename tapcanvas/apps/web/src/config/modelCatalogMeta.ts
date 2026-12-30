@@ -140,6 +140,15 @@ export type VideoModelCatalogConfig = {
 
 export const DEFAULT_VIDEO_REFERENCE_IMAGE_LIMIT = 8
 
+/** 首尾帧端口能力提示：模型元数据明确不支持（或缺少能力位）时返回中文提示，支持时返回 null。 */
+export function getVideoFirstLastFrameCapabilityNotice(
+  config: VideoModelCatalogConfig | null | undefined,
+): string | null {
+  if (!config) return null
+  if (config.supportsFirstLastFrame === true) return null
+  return '当前模型不支持首尾帧输入，首帧/尾帧端口不会生效，请切换支持首尾帧的模型'
+}
+
 function isRecord(value: unknown): value is UnknownRecord {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }

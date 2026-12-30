@@ -5570,6 +5570,22 @@ body {
   margin: 0;
 }
 
+.tc-task-node__frame-capability-notice {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(230, 184, 106, 0.28);
+  background: rgba(230, 184, 106, 0.1);
+  color: #e6b86a;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.tc-task-node__frame-capability-notice svg {
+  flex: 0 0 auto;
+}
+
 .tc-task-node__upstream-reference-strip {
   display: flex;
   flex-direction: column;
@@ -6518,6 +6534,23 @@ body {
 }
 .tc-handle-layer .tc-handle[data-handle-type="character"] {
   color: var(--handle-color-character);
+}
+.tc-handle-layer .tc-handle-thumb {
+  z-index: 2;
+  overflow: hidden;
+  border-radius: 6px;
+  border: 1px solid rgba(212, 215, 220, 0.18);
+  background: rgba(15, 15, 17, 0.92);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+.tc-handle-layer .tc-handle-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.tc-handle-layer .tc-handle[data-has-preview="true"] {
+  border-color: rgba(244, 245, 247, 0.55);
 }
 .tc-handle-layer .tc-handle[data-handle-position="top"],
 .tc-handle-layer .tc-handle[data-handle-position="bottom"] {

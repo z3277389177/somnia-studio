@@ -2,6 +2,8 @@
  * 验证工具函数
  * 参考雅虎军规：输入验证严格，错误信息明确，边界条件处理
  */
+import { getTaskNodeCoreType, normalizeTaskNodeKind } from '../nodes/taskNodeSchema'
+import { isVideoFrameInputHandle } from './edgeRules'
 
 /**
  * 检查连接类型是否有效
@@ -28,4 +30,21 @@ export function isValidConnectionType(sourceType: string, targetType: string): b
   };
 
   return compatibilityMatrix[sourceType]?.includes(targetType) || false;
+}
+
+/**
+ * 检查目标端口级连接是否合法。
+ * 首帧/尾帧端口只接受图像节点输入（且仅挂在视频节点上），其余端口沿用原有类型矩阵。
+ */
+export function isValidHandleConnectionType(
+  sourceType: string,
+  targetType: string,
+  targetHandleId?: string | null,
+): boolean {
+  const sourceCore = getTaskNodeCoreType(sourceType);
+  const targetCore = getTaskNodeCoreType(targetType);
+  if (isVideoFrameInputHandle(targetHandleId)) {
+    return sourceCore === 'image' && normalizeTaskNodeKind(targetType) === 'video';
+  }
+  return isValidConnectionType(sourceType, targetType) || isValidConnectionType(sourceCore, targetCore);
 }

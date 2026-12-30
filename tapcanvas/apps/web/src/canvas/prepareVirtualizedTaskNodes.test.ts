@@ -52,7 +52,9 @@ describe('prepareVirtualizedTaskNodes', () => {
       style: { width: 622, height: 350 },
     })
     expect(prepared.handles?.map((handle) => handle.id)).toEqual([
+      'in-first-frame',
       'in-any',
+      'in-last-frame',
       'out-video',
       'in-any-wide',
       'out-video-wide',

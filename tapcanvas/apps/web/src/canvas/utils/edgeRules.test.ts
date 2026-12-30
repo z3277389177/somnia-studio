@@ -4,7 +4,8 @@ import {
   getTaskNodeSchema,
   listTaskNodeSchemas,
 } from '../nodes/taskNodeSchema'
-import { buildEdgeValidator } from './edgeRules'
+import { buildEdgeValidator, getVideoFrameInputRole, isVideoFrameInputHandle } from './edgeRules'
+import { isValidConnectionType, isValidHandleConnectionType } from './validation'
 
 describe('buildEdgeValidator', () => {
   const isValidEdge = buildEdgeValidator()
@@ -51,5 +52,55 @@ describe('buildEdgeValidator', () => {
       targets: [{ id: 'in-workflow', type: 'workflow' }],
       sources: [{ id: 'out-workflow', type: 'workflow' }],
     })
+  })
+})
+
+describe('video first/last frame input handles', () => {
+  const isValidEdge = buildEdgeValidator()
+
+  it('declares image-typed first/last frame handles on video nodes', () => {
+    expect(getTaskNodeSchema('video').handles).toMatchObject({
+      targets: [
+        { id: 'in-first-frame', type: 'image', label: '首帧' },
+        { id: 'in-any', type: 'any' },
+        { id: 'in-last-frame', type: 'image', label: '尾帧' },
+      ],
+    })
+    expect(isVideoFrameInputHandle('in-first-frame')).toBe(true)
+    expect(isVideoFrameInputHandle('in-last-frame')).toBe(true)
+    expect(isVideoFrameInputHandle('in-any')).toBe(false)
+    expect(getVideoFrameInputRole('in-first-frame')).toBe('first')
+    expect(getVideoFrameInputRole('in-last-frame')).toBe('last')
+    expect(getVideoFrameInputRole('in-any')).toBeNull()
+  })
+
+  it('allows image nodes into first/last frame handles and rejects other source kinds', () => {
+    expect(isValidEdge('image', 'video', { targetHandle: 'in-first-frame' })).toBe(true)
+    expect(isValidEdge('imageEdit', 'video', { targetHandle: 'in-last-frame' })).toBe(true)
+    expect(isValidEdge('image', 'video', { targetHandle: 'in-any' })).toBe(true)
+    expect(isValidEdge('video', 'video', { targetHandle: 'in-first-frame' })).toBe(false)
+    expect(isValidEdge('video', 'video', { targetHandle: 'in-last-frame' })).toBe(false)
+    expect(isValidEdge('text', 'video', { targetHandle: 'in-first-frame' })).toBe(false)
+    expect(isValidEdge('audio', 'video', { targetHandle: 'in-last-frame' })).toBe(false)
+    expect(isValidEdge('storyboard', 'video', { targetHandle: 'in-first-frame' })).toBe(false)
+    expect(isValidEdge('image', 'image', { targetHandle: 'in-first-frame' })).toBe(false)
+    expect(isValidEdge('image', 'videoCompose', { targetHandle: 'in-first-frame' })).toBe(false)
+  })
+
+  it('keeps existing generic connections working without frame handle options', () => {
+    expect(isValidEdge('image', 'video')).toBe(true)
+    expect(isValidEdge('text', 'video')).toBe(true)
+    expect(isValidEdge('audio', 'video', { targetHandle: 'in-any' })).toBe(true)
+    expect(isValidEdge('video', 'image')).toBe(false)
+  })
+
+  it('exposes handle-aware validation for frame handles', () => {
+    expect(isValidHandleConnectionType('image', 'video', 'in-first-frame')).toBe(true)
+    expect(isValidHandleConnectionType('imageEdit', 'video', 'in-last-frame')).toBe(true)
+    expect(isValidHandleConnectionType('video', 'video', 'in-first-frame')).toBe(false)
+    expect(isValidHandleConnectionType('text', 'video', 'in-last-frame')).toBe(false)
+    expect(isValidHandleConnectionType('image', 'image', 'in-first-frame')).toBe(false)
+    expect(isValidConnectionType('image', 'video')).toBe(true)
+    expect(isValidHandleConnectionType('image', 'video', 'in-any')).toBe(true)
   })
 })

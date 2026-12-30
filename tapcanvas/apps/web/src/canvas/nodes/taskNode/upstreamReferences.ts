@@ -1,6 +1,7 @@
 import type { Edge, Node } from '@xyflow/react'
 import { buildAssetRefId } from '../../../runner/assetReference'
 import { isRemoteUrl } from './utils'
+import { isVideoFrameInputHandle } from '../../utils/edgeRules'
 
 type NodeDataRecord = Record<string, unknown>
 type UnknownRecord = Record<string, unknown>
@@ -186,7 +187,8 @@ export function collectOrderedUpstreamMediaSources(
   imageSources: OrderedUpstreamImageSource[]
   videoTailSource: OrderedUpstreamVideoTailSource | null
 } {
-  const inbound = edges.filter((edge) => edge.target === targetId)
+  // 首帧/尾帧端口是显式帧输入，不进入通用参考图集合，避免与 firstFrameUrl/lastFrameUrl 重复上传。
+  const inbound = edges.filter((edge) => edge.target === targetId && !isVideoFrameInputHandle(edge.targetHandle))
   if (inbound.length === 0) {
     return {
       imageSources: [],
