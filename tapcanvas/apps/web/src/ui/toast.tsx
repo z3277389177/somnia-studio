@@ -12,19 +12,38 @@ type ToastState = {
   remove: (id: string) => void
 }
 
+const DEFAULT_TOAST_TTL_MS = 4000
+const ACTION_TOAST_TTL_MS = 8000
+const DEDUPE_WINDOW_MS = 2000
+const recentToastAt = new Map<string, number>()
+
+function isDuplicateToast(message: string): boolean {
+  const now = Date.now()
+  const last = recentToastAt.get(message)
+  if (last !== undefined && now - last < DEDUPE_WINDOW_MS) return true
+  recentToastAt.set(message, now)
+  if (recentToastAt.size > 100) {
+    for (const [key, timestamp] of recentToastAt) {
+      if (now - timestamp >= DEDUPE_WINDOW_MS) recentToastAt.delete(key)
+    }
+  }
+  return false
+}
+
 export const useToastStore = create<ToastState>((set, get) => ({
   items: [],
   push: (t) => {
     const id = Math.random().toString(36).slice(2, 8)
     const item: Toast = { id, ...t }
     set((s) => ({ items: [...s.items, item] }))
-    const ttl = t.ttl ?? 3000
+    const ttl = t.ttl ?? DEFAULT_TOAST_TTL_MS
     window.setTimeout(() => get().remove(id), ttl)
   },
   remove: (id) => set((s) => ({ items: s.items.filter(i => i.id !== id) })),
 }))
 
 export function toast(message: string, type?: ToastType, action?: ToastAction) {
+  if (isDuplicateToast(message)) return
   const color = type === 'error' ? 'red' : type === 'success' ? 'teal' : type === 'warning' ? 'yellow' : 'gray'
   try {
     if (action) {
@@ -63,11 +82,11 @@ export function toast(message: string, type?: ToastType, action?: ToastAction) {
           ),
         ),
         color,
-        autoClose: 8000,
+        autoClose: ACTION_TOAST_TTL_MS,
       })
       return
     }
-    notifications.show({ message, color })
+    notifications.show({ message, color, autoClose: DEFAULT_TOAST_TTL_MS })
   } catch {
     // fallback to local store host (no action support — drop button)
     useToastStore.getState().push({ message: action ? `${message} (${action.label})` : message, type })

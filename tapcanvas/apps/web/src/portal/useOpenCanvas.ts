@@ -29,6 +29,7 @@ export function useOpenCanvas(input: Readonly<{
     options: Readonly<{ name?: string }> = {},
   ): Promise<boolean> => {
     if (!authenticated) {
+      toast('请先登录后再转入画布', 'info')
       input.onRequestLogin()
       return false
     }

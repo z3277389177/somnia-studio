@@ -218,7 +218,6 @@ export default function PromptLibraryPage(): JSX.Element {
           <div className="prompt-library-page__headline">
             <p className="prompt-library-page__eyebrow">提示词</p>
             <h1 className="prompt-library-page__title">找到一条灵感，直接带进画布</h1>
-            <p className="prompt-library-page__subtitle">浏览图片与视频案例，选择合适的提示词后继续在画布中创作。</p>
           </div>
           <TextInput
             className="prompt-library-page__search"

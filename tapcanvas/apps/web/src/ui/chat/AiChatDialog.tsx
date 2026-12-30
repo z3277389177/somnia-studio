@@ -3312,6 +3312,7 @@ export default function AiChatDialog({ className }: { className?: string }): JSX
     <ChatSyncAlertBar
       sessionKey={effectiveChatSessionKey}
       turnStatusError={chatTurnStatusDiagnostic}
+      resumeError={isChatTurnResumeError(chatTurnStatusError) ? chatTurnStatusError : null}
       turnStateUncertain={chatTurnStateUncertain}
       onRefreshTurnStatus={handleRefreshTurnStatus}
     />

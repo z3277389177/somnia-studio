@@ -26,11 +26,13 @@ export type PortalAccountMenuProps = {
   onRequestLogin: () => void
   /** 画布等工作台页面传入带保存保护的跳转；门户页面缺省直接进入 /pricing。 */
   onOpenPricing?: () => void
+  /** 画布顶栏已自带会员入口时隐藏这里重复的会员按钮。 */
+  showPricingEntry?: boolean
 }
 
 const MENU_ZONE_SELECTOR = '.neo-portal-account-actions, .neo-portal-user-menu__dropdown'
 
-export function PortalAccountMenu({ onRequestLogin, onOpenPricing }: PortalAccountMenuProps): JSX.Element {
+export function PortalAccountMenu({ onRequestLogin, onOpenPricing, showPricingEntry = true }: PortalAccountMenuProps): JSX.Element {
   const auth = useAuth()
   const [overview, setOverview] = React.useState<AccountOverview | null>(null)
   const [loading, setLoading] = React.useState(true)
@@ -226,11 +228,13 @@ export function PortalAccountMenu({ onRequestLogin, onOpenPricing }: PortalAccou
             </span>
           </Tooltip>
         ) : null}
-        <PricingEntry
-          authenticated
-          membership={scopedOverview?.membership.current ?? null}
-          onClick={goPricing}
-        />
+        {showPricingEntry ? (
+          <PricingEntry
+            authenticated
+            membership={scopedOverview?.membership.current ?? null}
+            onClick={goPricing}
+          />
+        ) : null}
         <Menu
           className="neo-portal-user-menu"
           opened={menuOpen}
@@ -249,8 +253,8 @@ export function PortalAccountMenu({ onRequestLogin, onOpenPricing }: PortalAccou
               onPointerDown={() => { menuGuardRef.current = false }}
             >
               <ActionIcon className="neo-portal-header__avatar-button" variant="subtle" aria-label="账户菜单，悬停查看账户状态">
-                <span className="neo-portal-header__avatar">
-                  {avatarUrl ? <ManagedImage className="neo-portal-header__avatar-image" src={avatarUrl} alt={name} priority="critical" /> : <span className="neo-portal-header__avatar-fallback">{name.slice(0, 1).toUpperCase()}</span>}
+                <span className="neo-portal-header__avatar" style={{ background: 'rgba(255, 255, 255, 0.16)' }}>
+                  {avatarUrl ? <ManagedImage className="neo-portal-header__avatar-image" src={avatarUrl} alt={name} priority="critical" /> : <span className="neo-portal-header__avatar-fallback" style={{ color: '#ffffff' }}>{name.slice(0, 1).toUpperCase()}</span>}
                   {scopedOverview?.unreadCount ? <span className="neo-portal-header__unread-dot" /> : null}
                 </span>
               </ActionIcon>
@@ -259,7 +263,7 @@ export function PortalAccountMenu({ onRequestLogin, onOpenPricing }: PortalAccou
           <Menu.Dropdown className="neo-portal-user-menu__dropdown">
             <div className="neo-account-card">
               <div className="neo-account-card__identity">
-                <span className="neo-account-card__avatar">{avatarUrl ? <ManagedImage className="neo-account-card__avatar-image" src={avatarUrl} alt={name} priority="visible" /> : <span className="neo-account-card__avatar-fallback">{name.slice(0, 1)}</span>}</span>
+                <span className="neo-account-card__avatar" style={{ background: 'rgba(255, 255, 255, 0.16)' }}>{avatarUrl ? <ManagedImage className="neo-account-card__avatar-image" src={avatarUrl} alt={name} priority="visible" /> : <span className="neo-account-card__avatar-fallback" style={{ color: '#ffffff' }}>{name.slice(0, 1).toUpperCase()}</span>}</span>
                 <div className="neo-account-card__copy"><strong className="neo-account-card__name">{name}</strong><button className="neo-account-card__uid" type="button" onClick={() => void navigator.clipboard.writeText(String(scopedOverview?.profile.id || auth.user?.sub || '')).then(() => toast('UID 已复制', 'success')).catch(() => toast('复制 UID 失败', 'error'))}>UID {scopedOverview?.profile.id || auth.user?.sub}</button></div>
               </div>
               {loading ? <div className="neo-account-card__state"><Loader className="neo-account-card__loader" size="xs" /></div> : null}
@@ -269,7 +273,7 @@ export function PortalAccountMenu({ onRequestLogin, onOpenPricing }: PortalAccou
                   <div className="neo-account-card__summary-row">
                     <IconCrown className={`neo-account-card__summary-icon neo-account-card__membership-icon${hasActiveMembership ? ' is-active' : ''}`} size={16} />
                     <span className="neo-account-card__summary-label">{scopedOverview.membership.current ? scopedOverview.membership.current.planName : guestRestricted ? '游客账号' : '普通用户'}</span>
-					<span className="neo-account-card__summary-action">{hasActiveMembership ? '已配置' : '社区版'}</span>
+					<span className="neo-account-card__summary-action">{hasActiveMembership ? '已配置' : '普通用户'}</span>
                   </div>
                   <button className="neo-account-card__summary-row" type="button" onClick={() => openCenter('credits')}><IconCoins className="neo-account-card__summary-icon" size={16} /><span className="neo-account-card__summary-label">积分</span><strong className="neo-account-card__summary-value">{scopedOverview.credits.balance}</strong><IconChevronRight className="neo-account-card__summary-chevron" size={14} /></button>
                   <button className="neo-account-card__summary-row" type="button" onClick={() => openCenter('messages')}><IconBell className="neo-account-card__summary-icon" size={16} /><span className="neo-account-card__summary-label">站内消息</span><strong className="neo-account-card__summary-value">{scopedOverview.unreadCount ? `${scopedOverview.unreadCount} 未读` : '无未读'}</strong><IconChevronRight className="neo-account-card__summary-chevron" size={14} /></button>

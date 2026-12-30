@@ -9,8 +9,9 @@ describe('resolveWorkflowWaitingReason', () => {
       dependencyObservation: { version: 1, dependency: { kind: 'model_catalog', identity: 'model-a', field: 'maxReferenceImages' } },
     } })).toEqual({ code: 'external_dependency_unavailable', label: '等待模型目录修复：model-a / maxReferenceImages' })
   })
-  it('does not invent dependency facts from a wait code alone', () => {
-    expect(resolveWorkflowWaitingReason({ evidence: { waitingReason: 'external_dependency_unavailable' } })).toBeNull()
+  it('falls back to a neutral processing label instead of inventing dependency facts', () => {
+    expect(resolveWorkflowWaitingReason({ evidence: { waitingReason: 'external_dependency_unavailable' } }))
+      .toEqual({ code: null, label: '处理中，请稍候' })
   })
   it('distinguishes internal repair backoff from external media generation', () => {
     expect(resolveWorkflowWaitingReason({ evidence: {
@@ -33,13 +34,13 @@ describe('resolveWorkflowWaitingReason', () => {
     })
   })
 
-  it('keeps the generic wait state when declared structured facts conflict', () => {
+  it('falls back to a neutral processing label when declared structured facts conflict', () => {
     expect(resolveWorkflowWaitingReason({
       evidence: {
         continuationReason: 'provider_balance_required',
         requestTerminal: { reason: 'provider_stream_interrupted' },
       },
-    })).toBeNull()
+    })).toEqual({ code: null, label: '处理中，请稍候' })
   })
 
   it('does not infer a balance wait from historical error prose', () => {
@@ -47,6 +48,12 @@ describe('resolveWorkflowWaitingReason', () => {
       errorCode: 'insufficient_balance',
       errorMessage: '余额不足，请充值后继续',
       evidence: {},
-    })).toBeNull()
+    })).toEqual({ code: null, label: '处理中，请稍候' })
+  })
+
+  it('falls back for an unknown waiting reason code', () => {
+    expect(resolveWorkflowWaitingReason({
+      evidence: { waitingReason: 'provider_something_new' },
+    })).toEqual({ code: null, label: '处理中，请稍候' })
   })
 })

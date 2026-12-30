@@ -21,14 +21,20 @@ type AlertEntry = {
   retry?: () => void | Promise<unknown>
 }
 
+function isRecoveryScopeRejected(message: string): boolean {
+  return /作用域|画布已切换|目标挂起回合|会话.*变化|\bscope\b/i.test(message)
+}
+
 export function ChatSyncAlertBar({
   sessionKey,
   turnStatusError,
+  resumeError = null,
   turnStateUncertain,
   onRefreshTurnStatus,
 }: {
   sessionKey: string
   turnStatusError: Error | null
+  resumeError?: Error | null
   turnStateUncertain: boolean
   onRefreshTurnStatus: () => Promise<unknown> | void
 }): JSX.Element | null {
@@ -46,6 +52,18 @@ export function ChatSyncAlertBar({
 
   const entries = React.useMemo<AlertEntry[]>(() => {
     const list: AlertEntry[] = []
+    if (resumeError) {
+      const message = String(resumeError.message || '').trim() || '上次执行恢复已停止'
+      list.push({
+        key: 'turn-resume',
+        title: '已停止恢复',
+        hint: isRecoveryScopeRejected(message) ? '会话作用域已变化，点击重试' : '点击重试继续上次执行',
+        message,
+        detail: '',
+        requestId: extractChatRequestId(message),
+        retry: onRefreshTurnStatus,
+      })
+    }
     if (executionSync) {
       const message = String(executionSync.message || '').trim()
       const detail = String(executionSync.detail || '').trim()
@@ -82,7 +100,7 @@ export function ChatSyncAlertBar({
       })
     }
     return list
-  }, [executionSync, onRefreshTurnStatus, turnStateUncertain, turnStatusError])
+  }, [executionSync, onRefreshTurnStatus, resumeError, turnStateUncertain, turnStatusError])
 
   const signature = React.useMemo(
     () => `${sessionKey}|${entries.map((entry) => `${entry.key}:${entry.message}`).join('|')}`,
