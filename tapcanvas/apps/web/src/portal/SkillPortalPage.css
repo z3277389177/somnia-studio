@@ -2,7 +2,6 @@
 .skill-portal-main { width: min(1440px, calc(100% - 48px)); min-height: 100%; margin: 0 auto; padding: 56px 0 80px; }
 .skill-portal-heading { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 360px) auto; align-items: end; gap: 16px; margin-bottom: 36px; }
 .skill-portal-heading__copy { max-width: 720px; }
-.skill-portal-heading__eyebrow { color: var(--tc-color-accent-cyan, #22d3ee); font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
 .skill-portal-heading__title { margin: 8px 0 10px; font-size: clamp(36px, 5vw, 64px); line-height: 1; letter-spacing: -.03em; }
 .skill-portal-heading__description { max-width: 620px; margin: 0; color: var(--tc-color-text-secondary, #aab7ca); font-size: 14px; line-height: 20px; }
 .skill-portal-search { width: min(360px, 32vw); height: 38px; display: flex; align-items: center; gap: 8px; padding: 0 12px; border-radius: 6px; background: var(--tc-color-surface-inline, rgba(255,255,255,.035)); }

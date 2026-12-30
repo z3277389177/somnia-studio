@@ -614,20 +614,6 @@
   font-style: normal;
 }
 
-.workflow-snapshot-detail__selected-echo {
-  margin-bottom: 8px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid rgba(198, 203, 211, 0.1);
-}
-
-.workflow-snapshot-detail__selected-echo > span {
-  display: block;
-  margin-bottom: 5px;
-  color: #64e8b4;
-  font-size: 10px;
-  font-weight: 600;
-}
-
 .workflow-snapshot-detail__selected-item-output {
   margin-bottom: 8px;
   padding: 7px;
@@ -1043,17 +1029,6 @@
   word-break: break-word;
 }
 
-.workflow-snapshot-detail__collapsible {
-  margin-top: var(--tc-space-2, 8px);
-}
-
-.workflow-snapshot-detail__collapsible-summary {
-  color: var(--tc-color-text-secondary, #a9afb9);
-  font-size: 12px;
-  cursor: pointer;
-  user-select: none;
-}
-
 .workflow-snapshot-detail__code-block {
   max-height: 280px;
   margin: var(--tc-space-2, 8px) 0 0;
@@ -1104,12 +1079,6 @@
 .workflow-snapshot-family__item { display: grid; grid-template-columns: minmax(180px, 1fr) auto auto auto; gap: 12px; align-items: center; padding: 10px 12px; border: 1px solid var(--mantine-color-default-border); border-radius: 8px; font-size: 12px; }
 .workflow-snapshot-family__item.is-current { border-color: var(--mantine-color-blue-filled); background: color-mix(in srgb, var(--mantine-color-blue-light) 25%, transparent); }
 .workflow-snapshot-modal__panel--waterfall { padding: 18px; overflow: auto; }
-.workflow-snapshot-waterfall { display: grid; gap: 10px; min-width: 680px; }
-.workflow-snapshot-waterfall__row { display: grid; grid-template-columns: 180px minmax(320px, 1fr) 76px; gap: 10px; align-items: center; font-size: 12px; }
-.workflow-snapshot-waterfall__label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--mantine-color-dimmed); }
-.workflow-snapshot-waterfall__track { height: 12px; border-radius: 6px; background: var(--mantine-color-default-hover); overflow: hidden; }
-.workflow-snapshot-waterfall__bar { display: block; height: 100%; border-radius: 6px; background: var(--mantine-color-blue-filled); min-width: 2px; }
-.workflow-snapshot-waterfall__duration { text-align: right; color: var(--mantine-color-dimmed); }
 .execution-insights { display: grid; gap: 10px; padding: 18px; overflow: auto; }
 .execution-insights > p { margin: 0; color: var(--mantine-color-dimmed); font-size: 12px; }
 .execution-insights__time-row { display: grid; grid-template-columns: 190px minmax(280px, 1fr) 125px; gap: 10px; align-items: center; font-size: 12px; }
