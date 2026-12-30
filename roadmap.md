@@ -529,3 +529,16 @@
 - [x] 已锁定资产摘要：Look Bible chip 与章节创意设置浮层展示锁定风格与已锁定角色卡，角色卡采用 `materialAssetPresentation` 中文标签。
 - [x] 受影响单测 14 文件 51 项通过；`web` `tsc --noEmit` 0 错误、`vite build --mode production` 通过；Playwright 实机截图并实测保存写入与清理。
 - [x] 和平合入本地 `dev`（未 `git push`），提交 `in_review`。
+
+---
+
+## 项目级积分明细、消费分类汇总与门户 640px 移动端适配（CESH-127）
+
+规格见 `spec.md`「项目级积分明细、消费分类汇总与门户 640px 移动端适配（CESH-127）」。打包收口 CESH-114 T28 与 T29 移动端，属 CESH-115 Stage 3。
+
+- [x] 后端新增 `GET /account/projects/:projectId/credits`（按项目归属团队只读聚合 `team_credit_ledger`，经 `public_chat_turn_runs` / `task_results` / `task_statuses` 的 `generationContext` 关联 `projectId`，返回冻结 / 实扣 / 解冻汇总、结算状态与失败任务重试锚点）与 `GET /account/credits/summary`（按对话 / 生图 / 生视频 / 合成 / 其他五类汇总 deduct）。
+- [x] 前端 `ProjectCreditsDetailModal` 接入画布顶栏积分区、项目配置菜单与画布卡片菜单；`AccountCreditsView` 增加五类消费汇总条。
+- [x] 门户与画布 / 流水线 640px 移动端：侧栏抽屉、顶栏动作折叠、卡片单列、40px 触控区、`safe-area-inset-*`；画布 / 流水线可浏览、查看进度、停止 / 重试且无横向溢出。
+- [x] `hono-api` account 模块 36 项单测通过（含新增 16 项）；`web` 受影响单测 13 项通过；`web` `tsc --noEmit` 0 错误、`vite build --mode production` 通过；`hono-api` `pnpm build` 通过。
+- [x] Playwright 实测（`localhost:5175` 真实后端）：1440×900 积分弹窗、390×844 积分弹窗 / 门户七页 / 画布 / 流水线 / 抽屉，页面 `scrollWidth === innerWidth`；项目积分弹窗显示 6 个失败任务重试入口与失败提示。
+- [x] 和平合入本地 `dev`（未 `git push`），主仓 `git status --short` 干净；附截图。

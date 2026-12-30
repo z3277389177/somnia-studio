@@ -888,6 +888,28 @@
 
 ---
 
+## 项目级积分明细、消费分类汇总与门户 640px 移动端适配（CESH-127）
+
+补齐计费透明化最后一公里与移动端可用性（CESH-114 T28 + T29 移动端）；只读聚合既有账本，不改写账本契约与画布生图默认画风。
+
+### 改动
+- **后端**（`hono-api/src/modules/account/`）：
+  - `GET /account/projects/:projectId/credits`：校验项目归属后按项目团队只读查询 `team_credit_ledger`；`task_id` 经 `public_chat_turn_runs.request_id`、`task_results.result.raw.generationContext`、`task_statuses.data.job.request.extras.generationContext` 关联 `projectId`；返回 `frozenCredits` / `deductedCredits` / `releasedCredits` / `settlingCount` / `settledCount` / `failedTaskCount` 汇总、分页明细（`settlementState` 为 `settling` / `settled` / `released`，含失败原因、`nodeId` 与 `workflowExecutionId` 重试锚点）。
+  - `GET /account/credits/summary`：按对话 / 生图 / 生视频 / 合成 / 其他五类汇总 `entry_type = deduct` 的笔数与积分；`account.credit-categories.ts` 负责 `task_kind` 归类。
+- **前端**：
+  - 新增 `portal/account/ProjectCreditsDetailModal.tsx` / `.css`：汇总卡片、结算状态标签、失败任务提示与重试按钮（有 `workflowExecutionId` 时调用既有 `resumeWorkflowExecution`，否则定位画布节点）、加载失败与加载更多的重试；`ProjectCreditsDetailHost` 监听 `somnia:open-project-credits` 事件，在画布与门户各挂一次。
+  - 入口：画布顶栏积分徽标改为按钮、`ProjectConfigChip` 新增「积分明细」、`ProjectCardActionsMenu` 新增「积分明细」。
+  - `AccountCreditsView` 新增按类型消费汇总条（并行请求 `/account/credits/summary`，失败可单独重试）；`accountApi.ts` 增加响应合同解析与单测。
+  - 640px 移动端：统一补充各门户 CSS 的 640px 规则（侧栏抽屉宽度与安全区、移动端顶栏收起会员入口到账户菜单、画布顶栏折叠次要动作、画布与流水线控件 40px 触控、`safe-area-inset-*`、画布卡片 / 作品货架单列、移动端隐藏桌宠）；顶部工具栏与流水线无横向溢出。
+
+### 验收标准
+- [x] `hono-api` account 模块 36 项单测通过（新增 `account.project-credits.test.ts` 16 项）；`pnpm build` 通过（存量类型诊断 134 条不变）。
+- [x] `web` 受影响单测 13 项通过（`accountApi.test.ts` 7、`ProjectCreditsDetailModal.test.ts` 3、`AccountCreditsView.test.ts` 3）；`tsc --noEmit` 0 错误；`vite build --mode production` 通过。
+- [x] Playwright 实机：1440×900 积分弹窗、390×844 积分弹窗与门户七页 / 画布 / 流水线 / 侧栏抽屉截图；所有实测页面无横向溢出，画布顶栏控件均在视口内且满足 40px 触控。
+- [x] 和平合入本地 `dev`（未 `git push`），主仓 `git status --short` 干净。
+
+---
+
 ## 验收记录归档
 
 各任务的过程性验收日志（单测条数、cherry-pick SHA、实测耗时 / 字节数、进程 PID、合入与重启记录等）已归档至 [`docs/history/acceptance-logs.md`](docs/history/acceptance-logs.md)（CESH-84 审计 P1-9 指定的 16 段：CESH-23/26/28/30/31/44/47/48/49/54/58/59/73/79，以及更早归档至 `docs/history/muse2api-cdp-spec.md` 的 CESH-37/45）。本文件只保留功能清单、边界与验收标准；后续新增章节同样只写结论，实测明细放归档文件或 Issue 评论。公开仓库 `main` 各发布批次的内容见根目录 [`CHANGELOG.md`](CHANGELOG.md)。
