@@ -869,6 +869,25 @@
 
 ---
 
+## 技能页焕新与资产库一键存为角色/风格（CESH-123）
+
+整合 CESH-112 P0-3/P1-3/P1-4 与 CESH-114 T11/T25/T27，让技能库与资产库可见、可复用；不修改画布 AI 生图默认画风与提示词。
+
+### 改动
+- **技能封面兜底**：`ui/skills/skillCoverFallback.ts` 按 key / 分类稳定映射 `public/theme-assets/skill-*.webp` 科技灰分类封面或 `public/skill-cases/covers/*` 本地封面，并派生首字与渐变底色；`SkillLogo.tsx` 在无 `logoUrl` 或图片加载失败时依次回退到兜底封面与渐变首字，不再出现「无图」。`SkillPortalPage.css` 统一卡片高度、标题与简介两行截断及亮白主 CTA。
+- **内置方法论 SOP 技能包**：`ui/skills/builtinSopSkills.ts` 从 agents-cli 精选 8 个方法论技能（视频提示词诊断与优化、角色定妆 / 视觉 DNA 锁定、反转带货短剧、爆款视频复刻、分镜导演、连续性审查、一键成片编排、视觉焦点分析），补齐中文简介、内容摘要、适用场景、封面与 2 组案例；`skillMarketplaceViewModel` 始终置顶内置 SOP；`SkillPortalPage` 合并展示并去重同 key 商城条目，新增「内置 SOP」分类与置顶徽标。
+- **案例播放器**：新增 `ui/skills/SkillCasePlayer.tsx` / `.css`，展示案例图或本地视频、工艺说明与缩略图切换，提供「带入新对话」（`startHomeConversation` 带入案例提示词）与「收藏」；详情弹窗展示内容摘要、适用场景与案例播放器。
+- **资产库存为角色 / 风格**：`portal/assetLibraryModel.ts` 新增图片判定与角色库 / 风格库载荷构造；`AssetLibraryPage.tsx` 卡片与预览层新增「存为角色」「存为风格」动作，分别调用 `POST /assets/character-library/characters` 与 `POST /materials/assets`（kind=style）；视频不显示这两个动作，失败以 toast 提示。
+- **已锁定资产摘要**：`ui/materialAssetPresentation.ts` 新增 `formatMaterialAssetLabel`；`ui/projectLookBible/lockedAssetSummaryModel.ts` 与 `LockedAssetSummary.tsx` 汇总当前锁定风格与已锁定角色卡（`identity_anchor` 或已确认）；`ProjectLookBibleChip` 与 `ChapterCreativeSettingsPopover` 嵌入该摘要，角色卡以「主身份锚 · 已确认」等中文标签展示。
+
+### 验收标准
+- [x] `web` 受影响单测通过：`skillCoverFallback` 3、`builtinSopSkills` 3、`SkillCasePlayer` 2、`SkillPortalPage` 3、`assetLibraryModel` 10、`AssetLibraryPage` 12、`lockedAssetSummaryModel` 2、`LockedAssetSummary` 2 及 `ProjectConfigChip` / `SkillPickerPopover` / `PortalRouter` / `RouteEntrypoint` / `projectLookBibleChatCommand` 全部通过（共 14 文件 51 项）。
+- [x] `web` `tsc --noEmit` 0 错误；`vite build --mode production` 通过。
+- [x] Playwright 1440×900 实机截图：技能页内置 SOP 置顶、案例播放器详情、资产库卡片与预览层新动作；实测存为风格 / 角色写入成功并清理测试记录。
+- [x] 和平合入本地 `dev`（未 `git push`），主仓 `git status --short` 干净。
+
+---
+
 ## 验收记录归档
 
 各任务的过程性验收日志（单测条数、cherry-pick SHA、实测耗时 / 字节数、进程 PID、合入与重启记录等）已归档至 [`docs/history/acceptance-logs.md`](docs/history/acceptance-logs.md)（CESH-84 审计 P1-9 指定的 16 段：CESH-23/26/28/30/31/44/47/48/49/54/58/59/73/79，以及更早归档至 `docs/history/muse2api-cdp-spec.md` 的 CESH-37/45）。本文件只保留功能清单、边界与验收标准；后续新增章节同样只写结论，实测明细放归档文件或 Issue 评论。公开仓库 `main` 各发布批次的内容见根目录 [`CHANGELOG.md`](CHANGELOG.md)。
