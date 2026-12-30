@@ -18,6 +18,7 @@
 - 创作记忆 `/memory`：浏览、搜索、编辑、归档、删除 Somnia 在对话与画布里沉淀的记忆，一键引用到新对话或新画布（CESH-131）；画布任务收件箱的记忆镜头提供「管理全部」入口与单条复制。
 - 3D 导演台顶部提供运镜 / 光影预设快捷菜单，成片上传与工程下载在导演台内显示宿主进度与可行动的错误说明（CESH-131）。
 - 游客轻量官网 `/`（CESH-128）：未登录访问根路径呈现电影级落地页（极简导航、交互式四能力演示窗、精选成片放映室与页内试看、复用公开定价数据的透明计费区、收尾 CTA），登录 / 注册在页内浮层完成；已登录访问 `/` 自动进入 `/home` 工作台。
+- 画布底部工具栏「视觉方向」工作室（CESH-130）：项目角色资产按默认 / 变装 / 神态姿态 / 群像 / 声音锚聚合成定妆板并读出四视图定妆合同；画布出图 / 项目风格 / 风格预设 / 对比生成结果最多 4 方案并排比较；选中方案一键锁定为项目风格、本章风格或交给小T 编译新的项目视觉圣经版本，不改画布 AI 生图默认画风与提示词。
 
 ### 独立管理端（`admin-web/`）
 - Vue 3 + TS + Element Plus 单管理员后台：用户、项目、技能与节点预设、号池与告警、模型与定价、系统设置（十组配置，发布即生效）、商品与权益、订单与退款、对账与差异、积分总账、公告与站内通知、门面与模板、作品审核、会话与操作日志、请求追踪。
@@ -931,6 +932,34 @@
 - [x] `web` 新增单测 21 项（`landingPageModel` 8、`LandingPage` 8、`RouteEntrypoint.landing` 5）及既有 `RouteEntrypoint` / `PortalRouter.*` 14 项全部通过。
 - [x] `web` `tsc --noEmit` 0 错误；`vite build --mode production` 通过（官网拆为独立 chunk：JS 15.8 KB / CSS 16 KB）。
 - [x] Playwright 1440×900 实机截图 10 张：游客首屏、完整长图、演示窗切换、精选成片、试看浮层、透明计费、收尾与页脚、注册浮层、登录态 `/` 直达 `/home`、390×844 移动端首屏；脚本断言游客停留在 `/`、登录态落到 `/home` 且不渲染官网。登录态由 `page.route` 注入（Web 会话为 HttpOnly cookie，脚本环境无法取得真实登录态），不写库。
+
+---
+
+## 视觉定妆板与视觉方向工作室（CESH-130）
+
+落地 CESH-114 T32（P2-C）。基于既有 `identity_anchor` 角色资产与 `identity-board` 四视图合同做装配与展示，不自造新生成协议；视觉严格延续中性科技灰暗色 token（`#0a0a0b / #0f0f11 / #151517` + 1px 细边框 + 亮白主 CTA），**不修改画布 AI 生图默认画风与默认提示词**——所有锁定都只落在当前项目 / 章节作用域。
+
+### 改动
+- **入口与挂载**：底部工具栏 `FloatingNav` 新增「视觉方向」按钮（`activePanel='visual-direction-studio'`），`App.tsx` 与 `ChapterCanvasFullPage.tsx` 挂载 `<VisualDirectionStudio />`；无项目或只读画布时按钮禁用。
+- **`canvas/components/VisualDirectionStudio/visualDirectionModel.ts`**（纯逻辑）
+  - `buildCharacterCastingBoards`：项目素材按 `roleName` / `characterName` / `displayName` / 资产名聚合成角色定妆板，按 `characterAssetRole` 分到默认（`identity_anchor`）/ 变装（`state_variant`）/ 神态·姿态（`pose`）/ 群像（`ensemble`）/ 声音锚（`voice`）；`pose` / `ensemble` / `voice` 类素材按 kind 归组；身份锚优先取「已确认」的一张，有锚且资产多的角色排前。
+  - `readIdentityBoardReadout`：只读镜像后端 `CHARACTER_IDENTITY_BOARD_SPEC`，`layout=identity_board_four_view` 且面部 `[front, profile]`、全身 `[front, back]` 齐全才认定携带四视图合同，否则不猜测补齐。
+  - `collectVisualDirectionCandidates`：候选来源 = 受控对比生成结果（节点 `visualDirectionCompare` 标记）> 画布已有出图（复用 `listCanvasStyleReferenceCandidates`）> 项目风格素材（`kind=style`）> 风格预设（`useStylePresets`），同图去重。
+  - `buildVisualDirectionCompareNodeDraft`：复用既有 `imageEdit` 节点合同（与角色裂变同构：`referenceImages=[身份锚]`、`sampleCount=1`、`characterAssetRole='design_candidate'`、`productionEligible=false`、`skipCanvasIndexSync=true`、`needs_confirmation`），提示词锁定身份、只切换画风 / 影调 / 色调 / 灯光 / 材质 / 摄影质感；仅附加展示用 `visualDirectionCompare` 标记。
+  - `buildVisualDirectionLockedStyle` / `buildVisualDirectionLookBibleDocument`：风格锁预设，以及交给小T 编译的第一方视觉规范原文（只写视觉方向本身，不把角色 / 地点 / 剧情提升为项目全局规则）。
+- **`useVisualDirectionStudio.ts`**：加载 `listMaterialAssets({ projectId })`、风格预设、画布节点（关闭时不订阅）、图片编辑模型目录、当前 Look Bible 与章节风格覆盖；动作：应用到画布（`buildMaterialAssetCanvasNodeData`）、受控对比生成（复用画布上同源身份锚节点，否则按素材节点合同新建；逐方案建 imageEdit 节点连 `out-image → in-image` 并 `runNodeDagToTarget`）、三条锁定路径。
+- **一键锁定到项目（三选一，均不触碰系统默认画风与提示词）**
+  - 项目风格：`setLockedStyle`（与风格库同一 `LockedStyle` 合同，`styleId=visual-direction:<候选 id>`）。
+  - 本章风格：`updateChapter(chapterId, { styleProfileOverride })`（`buildChapterOverrideWithStyle`，仅章节画布内可用，保留导演人格等未覆盖字段）。
+  - 项目视觉圣经：与 `ProjectLookBibleChip` 同一链路——新增 `semanticKind=projectLookBible` 原文节点 → `saveCurrentCanvasSnapshot` → 受限工具策略（`tapcanvas_project_look_bible_get` / `_confirm`）派发小T 编译新版本，Web 不直接写 Look Bible。
+- **UI**：`VisualDirectionStudio.tsx`（Modal 外壳：标题 / 项目徽标 / 定妆板⇄视觉方向切换）；`CastingBoardView.tsx`（角色轨 → 状态分组切换 → 缩略图条 → 身份锚主图 + 合同读数：四视图 2×2、8 项合同标志、身份锚点、禁止漂移、状态说明、资料版本、审批状态；「应用到画布」「对比视觉方向」）；`DirectionCompareView.tsx`（身份锚选择 + 来源筛选 → 候选多选 ≤4 → 并排对比列：方向参考 + 定妆预览（已生成显示结果，未生成显示身份锚幽灵图与「待生成」）→ 右侧锁定面板：项目风格 / 本章风格 / 视觉圣经当前状态、锁定范围切换、主 CTA、「生成对比图 · N 张」经 `openConfirmModal` 确认后发起）；`VisualDirectionStudio.css` 全部使用 `--tc-*` token。
+- **文档**：`spec.md` / `roadmap.md` / `README.md` 同步；截图脚本 `apps/web/scripts/cesh130-ui-screenshots.mjs`。
+
+### 验收标准
+- [x] `web` 受影响单测：`visualDirectionModel` 9、`VisualDirectionStudio` 6（定妆板分组与合同读数、候选去重与来源优先级、imageEdit 合同、三条锁定路径、受控对比生成建节点并连线）及既有 `FloatingNav` 4 / `CanvasCharacterLibraryPanel` 1 全部通过（`AddNodePanel.test.tsx` 1 项失败为主仓基线既有，与本次无关）。
+- [x] `web` `tsc --noEmit` 0 错误；`vite build --mode production` 通过（含导演台子应用构建）。
+- [x] Playwright 1440×900 实机截图 10 张：画布入口、定妆板默认 / 变装 / 神态姿态 / 群像 / 第二角色、视觉方向空态 / 四方案并排 / 锁定面板 / 画布内全貌；登录态、项目 / 画布 / 素材 / 预设由 `page.route` 注入样例（Web 会话为 HttpOnly cookie，脚本环境无法取得真实登录态），不写库。
+- [ ] 真实模型下的受控对比生成出图与「编译为项目视觉圣经」的小T 实跑：本地脚本环境无真实登录态与模型目录，待 Stage 5 全链路实测覆盖；建节点 / 派发逻辑由单测覆盖。
 - [x] 和平合入本地 `dev`，未 `git push`。
 
 ---

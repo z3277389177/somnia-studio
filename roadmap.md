@@ -554,5 +554,17 @@
 - [x] P2-A 数据：`portal/landingPageModel.ts` 精选成片三级来源（门面官方精选 `GET /site/showcase?slot=home-showcase` → 已发布公开作品 `GET /assets/published?surface=homepage` → 本地演示片 `brand/auth-stage/tide-loop.mp4` 五帧），无封面时用视频首帧兜底；计费起步价取最低价积分包与会员。
 - [x] 单测：新增 21 项（模型 8 / 页面交互 8 / 路由分流 5）+ 既有 `RouteEntrypoint` / `PortalRouter.*` 14 项通过。
 - [x] `web` `tsc --noEmit` 0 错误、`vite build --mode production` 通过（官网拆为独立 chunk）；Playwright 1440×900 实机截图 10 张：游客首屏 / 完整长图 / 演示切换 / 精选成片 / 试看浮层 / 透明计费 / 收尾页脚 / 注册浮层 / 登录态 `/` 直达 `/home` / 390×844 移动端首屏（登录态为 route 注入，不写库）。
+
+---
+
+## 视觉定妆板与视觉方向工作室（CESH-130）
+
+规格见 `spec.md`「视觉定妆板与视觉方向工作室（CESH-130）」。落地 CESH-114 T32（P2-C），属 CESH-115 Stage 4。
+
+- [x] 定妆板：项目角色资产按 `identity_anchor` / `state_variant` / `pose` / `ensemble` / `voice` 聚合成角色定妆板，默认 / 变装 / 神态·姿态 / 群像 / 声音锚分组切换，身份锚主图旁读出四视图定妆合同（镜像后端 `identity_board_four_view`）、身份锚点、禁止漂移与审批状态；一键应用到画布。
+- [x] 视觉方向对比：候选 = 画布已有出图 / 项目风格素材 / 风格预设 / 已生成对比图（同图去重），最多 4 个方案并排（方向参考 + 定妆预览）；「生成对比图」复用既有 `imageEdit` 节点合同（与角色裂变同构）发起受控对比生成，不新增生成协议。
+- [x] 一键锁定（不触碰系统默认画风与提示词）：项目风格（`setLockedStyle`）/ 本章风格（`updateChapter.styleProfileOverride`）/ 项目视觉圣经（原文节点 + 受限工具策略交小T 编译新版本）。
+- [x] 单测：`web` 新增 15 项 + 既有 `FloatingNav` / `CanvasCharacterLibraryPanel` 通过；`tsc --noEmit` 0 错误、`vite build --mode production` 通过；Playwright 1440×900 实机截图 10 张（登录态与样例数据为 route 注入，不写库）。
+- [ ] 真实模型下的受控对比生成出图与视觉圣经编译实跑（待 Stage 5 全链路实测覆盖）。
 - [x] 和平合入本地 `dev`（未 `git push`），提交 `in_review`。
 - [ ] 发布到公开仓库（待负责人授权）
