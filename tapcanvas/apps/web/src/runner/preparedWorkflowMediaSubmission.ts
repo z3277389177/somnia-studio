@@ -84,7 +84,7 @@ async function submitAndObserve(id: string, get: Getter, set: Setter): Promise<v
       const taskId = text(data.videoTaskId) || text(data.imageTaskId) || text(data.taskId)
       const accepted = (data.status === 'running' || data.status === 'queued') && taskId
       if (data.status !== 'success' && !accepted) {
-        const nodeError = text(data.lastError) || text(data.errorMessage)
+        const nodeError = data.status === 'idle' ? '' : text(data.lastError) || text(data.errorMessage)
         throw new Error(`媒体提交请求失败：${errorText(submissionFailure.cause)}${nodeError ? `；节点记录：${nodeError}` : ''}；未重复提交`)
       }
     }
@@ -114,6 +114,50 @@ export function runPreparedWorkflowMediaNode(id: string, get: Getter, set: Sette
     inFlight.delete(key)
     usePreparedMediaSubmissionStore.setState(state => ({ pending: new Set([...state.pending].filter(nodeId => nodeId !== id)) }))
   })
+  inFlight.set(key, work)
+  return work
+}
+
+/** 完成或失败后显式生成新版本。只提交一次，丢失响应时仍按同一父任务回读。 */
+export async function regenerateSavedImage(nodeId: string, previousTaskId: string, get: Getter, sync: () => Promise<void>) {
+  const provenance = get().graphProvenanceKey
+  const scope = scopeFor(provenance)
+  const key = provenance + ':' + nodeId
+  const pending = inFlight.get(key)
+  if (pending) return pending
+  const run = async () => {
+    await persistCanvasBeforeDispatch({ chapterId: scope.chapterId ?? null, flowId: null })
+    const check = () => {
+      if (get().graphProvenanceKey !== provenance || !get().nodes.some(node => node.id === nodeId)) {
+        throw new Error('画布已切换或图片已移除')
+      }
+    }
+    check()
+    let failure: unknown
+    try {
+      await callPreparedMediaTool(scope, 'tapcanvas_image_generate_to_canvas', { nodeId, previousTaskId })
+    } catch (error) {
+      failure = error
+    }
+    const deadline = Date.now() + 15 * 60_000
+    while (true) {
+      check()
+      await sync()
+      check()
+      const next = get().nodes.find(node => {
+        const retry = node.data.workflowMediaRetry as Record<string, unknown> | undefined
+        return retry?.mode === 'canvas' && retry.canvasNodeId === nodeId && retry.taskId === previousTaskId
+      })
+      if (!next) throw failure ?? new Error('图片任务尚未同步，请刷新画布查看结果')
+      if (next.data.status === 'success' && next.data.imageUrl) return
+      if (next.data.status === 'error' || next.data.status === 'failed') {
+        throw new Error(text(next.data.errorMessage) || text(next.data.lastError) || '图片生成失败，请重试')
+      }
+      if (Date.now() >= deadline) throw new Error('图片仍在处理，请稍后查看进度')
+      await new Promise(resolve => setTimeout(resolve, 5000))
+    }
+  }
+  const work = run().finally(() => inFlight.delete(key))
   inFlight.set(key, work)
   return work
 }

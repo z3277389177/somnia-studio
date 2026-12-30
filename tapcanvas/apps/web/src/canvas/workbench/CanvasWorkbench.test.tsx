@@ -229,6 +229,15 @@ describe('CanvasWorkbench behavior', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
+  it('对账号失效显示中文提示，切换阶段后不保留上一步的错误', async () => {
+    actions.generate.mockRejectedValueOnce(new Error('Session expired (HTTP 401)'))
+    renderPipeline()
+    fireEvent.click(within(characterCard()).getByRole('button', { name: '生成' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('请联系管理员检查账号登录状态')
+    fireEvent.click(screen.getByRole('button', { name: /最终成片/ }))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
   it('keeps readonly results inspectable without generation or editing controls', () => {
     useUIStore.setState({ viewOnly: true })
     renderPipeline()

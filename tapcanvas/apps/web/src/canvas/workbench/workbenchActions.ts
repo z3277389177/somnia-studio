@@ -73,7 +73,7 @@ export async function generateWorkbenchTargets(ids: readonly string[], signal?: 
       && (node.data.status === 'error' || node.data.status === 'failed')
       && node.data.workflowExecutionFamilyId === first.workflowExecutionFamilyId
       && imageStep(node) === imageStep(targets[0]!))) {
-    return recoverWorkflowImageBatch(targetIds, get)
+    return recoverWorkflowImageBatch(targetIds, get, signal)
   }
   const failures: string[] = []
   // Run terminals in order so shared prerequisite assets are generated once.

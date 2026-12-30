@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Edge, Node } from '@xyflow/react'
-import { collectDagRunPlan } from './dag'
+import { buildVideoUpstreamRefPatch, collectDagRunPlan } from './dag'
 
 const voiceNode: Node = {
   id: 'voice-a',
@@ -81,4 +81,15 @@ describe('collectDagRunPlan video asset dependencies', () => {
     expect(plan.requiredNodeIds).toEqual(new Set(['clip-a']))
     expect(plan.skippedNodeIds).toEqual(new Set(['ready']))
   })
+})
+
+it('新版本失败时保留可验证的成功参考图，预排片段不追加过期引用', () => {
+  const common = { kind: 'image', workflowExecutionId: 'root', workflowExecutionFamilyId: 'root', workflowRuntimeNodeId: 'paint' }
+  const original = { ...videoNode, id: 'original', data: { ...common, status: 'success', imageUrl: 'https://example.org/kept' } }
+  const later = { ...videoNode, id: 'new', data: { ...common, status: 'error',
+    workflowMediaRetry: { canvasNodeId: original.id, mode: 'canvas' } } }
+  const video = { ...videoNode, data: { kind: 'video', workflowPreparedOnly: true,
+    workflowVideoInputMode: 'reference_to_video', referenceImageNodeIds: ['original'], referenceImages: ['https://example.org/old'] } }
+  expect([...collectDagRunPlan(video.id, [original, later, video], []).requiredNodeIds]).toEqual([video.id])
+  expect(buildVideoUpstreamRefPatch(video, [original])).toEqual({ referenceImages: [original.data.imageUrl] })
 })

@@ -191,6 +191,9 @@ export function planWorkflowMediaOutputRetry(input: Readonly<{
   throw new Error('没有找到与此画布尝试完全匹配的失败媒体回执；为避免重复提交或扣费，本次未重试。')
 }
 
+/** 仅表示规划时没有回执，不用于提交失败、身份冲突或仍在运行的任务。 */
+export class MissingWorkflowMediaReceiptError extends Error {}
+
 function resolveLatestFailedRun(
   runs: readonly WorkflowNodeRunDto[],
   slot: WorkflowMediaOutputSlot,
@@ -226,7 +229,7 @@ function resolveLatestFailedRun(
     || failedSingleNodeRetry(run, slot)) : []
   if (alternate.length === 1) return alternate[0]!
   if (alternate.length > 1 || direct.length > 1) throw new Error('该素材有多条重试记录，请在执行快照中选择具体任务。')
-  throw new Error('原任务的失败记录已变更，请刷新画布确认最新结果。')
+  throw new MissingWorkflowMediaReceiptError('原任务的失败记录已变更，请刷新画布确认最新结果。')
 }
 
 function statusReason(status: string): string {
