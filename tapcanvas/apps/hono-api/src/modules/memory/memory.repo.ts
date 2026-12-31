@@ -851,11 +851,11 @@ export async function searchMemoryEntries(
 		)`);
 		bindings.push(tag.trim().toLowerCase());
 	}
-	const queryBindings = [...bindings];
 	const selectRankSql = query
 		? `ts_rank_cd(to_tsvector('simple', ${MEMORY_FTS_DOCUMENT_SQL}), plainto_tsquery('simple', ?)) AS search_rank`
 		: "0::real AS search_rank";
-		if (query) queryBindings.push(query);
+	// SELECT 子句里的排名参数位于 WHERE 参数之前，绑定必须按 SQL 文本中的占位符顺序排列。
+	const params = query ? [query, ...bindings, input.limit ?? 20] : [...bindings, input.limit ?? 20];
 	const rows = await queryAll<MemorySearchRow>(
 		db,
 		`SELECT memory_entries.*, ${selectRankSql}
@@ -863,7 +863,7 @@ export async function searchMemoryEntries(
 		 WHERE ${where.join(" AND ")}
 		 ORDER BY ${query ? "search_rank DESC, " : ""}memory_entries.importance DESC, memory_entries.updated_at DESC
 		 LIMIT ?`,
-		[...queryBindings, input.limit ?? 20],
+		params,
 	);
 	if (!rows.length) return [];
 	const tagsById = await loadTagsByMemoryIds(
