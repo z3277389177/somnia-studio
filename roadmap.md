@@ -649,3 +649,19 @@
 - [x] `agents-cli` build + 测试（既有 1 条 skill-preload 基线失败）、`hono-api` build + 新增/相关测试、`muse2api` pytest + Rust `cargo test --release`、`web` `tsc` + `vite build` + 相关测试通过。
 - [x] 真实 E2E（本地 `dev` 托管栈 41010）：首页身份注入单份回复 14.8s（无上游账号名/章节串台）；音色库画布建节点 50.3s、6 次结构化工具调用、无源码探测、`logical_succeeded` / `tool_delivery_verified`。
 - [x] 和平合入本地 `dev`（未 `git push`），主仓 `git status` 干净。
+
+---
+
+## 多入口建画布、用户称呼隔离、小T多轮与多任务并发压力验收（CESH-136）
+
+规格见 `spec.md`「多入口建画布、用户称呼隔离、小T多轮与多任务并发压力验收（CESH-136）」。
+
+- [x] 基于最新 `dev` 重建并重启唯一在线托管全栈 `41000–41006`（`multica env start stack`，保留健康账号 `ce3cebdd52d7`），Web / Admin / API / Bridge / 号池就绪。
+- [x] 全入口新建画布 11/11 入口实测通过（音色库「配音 · 甜美桃子」建好先不运行重点复测）。
+- [x] 用户称呼隔离 17 轮 0 泄露 / 0 重复 / 0 串台。
+- [x] 画布小T 5 轮 + 最终构建真实生图复测 1 轮，全部 `satisfied`，无源码探测。
+- [x] 并发压力 2 组 × 3 会话，最终构建 6/6 会话零失败、零串台。
+- [x] 实测残留就地修复 10 个提交合入本地 `dev`（前任 5 个 + 收尾 5 个：schema 前缀两端归一、`report_delivery` 证据 ID 互认与回写、「先不运行」不再被前端自动运行）。
+- [x] `hono-api` / `agents-cli` / `web` 相关单测通过，新增用例去修复即失败。
+- [x] 文档同步：`spec.md` / `roadmap.md` / `README.md` / `CHANGELOG.md`。
+- [ ] 入口自动发送路径对话卡片停「任务处理中」（刷新即恢复）与首页偶发自称「Muse」：另开单跟进。

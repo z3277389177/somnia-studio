@@ -1071,3 +1071,26 @@ Stage 5 在最终本地 `dev` 的完整托管栈（用户端 `:41010`、API `:41
 - [x] `web` `tsc --noEmit` 0 错误、`vite build --mode production` 通过，受影响单测通过。
 - [x] 真实 E2E（本地 `dev` 托管栈 `http://localhost:41010`，真实 PostgreSQL 与号池）：首页发送「你好」14.8s 返回「你好，验收用户小橙。今天想一起构思什么图像或视频想法？」（单份回复、无 Regina/第001章）；音色库画布建节点 50.3s、6 次工具调用（`record_user_intent` → `get_tool_schema` → `tapcanvas_flow_patch` → `get_delivery_evidence` → `report_delivery` 1 次失败后成功）→ `logical_succeeded` / `tool_delivery_verified`，无 `bash`/`grep`/`read` 源码探测循环（原 3 分 37 秒 / 28 次工具调用）。
 - [x] 和平合入本地 `dev`（未 `git push`），主仓 `git status` 干净。
+
+## 多入口建画布、用户称呼隔离、小T多轮与多任务并发压力验收（CESH-136）
+
+在 CESH-135 修复基线（`dev@0fc7a57`）上，基于最新 `dev` 重建唯一在线托管全栈，对全部新建画布入口、用户身份防泄露、画布小T创作稳定性与多任务并发做真实链路多轮重复与并发压力实测；实测暴露的残留异常就地修复并复测。共 10 个修复提交（前任执行者 5 个 + 收尾 5 个），本地 `dev` 未推送。
+
+- **实测中修复（前任执行者，`be09d63`…`83e05a0`）**：资产库 / 参考图转入画布丢失参考图与澄清回复交付校验误失败；上游静默卡顿重试加快（此前单次 300s 超时才回退，自由画布 / 角色与世界入口各出现一次 6 分钟回合）；画布异步媒体提交回执作为 `async_artifact` 终态交付证据，并识别 Hono 工具桥响应 `data` 内层包裹的回执；首页对话身份问句确定性兜底上游账号记忆泄漏；首页直连先缓冲再做身份泄漏兜底与去重后统一下发，避免流式增量泄露上游记忆名。
+- **工具 schema 两端前缀归一（`25e6948` / `efecb2f`）**：Harness 向模型暴露的工具名带 `mcp__tapcanvas__` 前缀，Hono `tapcanvas_tool_schema_get` 此前只认裸名，并发批次 4/4 画布任务首调 404；现按裸名归一，agents-cli 的 `loadedDeferredSchemas` 缓存键同为裸名（只改一端会得到「schema 已加载仍提示未加载」的回归）。
+- **report_delivery 两套证据 ID 互认（`2d093dc` / `ea003ec`）**：`get_delivery_evidence` 同时返回 `evidence`（`state-change:N:[…]` / `tool-output:N:[…]` / `async-submission:N`）与 `sourceEvidence`（`source:N`），但 `expectedDelivery` 路径只认前者、旧 `requirements` 路径只认后者，模型混用即被拒后重试；现按工具执行序号互认，criteria 回写解析后的 ID 以保持 Hono `criteria.evidenceIds ⊆ deliveryEvidence` 结构一致。执行不在证据目录内（内部工具 / 失败执行 / 越界）仍视为未知，媒体交付仍须真实 URL 或异步回执。
+- **「先不运行」不再被前端自动运行（`5c4061e`）**：`AiChatDialog` 在 agent 写画布后会自动运行新建的可执行节点，节点数据上的 `aiChatAutoRun=false` 开关自 V1.0 起无任何写入方；音色库入口自带的「节点建好后先不要运行」被 agent 正确执行（idle 节点），前端却因 SSE 实时落画布与 reload 的先后竞态自动合成占位文案，并因号池无启用且定价的豆包音频模型而显示「失败」。现本轮用户指令含明确「不要 / 先不 / 暂不运行（执行）」或 do not run 时跳过两条自动运行路径。
+
+### 验收标准
+- [x] 唯一在线托管全栈基于最新 `dev` 重建重启（`multica env start stack`，`41000–41006`），保留健康账号 `ce3cebdd52d7`；Web / Admin / API `/health/ready` / Bridge `/health` / 号池 `/readyz` 全部就绪。注意停栈后需等待 30s 工作流运行时租约过期再启动，否则 `workflow_runtime_owner_already_active` 导致整栈退出。
+- [x] 全入口新建画布 11/11 入口回合 `satisfied`、节点 / 参数正确：音色库 `/voices` 配音·甜美桃子（建好先不运行）、首页自由画布 / 一键成片 / 文学作品三大入口卡、首页快捷起步卡（生图 / 漫剧）、我的画布 `/projects`、技能与模板 `/skills`、提示词灵感 `/prompts`、角色与世界 `/world`、资产库 `/assets` 转入画布、作品广场 `/neo-tv`。
+- [x] 用户称呼隔离：跨 4 个构建累计 17 轮（首页「你好」「我是谁」+ 创作指令、画布「我是谁」、并发会话中的身份问句）0 次出现 `Regina` / 上游账号名 / 串台章节，0 次重复拼接问候，均采用当前平台用户称呼。
+- [x] 画布小T 5 轮（仅建节点不运行 / 文本节点修改 / 真实生图 / 多轮追问 / 切换画布后继续）5/5 `satisfied`，无 `bash` / `grep` / `read` 类探测；最终构建补跑真实生图 1/1（图片节点 `success`、资产 HTTP 200）。
+- [x] 并发压力 2 组 × 3 会话（首页 + 画布 A + 画布 B）：最终构建 6/6 会话 `satisfied`、0 串台、0 中断、0 error 事件，4 个画布任务工具调用 5/5 零失败；墙钟 77s / 85s（修复前同批次 99s / 130s）。
+- [x] 单测：`hono-api` 新增带前缀名查 schema 用例（去修复即失败）；`agents-cli` bridge 目录 92 条通过 91（既有 `skill-preload` 基线失败，主仓未改动构建同样失败），新增 4 条用例去修复即失败；`web` `tsc` 0 错误，`canvasMutation` / `autoRunCanvasNodes` 7 条通过。
+- [x] 和平合入本地 `dev`（未 `git push`），主仓 `git status` 干净。
+
+### 已知残留（不在本单修复范围）
+- 入口自动发送路径（音色库 / 首页入口卡等 `openCanvas` 带指令自动发送）在回合完成后，对话卡片可能停在「任务处理中 / 小 T 正在执行当前回合」，刷新页面即正确显示最终回复；服务端持久状态始终为 `succeeded`，节点与回复均已正确落库。手动在画布输入的回合不受影响。控制台伴随一条 `[canvas-sync] SSE connection failed`，属 `AiChatDialog` 既有前端状态竞态，建议另开单跟进。
+- 首页直连偶发自称「我是 Muse」（上游品牌名）而非「Somnia Studio 的小 T」；用户称呼正确，属品牌自称口径，建议在系统提示中收口。
+- 号池唯一账号 `ce3cebdd52d7` 会话约 2027-01-02 16:36（+0800）到期（池状态 `expiring: 1`），Free plan 周配额已用 41%，需在此之前续登。

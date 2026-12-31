@@ -102,3 +102,10 @@
 - **画布只建节点/暂不运行交付**：非媒体 `state_change` 成功写入（如豆包语音音频节点）现在由画布变更输出直接提供终态证据；`report_delivery` 的失败重试不再抹掉已接受报告；关闭 Harness 本地 shell / 文件搜索等源码探测工具，节点字段与自检说明写入 `tapcanvas-api` 技能文档。
 - **对话身份与上游记忆隔离**：首页轻量直连和画布/Agent Harness 均注入当前平台用户昵称并禁止称呼上游账号资料或其他记忆中的名字；首页与 LLM 代理透传会话隔离键，`muse2api` 线程缓存禁止跨会话复用；上游重复 assistant 消息在 Rust / Python / 首页正文三层去重。
 - **并发稳定性**：Bridge SSE 心跳保活；Harness 默认初始化握手超时 10s → 60s 且首次失败可重试；同一会话新回合接管时中止旧回合；补齐多会话并发隔离回归测试。
+
+## 2026-12-31 · 多入口、多轮与并发压力验收收口（CESH-136，本地 dev 待发布）
+
+- **实测修复（压力验收首批）**：资产库 / 参考图转入画布丢失参考图与澄清回复交付校验误失败；上游静默卡顿重试加快；画布异步媒体提交回执（含 Hono 工具桥 `data` 内层包裹）作为 `async_artifact` 终态交付证据；首页身份问句确定性兜底；首页直连先缓冲再做身份泄漏兜底与去重后统一下发。
+- **工具 schema 前缀归一**：Harness 暴露的 `mcp__tapcanvas__` 前缀工具名在 Hono schema 查找与 agents-cli 缓存键两端统一按裸名归一，消除并发画布任务 `get_tool_schema` 首调 404 与「schema 已加载仍提示未加载」。
+- **report_delivery 证据 ID 互认**：`evidence` 与 `sourceEvidence` 两套 ID 按工具执行序号互认并在 criteria 回写解析后的 ID，消除 `Unknown terminal tool evidence: source:N` 误失败及由此引发的终态合同无效。
+- **「先不运行」不再被自动运行**：用户本轮明确要求不要 / 先不 / 暂不运行时，`AiChatDialog` 跳过新建节点自动运行，音色库入口的占位文案节点保持空闲。
