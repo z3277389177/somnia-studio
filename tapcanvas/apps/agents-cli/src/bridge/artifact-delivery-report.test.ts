@@ -101,6 +101,14 @@ test('accepted async media submission receipt satisfies async_artifact media sel
   const evidence = inspected.delivery?.deliveryEvidence as Array<Record<string, unknown>>;
   assert.equal((evidence[0]?.attributes as Record<string, unknown>).taskId, 'task-1');
   assert.equal((evidence[0]?.attributes as Record<string, unknown>).nodeId, 'n-1');
+  // Hono 工具桥响应把结果放在 data 下，同样必须识别。
+  const wrapped: RemoteToolExecution = { ...submission,
+    outputText: JSON.stringify({ ok: true, content: '...', data: { ok: true, nodeId: 'n-2', taskId: 'task-2', status: 'running', completionBoundary: 'submission' } }),
+    structuredOutput: { ok: true, content: '...', data: { ok: true, nodeId: 'n-2', taskId: 'task-2', status: 'running', completionBoundary: 'submission' } } };
+  const wrappedEntries = deliveryEvidenceCatalog([wrapped]);
+  assert.equal(wrappedEntries.length, 1);
+  assert.equal(wrappedEntries[0]!.taskId, 'task-2');
+  assert.equal(wrappedEntries[0]!.nodeId, 'n-2');
   // Wrong media type cannot borrow another media submission.
   const videoContract = { ...imageContract, contractHash: 'sha256:async-video', delivery: { ...imageContract.delivery, mediaType: 'video' } };
   assert.equal(inspectArtifactDeliveryReport({

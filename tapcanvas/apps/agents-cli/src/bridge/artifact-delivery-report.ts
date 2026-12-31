@@ -56,14 +56,28 @@ export const ASYNC_MEDIA_SUBMISSION_TOOLS: Readonly<Record<string, 'image' | 'vi
  * completionBoundary=submission）。该提交即 async_artifact 合同的终态证据，
  * 节点由画布 SSE/reconcile 在后台完成物化。
  */
+function findAsyncSubmissionPayload(value: unknown, depth = 0): JsonObject | null {
+  if (!isJsonObject(value) || depth > 3) return null;
+  if (typeof value.taskId === 'string' || typeof value.nodeId === 'string'
+    || typeof value.status === 'string' || typeof value.completionBoundary === 'string') return value;
+  for (const key of ['data', 'result', 'response'] as const) {
+    const nested = findAsyncSubmissionPayload(value[key], depth + 1);
+    if (nested) return nested;
+  }
+  return null;
+}
+
 export function asyncMediaSubmissionEvidence(execution: RemoteToolExecution): {
   mediaType: 'image' | 'video' | 'audio'; taskId: string; nodeId: string; status: string; completionBoundary: string;
 } | null {
   if (execution.status !== 'succeeded') return null;
   const mediaType = ASYNC_MEDIA_SUBMISSION_TOOLS[execution.name];
   if (!mediaType) return null;
-  const output = execution.structuredOutput;
-  if (!isJsonObject(output) || (output.ok !== true && output.success !== true)) return null;
+  const outer = isJsonObject(execution.structuredOutput) ? execution.structuredOutput : null;
+  const output = findAsyncSubmissionPayload(execution.structuredOutput);
+  if (!output) return null;
+  const accepted = outer?.ok === true || outer?.success === true || output.ok === true || output.success === true;
+  if (!accepted) return null;
   const taskId = typeof output.taskId === 'string' ? output.taskId.trim() : '';
   const nodeId = typeof output.nodeId === 'string' ? output.nodeId.trim() : '';
   const status = typeof output.status === 'string' ? output.status.trim().toLowerCase() : '';
