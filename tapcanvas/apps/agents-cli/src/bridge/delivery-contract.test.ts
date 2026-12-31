@@ -177,6 +177,41 @@ test("verifies a response that reports unresolved blockers blocking an artifact 
   assert.match(JSON.stringify(verification.criteria), /unresolved blockers/u);
 });
 
+test("verifies a clarification response contract that freezes mode=response with unresolved blockers", () => {
+  const clarificationContract = {
+    version: 2,
+    contractHash: "sha256:clarification-response",
+    delivery: {
+      mode: "response",
+      mediaType: null,
+      kind: "clarification",
+      output: "说明参考图当前不可验证并请用户确认创作方向",
+    },
+    must: [{ id: "report-blockers", statement: "明确说明阻塞并请用户确认" }],
+    unresolved: ["参考图没有可验证的节点或资产 ID"],
+  };
+  const closure = buildHarnessDeliveryClosure({
+    turnContext: { logicalTaskId: "turn-clarification", userIntentContract: clarificationContract },
+    deliveryReport: {
+      expectedDelivery: clarificationContract,
+      taskSummary: {},
+      requirementIds: ["report-blockers"],
+      successCriteria: ["明确说明阻塞并请用户确认"],
+      rationale: "报告阻塞并请求用户确认。",
+    },
+    text: "暂时读不到这张参考图，请确认创作方向。",
+    harnessCompleted: true,
+    exitedAt: "2026-12-31T07:15:49.000Z",
+  });
+
+  assert.equal(closure.succeeded, true);
+  assert.equal(closure.runOutcome.reason, "delivery_verified");
+  const terminalDelivery = closure.runtime.terminalDelivery as Record<string, unknown>;
+  const verification = terminalDelivery.deliveryVerification as Record<string, unknown>;
+  assert.equal(verification.status, "satisfied");
+  assert.match(JSON.stringify(verification.criteria), /unresolved blockers/u);
+});
+
 test("still requires a verified report for an unresolved blocker response", () => {
   const blockedContract = {
     version: 2,

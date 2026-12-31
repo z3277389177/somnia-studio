@@ -29,6 +29,7 @@ function Probe(): JSX.Element {
       <span data-testid="creating">{String(creating)}</span>
       <button type="button" onClick={() => void openCanvas('一句话成片指令', [], { name: '雨夜古巷', requiredSkills: ['tapcanvas-video-workflow'] })}>idea</button>
       <button type="button" onClick={() => void openCanvas('', [], { name: '小说按章成片', panel: 'asset-catalog' })}>novel-new</button>
+      <button type="button" onClick={() => void openCanvas('参考图续画', ['http://localhost:41000/assets/local/uploads/user/u/ref.png'], { name: '参考图画布' })}>refs</button>
       <button type="button" onClick={() => openProject('p1', { panel: 'one-click-film' })}>script</button>
       <button type="button" onClick={() => openProject('p1', { panel: 'one-click-film', chapterId: 'c1' })}>chapter</button>
       <button type="button" onClick={() => openProject('p2', { panel: 'asset-catalog' })}>novel-existing</button>
@@ -53,9 +54,21 @@ describe('useOpenCanvas', () => {
     await act(async () => { view.getByText('idea').click() })
 
     expect(mocks.upsertProject).toHaveBeenCalledWith({ name: '雨夜古巷', teamId: 'personal_user-1' })
-    expect(mocks.writeHomePendingPrompt).toHaveBeenCalledWith('p-new', '一句话成片指令', ['tapcanvas-video-workflow'])
+    expect(mocks.writeHomePendingPrompt).toHaveBeenCalledWith('p-new', '一句话成片指令', ['tapcanvas-video-workflow'], [])
     expect(mocks.spaNavigate).toHaveBeenCalledWith('/studio?projectId=p-new&ownerType=project&ownerId=p-new')
     expect(view.getByTestId('creating').textContent).toBe('false')
+  })
+
+  it('passes reference image urls through the pending-prompt bridge', async () => {
+    const view = render(<Probe />)
+    await act(async () => { view.getByText('refs').click() })
+
+    expect(mocks.writeHomePendingPrompt).toHaveBeenCalledWith(
+      'p-new',
+      '参考图续画\n\n参考图：\nhttp://localhost:41000/assets/local/uploads/user/u/ref.png',
+      [],
+      ['http://localhost:41000/assets/local/uploads/user/u/ref.png'],
+    )
   })
 
   it('opens the asset catalog drawer when launching a new canvas for novel-by-chapter', async () => {

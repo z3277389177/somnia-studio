@@ -1548,7 +1548,14 @@ async fn run_chat_stream(
         let mut skipped_ids: HashSet<String> = HashSet::new();
         let mut last_status = String::new();
         let mut last_probe_at = Instant::now();
+        // 上游 Muse 偶发静默丢消息：首条回复（文本）前若 60 秒无任何事件，
+        // 主动失败以便上层 safe_chat_stream 立即换新会话重试，避免白等整个 300 秒。
+        let mut last_activity_at = Instant::now();
+        let first_reply_timeout = Duration::from_secs_f64(req.timeout.max(5.0).min(60.0));
         'push: while Instant::now() < deadline {
+            if sent.is_empty() && held_text.is_empty() && last_activity_at.elapsed() >= first_reply_timeout {
+                break 'push;
+            }
             if tx.is_closed() {
                 let _ = conn
                     .request("POST", "/chat/cancel", json!({"session_id": session_id}).to_string().as_bytes(), Duration::from_secs(5))
@@ -1802,6 +1809,7 @@ async fn run_chat_stream(
                         continue;
                     }
                     last_probe_at = Instant::now();
+                    last_activity_at = Instant::now();
                     match ev.kind {
                         ServiceEventKind::BodyChunk(bc) => {
                             if !bc.data.is_empty() {
@@ -1832,6 +1840,7 @@ async fn run_chat_stream(
                         match conn.probe_alive(rem.min(Duration::from_secs(6))).await {
                             Ok(Some(ev)) => {
                                 if Some(ev.stream_id) == sub_sid {
+                                    last_activity_at = Instant::now();
                                     match ev.kind {
                                         ServiceEventKind::BodyChunk(bc) => {
                                             if !bc.data.is_empty() {

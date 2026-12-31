@@ -21,6 +21,8 @@ export type ChatSendCommand = {
   displayText?: string
   /** 强制加载的 skills（如 ['tapcanvas-video-workflow']） */
   requiredSkills?: string[]
+  /** 入口带进画布的参考图 URL；随首轮一起作为 referenceImages/assetInputs 提交。 */
+  referenceUrls?: string[]
   /** 是否附加画布上下文，默认 true */
   attachCanvasContext?: boolean
   /** 生产型入口必须隔离历史对话，避免复用旧 run、旧模型或旧 BeatSheet。 */

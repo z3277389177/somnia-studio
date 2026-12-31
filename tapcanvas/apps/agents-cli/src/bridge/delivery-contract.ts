@@ -98,7 +98,9 @@ function readFrozenResponseContract(value: unknown): FrozenResponseContract | nu
  * A frozen intent contract with unresolved blockers cannot execute its
  * artifact/state-change delivery. The root agent may still return a verified
  * response describing the blockers and what the user must confirm; that
- * response is bound to the same frozen contract's must requirements.
+ * response is bound to the same frozen contract's must requirements. A
+ * clarification response may itself freeze delivery.mode="response", so that
+ * mode is accepted here as a blocked response too.
  */
 function readFrozenBlockedResponseContract(value: unknown): FrozenResponseContract | null {
   if (!isJsonObject(value) || value.version !== 2) return null;
@@ -111,7 +113,7 @@ function readFrozenBlockedResponseContract(value: unknown): FrozenResponseContra
   if (
     !contractHash
     || !delivery
-    || (mode !== "state_change" && mode !== "async_artifact")
+    || (mode !== "state_change" && mode !== "async_artifact" && mode !== "response")
     || !nonEmptyString(delivery.kind)
     || !nonEmptyString(delivery.output)
     || !unresolved

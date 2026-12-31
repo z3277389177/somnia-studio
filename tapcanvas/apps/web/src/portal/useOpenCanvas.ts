@@ -74,7 +74,12 @@ export function useOpenCanvas(input: Readonly<{
         ...(activeTeamId ? { teamId: activeTeamId } : {}),
       })
       if (promptText.trim()) {
-        writeHomePendingPrompt(project.id, buildCanvasPromptWithReferences(promptText, referenceUrls), [...(options.requiredSkills ?? [])])
+        writeHomePendingPrompt(
+          project.id,
+          buildCanvasPromptWithReferences(promptText, referenceUrls),
+          [...(options.requiredSkills ?? [])],
+          referenceUrls,
+        )
       }
       if (navigationLease.isCurrent()) {
         openCanvasPanel(options.panel)

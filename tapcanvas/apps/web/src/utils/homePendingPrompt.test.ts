@@ -15,14 +15,14 @@ describe('home pending prompts', () => {
     writeHomePendingPrompt('project-a', 'request a', ['skill-a'])
     writeHomePendingPrompt('project-b', 'request b', ['skill-b'])
 
-    expect(takeHomePendingPrompt('project-b')).toEqual({ text: 'request b', requiredSkills: ['skill-b'] })
-    expect(takeHomePendingPrompt('project-a')).toEqual({ text: 'request a', requiredSkills: ['skill-a'] })
+    expect(takeHomePendingPrompt('project-b')).toEqual({ text: 'request b', requiredSkills: ['skill-b'], referenceUrls: [] })
+    expect(takeHomePendingPrompt('project-a')).toEqual({ text: 'request a', requiredSkills: ['skill-a'], referenceUrls: [] })
   })
 
   it('consumes each project request only once', () => {
     writeHomePendingPrompt('project-a', 'request a')
 
-    expect(takeHomePendingPrompt('project-a')).toEqual({ text: 'request a', requiredSkills: [] })
+    expect(takeHomePendingPrompt('project-a')).toEqual({ text: 'request a', requiredSkills: [], referenceUrls: [] })
     expect(takeHomePendingPrompt('project-a')).toBeNull()
   })
 
@@ -30,7 +30,21 @@ describe('home pending prompts', () => {
     writeHomePendingPrompt('project-a', 'request a')
 
     expect(takeHomePendingPrompt('project-b')).toBeNull()
-    expect(takeHomePendingPrompt('project-a')).toEqual({ text: 'request a', requiredSkills: [] })
+    expect(takeHomePendingPrompt('project-a')).toEqual({ text: 'request a', requiredSkills: [], referenceUrls: [] })
+  })
+
+  it('carries reference image urls into the consumed pending request', () => {
+    writeHomePendingPrompt('project-a', 'create from reference', [], [
+      ' http://localhost:41000/assets/local/uploads/user/u/ref.png ',
+      'http://localhost:41000/assets/local/uploads/user/u/ref.png',
+      '',
+    ])
+
+    expect(takeHomePendingPrompt('project-a')).toEqual({
+      text: 'create from reference',
+      requiredSkills: [],
+      referenceUrls: ['http://localhost:41000/assets/local/uploads/user/u/ref.png'],
+    })
   })
 
   it('notifies gently when the pending request has expired', () => {
