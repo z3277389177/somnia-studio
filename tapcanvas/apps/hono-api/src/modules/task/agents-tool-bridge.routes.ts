@@ -1393,7 +1393,8 @@ export function registerPublicAgentsToolBridgeRoutes(publicApiRouter: OpenAPIHon
     }
 
     if (body.toolName === "tapcanvas_tool_schema_get") {
-      const requestedName = readTrimmedString(body.args.name);
+      // Harness 向模型暴露的工具名带 mcp__tapcanvas__ 前缀，模型按暴露名查 schema 时按裸名归一。
+      const requestedName = readTrimmedString(body.args.name).replace(/^mcp__tapcanvas__/, "");
       if (!requestedName) {
         throw new AppError("schema lookup requires a tool name", {
           status: 400,
