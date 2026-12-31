@@ -1074,7 +1074,7 @@ Stage 5 在最终本地 `dev` 的完整托管栈（用户端 `:41010`、API `:41
 
 ## 多入口建画布、用户称呼隔离、小T多轮与多任务并发压力验收（CESH-136）
 
-在 CESH-135 修复基线（`dev@0fc7a57`）上，基于最新 `dev` 重建唯一在线托管全栈，对全部新建画布入口、用户身份防泄露、画布小T创作稳定性与多任务并发做真实链路多轮重复与并发压力实测；实测暴露的残留异常就地修复并复测。共 10 个修复提交（前任执行者 5 个 + 收尾 5 个），本地 `dev` 未推送。
+在 CESH-135 修复基线（`dev@0fc7a57`）上，基于最新 `dev` 重建唯一在线托管全栈，对全部新建画布入口、用户身份防泄露、画布小T创作稳定性与多任务并发做真实链路多轮重复与并发压力实测；实测暴露的残留异常就地修复并复测。共 10 个修复提交（前任执行者 5 个 + 收尾 5 个），修复当时仅合入本地 `dev`，后随 CESH-137 一并发布。
 
 - **实测中修复（前任执行者，`be09d63`…`83e05a0`）**：资产库 / 参考图转入画布丢失参考图与澄清回复交付校验误失败；上游静默卡顿重试加快（此前单次 300s 超时才回退，自由画布 / 角色与世界入口各出现一次 6 分钟回合）；画布异步媒体提交回执作为 `async_artifact` 终态交付证据，并识别 Hono 工具桥响应 `data` 内层包裹的回执；首页对话身份问句确定性兜底上游账号记忆泄漏；首页直连先缓冲再做身份泄漏兜底与去重后统一下发，避免流式增量泄露上游记忆名。
 - **工具 schema 两端前缀归一（`25e6948` / `efecb2f`）**：Harness 向模型暴露的工具名带 `mcp__tapcanvas__` 前缀，Hono `tapcanvas_tool_schema_get` 此前只认裸名，并发批次 4/4 画布任务首调 404；现按裸名归一，agents-cli 的 `loadedDeferredSchemas` 缓存键同为裸名（只改一端会得到「schema 已加载仍提示未加载」的回归）。
@@ -1094,3 +1094,17 @@ Stage 5 在最终本地 `dev` 的完整托管栈（用户端 `:41010`、API `:41
 - 入口自动发送路径（音色库 / 首页入口卡等 `openCanvas` 带指令自动发送）在回合完成后，对话卡片可能停在「任务处理中 / 小 T 正在执行当前回合」，刷新页面即正确显示最终回复；服务端持久状态始终为 `succeeded`，节点与回复均已正确落库。手动在画布输入的回合不受影响。控制台伴随一条 `[canvas-sync] SSE connection failed`，属 `AiChatDialog` 既有前端状态竞态，建议另开单跟进。
 - 首页直连偶发自称「我是 Muse」（上游品牌名）而非「Somnia Studio 的小 T」；用户称呼正确，属品牌自称口径，建议在系统提示中收口。
 - 号池唯一账号 `ce3cebdd52d7` 会话约 2027-01-02 16:36（+0800）到期（池状态 `expiring: 1`），Free plan 周配额已用 41%，需在此之前续登。
+
+## 大版本收口发布：安全体检、文档收口、合入并推送 origin/main（CESH-137）
+
+负责人授权的大版本收口发布：把已验收的本地 `dev`（`9206a87`，领先 `origin/main@354fd80` 92 个提交）收口后推送公开仓库 `main`。推送只动 `origin/main`：不强推、不推 `dev` / `agent/*` 与本地备份标签，不触碰 `origin/backup/muse2api-cdp` 与 `v1.0-cdp-headless`；在线托管全栈（`:41000–41006`）全程不重启。各批次内容见根目录 `CHANGELOG.md`，逐项勾选见 `roadmap.md`。
+
+- **推前核查**：GitHub 开放 PR 为 0；`origin/main` 仍为 `354fd80` 且 `dev..origin/main` 为空；主仓 `git status --short` 干净。
+- **安全体检范围**：`origin/main..dev` 的全部新 blob（不只是净 diff），避免「先加后删」的文件随中间提交公开。模式覆盖私钥、常见厂商 API Key、JWT、Cloudflare / Muse Cookie、Bearer / Basic、URL 内嵌凭证与中文凭证短语；文件名层面核对 `.env*`、数据库、密钥、截图、日志与构建产物。
+- **合并方式**：本地打保护标签 `backup/pre-main-release-<shortsha>`（不推送）；`dev` 以 `--no-ff` 合并到 `main`（合并提交不触碰任何工作区文件），仅执行 `git push origin main`；推送后 `dev` 与 `main` 拉齐到最新已推送 SHA。
+
+### 验收标准
+- [x] 无开放 PR、无远端冲突提交、主仓干净。
+- [x] 595 个新 blob 扫描：高危模式 0 命中；13 个二进制均为 `public/theme-assets/` webp 主题素材；树内仅 `.env.example` 模板，无数据库 / 实机截图 / 临时产物；低危命中均为测试占位值与文档描述。
+- [x] `CHANGELOG.md` 合并为 2026-12-31 发布条目（补录 CESH-120 / 133，CESH-135 / 136 归位）；`README.md` / `roadmap.md` 去除「待发布」描述并勾选各单「发布到公开仓库」。
+- [x] `git push origin main` 成功，`git ls-remote` 核验 `refs/heads/main` 前进到发布合并提交，`backup/muse2api-cdp`（`3a0969c`）与 `v1.0-cdp-headless`（`e367648`）不变；主仓 `dev` = `main` = `origin/main`，`git status` 干净。
