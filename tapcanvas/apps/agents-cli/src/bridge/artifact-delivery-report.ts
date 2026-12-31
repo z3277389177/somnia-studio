@@ -45,6 +45,33 @@ export const STATE_CHANGE_TOOL_NAMES: ReadonlySet<string> = new Set([
   'tapcanvas_video_reconcile',
 ]);
 
+export const ASYNC_MEDIA_SUBMISSION_TOOLS: Readonly<Record<string, 'image' | 'video' | 'audio'>> = {
+  tapcanvas_image_generate_to_canvas: 'image',
+  tapcanvas_video_generate_to_canvas: 'video',
+  tapcanvas_audio_generate_to_canvas: 'audio',
+};
+
+/**
+ * 画布媒体工具在供应商受理后会返回持久异步回执（ok + taskId + nodeId +
+ * completionBoundary=submission）。该提交即 async_artifact 合同的终态证据，
+ * 节点由画布 SSE/reconcile 在后台完成物化。
+ */
+export function asyncMediaSubmissionEvidence(execution: RemoteToolExecution): {
+  mediaType: 'image' | 'video' | 'audio'; taskId: string; nodeId: string; status: string; completionBoundary: string;
+} | null {
+  if (execution.status !== 'succeeded') return null;
+  const mediaType = ASYNC_MEDIA_SUBMISSION_TOOLS[execution.name];
+  if (!mediaType) return null;
+  const output = execution.structuredOutput;
+  if (!isJsonObject(output) || (output.ok !== true && output.success !== true)) return null;
+  const taskId = typeof output.taskId === 'string' ? output.taskId.trim() : '';
+  const nodeId = typeof output.nodeId === 'string' ? output.nodeId.trim() : '';
+  const status = typeof output.status === 'string' ? output.status.trim().toLowerCase() : '';
+  const completionBoundary = typeof output.completionBoundary === 'string' ? output.completionBoundary.trim() : '';
+  if (!taskId || !nodeId || (completionBoundary !== 'submission' && status !== 'running' && status !== 'queued')) return null;
+  return { mediaType, taskId, nodeId, status: status || 'running', completionBoundary: completionBoundary || 'submission' };
+}
+
 export function isSuccessfulStateChangeExecution(execution: RemoteToolExecution): boolean {
   if (execution.status !== 'succeeded' || !STATE_CHANGE_TOOL_NAMES.has(execution.name)) return false;
   const output = execution.structuredOutput;
@@ -73,6 +100,12 @@ export function deliveryEvidenceCatalog(executions: readonly RemoteToolExecution
     });
   });
   executions.forEach((execution, index) => {
+    const submission = asyncMediaSubmissionEvidence(execution);
+    if (!submission) return;
+    entries.push({ evidenceId: `async-submission:${index}`, kind: 'async_submission', sourceRef: `tool:${index}`,
+      toolName: execution.name, ...submission });
+  });
+  executions.forEach((execution, index) => {
     if (!isSuccessfulStateChangeExecution(execution)) return;
     const visit = (value: unknown, path: readonly (string | number)[]): void => {
       if (value === null || value === undefined) return;
@@ -95,7 +128,8 @@ export function inspectArtifactDeliveryReport(input: { args: JsonObject; frozenC
   delivery: JsonObject | null; error: string | null;
 } {
   const expected = isJsonObject(input.args.expectedDelivery) ? input.args.expectedDelivery : null;
-  if (!expected || !isJsonObject(expected.delivery) || (typeof expected.delivery.mode !== 'string' || !expected.delivery.mode.trim() || expected.delivery.mode === 'response') || !Array.isArray(expected.must)
+  const deliverySpec = expected && isJsonObject(expected.delivery) ? expected.delivery : null;
+  if (!expected || !deliverySpec || (typeof deliverySpec.mode !== 'string' || !deliverySpec.mode.trim() || deliverySpec.mode === 'response') || !Array.isArray(expected.must)
     || expected.must.length === 0 || !Array.isArray(input.args.criteria) || typeof input.args.rationale !== 'string' || !input.args.rationale.trim()) {
     return { delivery: null, error: 'Artifact report requires explicit delivery, nonempty must criteria and rationale.' };
   }
@@ -129,9 +163,14 @@ export function inspectArtifactDeliveryReport(input: { args: JsonObject; frozenC
     criteria.push({ ...criterion, status: 'satisfied', reason: criterion.rationale });
   }
   if (input.args.criteria.length !== criteria.length) return { delivery: null, error: 'Every submitted criterion must match exactly one frozen requirement.' };
-  if (expected.delivery.mediaType !== null && expected.delivery.mediaType !== undefined
-    && ![...used.values()].some(item => item.kind === 'workflow_output' && httpUrl(item.value))) {
-    return { delivery: null, error: 'Media delivery requires a real persistent HTTP(S) asset locator from terminal workflow output.' };
+  if (deliverySpec.mediaType !== null && deliverySpec.mediaType !== undefined) {
+    const usedEvidence = [...used.values()];
+    const hasTerminalUrl = usedEvidence.some(item => item.kind === 'workflow_output' && httpUrl(item.value));
+    const hasAsyncSubmission = deliverySpec.mode === 'async_artifact'
+      && usedEvidence.some(item => item.kind === 'async_submission' && item.mediaType === deliverySpec.mediaType);
+    if (!hasTerminalUrl && !hasAsyncSubmission) {
+      return { delivery: null, error: 'Media delivery requires a real persistent HTTP(S) asset locator from terminal workflow output or an accepted async submission receipt.' };
+    }
   }
   const contractHash = typeof expected.contractHash === 'string' ? expected.contractHash
     : `sha256:${createHash('sha256').update(JSON.stringify(expected)).digest('hex')}`;
@@ -147,10 +186,61 @@ export function inspectArtifactDeliveryReport(input: { args: JsonObject; frozenC
       path: JSON.stringify(item.path ?? []).slice(0, 1_000),
       value: transportEvidenceValue(item.value),
       ...(typeof item.executionId === 'string' ? { executionId: item.executionId.slice(0, 1_000) } : {}),
+      ...(item.kind === 'async_submission' ? {
+        taskId: String(item.taskId ?? ''), nodeId: String(item.nodeId ?? ''),
+        status: String(item.status ?? ''), completionBoundary: String(item.completionBoundary ?? ''),
+        mediaType: String(item.mediaType ?? ''),
+      } : {}),
     },
   }));
   return { delivery: { expectedDelivery: { ...expected, contractHash }, deliveryEvidence: transportEvidence,
     deliveryVerification: { version: 2, contractHash, status: 'satisfied', criteria, verifiedAt: new Date().toISOString(), rationale: input.args.rationale } }, error: null };
+}
+
+export function verifiedAsyncMediaSubmissionDelivery(input: {
+  contract: unknown; executions: readonly RemoteToolExecution[];
+}): JsonObject | null {
+  if (!isJsonObject(input.contract) || typeof input.contract.contractHash !== 'string') return null;
+  const delivery = isJsonObject(input.contract.delivery) ? input.contract.delivery : null;
+  if (!delivery || delivery.mode !== 'async_artifact'
+    || (delivery.mediaType !== 'image' && delivery.mediaType !== 'video' && delivery.mediaType !== 'audio')) return null;
+  const must = Array.isArray(input.contract.must) ? input.contract.must.filter(isJsonObject) : [];
+  const requirementIds = must.map(item => typeof item.id === 'string' ? item.id.trim() : '');
+  if (must.length === 0 || requirementIds.some(id => !id)) return null;
+  const entry = deliveryEvidenceCatalog(input.executions)
+    .filter(item => item.kind === 'async_submission' && item.mediaType === delivery.mediaType)
+    .pop();
+  if (!entry) return null;
+  const evidenceId = String(entry.evidenceId);
+  const contractHash = input.contract.contractHash;
+  const deliveryEvidence: JsonObject[] = [{
+    evidenceId,
+    kind: 'tool_call',
+    sourceRef: `tool:${String(entry.toolName || 'async_submission')}`,
+    requirementIds,
+    attributes: {
+      toolName: String(entry.toolName ?? ''),
+      sourceKind: 'async_submission',
+      taskId: String(entry.taskId ?? ''),
+      nodeId: String(entry.nodeId ?? ''),
+      status: String(entry.status ?? ''),
+      completionBoundary: String(entry.completionBoundary ?? ''),
+      mediaType: String(entry.mediaType ?? ''),
+    },
+  }];
+  const deliveryVerification: JsonObject = {
+    version: 2,
+    contractHash,
+    status: 'satisfied',
+    criteria: requirementIds.map(requirementId => ({
+      requirementId,
+      status: 'satisfied',
+      evidenceIds: [evidenceId],
+      reason: 'The runtime verified a durable async media submission receipt; the canvas node owns later materialization.',
+    })),
+    verifiedAt: new Date().toISOString(),
+  };
+  return { expectedDelivery: { ...input.contract, contractHash }, deliveryEvidence, deliveryVerification };
 }
 
 function transportEvidenceValue(value: unknown): string | number | boolean | null {

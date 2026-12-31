@@ -1,7 +1,7 @@
 import { responseSourceEvidence } from "./response-source-evidence.js";
 import { isDeepStrictEqual } from "node:util";
 import { latestWorkflowReceipts, verifiedToolDelivery } from "./tool-delivery-evidence.js";
-import { isSuccessfulStateChangeExecution } from "./artifact-delivery-report.js";
+import { isSuccessfulStateChangeExecution, verifiedAsyncMediaSubmissionDelivery } from "./artifact-delivery-report.js";
 import type { StructuredSubmission } from "./structured-output.js";
 import { createHash } from "node:crypto";
 
@@ -408,6 +408,35 @@ export function buildHarnessDeliveryClosure(input: {
         physicalRunExit: physicalExit({ turnContext: input.turnContext, succeeded: true, reasonCode, exitedAt }) },
       completion: completion({ source: 'terminal_delivery_verifier', succeeded: true, reason: reasonCode, successCriteria: [] }),
       runOutcome: runOutcome(true, reasonCode), succeeded: true,
+    };
+  }
+  const asyncMediaSubmission = input.text.trim()
+    ? verifiedAsyncMediaSubmissionDelivery({
+        contract: input.turnContext.userIntentContract ?? input.deliveryReport?.expectedDelivery,
+        executions: input.remoteExecutions ?? [],
+      })
+    : null;
+  if (asyncMediaSubmission) {
+    const reasonCode = 'tool_delivery_verified';
+    return {
+      runtime: {
+        terminalAuthority: authority,
+        userIntentContract: asyncMediaSubmission.expectedDelivery,
+        terminalDelivery: {
+          version: 1,
+          requestTerminal: { version: 1, terminal: true, status: 'succeeded', reason: reasonCode },
+          ...asyncMediaSubmission,
+        },
+        physicalRunExit: physicalExit({ turnContext: input.turnContext, succeeded: true, reasonCode, exitedAt }),
+      },
+      completion: completion({
+        source: 'terminal_delivery_verifier',
+        succeeded: true,
+        reason: 'The runtime verified an accepted async media submission receipt and bound the final response to the frozen contract.',
+        successCriteria: [],
+      }),
+      runOutcome: runOutcome(true, reasonCode),
+      succeeded: true,
     };
   }
   const pendingReceipts = latestWorkflowReceipts(input.remoteExecutions ?? []).filter(receipt => receipt.acceptedAsync === true

@@ -212,6 +212,38 @@ test("verifies a clarification response contract that freezes mode=response with
   assert.match(JSON.stringify(verification.criteria), /unresolved blockers/u);
 });
 
+test("verifies an async_artifact contract from a durable async media submission receipt", () => {
+  const imageContract = {
+    version: 2,
+    contractHash: "sha256:async-image",
+    delivery: { mode: "async_artifact", mediaType: "image", kind: "keyframe", output: "生成首幕关键帧并落到画布" },
+    must: [{ id: "keyframe", statement: "生成首幕关键帧并落到画布" }],
+    unresolved: [],
+  };
+  const closure = buildHarnessDeliveryClosure({
+    turnContext: { logicalTaskId: "turn-async-image", userIntentContract: imageContract },
+    text: "首幕关键帧已提交生成并落到画布，节点完成物化后会显示在画布上。",
+    harnessCompleted: true,
+    exitedAt: "2026-12-31T07:49:00.000Z",
+    remoteExecutions: [{
+      name: "tapcanvas_image_generate_to_canvas",
+      args: {},
+      startedAt: "2026-12-31T07:43:14.000Z",
+      finishedAt: "2026-12-31T07:43:14.900Z",
+      durationMs: 900,
+      status: "succeeded",
+      outputText: '{"ok":true,"nodeId":"n-1","taskId":"task-1","status":"running","completionBoundary":"submission"}',
+      structuredOutput: { ok: true, nodeId: "n-1", taskId: "task-1", status: "running", completionBoundary: "submission" },
+    }],
+  });
+  assert.equal(closure.succeeded, true);
+  assert.equal(closure.runOutcome.reason, "tool_delivery_verified");
+  const terminalDelivery = closure.runtime.terminalDelivery as Record<string, unknown>;
+  assert.equal((terminalDelivery.expectedDelivery as Record<string, unknown>).contractHash, "sha256:async-image");
+  const verification = terminalDelivery.deliveryVerification as Record<string, unknown>;
+  assert.equal(verification.status, "satisfied");
+});
+
 test("still requires a verified report for an unresolved blocker response", () => {
   const blockedContract = {
     version: 2,

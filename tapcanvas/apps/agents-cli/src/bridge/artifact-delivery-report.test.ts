@@ -73,6 +73,47 @@ test('successful canvas state_change tool output supplies terminal evidence with
   assert.ok(criteria.every((criterion) => typeof criterion.reason === 'string' && criterion.reason.length > 0));
 });
 
+test('accepted async media submission receipt satisfies async_artifact media self-check', () => {
+  const imageContract = {
+    version: 2,
+    contractHash: 'sha256:async-image',
+    delivery: { mode: 'async_artifact', mediaType: 'image', kind: 'keyframe', output: '生成首幕关键帧并落到画布' },
+    must: [{ id: 'keyframe', statement: '生成首幕关键帧并落到画布' }],
+  };
+  const submission: RemoteToolExecution = {
+    name: 'tapcanvas_image_generate_to_canvas', args: {}, status: 'succeeded', startedAt: '', finishedAt: '', durationMs: 80,
+    outputText: '{"ok":true,"nodeId":"n-1","taskId":"task-1","status":"running","completionBoundary":"submission"}',
+    structuredOutput: { ok: true, nodeId: 'n-1', taskId: 'task-1', status: 'running', completionBoundary: 'submission' },
+  };
+  const entries = deliveryEvidenceCatalog([submission]);
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0]!.kind, 'async_submission');
+  const inspected = inspectArtifactDeliveryReport({
+    args: {
+      expectedDelivery: imageContract,
+      criteria: [{ requirementId: 'keyframe', evidenceIds: [entries[0]!.evidenceId], rationale: '生图已受理并落画布节点，由持久执行器物化。' }],
+      rationale: '提交已完成。',
+    },
+    frozenContract: imageContract,
+    executions: [submission],
+  });
+  assert.ok(inspected.delivery);
+  const evidence = inspected.delivery?.deliveryEvidence as Array<Record<string, unknown>>;
+  assert.equal((evidence[0]?.attributes as Record<string, unknown>).taskId, 'task-1');
+  assert.equal((evidence[0]?.attributes as Record<string, unknown>).nodeId, 'n-1');
+  // Wrong media type cannot borrow another media submission.
+  const videoContract = { ...imageContract, contractHash: 'sha256:async-video', delivery: { ...imageContract.delivery, mediaType: 'video' } };
+  assert.equal(inspectArtifactDeliveryReport({
+    args: {
+      expectedDelivery: videoContract,
+      criteria: [{ requirementId: 'keyframe', evidenceIds: [entries[0]!.evidenceId], rationale: 'wrong media' }],
+      rationale: '提交已完成。',
+    },
+    frozenContract: videoContract,
+    executions: [submission],
+  }).delivery, null);
+});
+
 test('failed mutation execution and state-change evidence cannot satisfy media delivery', () => {
   const failed = [{ ...patchExecution, status: 'failed' as const }];
   assert.deepEqual(deliveryEvidenceCatalog(failed), []);
