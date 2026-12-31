@@ -57,7 +57,8 @@ import { useIsAdmin } from '../auth/isAdmin'
 import { createFlowVersionSnapshot, generateWorkflowCapabilityDescription as requestWorkflowCapabilityDescription, getProjectDirectorPersona, listDirectorPersonas, listProjectFlows, listProjects, recoverUploadedServerAssetFile, saveProjectCoverMeta, saveProjectFlow, setProjectDirectorPersona, updateProjectTemplate, upsertProject, uploadServerAssetFile, type DirectorPersonaSummary, type ProjectDto } from '../api/server'
 import { genTaskNodeId } from './nodes/taskNodeHelpers'
 import { CANVAS_CONFIG } from './utils/constants'
-import { buildEdgeValidator } from './utils/edgeRules'
+import { buildEdgeValidator, isVideoFrameInputHandle } from './utils/edgeRules'
+import { isValidHandleConnectionType } from './utils/validation'
 import { buildCanvasThemeColors } from './utils/canvasTheme'
 import {
   createTaskNodeInitialData,
@@ -1108,12 +1109,6 @@ function CanvasInner({
   }, [authToken, hasPendingManualMediaNodes, viewOnly])
 
   useEffect(() => {
-    // initial: no local restore, rely on explicit load from server via UI
-    setTimeout(() => rf.fitView?.({ padding: 0.2 }), 50)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  useEffect(() => {
     const root = rootRef.current
     if (!root || typeof ResizeObserver === 'undefined') return
 
@@ -1213,6 +1208,28 @@ function CanvasInner({
     })
   }, [rf, setCanvasViewport, updateZoom])
 
+  // 首屏和异步载入节点统一走这里。额外的延迟 fitView 会覆盖留白或恢复的视口。
+  // fitView 在 React Flow 12 里是排队执行的（等节点测量完成才真正落位），必须等它完成再退档，
+  // 否则会读到退档前的缩放、再被后到的 fitView 覆盖，首进视口占比随之漂移。
+  const fitThenSettle = useCallback((after?: () => void) => {
+    let settled = false
+    let timer = 0
+    const settle = () => {
+      if (settled) return
+      settled = true
+      window.clearTimeout(timer)
+      applyDefaultZoom()
+      after?.()
+    }
+    // 节点迟迟测量不完时也要落位，不能让揭幕卡在 fitView 上。
+    timer = window.setTimeout(settle, 600)
+    try {
+      rf.fitView?.({ padding: 0.2 })?.then(settle, settle)
+    } catch {
+      settle()
+    }
+  }, [rf, applyDefaultZoom])
+
   // 初载遮罩（对齐 Neowow workflow-loading）：盖住首屏挂载/fitView/首批解码的抖动，
   // 就绪或 2.5s 兜底后 0.4s 淡出。只跑一次（章节切换走 __tcReframeForChapter 不重放）。
   const [canvasRevealed, setCanvasRevealed] = useState(false)
@@ -1236,14 +1253,12 @@ function CanvasInner({
       })
       return
     }
-    rf.fitView?.({ padding: 0.2 })
-    requestAnimationFrame(() => {
-      applyDefaultZoom()
-      initialFitAppliedRef.current = true
+    initialFitAppliedRef.current = true
+    fitThenSettle(() => {
       // fitView + 退档后再等两帧：让首批可见节点完成 commit + 首绘，遮罩后揭幕无抖动。
       requestAnimationFrame(() => requestAnimationFrame(() => revealCanvas()))
     })
-  }, [applyDefaultZoom, nodes.length, rf, revealCanvas])
+  }, [fitThenSettle, nodes.length, revealCanvas])
 
   // 章节切换重框：章节画布切章时 Canvas 不再重挂（消除闪烁的代价），而 onInit 的首屏
   // fitView + 退档 + LOD 降级只在首次挂载跑一次。切到「节点坐标不同」的章节后，视口会停在
@@ -1255,14 +1270,13 @@ function CanvasInner({
       try {
         const count = useRFStore.getState().nodes.length
         if (!count) { applyDefaultZoom(); return }
-        rf.fitView?.({ padding: 0.2 })
-        requestAnimationFrame(() => { applyDefaultZoom() })
+        fitThenSettle()
       } catch { /* ignore */ }
     }
     return () => {
       try { if ((window as any).__tcReframeForChapter) delete (window as any).__tcReframeForChapter } catch { /* ignore */ }
     }
-  }, [rf, applyDefaultZoom])
+  }, [rf, applyDefaultZoom, fitThenSettle])
 
   useEffect(() => {
     if (!restoreViewport) return
@@ -1493,7 +1507,7 @@ function CanvasInner({
     const sKind = (sNode.data as any)?.kind
     const tKind = (tNode.data as any)?.kind
     if (String(tKind || '').toLowerCase() === 'text') return false
-    if (!isValidEdgeByType(sKind, tKind)) return false
+    if (!isValidEdgeByType(sKind, tKind, { sourceHandle: from.handleId, targetHandle: meta.targetHandleId })) return false
     return true
   }, [createsCycle, edges, nodes])
 
@@ -1536,7 +1550,9 @@ function CanvasInner({
   const SNAP_DISTANCE = 96
   const NODE_SNAP_DISTANCE = 200
   const MAX_ZOOM = 1.8 // 放大上限保持克制，避免轻易进入“单节点占满屏幕”的状态
-  const DEFAULT_ZOOM_MULTIPLIER = 0.32 // 首屏默认在 fitView 基础上再退一档，优先保证整体结构先可见
+  // 首屏在 fitView（padding 0.2 ≈ 占满 83%）基础上退一档：内容约占视口 60%，四周留出新增节点的余量，
+  // 又不再缩成一眼看不清的缩略图（旧值 0.32 实测章节画布首进仅占 23%×27%）。
+  const DEFAULT_ZOOM_MULTIPLIER = 0.72
 
   const onConnectEnd = useCallback<OnConnectEnd>((evt) => {
     const from = connectFromRef.current
@@ -1580,13 +1596,14 @@ function CanvasInner({
         ).filter((el) => !el.classList.contains('tc-handle--wide')) as HTMLElement[]
         if (!handlesInNode.length) return null
         if (!connectingType) return handlesInNode[0]
-        const exact = handlesInNode.find(el => (el.getAttribute('data-handle-type') || '') === connectingType)
-        if (exact) return exact
+        // 带通配端口（in-any）的节点，拖到节点主体默认仍连通用端口；首帧/尾帧需精确命中对应端口。
         const anyHandle = handlesInNode.find(el => {
           const type = el.getAttribute('data-handle-type')
           return !type || type === 'any'
         })
-        return anyHandle || handlesInNode[0]
+        if (anyHandle) return anyHandle
+        const exact = handlesInNode.find(el => (el.getAttribute('data-handle-type') || '') === connectingType)
+        return exact || handlesInNode[0]
       }
 
       const tryConnectViaNode = (nodeEl: HTMLElement | null) => {
@@ -1623,16 +1640,20 @@ function CanvasInner({
         return candidates
       }
 
+      const hoveredElement = document.elementFromPoint(release.x, release.y) as HTMLElement | null
+      // 指针直接落在具体端口上时优先按该端口连线（首帧/尾帧与通用端口共存于同一节点）。
+      if (hoveredElement) {
+        const hoveredHandle = hoveredElement.closest('.react-flow__handle-target') as HTMLElement | null
+        if (tryConnectWithHandle(hoveredHandle)) return true
+      }
+
       // A release inside a node body has an unambiguous target. Resolve it before global
       // handle snapping so a nearby endpoint cannot steal a connection intended for this node.
       for (const nodeEl of nodesAtRelease()) {
         if (tryConnectViaNode(nodeEl)) return true
       }
 
-      const hoveredElement = document.elementFromPoint(release.x, release.y) as HTMLElement | null
       if (hoveredElement) {
-        const hoveredHandle = hoveredElement.closest('.react-flow__handle-target') as HTMLElement | null
-        if (tryConnectWithHandle(hoveredHandle)) return true
         const hoveredNode = hoveredElement.closest('.react-flow__node') as HTMLElement | null
         if (tryConnectViaNode(hoveredNode)) return true
       }
@@ -3763,12 +3784,9 @@ function CanvasInner({
     if (viewOnly) return
     if (initialFitAppliedRef.current) return
     if (!nodes.length) return
-    rf.fitView?.({ padding: 0.2 })
-    requestAnimationFrame(() => {
-      applyDefaultZoom()
-      initialFitAppliedRef.current = true
-    })
-  }, [applyDefaultZoom, nodes.length, rf, viewOnly])
+    initialFitAppliedRef.current = true
+    fitThenSettle()
+  }, [fitThenSettle, nodes.length, viewOnly])
 
   const firstNodeImageUrl = React.useMemo(
     () => nodes.map((n) => String((n.data as any)?.imageUrl || '').trim()).find((url) => url.length > 0) || '',
@@ -4004,7 +4022,17 @@ function CanvasInner({
           if (createsCycle({ source: c.source, target: c.target })) { lastReason.current = $('连接会导致环'); return false }
           const dup = edges.some(e => e.source === c.source && e.target === c.target)
           if (dup) { lastReason.current = $('重复连接'); return false }
-          // 不做 feature/类型校验，仅阻止自连、重复和环路
+          if (isVideoFrameInputHandle(c.targetHandle)) {
+            const sNode = nodes.find(n => n.id === c.source)
+            const tNode = nodes.find(n => n.id === c.target)
+            const sKind = (sNode?.data as any)?.kind
+            const tKind = (tNode?.data as any)?.kind
+            if (!isValidHandleConnectionType(String(sKind || ''), String(tKind || ''), c.targetHandle)) {
+              lastReason.current = $('首尾帧端口仅支持图像节点输入')
+              return false
+            }
+          }
+          // 其余端口不做 feature/类型校验，仅阻止自连、重复和环路
           lastReason.current = null
           return true
         }}

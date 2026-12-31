@@ -1,9 +1,10 @@
 import { Hono } from "hono";
-import type { AppEnv } from "../../types";
+import type { AppContext, AppEnv } from "../../types";
 import { assertWrite, fail } from "./security";
 import {
 	availableModerationActions, createModerationAppeal, createShowcaseVersion, decideAppeal, decideModerationCase,
-	listModerationAppeals, listModerationCases, listShowcaseVersions, publishShowcaseVersion, rollbackShowcaseVersion,
+	getAdminHomepageDecoration, HomepageDecorationInputSchema, listModerationAppeals, listModerationCases,
+	listShowcaseVersions, publishShowcaseVersion, rollbackShowcaseVersion, saveHomepageDecoration,
 } from "./showcase.service";
 import { queryOne } from "../../db/db";
 
@@ -12,6 +13,12 @@ showcaseAdminRouter.get("/versions", async c => c.json({ items: await listShowca
 showcaseAdminRouter.post("/versions", async c => {
 	assertWrite(c);
 	return c.json(await createShowcaseVersion(c, await c.req.json().catch(() => ({}))), 201);
+});
+showcaseAdminRouter.get("/homepage-decoration", async c => c.json(await getAdminHomepageDecoration(c as AppContext)));
+showcaseAdminRouter.put("/homepage-decoration", async c => {
+	const parsed = HomepageDecorationInputSchema.safeParse(await c.req.json().catch(() => ({})));
+	if (!parsed.success) return c.json({ error: "首页装修参数不合法", issues: parsed.error.issues }, 400);
+	return c.json(await saveHomepageDecoration(c as AppContext, parsed.data));
 });
 showcaseAdminRouter.post("/:id/publish", async c => {
 	const input = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;

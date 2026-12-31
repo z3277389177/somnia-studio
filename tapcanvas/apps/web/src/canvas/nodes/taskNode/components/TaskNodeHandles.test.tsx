@@ -39,3 +39,34 @@ describe('overview handle geometry', () => {
     expect([...container.querySelectorAll('.react-flow__handle')]).toEqual(before)
   })
 })
+
+describe('video first/last frame handle previews', () => {
+  it('renders first/last frame ports with connected image thumbnails', () => {
+    const nodeTypesWithFrames = {
+      frames: function FramesNode() {
+        return <TaskNodeHandles
+          targets={[
+            { id: 'in-first-frame', type: 'image', pos: Position.Left, label: '首帧', previewUrl: 'https://assets.example/first.png' },
+            { id: 'in-any', type: 'any', pos: Position.Left },
+            { id: 'in-last-frame', type: 'image', pos: Position.Left, label: '尾帧', previewUrl: 'https://assets.example/last.png' },
+          ]}
+          sources={[{ id: 'out-video', type: 'video', pos: Position.Right }]}
+          layout={new Map([['in-first-frame', { top: '25%' }], ['in-any', { top: '50%' }], ['in-last-frame', { top: '75%' }]])}
+          defaultInputType="any"
+          defaultOutputType="video"
+          wideHandleBase={{ width: 16, height: 100 }}
+        />
+      },
+    }
+    const { container } = render(<ReactFlow
+      nodes={[{ id: 'video', type: 'frames', position: { x: 0, y: 0 }, data: {}, style: { width: 200, height: 150 } }]}
+      nodeTypes={nodeTypesWithFrames}
+    />)
+    const firstHandle = container.querySelector('[data-handleid="in-first-frame"]')
+    const lastHandle = container.querySelector('[data-handleid="in-last-frame"]')
+    expect(firstHandle).toHaveAttribute('title', '输入: 首帧')
+    expect(lastHandle).toHaveAttribute('title', '输入: 尾帧')
+    expect(container.querySelector('[data-handle-preview="in-first-frame"] img')).toHaveAttribute('src', 'https://assets.example/first.png')
+    expect(container.querySelector('[data-handle-preview="in-last-frame"] img')).toHaveAttribute('src', 'https://assets.example/last.png')
+  })
+})

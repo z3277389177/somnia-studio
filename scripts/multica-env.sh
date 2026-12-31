@@ -457,6 +457,7 @@ CORS_EXTRA="${CORS_ALLOWED_ORIGINS:-}"
 if [ "$START_ADMIN" = "1" ]; then
   CORS_EXTRA="${CORS_EXTRA:+$CORS_EXTRA,}http://localhost:$ADMIN_PORT,http://127.0.0.1:$ADMIN_PORT"
   ensure_admin_deps "$RUNTIME_ROOT"
+  export VITE_ADMIN_PREVIEW_ORIGIN="http://localhost:$ADMIN_PORT"
   if [ -z "${MUSE2API_ADMIN_KEY:-}" ]; then
     warn "hono-api .env 未设置 MUSE2API_ADMIN_KEY，号池管理面将回退生成 Key"
   fi
@@ -500,6 +501,7 @@ if [ "$START_ADMIN" = "1" ]; then
   start_bg admin-web "$ADMIN_DIR" env \
     VITE_API_PROXY_TARGET="http://127.0.0.1:$API_PORT" \
     VITE_API_BASE="/api" \
+    VITE_PORTAL_BASE_URL="http://localhost:$WEB_PORT" \
     ./node_modules/.bin/vite --host 127.0.0.1 --port "$ADMIN_PORT" --strictPort
   wait_http admin-web "http://127.0.0.1:$ADMIN_PORT/" 120
   wait_http admin-web "http://127.0.0.1:$ADMIN_PORT/api/health/ready" 120

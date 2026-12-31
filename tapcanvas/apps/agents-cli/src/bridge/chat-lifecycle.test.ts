@@ -53,6 +53,41 @@ test("returns a durable idle snapshot before the first Harness turn", async () =
   }
 });
 
+test("isolates concurrent sessions and aborts only the superseded turn in the same session", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "tapcanvas-harness-isolation-"));
+  try {
+    const store = new HarnessChatLifecycleStore(root);
+    const sessionA = request();
+    const sessionB = { ...request(), sessionId: "project:2:flow:2:lane:general", turnContext: { logicalTaskId: "public-chat-turn:2", publicTurnId: "public-chat-turn:2" } };
+    const first = await store.begin(sessionA);
+    const other = await store.begin(sessionB);
+
+    // 另一个会话的 interrupt 不会影响本会话。
+    const interruptedOther = await store.interrupt({
+      userId: "user-1",
+      sessionId: other.sessionId,
+      turnId: other.turnId,
+      reasonCode: "chat_turn_user_interrupt",
+    });
+    assert.equal(interruptedOther.interrupted, true);
+    assert.equal(other.signal.aborted, true);
+    assert.equal(first.signal.aborted, false);
+    assert.equal((await store.status("user-1", first.sessionId)).activeTurn, true);
+
+    // 同一会话的新回合会中止旧回合并接管 active 状态。
+    const second = await store.begin({
+      ...sessionA,
+      turnContext: { logicalTaskId: "public-chat-turn:1b", publicTurnId: "public-chat-turn:1b" },
+    });
+    assert.equal(first.signal.aborted, true);
+    assert.equal(second.signal.aborted, false);
+    const status = await store.status("user-1", first.sessionId);
+    assert.equal(status.turn?.turnId, "public-chat-turn:1b");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("persists the exact running turn and exposes an interruptible controller", async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), "tapcanvas-harness-lifecycle-"));
   try {

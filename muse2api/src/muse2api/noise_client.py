@@ -2120,8 +2120,37 @@ class NoiseClient:
                         pass
             sub_open = self._open_subscribe(session_id, timeout=min(15.0, max(3.0, deadline - time.monotonic())))
             if sub_open is not None:
+                from muse2api.chat_dedupe import is_duplicate_message
                 sub_sid, nd_buf = sub_open
                 current_mid = ""
+                merged_mid = ""
+                merged_text = ""
+                held_mid = ""
+                held_text = ""
+                emitted_messages: list[str] = []
+
+                def _flush_held_chat_message() -> list[str]:
+                    nonlocal held_mid, held_text, sent
+                    if not held_text.strip():
+                        held_mid = ""
+                        held_text = ""
+                        return []
+                    original = held_text
+                    held_mid = ""
+                    held_text = ""
+                    baselines = ([merged_text] if merged_text else []) + emitted_messages
+                    if is_duplicate_message(original, baselines):
+                        return []
+                    pieces = ["\n\n", original] if sent else [original]
+                    for piece in pieces:
+                        sent += piece
+                    emitted_messages.append(original)
+                    return pieces
+
+                def _yield_held_chat_message():
+                    for piece in _flush_held_chat_message():
+                        yield ("text", piece) if emit_events else piece
+
                 while time.monotonic() < deadline:
                     if stop_event is not None and stop_event.is_set():
                         try:
@@ -2180,13 +2209,24 @@ class NoiseClient:
                                     yield ("reasoning", txt_piece)
                                 continue
                             if isinstance(txt_piece, str) and txt_piece:
-                                if current_mid and mid and mid != current_mid:
-                                    sep = "\n\n"
-                                    sent += sep
-                                    yield ("text", sep) if emit_events else sep
-                                current_mid = mid or current_mid
-                                sent += txt_piece
-                                yield ("text", txt_piece) if emit_events else txt_piece
+                                is_first_message = not merged_mid and not merged_text and not emitted_messages and not held_mid
+                                if is_first_message:
+                                    merged_mid = mid or ""
+                                    current_mid = merged_mid
+                                    merged_text += txt_piece
+                                    sent += txt_piece
+                                    yield ("text", txt_piece) if emit_events else txt_piece
+                                elif not mid or mid == merged_mid:
+                                    merged_text += txt_piece
+                                    sent += txt_piece
+                                    yield ("text", txt_piece) if emit_events else txt_piece
+                                else:
+                                    # 同一轮里出现新的 message_id：先缓存，等 message_done 时
+                                    # 与已输出内容比对，重复回复直接丢弃。
+                                    if held_mid and mid != held_mid:
+                                        yield from _yield_held_chat_message()
+                                    held_mid = mid
+                                    held_text += txt_piece
                         elif evn in ("delta.message_done", "message.assistant"):
                             if is_comm or (mid and mid in skipped_ids):
                                 if mid:
@@ -2198,9 +2238,27 @@ class NoiseClient:
                                 continue
                             full_txt = self._extract_done_text(pl)
                             _collect_media([{"event_name": "message.assistant", "display_text": full_txt, "payload": pl}])
+                            if held_mid and mid == held_mid:
+                                if full_txt and not held_text:
+                                    held_text = full_txt
+                                yield from _yield_held_chat_message()
+                                continue
                             if full_txt and not sent:
+                                merged_mid = mid or merged_mid
+                                merged_text = full_txt
                                 sent = full_txt
                                 yield ("text", full_txt) if emit_events else full_txt
+                                continue
+                            if mid and merged_mid and mid != merged_mid and full_txt:
+                                if held_mid and mid == held_mid:
+                                    held_text = held_text or full_txt
+                                    yield from _yield_held_chat_message()
+                                else:
+                                    if not is_duplicate_message(full_txt, [merged_text] + emitted_messages):
+                                        emitted_messages.append(full_txt)
+                                        for piece in (["\n\n", full_txt] if sent else [full_txt]):
+                                            sent += piece
+                                            yield ("text", piece) if emit_events else piece
                         elif evn == "task.status":
                             st_val = (pl.get("status") or "").lower()
                             sub_cnt = int(pl.get("active_subagent_count") or 0)
@@ -2208,6 +2266,7 @@ class NoiseClient:
                             root_id = str(pl.get("root_agent_id") or "")
                             is_subagent_ev = bool(ag_id and root_id and ag_id != root_id)
                             if not is_subagent_ev and st_val in ("completed", "failed", "idle") and sub_cnt == 0:
+                                yield from _yield_held_chat_message()
                                 self._send_reset(sub_sid)
                                 sub_sid = None
                                 if sent or pending_media:
@@ -2230,6 +2289,7 @@ class NoiseClient:
                         sub_sid = None
                         self.close()
                         if sent:
+                            yield from _yield_held_chat_message()
                             return
                         try:
                             self.connect(reuse_pool=False)
@@ -2245,6 +2305,7 @@ class NoiseClient:
                             nd_buf += bc["data"].decode("utf-8", "replace")
                         if bc["end_body"]:
                             sub_sid = None
+                            yield from _yield_held_chat_message()
                             if sent or pending_media:
                                 yield from _flush_chat_media()
                                 can_reuse = True
@@ -2252,6 +2313,7 @@ class NoiseClient:
                             break
                     elif ev["kind"] == "reset":
                         sub_sid = None
+                        yield from _yield_held_chat_message()
                         if sent or pending_media:
                             yield from _flush_chat_media()
                             return
@@ -2320,11 +2382,14 @@ class NoiseClient:
                 _collect_media(fresh_evs)
                 if not asst_msgs and not pending_media:
                     continue
-                cur = "\n\n".join(
-                    (e.get("display_text") or (e.get("payload") or {}).get("display_text") or "").strip()
-                    for e in asst_msgs
-                    if (e.get("display_text") or (e.get("payload") or {}).get("display_text") or "").strip()
-                )
+                from muse2api.chat_dedupe import is_duplicate_message
+                assistant_texts: list[str] = []
+                for e in asst_msgs:
+                    text_item = (e.get("display_text") or (e.get("payload") or {}).get("display_text") or "").strip()
+                    if not text_item or is_duplicate_message(text_item, assistant_texts):
+                        continue
+                    assistant_texts.append(text_item)
+                cur = "\n\n".join(assistant_texts)
                 all_ready = all(bool(e.get("display_text_ready")) for e in asst_msgs)
                 if cur and cur != sent:
                     delta = cur[len(sent):] if cur.startswith(sent) else cur

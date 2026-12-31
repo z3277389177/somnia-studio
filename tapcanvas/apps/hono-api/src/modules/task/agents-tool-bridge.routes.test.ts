@@ -645,6 +645,20 @@ describe("registerPublicAgentsToolBridgeRoutes – equipped workflow catalog", (
 		expect(schemaBody.data?.parameters?.properties?.concurrency).toBeUndefined();
 		// A workflow without an inline/group source exposes optional trigger facts only; no source is required.
 		expect(schemaBody.data?.parameters?.oneOf?.[0]?.properties?.triggerPayload?.required).toBeUndefined();
+
+		// 模型按 Harness 暴露的 mcp__tapcanvas__ 前缀名查 schema 时，按裸名归一而不是 404。
+		const prefixedSchemaResponse = await router.request("/agents/tools/execute", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({
+				toolName: "tapcanvas_tool_schema_get",
+				canvasProjectId: "project-equipped",
+				canvasFlowId: "flow-equipped",
+				args: { name: "mcp__tapcanvas__tapcanvas_equipped_workflow_run" },
+			}),
+		}, env);
+		expect(prefixedSchemaResponse.status).toBe(200);
+		expect(await prefixedSchemaResponse.json()).toEqual(schemaBody);
 	});
 });
 

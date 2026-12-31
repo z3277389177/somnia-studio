@@ -3977,6 +3977,90 @@ export async function getChapterWorkbench(chapterId: string): Promise<ChapterWor
   return r.json()
 }
 
+// ── 章级成片治理合同（CESH-124）──────────────────────────────────────────────
+
+export type ChapterFilmSpecDto = Readonly<{
+  deliveryScope?: 'full_chapter' | 'opening_duration'
+  targetDurationSeconds?: number
+  adaptationMode?: 'faithful' | 'creative'
+  onlyVideoNodes?: boolean
+  notes?: string
+  filmMode?: 'quick' | 'premium'
+  shotDurationStrategy?: 'uniform' | 'fast_cut' | 'slow_narrative' | 'custom'
+  customShotSeconds?: number
+  skillKeys?: readonly string[]
+  segmentPlan?: ChapterFilmSegmentPlanDto
+  updatedAt?: string
+}>
+
+export type ChapterFilmSegmentDto = Readonly<{ index: number; targetDurationSeconds: number; clipDurations: readonly number[] }>
+
+export type ChapterFilmSegmentPlanDto = Readonly<{
+  planHash: string
+  singlePlanMaxClips: number
+  videoModelKey: string
+  durationOptions: readonly number[]
+  shotDurationStrategy?: ChapterFilmSpecDto['shotDurationStrategy']
+  customShotSeconds?: number
+  nextSegmentIndex: number
+  segments: readonly ChapterFilmSegmentDto[]
+}>
+
+export type ChapterFilmPlanPreviewDto = Readonly<{
+  protocolVersion: '1'
+  planHash: string
+  overflow: boolean
+  singlePlanMaxClips: number
+  totalClips: number
+  videoModelKey: string
+  resolution: string | null
+  durationOptions: readonly number[]
+  shotDurationStrategy?: ChapterFilmSpecDto['shotDurationStrategy']
+  customShotSeconds?: number
+  segments: readonly (ChapterFilmSegmentDto & Readonly<{ clipCount: number; estimatedCredits: number | null }>)[]
+  totalEstimatedCredits: number | null
+  creditsChargedSoFar: 0
+}>
+
+/** 时长超限分段方案预览：纯计算，不写库、不预扣积分。 */
+export async function previewChapterFilmPlan(
+  chapterId: string,
+  request: Readonly<{
+    deliveryScope: 'opening_duration'
+    targetDurationSeconds: number
+    shotDurationStrategy?: ChapterFilmSpecDto['shotDurationStrategy']
+    customShotSeconds?: number
+  }>,
+): Promise<ChapterFilmPlanPreviewDto> {
+  const r = await apiFetch(`${API_BASE}/chapters/${encodeURIComponent(chapterId)}/film-plan/preview`, withAuth({
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(request),
+  }))
+  if (!r.ok) await throwApiError(r, `preview chapter film plan failed: ${r.status}`)
+  return r.json()
+}
+
+/** 写入章级成片规格；超限未确认时服务端返回 409（code=chapter_film_plan_confirmation_required）。 */
+export async function setChapterFilmSpec(
+  chapterId: string,
+  spec: Omit<ChapterFilmSpecDto, 'segmentPlan'> & Readonly<{ segmentPlan?: ChapterFilmSegmentPlanDto | null }>,
+): Promise<Readonly<{ ok: true; spec: ChapterFilmSpecDto }>> {
+  const r = await apiFetch(`${API_BASE}/chapters/${encodeURIComponent(chapterId)}/film-spec`, withAuth({
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(spec),
+  }))
+  if (!r.ok) await throwApiError(r, `set chapter film spec failed: ${r.status}`)
+  return r.json()
+}
+
+export async function getChapterFilmSpec(chapterId: string): Promise<Readonly<{ spec: ChapterFilmSpecDto | null }>> {
+  const r = await apiFetch(`${API_BASE}/chapters/${encodeURIComponent(chapterId)}/film-spec`, withAuth())
+  if (!r.ok) await throwApiError(r, `get chapter film spec failed: ${r.status}`)
+  return r.json()
+}
+
 export async function upsertProject(payload: { id?: string; name: string; teamId?: string | null }): Promise<ProjectDto> {
   const { teamId, ...rest } = payload
   const body = teamId ? { ...rest, teamId } : rest
@@ -4459,6 +4543,152 @@ export async function deleteMaterialAsset(assetId: string): Promise<void> {
     method: 'DELETE',
   }))
   if (!r.ok) await throwApiError(r, `delete material asset failed: ${r.status}`)
+}
+
+// ── 世界书工作台（角色与世界）───────────────────────────────────────────────
+
+export type WorldInfoPromptDto = {
+  triggerKeys?: string[]
+  lockText?: string
+  negativeText?: string
+  constant?: boolean
+  tailReinforce?: boolean
+  priority?: number
+}
+
+export type WorldInfoWorkspaceDto = {
+  projectId: string
+  entries: MaterialAssetDto[]
+  injectionEnabled: boolean
+  style: { styleImages: string[]; styleLock: ProjectStyleLock | null }
+  lookBible: ActiveProjectLookBibleSummary | null
+}
+
+export type WorldInfoPreviewHitDto = {
+  id: string
+  name?: string
+  kind: string
+  hitKey?: string
+  constant: boolean
+}
+
+export type WorldInfoReferenceImageDto = {
+  url: string
+  role: string
+  label: string
+}
+
+export type WorldInfoPreviewDto = {
+  prompt: string
+  negativePrompt: string
+  referenceImages: WorldInfoReferenceImageDto[]
+  hitCount: number
+  hits: WorldInfoPreviewHitDto[]
+  injectionEnabled: boolean
+}
+
+export async function getWorldInfoWorkspace(projectId: string): Promise<WorldInfoWorkspaceDto> {
+  const r = await apiFetch(
+    `${API_BASE}/world-info/workspace?projectId=${encodeURIComponent(projectId)}`,
+    withAuth({ method: 'GET' }),
+  )
+  if (!r.ok) await throwApiError(r, `get world info workspace failed: ${r.status}`)
+  const data = (await r.json().catch(() => ({}))) as Record<string, unknown>
+  const style = data.style && typeof data.style === 'object' && !Array.isArray(data.style)
+    ? (data.style as Record<string, unknown>)
+    : {}
+  return {
+    projectId: typeof data.projectId === 'string' && data.projectId ? data.projectId : projectId,
+    entries: Array.isArray(data.entries)
+      ? data.entries.filter((entry): entry is MaterialAssetDto => Boolean(entry) && typeof entry === 'object')
+      : [],
+    injectionEnabled: data.injectionEnabled === true,
+    style: {
+      styleImages: Array.isArray(style.styleImages)
+        ? style.styleImages.filter((url): url is string => typeof url === 'string')
+        : [],
+      styleLock: normalizeProjectStyleLock(style.styleLock),
+    },
+    lookBible: normalizeActiveProjectLookBibleSummary(data.lookBible),
+  }
+}
+
+export async function createWorldInfoEntry(payload: {
+  projectId: string
+  kind: 'character' | 'scene' | 'prop' | 'style' | 'text'
+  name: string
+  imageUrl?: string
+  wi?: WorldInfoPromptDto
+}): Promise<{ asset: MaterialAssetDto; version: MaterialAssetVersionDto }> {
+  const r = await apiFetch(`${API_BASE}/world-info/entries`, withAuth({
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  }))
+  if (!r.ok) await throwApiError(r, `create world info entry failed: ${r.status}`)
+  return r.json()
+}
+
+export async function saveWorldInfoEntry(
+  assetId: string,
+  payload: { name?: string; imageUrl?: string | null; wi?: WorldInfoPromptDto | null },
+): Promise<{ asset: MaterialAssetDto }> {
+  const r = await apiFetch(`${API_BASE}/world-info/entries/${encodeURIComponent(assetId)}`, withAuth({
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  }))
+  if (!r.ok) await throwApiError(r, `save world info entry failed: ${r.status}`)
+  return r.json()
+}
+
+export async function deleteWorldInfoEntry(assetId: string): Promise<void> {
+  const r = await apiFetch(`${API_BASE}/world-info/entries/${encodeURIComponent(assetId)}`, withAuth({
+    method: 'DELETE',
+  }))
+  if (!r.ok) await throwApiError(r, `delete world info entry failed: ${r.status}`)
+}
+
+export async function previewWorldInfo(projectId: string, shotText: string): Promise<WorldInfoPreviewDto> {
+  const r = await apiFetch(`${API_BASE}/world-info/preview`, withAuth({
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ projectId, shotText }),
+  }))
+  if (!r.ok) await throwApiError(r, `preview world info failed: ${r.status}`)
+  const data = (await r.json().catch(() => ({}))) as Record<string, unknown>
+  return {
+    prompt: typeof data.prompt === 'string' ? data.prompt : shotText,
+    negativePrompt: typeof data.negativePrompt === 'string' ? data.negativePrompt : '',
+    referenceImages: Array.isArray(data.referenceImages)
+      ? data.referenceImages.flatMap((item) => {
+          if (!item || typeof item !== 'object') return []
+          const record = item as Record<string, unknown>
+          if (typeof record.url !== 'string' || !record.url) return []
+          return [{
+            url: record.url,
+            role: typeof record.role === 'string' ? record.role : 'scene',
+            label: typeof record.label === 'string' ? record.label : '',
+          }]
+        })
+      : [],
+    hitCount: typeof data.hitCount === 'number' && Number.isFinite(data.hitCount) ? data.hitCount : 0,
+    hits: Array.isArray(data.hits)
+      ? data.hits.flatMap((item) => {
+          if (!item || typeof item !== 'object') return []
+          const record = item as Record<string, unknown>
+          if (typeof record.id !== 'string' || !record.id) return []
+          return [{
+            id: record.id,
+            ...(typeof record.name === 'string' && record.name ? { name: record.name } : {}),
+            kind: typeof record.kind === 'string' ? record.kind : 'text',
+            ...(typeof record.hitKey === 'string' && record.hitKey ? { hitKey: record.hitKey } : {}),
+            constant: record.constant === true,
+          }]
+        })
+      : [],
+    injectionEnabled: data.injectionEnabled === true,
+  }
 }
 
 export async function listTeamMaterialAssets(input: {
@@ -6727,6 +6957,7 @@ async function uploadServerAssetFileDirect(
   file: File,
   name: string | undefined,
   meta: UploadServerAssetMeta | undefined,
+  onProgress?: (fraction: number) => void,
 ): Promise<ServerAssetDto> {
   const contentType = (file?.type || '').split(';')[0].trim() || 'application/octet-stream'
   const presign = await presignAssetUpload({
@@ -6734,7 +6965,9 @@ async function uploadServerAssetFileDirect(
     size: file.size,
     fileName: typeof file.name === 'string' ? file.name : undefined,
   })
-  await putFileWithProgress(presign.uploadUrl, file, presign.requiredHeaders)
+  await putFileWithProgress(presign.uploadUrl, file, presign.requiredHeaders, (loaded, total) => {
+    if (onProgress && total > 0) onProgress(Math.min(1, loaded / total))
+  })
   return await commitAssetUpload({
     key: presign.key,
     name: typeof name === 'string' && name.trim() ? name.trim() : undefined,
@@ -6753,7 +6986,13 @@ async function uploadServerAssetFileDirect(
   })
 }
 
-export async function uploadServerAssetFile(file: File, name?: string, meta?: UploadServerAssetMeta): Promise<ServerAssetDto> {
+// onProgress 仅直传路径（视频/音频/大文件）会上报 0–1 进度；多部分表单路径没有可靠的浏览器进度事件。
+export async function uploadServerAssetFile(
+  file: File,
+  name?: string,
+  meta?: UploadServerAssetMeta,
+  onProgress?: (fraction: number) => void,
+): Promise<ServerAssetDto> {
   const requestKey = buildAssetUploadRequestKey(file, name, meta)
   const effectiveFileName =
     (typeof name === 'string' && name.trim()) ||
@@ -6782,7 +7021,7 @@ export async function uploadServerAssetFile(file: File, name?: string, meta?: Up
 
   const uploadPromise = (async (): Promise<ServerAssetDto> => {
     if (shouldUseDirectUpload(file, meta?.taskKind)) {
-      return await uploadServerAssetFileDirect(file, name, meta)
+      return await uploadServerAssetFileDirect(file, name, meta, onProgress)
     }
     const trimmedPrompt = typeof meta?.prompt === 'string' && meta.prompt.trim() ? meta.prompt.trim() : ''
     const trimmedVendor = typeof meta?.vendor === 'string' && meta.vendor.trim() ? meta.vendor.trim() : ''
@@ -7025,6 +7264,28 @@ export async function fetchHomepageDecoration(): Promise<HomepageDecoration> {
   const r = await apiFetch(`${API_BASE}/assets/homepage-decoration`, withAuth())
   if (!r.ok) await throwApiError(r, `加载首页装修失败: ${r.status}`)
   return await r.json() as HomepageDecoration
+}
+
+// ── 门面内容位（showcase_versions 的 LIVE 版本；未配置或不在时间窗内时该 slot 缺省）──
+export type ShowcaseSlot = 'login-video' | 'home-ambient' | 'hub-carousel' | 'public-templates' | 'home-showcase'
+
+export type ShowcaseAsset = { id: string; name: string; url: string; posterUrl: string | null; caption: string | null }
+export type ShowcaseProject = { id: string; name: string; description: string | null; coverUrl: string | null }
+export type ShowcaseSlotContent = {
+  version: number
+  startAt: string
+  endAt: string
+  weights: Record<string, number>
+  note?: string | null
+  assets: ShowcaseAsset[]
+  projects: ShowcaseProject[]
+}
+
+export async function fetchSiteShowcase(slot: ShowcaseSlot): Promise<ShowcaseSlotContent | null> {
+  const r = await apiFetch(`${API_BASE}/site/showcase?slot=${encodeURIComponent(slot)}`, withAuth())
+  if (!r.ok) await throwApiError(r, `加载门面内容失败: ${r.status}`)
+  const body = await r.json() as { items?: Partial<Record<ShowcaseSlot, ShowcaseSlotContent>> }
+  return body.items?.[slot] ?? null
 }
 
 // Unified task API
@@ -7641,6 +7902,29 @@ export async function getMemoryContext(payload: MemoryContextRequestDto): Promis
   }))
   if (!r.ok) await throwApiError(r, '获取记忆上下文失败')
   return await r.json() as MemoryContextResponseDto
+}
+
+export type MemoryEntryUpdateRequestDto = {
+  title?: string | null
+  summaryText?: string | null
+  status?: MemoryStatus
+  tags?: string[]
+}
+
+export async function updateMemoryEntry(id: string, payload: MemoryEntryUpdateRequestDto): Promise<MemoryEntryDto> {
+  const r = await apiFetch(`${API_BASE}/memory/entries/${encodeURIComponent(id)}`, withAuth({
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  }))
+  if (!r.ok) await throwApiError(r, '更新记忆失败')
+  const data = await r.json() as { item: MemoryEntryDto }
+  return data.item
+}
+
+export async function deleteMemoryEntry(id: string): Promise<void> {
+  const r = await apiFetch(`${API_BASE}/memory/entries/${encodeURIComponent(id)}`, withAuth({ method: 'DELETE' }))
+  if (!r.ok) await throwApiError(r, '删除记忆失败')
 }
 
 export type ProjectChatArtifactAssetDto = {

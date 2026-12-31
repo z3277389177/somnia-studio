@@ -70,10 +70,116 @@ export function deriveClipNodeId(clipId: string): string {
 export type EditingStyle = "montage" | "continuous" | "cut";
 
 /**
+ * 章级「镜头时长策略」（用户在一键成片入口显式选择，随 film-spec 冻结）：
+ * - `uniform` 均匀：镜头等长、落在模型档位中段；
+ * - `fast_cut` 快切：按模型最短档切碎（与 montage 同一拆分偏好）；
+ * - `slow_narrative` 慢叙：按模型最长档拉满（与缺省 cut 同一拆分偏好）；
+ * - `custom` 自定义秒数：每镜固定 `customShotSeconds`，末镜补余量，必须全部命中合法档。
+ * 缺省（undefined）＝ 不介入，沿用 editingStyle / 拉满的既有行为（向后兼容）。
+ */
+export type ShotDurationStrategy = "uniform" | "fast_cut" | "slow_narrative" | "custom";
+
+export const SHOT_DURATION_STRATEGIES: readonly ShotDurationStrategy[] = [
+  "uniform",
+  "fast_cut",
+  "slow_narrative",
+  "custom",
+];
+
+export function readShotDurationStrategy(value: unknown): ShotDurationStrategy | undefined {
+  return typeof value === "string" && (SHOT_DURATION_STRATEGIES as readonly string[]).includes(value)
+    ? (value as ShotDurationStrategy)
+    : undefined;
+}
+
+const SHOT_DURATION_STRATEGY_LABELS: Readonly<Record<ShotDurationStrategy, string>> = {
+  uniform: "均匀",
+  fast_cut: "快切",
+  slow_narrative: "慢叙",
+  custom: "自定义秒数",
+};
+
+export function shotDurationStrategyLabel(strategy: ShotDurationStrategy | undefined): string {
+  return strategy ? SHOT_DURATION_STRATEGY_LABELS[strategy] : "工作流默认";
+}
+
+/** 把分段/自定义时长类确定性错误翻译成给用户看的中文；非此类错误返回 null。 */
+export function describeShotDurationError(error: unknown, input: Readonly<{
+  strategy?: ShotDurationStrategy;
+  customShotSeconds?: number;
+  durationOptions: readonly number[];
+}>): string | null {
+  const message = error instanceof Error ? error.message : String(error);
+  const allowed = input.durationOptions.join("、");
+  if (message.startsWith("video_shot_duration_custom_invalid:custom=none")) {
+    return "自定义镜头时长策略必须填写每镜秒数";
+  }
+  if (message.startsWith("video_shot_duration_custom_invalid:")) {
+    return `自定义镜头时长 ${input.customShotSeconds ?? ""} 秒不在当前视频模型支持的时长档位（${allowed} 秒）内`;
+  }
+  if (message.startsWith("video_shot_duration_custom_remainder_invalid:")) {
+    return `目标时长无法按每镜 ${input.customShotSeconds ?? ""} 秒精确拆分（末镜余量不在支持档位 ${allowed} 秒内），请调整每镜秒数或目标时长`;
+  }
+  if (message.startsWith("video_exact_duration_unsupported:") || message.startsWith("video_provider_topology_exact_duration_unsupported:")) {
+    return `目标时长无法用当前视频模型的时长档位（${allowed} 秒）精确拼出，请调整目标时长${input.strategy ? `或改用其它镜头时长策略` : ""}`;
+  }
+  if (message.startsWith("video_generation_explicit_duration_invalid:")) {
+    return `逐镜时长未命中当前视频模型支持的时长档位（${allowed} 秒）`;
+  }
+  return null;
+}
+
+/**
+ * 单次成片规划的物理 clip 上限。与受理合同一致（`requestedClipDurationsSeconds` 1..64、
+ * 预检 `expectedBeatCount` ≤ 64）；超出即视为「时长超限」，必须先分段确认再派发。
+ */
+export const CHAPTER_FILM_SINGLE_PLAN_MAX_CLIPS = 64;
+
+/**
+ * 自定义镜头时长：前 N-1 镜固定 customShotSeconds，末镜补余量；两者都必须命中合法档。
+ * 不吸附、不取整，拼不出就抛确定性错误（由入口翻译成中文）。
+ */
+export function computeCustomShotDurations(input: {
+  targetDurationSeconds: number;
+  durationOptions: number[];
+  customShotSeconds: number;
+}): number[] {
+  const options = Array.from(
+    new Set(
+      input.durationOptions
+        .map((n) => Math.trunc(Number(n)))
+        .filter((n) => Number.isFinite(n) && n > 0),
+    ),
+  ).sort((a, b) => a - b);
+  if (options.length === 0) {
+    throw new Error("video_generation_duration_options_missing");
+  }
+  const target = Number(input.targetDurationSeconds);
+  const custom = Number(input.customShotSeconds);
+  if (!Number.isInteger(target) || target <= 0 || !Number.isInteger(custom) || custom <= 0) {
+    throw new Error("video_shot_duration_custom_invalid:custom=none");
+  }
+  if (!options.includes(custom)) {
+    throw new Error(`video_shot_duration_custom_invalid:custom=${custom}:allowed=${options.join(",")}`);
+  }
+  const count = Math.ceil(target / custom);
+  const remainder = target - custom * (count - 1);
+  if (remainder <= 0 || !options.includes(remainder)) {
+    throw new Error(
+      `video_shot_duration_custom_remainder_invalid:target=${target}:custom=${custom}:remainder=${remainder}:allowed=${options.join(",")}`,
+    );
+  }
+  return [...Array.from({ length: count - 1 }, () => custom), remainder];
+}
+
+/**
  * 把目标总时长拆成每段时长。优先级（高→低）：
- *  1. **显式分镜时长 `explicitDurations`**（LLM 导演产出）：尊重它，定段数+每段时长，
+ *  1. **`shotDurationStrategy=custom`**（用户显式自定义秒数）：用户冻结合同优先于导演，
+ *     每镜固定秒数、末镜补余量，全部必须命中合法档。
+ *  2. **显式分镜时长 `explicitDurations`**（LLM 导演产出）：尊重它，定段数+每段时长，
  *     每段 snap 到 durationOptions 最近合法档。导演完全掌控镜头数与节奏。
- *  2. **`editingStyle` 自动拆**：montage=单位取最小档（快切毯）；cut/continuous/缺省=单位取最大档
+ *  3. **`shotDurationStrategy` 节奏偏好**：uniform=均匀中段；fast_cut=最短档；slow_narrative=最长档。
+ *  4. **`editingStyle` 自动拆**：montage=单位取最小档（快切毯）；cut/continuous/缺省=单位取最大档
  *     （拉满 maxDur——cut 每场景一条 ≈15s 多镜长镜、模型内部切镜，不再切成 5s 短镜）。
  * 全部数据驱动，durationOptions（取自 modelCatalog.videoOptions.durationOptions）是唯一真相源，
  * 禁止写死 15/10/5。
@@ -85,6 +191,10 @@ export function computeClipDurations(input: {
   explicitDurations?: number[];
   /** 拆段语态；缺省 cut（多镜镜头表·拉满 maxDur·镜间独立）。仅 montage 取最小档切碎。 */
   editingStyle?: EditingStyle;
+  /** 章级镜头时长策略；缺省不介入（向后兼容）。 */
+  shotDurationStrategy?: ShotDurationStrategy;
+  /** 仅 shotDurationStrategy=custom 使用。 */
+  customShotSeconds?: number;
 }): number[] {
   const options = Array.from(
     new Set(
@@ -95,6 +205,14 @@ export function computeClipDurations(input: {
   ).sort((a, b) => a - b);
   if (options.length === 0) {
     throw new Error("video_generation_duration_options_missing");
+  }
+
+  if (input.shotDurationStrategy === "custom") {
+    return computeCustomShotDurations({
+      targetDurationSeconds: input.targetDurationSeconds,
+      durationOptions: options,
+      customShotSeconds: Number(input.customShotSeconds),
+    });
   }
 
   // —— 路径①：显式分镜时长必须与 writer/critic 审核时使用的离散合同完全一致。
@@ -111,13 +229,21 @@ export function computeClipDurations(input: {
     return explicit;
   }
 
-  // —— 路径②：按语态精确拆分。montage 在精确命中总时长的前提下尽量多用短档；
-  // cut/continuous/缺省在精确命中总时长的前提下尽量少提交、优先吃满最大档。
-  // 禁止把 24s 静默吸附为 25s，也禁止把小于模型最短档的目标向上取整。
+  // —— 路径②：按策略/语态精确拆分。禁止把 24s 静默吸附为 25s，
+  // 也禁止把小于模型最短档的目标向上取整。
+  const preference = input.shotDurationStrategy === "uniform"
+    ? "balanced"
+    : input.shotDurationStrategy === "fast_cut"
+      ? "shortest_first"
+      : input.shotDurationStrategy === "slow_narrative"
+        ? "longest_first"
+        : input.editingStyle === "montage"
+          ? "shortest_first"
+          : "longest_first";
   return partitionVideoDurationExact({
     targetDurationSeconds: input.targetDurationSeconds,
     durationOptions: options,
-    preference: input.editingStyle === "montage" ? "shortest_first" : "longest_first",
+    preference,
   });
 }
 
@@ -289,6 +415,10 @@ type ClipTimingPlanInput = {
   explicitDurations?: number[];
   /** 拆段语态；缺省 cut（多镜镜头表·拉满·镜间独立并行）。 */
   editingStyle?: EditingStyle;
+  /** 章级镜头时长策略；缺省不介入。 */
+  shotDurationStrategy?: ShotDurationStrategy;
+  /** 仅 shotDurationStrategy=custom 使用。 */
+  customShotSeconds?: number;
 };
 
 function buildClipPlanSlotIdentities(input: ClipTimingPlanInput): ClipPlanSlotIdentity[] {
@@ -297,6 +427,8 @@ function buildClipPlanSlotIdentities(input: ClipTimingPlanInput): ClipPlanSlotId
     durationOptions: input.durationOptions,
     ...(input.explicitDurations ? { explicitDurations: input.explicitDurations } : {}),
     ...(input.editingStyle ? { editingStyle: input.editingStyle } : {}),
+    ...(input.shotDurationStrategy ? { shotDurationStrategy: input.shotDurationStrategy } : {}),
+    ...(input.customShotSeconds !== undefined ? { customShotSeconds: input.customShotSeconds } : {}),
   });
   return durations.map((durationSeconds, clipIndex) => {
     const clipId = buildClipId(input.runId, clipIndex);

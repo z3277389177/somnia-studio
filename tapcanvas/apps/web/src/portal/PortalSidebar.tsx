@@ -1,15 +1,18 @@
 import React from 'react'
 import {
   IconArtboard,
+  IconBrain,
   IconBraces,
   IconGift,
   IconLayoutSidebarLeftCollapse,
   IconLayoutSidebarLeftExpand,
   IconLibraryPhoto,
   IconMessageCircle,
+  IconMicrophone,
   IconMovie,
   IconPlus,
   IconSparkles,
+  IconWorld,
   IconX,
 } from '@tabler/icons-react'
 import { useAuth } from '../auth/store'
@@ -20,6 +23,7 @@ import { openHomeConversation, startHomeConversation, useHomeSessionsStore } fro
 import type { PortalRoute } from './PortalHeader'
 import { preloadPortalRoute } from './portalRouteModules'
 import { SidebarConversations } from './SidebarConversations'
+import { SidebarOnboardingProgress } from './SidebarOnboardingProgress'
 import './PortalSidebar.css'
 
 const SIDEBAR_COLLAPSED_STORAGE_KEY = 'somnia.portal.sidebar.collapsed'
@@ -31,16 +35,28 @@ type SidebarNavItem = Readonly<{
   icon: typeof IconMessageCircle
 }>
 
-const PRIMARY_NAV_ITEMS: readonly SidebarNavItem[] = [
+const CREATE_NAV_ITEMS: readonly SidebarNavItem[] = [
   { key: 'home', label: '创作对话', href: '/home', icon: IconMessageCircle },
   { key: 'projects', label: '我的画布', href: '/canvas', icon: IconArtboard },
   { key: 'assets', label: '我的资产库', href: '/assets', icon: IconLibraryPhoto },
+  { key: 'world', label: '角色与世界', href: '/world', icon: IconWorld },
+  { key: 'voices', label: '音色库', href: '/voices', icon: IconMicrophone },
+  { key: 'memory', label: '创作记忆', href: '/memory', icon: IconBrain },
+]
+
+const COMMUNITY_NAV_ITEMS: readonly SidebarNavItem[] = [
   { key: 'neo-tv', label: '作品广场', href: '/neo-tv', icon: IconMovie },
 ]
 
 const INSPIRATION_NAV_ITEMS: readonly SidebarNavItem[] = [
   { key: 'prompts', label: '提示词灵感', href: '/prompts', icon: IconBraces },
   { key: 'skills', label: '技能与模板', href: '/skills', icon: IconSparkles },
+]
+
+const NAV_GROUPS: readonly Readonly<{ label: string; items: readonly SidebarNavItem[] }>[] = [
+  { label: '创作', items: CREATE_NAV_ITEMS },
+  { label: '社区', items: COMMUNITY_NAV_ITEMS },
+  { label: '灵感', items: INSPIRATION_NAV_ITEMS },
 ]
 
 function navigatePortalRoute(href: string): void {
@@ -73,7 +89,8 @@ export function PortalSidebar({
 }: PortalSidebarProps): JSX.Element {
   const token = useAuth((state) => state.token)
   const activeKey = useHomeSessionsStore((state) => state.activeKey)
-  const [collapsed, setCollapsed] = React.useState(readInitialCollapsed)
+  const [desktopCollapsed, setCollapsed] = React.useState(readInitialCollapsed)
+  const collapsed = desktopCollapsed && !mobileOpen
 
   const toggleCollapsed = React.useCallback((): void => {
     setCollapsed((current) => {
@@ -97,7 +114,7 @@ export function PortalSidebar({
   }, [onCloseMobile, onNavigate])
 
   // 折叠态只留图标；移动端抽屉始终展开，所以仍然展示最近对话。
-  const showSessions = Boolean(token) && (!collapsed || mobileOpen)
+  const showSessions = Boolean(token) && !collapsed
 
   const renderNavItem = (item: SidebarNavItem): JSX.Element => {
     const ItemIcon = item.icon
@@ -131,7 +148,7 @@ export function PortalSidebar({
         onClick={onCloseMobile}
       />
       <aside
-        className={`somnia-sidebar${collapsed ? ' is-collapsed' : ''}${mobileOpen ? ' is-mobile-open' : ''}${showSessions ? ' has-sessions' : ''}`}
+        className={`somnia-sidebar${collapsed ? ' is-collapsed' : ''}${mobileOpen ? ' is-mobile-open' : ''}`}
         aria-label="Somnia Studio 主导航"
       >
         <div className="somnia-sidebar__header">
@@ -190,26 +207,28 @@ export function PortalSidebar({
           </button>
         </div>
 
-        <nav className="somnia-sidebar__nav" aria-label="工作台导航">
-          <div className="somnia-sidebar__group">
-            {PRIMARY_NAV_ITEMS.map(renderNavItem)}
-          </div>
+        <div className="somnia-sidebar__scroll">
+          <nav className="somnia-sidebar__nav" aria-label="工作台导航">
+            {NAV_GROUPS.map((group) => (
+              <div className="somnia-sidebar__group" key={group.label}>
+                {!collapsed ? <div className="somnia-sidebar__group-label">{group.label}</div> : null}
+                {group.items.map(renderNavItem)}
+              </div>
+            ))}
+          </nav>
 
-          <div className="somnia-sidebar__group">
-            {!collapsed ? <div className="somnia-sidebar__group-label">灵感</div> : null}
-            {INSPIRATION_NAV_ITEMS.map(renderNavItem)}
-          </div>
-        </nav>
+          {showSessions ? (
+            <SidebarConversations
+              activeKey={active === 'home' ? activeKey : null}
+              onOpen={(sessionKey) => {
+                onCloseMobile?.()
+                openHomeConversation(sessionKey)
+              }}
+            />
+          ) : null}
+        </div>
 
-        {showSessions ? (
-          <SidebarConversations
-            activeKey={active === 'home' ? activeKey : null}
-            onOpen={(sessionKey) => {
-              onCloseMobile?.()
-              openHomeConversation(sessionKey)
-            }}
-          />
-        ) : null}
+        {showSessions ? <SidebarOnboardingProgress /> : null}
 
         <div className="somnia-sidebar__footer">
           <button

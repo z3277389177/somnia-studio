@@ -200,6 +200,11 @@ siteRouter.get("/config", async c => {
 		maintenanceEta: v.maintenanceEta, maintenanceSupportUrl: v.maintenanceSupportUrl, maintenanceAnnouncementId: v.maintenanceAnnouncementId,
 	});
 });
+siteRouter.get("/plans", async c => {
+	const { getSitePlans } = await import("./catalog.service");
+	c.header("Cache-Control", "no-store");
+	return c.json(await getSitePlans(c));
+});
 siteRouter.get("/showcase", async c => {
 	const { publicShowcase } = await import("./showcase.service");
 	const slot = c.req.query("slot") || "";

@@ -1,17 +1,41 @@
 :root {
   color-scheme: light dark;
-  --tc-color-rail: #14111d;
-  --tc-color-input: #14111c;
+  /* 中性科技灰 2.0：所有底色 R≈G≈B，彻底去紫压暗 */
+  --tc-color-rail: #0f0f11;
+  --tc-color-input: #121317;
+  /* 强调色纪律：亮白 = 核心主 CTA；琥珀金 = 仅积分 / 会员 / 关键状态标识 */
+  --tc-color-cta: #f4f5f7;
+  --tc-color-cta-hover: #ffffff;
+  --tc-color-on-cta: #0a0b0c;
+  --tc-cta-fill: #f4f5f7;
   --tc-color-gold: #e6b86a;
   --tc-color-gold-hover: #f3cc86;
   --tc-color-on-gold: #271b10;
-  --tc-color-indigo: #6d5ef5;
-  --tc-color-lavender: #b8a8fb;
-  --tc-glass: linear-gradient(150deg, var(--tc-color-surface-raised), var(--tc-color-surface) 72%);
   --tc-gold-fill: linear-gradient(120deg, var(--tc-color-gold-hover), var(--tc-color-gold) 75%);
-  --tc-font-system: "PingFang SC", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --tc-font-display: "Songti SC", "Noto Serif CJK SC", Georgia, serif;
-  --tc-font-mono: "SFMono-Regular", Menlo, ui-monospace, monospace;
+  /* 旧 lavender / indigo 名被全站 20+ 文件引用，重定向到中性亮白，令选中态 / 锚点 / 句柄统一去紫 */
+  --tc-color-indigo: #d4d7dc;
+  --tc-color-lavender: #f4f5f7;
+  --tc-glass: linear-gradient(150deg, var(--tc-color-surface-raised), var(--tc-color-surface) 72%);
+  /* 卡片材质：1px 细边框 + 顶部细微内高光，不再常驻大投影（仅 Modal / Popover 保留克制投影） */
+  --tc-border-card: 1px solid rgba(212, 215, 220, 0.08);
+  --tc-highlight-top: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --tc-shadow-popover: 0 12px 32px rgba(0, 0, 0, 0.4);
+  --tc-font-system: Inter, -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+  --tc-font-sans: var(--tc-font-system);
+  --tc-font-display: var(--tc-font-system);
+  --tc-font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  /* 标准动效 token */
+  --tc-motion-fast: 140ms;
+  --tc-motion-base: 220ms;
+  --tc-motion-slow: 420ms;
+  --tc-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --tc-ease-decelerate: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --tc-ease-accelerate: cubic-bezier(0.3, 0, 0.8, 0.15);
+  /* 移动端安全区 */
+  --tc-safe-top: env(safe-area-inset-top, 0px);
+  --tc-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --tc-safe-left: env(safe-area-inset-left, 0px);
+  --tc-safe-right: env(safe-area-inset-right, 0px);
   --tc-ai-chat-reserved-width: 0px;
   --tc-asset-drawer-width: 0px;
   --tc-radius-sharp: 0px;
@@ -52,18 +76,20 @@
   --tc-gen-overlay-body-from: rgba(0, 0, 0, 0.35);
   --tc-gen-overlay-body-to: rgba(0, 0, 0, 0.05);
   --tc-gen-overlay-text: rgba(255, 255, 255, 0.85);
-  --tc-color-app-bg: #0e0c15;
-  --tc-color-app-bg-strong: #0b0912;
-  --tc-color-surface: #1c1727;
-  --tc-color-surface-raised: #252031;
-  --tc-color-surface-subtle: #201a2c;
+  --tc-color-app-bg: #0a0a0b;
+  --tc-color-app-bg-strong: #08080a;
+  --tc-color-surface: #0f0f11;
+  --tc-color-surface-raised: #151517;
+  --tc-color-surface-subtle: #121317;
+  --tc-color-surface-elevated: #1a1b20;
+  --tc-color-surface-weak: #222328;
   --tc-color-surface-inline: rgba(255, 255, 255, 0.035);
   --tc-color-surface-inline-weak: rgba(255, 255, 255, 0.03);
-  --tc-color-border-subtle: #352d43;
-  --tc-color-border-strong: #514463;
-  --tc-color-text-primary: #f4eef9;
-  --tc-color-text-secondary: #bdb1c9;
-  --tc-color-text-tertiary: #a397b0;
+  --tc-color-border-subtle: rgba(212, 215, 220, 0.08);
+  --tc-color-border-strong: rgba(212, 215, 220, 0.18);
+  --tc-color-text-primary: #f4f5f7;
+  --tc-color-text-secondary: #a8acb4;
+  --tc-color-text-tertiary: #898e98;
   --tc-color-accent-blue: var(--tc-color-lavender);
   --tc-color-accent-cyan: var(--tc-color-lavender);
   --tc-color-success: #34d399;
@@ -72,11 +98,11 @@
   --tc-color-info: #9aa1ac;
   --tc-color-workflow-trigger: #7dd3fc;
   --tc-color-workflow-source: #67e8f9;
-  --tc-color-workflow-agent: #a5b4fc;
-  --tc-color-workflow-media: #f0abfc;
+  --tc-color-workflow-agent: #9fb3c8;
+  --tc-color-workflow-media: #dcb4c4;
   --tc-color-workflow-skill: #fdba74;
   --tc-color-workflow-tool: #5eead4;
-  --tc-color-workflow-control: #c4b5fd;
+  --tc-color-workflow-control: #b4bccb;
   --tc-color-workflow-artifact: #fda4af;
   --tc-color-workflow-delivery: #93c5fd;
   --tc-shadow-modal: 0 28px 64px rgba(0, 0, 0, 0.4);
@@ -112,18 +138,18 @@ body {
   min-height: 100%;
   font-family: var(--tc-font-system);
   background-color: var(--tc-color-app-bg);
+  /* 极克制的中性灰微光，取代原紫色径向光晕 */
   background-image:
-    radial-gradient(circle at 18% 14%, #6d5ef514, transparent 32%),
-    radial-gradient(circle at 82% 0%, #e6b86a0a, transparent 28%),
+    radial-gradient(circle at 18% 14%, rgba(168, 174, 184, 0.06), transparent 32%),
     linear-gradient(180deg, var(--tc-color-app-bg-strong) 0%, var(--tc-color-app-bg) 52%, var(--tc-color-app-bg) 100%);
   color: var(--mantine-color-text, var(--tc-color-text-primary));
 }
 
 .tc-panel-card {
   border-radius: var(--tc-radius-panel);
-  background: linear-gradient(180deg, rgba(18, 18, 21, 0.98), rgba(12, 12, 14, 0.98));
-  border: 1px solid var(--tc-color-border-subtle);
-  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.28);
+  background: var(--tc-color-surface);
+  border: var(--tc-border-card);
+  box-shadow: var(--tc-highlight-top);
 }
 
 .tc-panel-card .tc-panel-card,
@@ -864,12 +890,12 @@ body {
 }
 
 .app-save-button {
-  background: var(--tc-gold-fill) !important;
-  color: var(--tc-color-on-gold) !important;
+  background: var(--tc-cta-fill) !important;
+  color: var(--tc-color-on-cta) !important;
 }
 
 .app-save-button:hover:enabled {
-  background: var(--tc-color-gold-hover) !important;
+  background: var(--tc-color-cta-hover) !important;
 }
 
 .app-save-button:disabled {
@@ -1379,7 +1405,7 @@ body {
 }
 
 .template-panel-card-overlay-button:hover {
-  background: rgba(40, 40, 60, 0.7) !important;
+  background: rgba(42, 43, 48, 0.7) !important;
 }
 
 .template-panel-card-overlay-button--primary:hover {
@@ -4027,6 +4053,8 @@ body {
   flex: 0 0 auto;
   align-items: center;
   gap: var(--tc-space-1, 4px);
+  font-family: var(--tc-font-mono);
+  font-variant-numeric: tabular-nums;
   color: var(--tc-color-warning, #fbbf24);
   font-size: 13px;
   font-weight: 600;
@@ -4452,7 +4480,7 @@ body {
   background: rgba(8, 8, 8, 0.96);
   box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
   content: attr(data-tooltip);
-  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", Inter, "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  font-family: var(--tc-font-system);
   font-size: 12px;
   font-weight: 400;
   line-height: 18px;
@@ -4489,7 +4517,7 @@ body {
 }
 
 .top-toolbar--libtv-image .top-toolbar-action-label {
-  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", Inter, "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  font-family: var(--tc-font-system);
   font-size: 13px;
   font-weight: 400;
   line-height: 20.15px;
@@ -4567,7 +4595,7 @@ body {
   gap: 12px !important;
   border-radius: 8px !important;
   color: rgba(255, 255, 255, 0.9) !important;
-  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", Inter, "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  font-family: var(--tc-font-system);
   font-size: 16px !important;
   font-weight: 400 !important;
   line-height: 19.25px !important;
@@ -5542,6 +5570,22 @@ body {
   margin: 0;
 }
 
+.tc-task-node__frame-capability-notice {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(230, 184, 106, 0.28);
+  background: rgba(230, 184, 106, 0.1);
+  color: #e6b86a;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.tc-task-node__frame-capability-notice svg {
+  flex: 0 0 auto;
+}
+
 .tc-task-node__upstream-reference-strip {
   display: flex;
   flex-direction: column;
@@ -6491,6 +6535,23 @@ body {
 .tc-handle-layer .tc-handle[data-handle-type="character"] {
   color: var(--handle-color-character);
 }
+.tc-handle-layer .tc-handle-thumb {
+  z-index: 2;
+  overflow: hidden;
+  border-radius: 6px;
+  border: 1px solid rgba(212, 215, 220, 0.18);
+  background: rgba(15, 15, 17, 0.92);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+.tc-handle-layer .tc-handle-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.tc-handle-layer .tc-handle[data-has-preview="true"] {
+  border-color: rgba(244, 245, 247, 0.55);
+}
 .tc-handle-layer .tc-handle[data-handle-position="top"],
 .tc-handle-layer .tc-handle[data-handle-position="bottom"] {
   transform: translate(-50%, 0) !important;
@@ -6948,10 +7009,10 @@ body.tc-director-console-open .tc-ai-chat {
 
 .tc-ai-chat {
   --tc-ai-chat-accent: var(--tc-color-lavender);
-  --tc-ai-chat-accent-soft: #6d5ef51f;
+  --tc-ai-chat-accent-soft: rgba(244, 245, 247, 0.12);
   --tc-ai-chat-neutral-panel: rgba(255, 255, 255, 0.04);
   --tc-ai-chat-neutral-panel-strong: rgba(255, 255, 255, 0.07);
-  font-family: -apple-system, "PingFang SC", "Microsoft YaHei", "微软雅黑", "Helvetica Neue", sans-serif;
+  font-family: var(--tc-font-system);
 }
 
 .tc-ai-chat--compact {
@@ -10642,7 +10703,7 @@ body.tc-director-console-open .tc-ai-chat {
 
 /* StoryboardOnboardingWizard */
 .storyboard-wizard__modal-content {
-  background: rgb(18, 18, 22) !important;
+  background: var(--tc-color-surface-elevated) !important;
   border: 1px solid rgba(255, 255, 255, 0.1) !important;
   overflow: hidden;
 }
@@ -10929,15 +10990,15 @@ body.tc-director-console-open .tc-ai-chat {
   color: rgba(17, 18, 21, 0.85);
 }
 
-/* 暖金发送按钮与红色中断状态共用原控件。 */
+/* 亮白发送按钮与红色中断状态共用原控件。 */
 :root[data-mantine-color-scheme="dark"] .tc-ai-chat__send {
   border-radius: 999px;
-  background: var(--tc-gold-fill) !important;
+  background: var(--tc-cta-fill) !important;
   border-color: transparent;
 }
 
 :root[data-mantine-color-scheme="dark"] .tc-ai-chat__send .tc-ai-chat__send-icon {
-  color: var(--tc-color-on-gold);
+  color: var(--tc-color-on-cta);
   opacity: 1;
 }
 
@@ -11491,7 +11552,7 @@ body.tc-director-console-open .tc-ai-chat {
 .tc-canvas-loading__spinner {
   width: 16px; height: 16px;
   border: 2px solid rgba(128, 128, 128, 0.25);
-  border-top-color: var(--mantine-primary-color-filled, #6366f1);
+  border-top-color: var(--mantine-primary-color-filled, #f4f5f7);
   border-radius: 50%;
   animation: tc-canvas-loading-spin 0.8s linear infinite;
 }
@@ -11812,7 +11873,7 @@ body.tc-director-console-open .tc-ai-chat {
   gap: 10px;
   padding: 6px 10px;
   border-radius: 12px;
-  background: rgba(20, 20, 24, 0.92);
+  background: rgba(26, 27, 32, 0.92);
   border: 1px solid rgba(255, 255, 255, 0.08);
   z-index: 6;
 }
@@ -13054,10 +13115,186 @@ body.tc-director-console-open .tc-ai-chat {
 :root[data-mantine-color-scheme="dark"] .control-chips-run-pill {
   --control-chip-run-surface: var(--tc-color-surface-raised);
   --control-chip-run-border: var(--tc-color-border-subtle);
-  --control-chip-run-bg: var(--tc-color-gold);
-  --control-chip-run-hover: var(--tc-color-gold-hover);
-  --control-chip-run-color: var(--tc-color-on-gold);
+  --control-chip-run-bg: var(--tc-cta-fill);
+  --control-chip-run-hover: var(--tc-color-cta-hover);
+  --control-chip-run-color: var(--tc-color-on-cta);
   --control-chip-run-credits: var(--tc-color-gold);
+}
+
+/* 强调色纪律：门户 tab / 分类导航激活态统一亮白文字，琥珀金仅留给积分 / 会员 */
+:root :is(.canvas-hub-template-tab, .canvas-hub-tab, .skill-portal-category, .account-center-nav__item, .asset-library__tab).is-active {
+  color: var(--tc-color-text-primary);
+}
+
+/* 640px 移动端：全局留白收紧并尊重刘海安全区 */
+@media (max-width: 640px) {
+  html,
+  body {
+    padding-left: var(--tc-safe-left);
+    padding-right: var(--tc-safe-right);
+  }
+
+  .neo-portal-header {
+    padding-top: var(--tc-safe-top);
+    padding-left: calc(16px + var(--tc-safe-left));
+    padding-right: calc(16px + var(--tc-safe-right));
+  }
+
+  .somnia-sidebar {
+    padding-bottom: var(--tc-safe-bottom);
+  }
+
+  /* 画布顶栏：移动端折叠次要动作，只保留可点击积分/保存/项目配置/账户 */
+  .app-header-overlay {
+    top: calc(8px + var(--tc-safe-top));
+    right: calc(8px + var(--tc-safe-right));
+    left: calc(8px + var(--tc-safe-left));
+    padding-right: 0;
+    padding-left: 0;
+  }
+
+  .app-header {
+    gap: 6px;
+    margin: 0;
+  }
+
+  .app-header-left {
+    flex: 1 1 auto;
+    min-width: 0;
+    gap: 6px;
+  }
+
+  .app-header-actions {
+    flex: 0 0 auto;
+    gap: 4px;
+    overflow: visible;
+  }
+
+  .app-header-actions :is(
+    .app-ai-admin-workbench-entry,
+    .app-credit-recharge-entry,
+    .app-chapter-canvas-entry,
+    .app-tidy-button,
+    .app-share-transfer-menu,
+    .app-header-divider,
+    .neo-portal-check-in
+  ) {
+    display: none !important;
+  }
+
+  .app-header .app-home-logo {
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .app-header .app-project-input {
+    display: none;
+  }
+
+  .app-header-actions :is(.app-credit-balance, .app-save-button, .app-account-login) {
+    min-height: 40px;
+    border-radius: 10px !important;
+  }
+
+  .app-header-actions :is(.tc-workspace-mode-switch, .project-config-chip, .neo-portal-header__avatar-button, .mantine-ActionIcon-root) {
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    min-height: 40px;
+  }
+
+  .app-header-left .mantine-ActionIcon-root {
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    min-height: 40px;
+  }
+
+  /* 章节画布顶栏：折叠导演/视觉/角色技能/执行台/整理等次要入口 */
+  .app-header-actions :is(
+    .chapter-ai-admin-workbench-entry,
+    .chapter-creative-settings-trigger,
+    .project-look-bible-inline-trigger,
+    .project-look-bible-chip,
+    .role-skill-config-launcher,
+    .role-skill-config-launcher-button
+  ) {
+    display: none !important;
+  }
+
+  .app-header .project-config-trigger-target {
+    margin-inline: 0;
+  }
+
+  /* 移动端隐藏拖拽桌宠，避免遮挡内容区与顶栏 */
+  .director-pet-plane {
+    display: none !important;
+  }
+
+  /* 底部工具栏抬离安全区并支持横向滚动，保持 40px 触控 */
+  .app-floating-nav {
+    max-width: calc(100vw - 24px - var(--tc-safe-left) - var(--tc-safe-right));
+  }
+
+  .floating-nav--bottom {
+    bottom: calc(12px + var(--tc-safe-bottom)) !important;
+    max-width: calc(100vw - 24px - var(--tc-safe-left) - var(--tc-safe-right));
+  }
+
+  .floating-nav--bottom .floating-nav-card {
+    max-width: 100%;
+    padding: 6px 10px !important;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+  }
+
+  .floating-nav--bottom .floating-nav-card::-webkit-scrollbar {
+    display: none;
+  }
+
+  .floating-nav--bottom .floating-nav-item,
+  .floating-nav--bottom .floating-nav-add {
+    min-width: 40px;
+    min-height: 40px;
+  }
+
+  /* 流水线移动端：可浏览、查看进度、停止/重试，控件满足 40px 触控 */
+  .tc-workbench,
+  .tc-workbench-loading {
+    inset: calc(58px + var(--tc-safe-top)) calc(8px + var(--tc-safe-right)) calc(8px + var(--tc-safe-bottom)) calc(8px + var(--tc-safe-left));
+  }
+
+  .tc-workbench :is(
+    .tc-pipeline-production__launch,
+    .tc-pipeline-production__choose,
+    .tc-pipeline-production__source,
+    .tc-pipeline-production__film-entry button,
+    .tc-pipeline-rail__stop,
+    .tc-pipeline-stage__generate,
+    .tc-stage-nav__tag,
+    .tc-workbench-card__regenerate,
+    .tc-workbench-card__error-badge
+  ) {
+    min-height: 40px;
+  }
+
+  .tc-workbench-card__regenerate,
+  .tc-workbench-card__error-badge {
+    min-width: 40px;
+  }
+
+  .tc-pipeline-step {
+    min-height: 44px;
+  }
+
+  .tc-pipeline-rail__stop {
+    min-width: 44px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

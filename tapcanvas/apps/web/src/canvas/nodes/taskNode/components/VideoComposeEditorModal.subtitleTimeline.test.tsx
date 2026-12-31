@@ -38,6 +38,12 @@ const initialSubtitles: ComposeSubtitleState = {
   segments: [{ id: 'subtitle-one', sourceUrl: videos[0].url, startUs: 500_000, endUs: 1_500_000, text: '保留这句对白', source: 'manual' }],
 }
 
+function pointer(element: Element, type: 'pointerdown' | 'pointermove' | 'pointerup', clientX: number, pointerId = 1) {
+  const event = new MouseEvent(type, { bubbles: true, clientX, button: 0 })
+  Object.defineProperty(event, 'pointerId', { value: pointerId })
+  fireEvent(element, event)
+}
+
 function EditorHarness({ onSaved, initial = initialSubtitles }: { onSaved: (value: ComposeSubtitleState) => void; initial?: ComposeSubtitleState }) {
   const [opened, setOpened] = useState(true)
   const [subtitles, setSubtitles] = useState(initial)
@@ -132,6 +138,24 @@ describe('video editor editable subtitle delivery', () => {
       expect.objectContaining({ trimStart: 0, trimEnd: 0 }),
     ])
     expect(compose.mock.lastCall?.[1]?.subtitles?.segments).toEqual([{ startUs: 200_000, endUs: 700_000, text: '保留这句对白' }])
+  })
+
+  it('magnet-snaps a dragged caption edge to a clip boundary only while snapping is enabled', async () => {
+    render(<EditorHarness onSaved={vi.fn()} />)
+    await waitFor(() => expect(screen.getByRole('button', { name: '合成视频' })).toBeEnabled())
+    // 缩放 1 时 80px/s：32px ≈ 400ms，自由拖到 0.90–1.90s
+    pointer(screen.getByRole('button', { name: /拖动可移动字幕/ }), 'pointerdown', 100)
+    pointer(screen.getByTestId('subtitle-timeline-segment'), 'pointermove', 132)
+    pointer(screen.getByTestId('subtitle-timeline-segment'), 'pointerup', 132)
+    await waitFor(() => expect(screen.getByRole('button', { name: /保留这句对白.*00:00.90.*00:01.90.*拖动/ })).toBeInTheDocument())
+    fireEvent.click(screen.getByTitle('磁力吸附'))
+    // 再拖 5px ≈ 62ms：终点 1.96s 距片段边界 2.00s 仅 38ms < 125ms（10px）阈值 → 终点贴齐后整段平移
+    pointer(screen.getByRole('button', { name: /拖动可移动字幕/ }), 'pointerdown', 100)
+    pointer(screen.getByTestId('subtitle-timeline-segment'), 'pointermove', 105)
+    pointer(screen.getByTestId('subtitle-timeline-segment'), 'pointerup', 105)
+    await waitFor(() => expect(screen.getByRole('button', { name: /保留这句对白.*00:01.00.*00:02.00.*拖动/ })).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { name: '合成视频' }))
+    expect(compose.mock.lastCall?.[1]?.subtitles?.segments).toEqual([{ startUs: 1_000_000, endUs: 2_000_000, text: '保留这句对白' }])
   })
 
 })

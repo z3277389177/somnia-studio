@@ -21,6 +21,7 @@ import { ASSET_REFRESH_EVENT, notifyAssetRefresh } from '../../ui/assetEvents'
 import { ActionIcon, Group, Paper, Popover, Button, Text, Stack, TextInput, Select, Badge, Tooltip } from '@mantine/core'
 import {
   IconAdjustments,
+  IconAlertTriangle,
   IconBulb,
   IconCamera,
   IconPhotoSearch,
@@ -76,6 +77,7 @@ import {
   parseImageModelCatalogConfig,
   constrainVideoModelCatalogConfigByPricing,
   DEFAULT_VIDEO_REFERENCE_IMAGE_LIMIT,
+  getVideoFirstLastFrameCapabilityNotice,
   parseVideoModelCatalogConfig,
   type ImageModelControlBinding,
   type VideoModelControlBinding,
@@ -89,7 +91,14 @@ import {
 import { resolveModelGenerationCredits } from '../../config/modelPricing'
 import { resolveVideoInputPosterUrl } from './taskNode/videoPosterUrl'
 import { resolveDefaultCatalogModelOption } from './taskNode/defaultCatalogModel'
-import { getTaskNodeCoreType, getTaskNodeSchema, normalizeTaskNodeKind } from './taskNodeSchema'
+import {
+  getTaskNodeCoreType,
+  getTaskNodeSchema,
+  normalizeTaskNodeKind,
+  VIDEO_FIRST_FRAME_HANDLE_ID,
+  VIDEO_LAST_FRAME_HANDLE_ID,
+} from './taskNodeSchema'
+import { isVideoFrameInputHandle } from '../utils/edgeRules'
 import { buildTaskNodeFeatureFlags, type TaskNodeFeatureFlags } from './taskNode/features'
 import {
   computeHandleLayout,
@@ -271,6 +280,7 @@ import {
 import {
   collectOrderedUpstreamReferenceItems,
   extractNodePrimaryAssetReference,
+  pickPrimaryImageFromNode,
   type OrderedUpstreamReferenceItem,
 } from './taskNode/upstreamReferences'
 import { collectUpstreamVideoTextContext } from './taskNode/videoPromptGeneration'
@@ -1006,7 +1016,65 @@ function TaskNodeInner({ id, data, selected, dragging }: NodeProps<TaskNodeType>
   )
   const isVideoComposeNode = kind === 'videoCompose'
   const isStoryboardEditorNode = hasStoryboardEditor
-  const targets: { id: string; type: string; pos: Position; label?: string }[] = []
+  const videoFramePreviewCacheRef = React.useRef<{
+    id: string
+    nodes: ReturnType<typeof useRFStore.getState>['nodes'] | null
+    edges: ReturnType<typeof useRFStore.getState>['edges'] | null
+    serialized: string
+  }>({ id: '', nodes: null, edges: null, serialized: '' })
+  const serializedVideoFramePreviews = useRFStore(
+    React.useCallback((state) => {
+      if (!isVideoNode) return ''
+      const cache = videoFramePreviewCacheRef.current
+      if (isCanvasNodeDragActive() && cache.id === id) return cache.serialized
+      if (cache.id === id && state.nodes === cache.nodes && state.edges === cache.edges) {
+        return cache.serialized
+      }
+      const nodeById = new Map(state.nodes.map((node) => [node.id, node] as const))
+      let first = ''
+      let last = ''
+      for (const edge of state.edges) {
+        if (edge.target !== id || !isVideoFrameInputHandle(edge.targetHandle)) continue
+        const sourceNode = nodeById.get(edge.source)
+        const url = sourceNode ? pickPrimaryImageFromNode(sourceNode) : ''
+        if (!url) continue
+        if (edge.targetHandle === VIDEO_FIRST_FRAME_HANDLE_ID) first = url
+        else if (edge.targetHandle === VIDEO_LAST_FRAME_HANDLE_ID) last = url
+      }
+      const nextSerialized = JSON.stringify({ first, last })
+      cache.id = id
+      cache.nodes = state.nodes
+      cache.edges = state.edges
+      cache.serialized = nextSerialized
+      return nextSerialized
+    }, [id, isVideoNode]),
+  )
+  const videoFramePreviews = React.useMemo<{ first: string; last: string }>(() => {
+    if (!serializedVideoFramePreviews) return { first: '', last: '' }
+    try {
+      const parsed = JSON.parse(serializedVideoFramePreviews) as { first?: unknown; last?: unknown }
+      return {
+        first: typeof parsed.first === 'string' ? parsed.first : '',
+        last: typeof parsed.last === 'string' ? parsed.last : '',
+      }
+    } catch {
+      return { first: '', last: '' }
+    }
+  }, [serializedVideoFramePreviews])
+  const storedFramePreview = (value: unknown) => (typeof value === 'string' && value.trim() ? value.trim() : '')
+  const framePreviewByHandle: Record<string, string | undefined> = isVideoNode
+    ? {
+        [VIDEO_FIRST_FRAME_HANDLE_ID]: videoFramePreviews.first
+          || storedFramePreview((data as Record<string, unknown>)?.firstFrameUrl)
+          || storedFramePreview((data as Record<string, unknown>)?.veoFirstFrameUrl)
+          || undefined,
+        [VIDEO_LAST_FRAME_HANDLE_ID]: videoFramePreviews.last
+          || storedFramePreview((data as Record<string, unknown>)?.lastFrameUrl)
+          || storedFramePreview((data as Record<string, unknown>)?.veoLastFrameUrl)
+          || undefined,
+      }
+    : {}
+  const targets: { id: string; type: string; pos: Position; label?: string; previewUrl?: string }[] = []
   const sources: { id: string; type: string; pos: Position; label?: string }[] = []
   const schemaHandles = schema.handles
   const workflowPorts = isWorkflowStageNode || isWorkflowTriggerNode
@@ -1032,6 +1100,8 @@ function TaskNodeInner({ id, data, selected, dragging }: NodeProps<TaskNodeType>
         id: handle.id,
         type: handle.type,
         pos: handle.position ?? Position.Left,
+        label: handle.label,
+        previewUrl: framePreviewByHandle[handle.id],
       })
     })
     schemaHandles.sources?.forEach((handle) => {
@@ -1061,7 +1131,7 @@ function TaskNodeInner({ id, data, selected, dragging }: NodeProps<TaskNodeType>
     opacity: 0,
     boxShadow: 'none',
   }
-  const defaultInputType = targets[0]?.type || 'any'
+  const defaultInputType = targets.find((handle) => handle.type === 'any')?.type || targets[0]?.type || 'any'
   const defaultOutputType = sources[0]?.type || 'any'
 
   const [editing, setEditing] = React.useState(false)
@@ -2526,6 +2596,9 @@ function TaskNodeInner({ id, data, selected, dragging }: NodeProps<TaskNodeType>
     ),
     [selectedVideoModelMeta, selectedVideoModelOption?.pricing],
   )
+  const videoFirstLastFrameNotice = isVideoNode && !viewOnly
+    ? getVideoFirstLastFrameCapabilityNotice(videoModelConfig)
+    : null
   const continuationDurationOptions = React.useMemo(() => {
     const max = videoModelConfig?.maxVideoExtensionDurationSeconds
     return (videoModelConfig?.durationOptions || [])
@@ -6207,6 +6280,7 @@ function TaskNodeInner({ id, data, selected, dragging }: NodeProps<TaskNodeType>
             <LazyDoubaoVoicePicker
               key="doubaoVoiceId"
               compact
+              nodeId={id}
               value={doubaoVoiceId}
               onChange={(vid, vname) => {
                 // 配音卡三字段同步（2026-07-17 根治）：改音色必须连带 voiceLabel 与
@@ -11008,6 +11082,13 @@ const rewritePromptWithCharacters = React.useCallback(
                     onCameraMovement={isVideoNode ? () => setMediaPromptLibraryKind('camera') : undefined}
                     onFocus={handleFocusNode}
                   />
+                ) : null}
+
+                {videoFirstLastFrameNotice ? (
+                  <div className="tc-task-node__frame-capability-notice" role="note">
+                    <IconAlertTriangle size={13} stroke={1.8} aria-hidden="true" />
+                    <span>{videoFirstLastFrameNotice}</span>
+                  </div>
                 ) : null}
 
                 {showUpstreamReferenceStrip && (upstreamReferenceItems.length > 0 || canvasReferencePickerActive || (isVideoNode && (data as Record<string, unknown>).workflowVideoSubmissionInput)) ? (

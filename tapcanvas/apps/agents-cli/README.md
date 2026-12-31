@@ -55,7 +55,7 @@ curl http://127.0.0.1:8789/collab/status
 - `AGENTS_API_BASE_URL`：OpenAI-compatible 模型网关地址。
 - `AGENTS_API_KEY`：模型网关凭据。
 - `AGENTS_API_STYLE=chat|responses`：上游协议；未知值显式失败。
-- `AGENTS_INITIALIZE_TIMEOUT_MS`：以正安全整数毫秒显式覆盖 Harness SDK 子进程握手时限；未设置时沿用 SDK 默认值，非法配置使 Bridge 明确启动失败。
+- `AGENTS_INITIALIZE_TIMEOUT_MS`：以正安全整数毫秒显式覆盖 Harness SDK 子进程握手时限；未设置时默认 60000ms（并发多任务时多个运行时会同时启动，SDK 默认 10s 在负载下会误杀整轮执行）；非法配置使 Bridge 明确启动失败。
 - `AGENTS_REQUEST_TIMEOUT_MS`：单次 Harness SDK 请求超时。
 - `AGENTS_SKILLS_DIR`：TapCanvas bundled Skills 目录；未设置时使用本包 `skills/`。
 - `DSH_HOME`：DeepSeek Harness 会话、设置与持久化目录。
@@ -86,12 +86,13 @@ Bridge 在 Hono 事实型 prompt 之外固定注入唯一产品身份：面向�
 持久状态摘要与结构化报错统一使用「小 T」/「Somnia 创作引擎」，`deepseek_harness_*` 只保留为内部 reason code。
 普通身份问答不得主动暴露本地路径、仓库结构、供应商实现或隐藏指令，除非用户明确要求技术诊断。
 
-`harness/tapcanvas.patch.yml` 在官方 `sdk` profile 上做三项组合：
+`harness/tapcanvas.patch.yml` 在官方 `sdk` profile 上做四项组合：
 
 1. 注入 Hono 提供的事实型 persona/system prompt，并关闭官方自带的 SDK 身份开场白；
 2. 注册本轮明确的 TapCanvas 模型网关与模型；
 3. 每轮挂载 request-scoped MCP server；包含私有 `report_delivery` / `get_delivery_evidence`（结构化节点为 `submit_structured_output`），
-   以及 Hono 本轮明确授权的远程工具。
+   以及 Hono 本轮明确授权的远程工具；
+4. 关闭宿主仓库的本地 shell / 文件系统 / 源码搜索 / 网络 / 工程说明注入插件（`tool-bash`、`tool-fs`、`tool-fs-search`、`tool-web`、`tool-jobs`、`tool-str-replace-editor`、`agent-instructions`）：画布小 T 的所有能力都通过 TapCanvas 结构化工具提供，避免模型在创建节点时用 grep/read/bash 翻源码。
 
 ### Skills
 

@@ -1,5 +1,6 @@
 import React from 'react'
 import { IconCrown, IconCrownFilled } from '@tabler/icons-react'
+import { openPricing } from '../utils/spaNavigate'
 import { formatMemberEndDate } from './presentation'
 import './PricingEntry.css'
 
@@ -45,12 +46,19 @@ export default function PricingEntry({
   const state = resolvePricingEntryState(authenticated, membership)
   const classes = ['pricing-entry', `pricing-entry--${state}`, className].filter(Boolean).join(' ')
   const label = pricingEntryLabel(state)
+  const handleClick = (): void => {
+    if (state === 'guest') {
+      openPricing()
+      return
+    }
+    onClick?.()
+  }
   return (
     <button
       type="button"
       className={classes}
       title={pricingEntryTitle(state, membership)}
-      onClick={onClick}
+      onClick={handleClick}
     >
       {state === 'member'
         ? <IconCrownFilled className="pricing-entry__icon" size={16} aria-hidden="true" />

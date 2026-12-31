@@ -2,13 +2,24 @@
 
 import React from 'react'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import PricingEntry, { pricingEntryLabel, resolvePricingEntryState } from './PricingEntry'
+import { clearPricingLoginIntent, clearPricingOrigin, hasPricingLoginIntent } from '../utils/spaNavigate'
 
-afterEach(cleanup)
+beforeEach(() => {
+  window.history.replaceState({}, '', '/home')
+  clearPricingOrigin()
+  clearPricingLoginIntent()
+})
+
+afterEach(() => {
+  cleanup()
+  clearPricingOrigin()
+  clearPricingLoginIntent()
+})
 
 describe('PricingEntry', () => {
-  it('shows the guest outline-crown entry as 会员定价', () => {
+  it('shows the guest outline-crown entry as 会员定价 and navigates straight to /pricing', () => {
     const onClick = vi.fn()
     render(<PricingEntry authenticated={false} onClick={onClick} />)
 
@@ -16,7 +27,9 @@ describe('PricingEntry', () => {
     expect(button.className).toContain('pricing-entry--guest')
     expect(button).toHaveAttribute('title', '查看会员与充值方案')
     fireEvent.click(button)
-    expect(onClick).toHaveBeenCalledTimes(1)
+    expect(onClick).not.toHaveBeenCalled()
+    expect(window.location.pathname).toBe('/pricing')
+    expect(hasPricingLoginIntent()).toBe(false)
   })
 
   it('shows the light-gold entry as 会员 / 充值 for signed-in normal users', () => {

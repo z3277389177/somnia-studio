@@ -30,6 +30,8 @@ export async function uploadDirectorDeskVideo(input: {
   label: string
   ownerNodeId: string
   projectId?: string
+  /** 直传字节进度 0–1；只用来给导演台里的状态条喂真实进度。 */
+  onProgress?: (fraction: number) => void
 }): Promise<{ url: string; assetId: string }> {
   const mime = (input.blob.type || '').split(';')[0].trim() || 'video/mp4'
   const digest = await sha256Hex(input.blob)
@@ -39,7 +41,7 @@ export async function uploadDirectorDeskVideo(input: {
     taskKind: 'video',
     ownerNodeId: input.ownerNodeId,
     ...(input.projectId ? { projectId: input.projectId } : {}),
-  })
+  }, input.onProgress)
   const url = readHostedUrl(uploaded)
   const assetId = typeof uploaded.id === 'string' ? uploaded.id.trim() : ''
   if (!url || !assetId) throw new Error(`${input.label}上传结果缺少可用 URL`)

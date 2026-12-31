@@ -1,7 +1,9 @@
 import React from 'react'
 import { Button, Loader } from '@mantine/core'
 import {
+  getAccountCreditSummary,
   listAccountCredits,
+  type AccountCreditCategorySummary,
   type AccountCreditEntry,
   type AccountCreditsPage,
 } from '../accountApi'
@@ -117,6 +119,47 @@ function CreditLedgerRow({ entry }: { entry: AccountCreditEntry }): JSX.Element 
   )
 }
 
+function CreditCategorySummaryBar({
+  summary,
+  error,
+  onRetry,
+}: {
+  summary: AccountCreditCategorySummary | null
+  error: string | null
+  onRetry: () => void
+}): JSX.Element | null {
+  if (error) {
+    return (
+      <div className="account-credit-category-summary account-credit-category-summary--error">
+        <span className="account-credit-category-summary__error-message">消费分类汇总加载失败</span>
+        <Button className="account-credit-category-summary__retry" variant="subtle" size="xs" onClick={onRetry}>重试</Button>
+      </div>
+    )
+  }
+  if (!summary) {
+    return <div className="account-credit-category-summary account-credit-category-summary--loading" aria-hidden="true" />
+  }
+  return (
+    <section className="account-credit-category-summary" aria-label="按类型消费汇总">
+      <div className="account-credit-category-summary__heading">
+        <span className="account-credit-category-summary__title">消费汇总</span>
+        <span className="account-credit-category-summary__total">
+          累计实扣 {creditNumber.format(summary.totalCredits)} 积分
+        </span>
+      </div>
+      <div className="account-credit-category-summary__grid">
+        {summary.categories.map((category) => (
+          <div className="account-credit-category-summary__item" key={category.key} data-category={category.key}>
+            <span className="account-credit-category-summary__label">{category.label}</span>
+            <strong className="account-credit-category-summary__value">{creditNumber.format(category.credits)}</strong>
+            <span className="account-credit-category-summary__meta">{category.entries} 笔</span>
+          </div>
+        ))}
+      </div>
+    </section>
+  )
+}
+
 export function AccountCreditsView({ onOpenPricing }: { onOpenPricing?: () => void } = {}): JSX.Element {
   const [items, setItems] = React.useState<AccountCreditEntry[]>([])
   const [page, setPage] = React.useState<AccountCreditsPage | null>(null)
@@ -125,7 +168,24 @@ export function AccountCreditsView({ onOpenPricing }: { onOpenPricing?: () => vo
   const [loadingMore, setLoadingMore] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
   const [loadMoreError, setLoadMoreError] = React.useState<string | null>(null)
+  const [summary, setSummary] = React.useState<AccountCreditCategorySummary | null>(null)
+  const [summaryError, setSummaryError] = React.useState<string | null>(null)
   const loadSequenceRef = React.useRef(0)
+  const summarySequenceRef = React.useRef(0)
+
+  const loadSummary = React.useCallback(async () => {
+    const requestId = ++summarySequenceRef.current
+    setSummaryError(null)
+    try {
+      const nextSummary = await getAccountCreditSummary()
+      if (requestId !== summarySequenceRef.current) return
+      setSummary(nextSummary)
+    } catch (reason: unknown) {
+      if (requestId !== summarySequenceRef.current) return
+      setSummary(null)
+      setSummaryError(reason instanceof Error ? reason.message : '加载消费汇总失败')
+    }
+  }, [])
 
   const load = React.useCallback(async (nextCursor: string | null = null) => {
     const requestId = ++loadSequenceRef.current
@@ -154,8 +214,12 @@ export function AccountCreditsView({ onOpenPricing }: { onOpenPricing?: () => vo
 
   React.useEffect(() => {
     void load()
-    return () => { loadSequenceRef.current += 1 }
-  }, [load])
+    void loadSummary()
+    return () => {
+      loadSequenceRef.current += 1
+      summarySequenceRef.current += 1
+    }
+  }, [load, loadSummary])
 
   if (loading) {
     return <div className="account-center-state"><Loader className="account-center-state__loader" size="sm" /></div>
@@ -175,6 +239,7 @@ export function AccountCreditsView({ onOpenPricing }: { onOpenPricing?: () => vo
         <CreditSummary page={page} />
         {onOpenPricing ? <Button className="account-credits-toolbar__recharge" size="xs" onClick={onOpenPricing}>充值</Button> : null}
       </div>
+      <CreditCategorySummaryBar summary={summary} error={summaryError} onRetry={() => void loadSummary()} />
       {items.length === 0 ? (
         <div className="account-center-state"><span className="account-center-state__message">暂无积分记录</span></div>
       ) : (

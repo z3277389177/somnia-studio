@@ -17,6 +17,7 @@ import { sanitizeGraphForCanvas, useRFStore } from '../store'
 import { useWorkbenchViewStore } from '../workbench/workbenchViewStore'
 import { CanvasOneLineFilmCard } from './CanvasOneLineFilmCard'
 import '../film/CanvasOneClickFilm.css'
+import './CanvasEmptyOverlay.css'
 
 type StarterCardKey = QuickStartStarterKey | 'upload-novel' | 'storyboard-guide'
 
@@ -27,6 +28,8 @@ type StarterCard = Readonly<{
   stepBadge: string
   busyLabel: string
   Icon: React.ComponentType<IconProps>
+  /** Cover under public/, keyed by card in public/theme-assets/manifest.json. */
+  cover?: string
 }>
 
 const CORE_CARDS: readonly StarterCard[] = [
@@ -37,6 +40,7 @@ const CORE_CARDS: readonly StarterCard[] = [
     stepBadge: '长片推荐',
     busyLabel: '正在打开…',
     Icon: IconBookUpload,
+    cover: 'theme-assets/empty-novel-to-film.webp',
   },
   {
     key: 'storyboard-guide',
@@ -45,6 +49,7 @@ const CORE_CARDS: readonly StarterCard[] = [
     stepBadge: '3 步向导',
     busyLabel: '正在打开…',
     Icon: IconLayoutGrid,
+    cover: 'theme-assets/empty-storyboard-guide.webp',
   },
   {
     key: 'scene-image',
@@ -53,6 +58,7 @@ const CORE_CARDS: readonly StarterCard[] = [
     stepBadge: '2 节点',
     busyLabel: '正在创建节点…',
     Icon: IconPhoto,
+    cover: 'theme-assets/empty-text-to-image.webp',
   },
 ]
 
@@ -99,14 +105,17 @@ function EmptyOverlayCardButton({
   disabled: boolean
   onSelect: (key: StarterCardKey) => void
 }>): JSX.Element {
-  const { key, title, subtitle, stepBadge, busyLabel, Icon } = card
+  const { key, title, subtitle, stepBadge, busyLabel, Icon, cover } = card
   return (
     <UnstyledButton
       className="canvas-empty-overlay__recipe-card"
+      data-cover={cover ? 'true' : undefined}
       disabled={disabled}
       aria-busy={isBusy}
       onClick={() => onSelect(key)}
     >
+      {cover && <img className="canvas-empty-overlay__recipe-cover" src={`${import.meta.env.BASE_URL}${cover}`} alt="" loading="lazy" decoding="async" />}
+      <div className="canvas-empty-overlay__recipe-body">
       <div className="canvas-empty-overlay__recipe-top">
         <span className="canvas-empty-overlay__recipe-title-row">
           {isBusy ? (
@@ -131,6 +140,7 @@ function EmptyOverlayCardButton({
           {subtitle}
         </Text>
       </Stack>
+      </div>
     </UnstyledButton>
   )
 }

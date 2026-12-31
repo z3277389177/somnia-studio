@@ -5,12 +5,16 @@ import {
   IconFileText,
   IconFocus2,
   IconLayoutDashboard,
+  IconListCheck,
   IconLoader2,
   IconMessageCircle,
   IconMovie,
+  IconRefresh,
+  IconRoute,
   IconSparkles,
   IconX,
 } from '@tabler/icons-react'
+import { getChapterFilmSpec, type ChapterFilmSegmentPlanDto, type ChapterFilmSpecDto } from '../../api/server'
 import { useChatCommandStore } from '../../ui/chat/chatCommandStore'
 import BodyPortal from '../../ui/BodyPortal'
 import { PanelCard } from '../../ui/PanelCard'
@@ -25,11 +29,23 @@ import {
   type OneLineAspectRatio,
 } from '../components/CanvasOneLineFilmCard'
 import { useWorkbenchViewStore } from '../workbench/workbenchViewStore'
+import type { ChapterFilmSpec } from '../nodes/taskNode/ChapterFilmSpecModal'
+import {
+  FILM_MODE_OPTIONS,
+  SHOT_DURATION_STRATEGY_OPTIONS,
+  chapterFilmSpecFromDto,
+  formatDurationSeconds,
+  readLastFilmSpecPrefs,
+  updateLastFilmSpecPrefs,
+  writeSkillKeysToStorage,
+} from './chapterFilmSpec'
 import {
   resolveDefaultFilmHubTab,
   type CanvasFilmContext,
   type CanvasFilmHubTab,
 } from './canvasFilmState'
+import { FilmSkillLoadoutModal } from './FilmSkillLoadoutModal'
+import { FilmTracePanel } from './FilmTracePanel'
 import { useFilmLaunch } from './useFilmLaunch'
 import './CanvasOneClickFilm.css'
 
@@ -41,6 +57,8 @@ export type CanvasFilmHubPanelProps = Readonly<{
   context: CanvasFilmContext
   onClose: () => void
   onOpenChapterSpec: () => void
+  /** 分段计划续拍：派发下一段（由 Dock 侧的 useFilmLaunch 提供）。 */
+  onContinueSegment?: (spec: ChapterFilmSpec, plan: ChapterFilmSegmentPlanDto) => void
 }>
 
 function focusNodeOnCanvas(nodeId: string): void {
@@ -51,9 +69,11 @@ function focusNodeOnCanvas(nodeId: string): void {
 function FilmHubStatusBanner({
   liveStatus,
   onClose,
+  onOpenTrace,
 }: Readonly<{
   liveStatus: CanvasFilmContext['liveStatus']
   onClose: () => void
+  onOpenTrace?: () => void
 }>): JSX.Element | null {
   if (liveStatus.kind === 'idle') return null
   const dotTone = liveStatus.kind === 'failed'
@@ -78,6 +98,12 @@ function FilmHubStatusBanner({
         </div>
       </div>
       <div className="tc-film-hub__status-actions">
+        {onOpenTrace ? (
+          <button type="button" className="tc-film-btn-secondary" onClick={onOpenTrace}>
+            <IconRoute className="tc-film-btn-icon" size={14} stroke={1.8} />
+            追踪
+          </button>
+        ) : null}
         {liveStatus.nodeId ? (
           <button
             type="button"
@@ -121,14 +147,24 @@ function FilmHubStatusBanner({
 function FilmHubChapterTab({
   context,
   busy,
+  storedSpec,
   onClose,
   onOpenChapterSpec,
+  onOpenLoadout,
+  onContinueSegment,
 }: Readonly<{
   context: CanvasFilmContext
   busy: boolean
+  storedSpec: ChapterFilmSpecDto | null
   onClose: () => void
   onOpenChapterSpec: () => void
+  onOpenLoadout: () => void
+  onContinueSegment?: (plan: ChapterFilmSegmentPlanDto) => void
 }>): JSX.Element {
+  const [prefs, setPrefs] = React.useState(() => readLastFilmSpecPrefs())
+  const segmentPlan = storedSpec?.segmentPlan ?? null
+  const nextSegment = segmentPlan ? segmentPlan.segments[segmentPlan.nextSegmentIndex] ?? null : null
+  const canContinue = Boolean(segmentPlan && nextSegment && onContinueSegment && !busy && context.liveStatus.kind !== 'running')
   return (
     <>
       <div className="tc-film-info-block">
@@ -141,6 +177,86 @@ function FilmHubChapterTab({
             : '正在加载本章正文节点，就绪后即可配置并启动本章一键成片。'}
         </p>
       </div>
+      <div className="tc-film-governance">
+        <div className="tc-film-governance__row">
+          <span className="tc-film-governance__label">成片模式</span>
+          <div className="tc-film-segmented" role="group" aria-label="成片模式">
+            {FILM_MODE_OPTIONS.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                className="tc-film-segmented__btn"
+                aria-pressed={(prefs.filmMode ?? 'premium') === option.value}
+                disabled={busy}
+                onClick={() => {
+                  updateLastFilmSpecPrefs({ filmMode: option.value })
+                  setPrefs(readLastFilmSpecPrefs())
+                }}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="tc-film-governance__row">
+          <span className="tc-film-governance__label">镜头时长策略</span>
+          <div className="tc-film-segmented" role="group" aria-label="镜头时长策略">
+            <button
+              type="button"
+              className="tc-film-segmented__btn"
+              aria-pressed={prefs.shotDurationStrategy === undefined}
+              disabled={busy}
+              onClick={() => {
+                updateLastFilmSpecPrefs({ shotDurationStrategy: undefined })
+                setPrefs(readLastFilmSpecPrefs())
+              }}
+            >
+              默认
+            </button>
+            {SHOT_DURATION_STRATEGY_OPTIONS.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                className="tc-film-segmented__btn"
+                aria-pressed={prefs.shotDurationStrategy === option.value}
+                disabled={busy || option.value === 'custom'}
+                title={option.value === 'custom' ? '自定义秒数请在「配置并启动」里填写' : undefined}
+                onClick={() => {
+                  updateLastFilmSpecPrefs({ shotDurationStrategy: option.value })
+                  setPrefs(readLastFilmSpecPrefs())
+                }}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="tc-film-governance__row">
+          <span className="tc-film-governance__label">技能装配</span>
+          <button type="button" className="tc-film-btn-secondary" disabled={busy} onClick={onOpenLoadout}>
+            <IconListCheck className="tc-film-btn-icon" size={14} stroke={1.8} />
+            {storedSpec?.skillKeys?.length ? `已装配 ${storedSpec.skillKeys.length} 个技能` : '选择项目 / 全局技能'}
+          </button>
+        </div>
+      </div>
+      {segmentPlan && nextSegment ? (
+        <div className="tc-film-segment" data-ux-panel>
+          <IconRoute className="tc-film-segment__icon" size={14} stroke={1.8} aria-hidden="true" />
+          <span className="tc-film-segment__text">
+            分段计划 第 {nextSegment.index}/{segmentPlan.segments.length} 段 · 下一段 {formatDurationSeconds(nextSegment.targetDurationSeconds)} · {nextSegment.clipDurations.length} 镜
+          </span>
+          <button
+            type="button"
+            className="tc-film-btn-secondary"
+            disabled={!canContinue}
+            title={context.liveStatus.kind === 'running' ? '当前成片进行中，完成后再继续下一段' : undefined}
+            onClick={() => { if (segmentPlan) onContinueSegment?.(segmentPlan) }}
+          >
+            <IconRefresh className="tc-film-btn-icon" size={13} stroke={2} />
+            继续生成下一段
+          </button>
+        </div>
+      ) : null}
       <div className="tc-film-controls-row">
         <div className="tc-film-controls-group" style={{ display: 'inline-flex', gap: 8 }}>
           <button
@@ -387,6 +503,7 @@ export function CanvasFilmHubPanel({
   context,
   onClose,
   onOpenChapterSpec,
+  onContinueSegment,
 }: CanvasFilmHubPanelProps): JSX.Element | null {
   const panelRef = React.useRef<HTMLDivElement | null>(null)
   const chatPending = useChatCommandStore((state) => Boolean(state.pending))
@@ -396,7 +513,21 @@ export function CanvasFilmHubPanel({
   const [aspectRatio, setAspectRatio] = React.useState<OneLineAspectRatio>('9:16')
   const [submitting, setSubmitting] = React.useState(false)
   const [localError, setLocalError] = React.useState('')
+  const [loadoutOpened, setLoadoutOpened] = React.useState(false)
+  const [loadoutKeys, setLoadoutKeys] = React.useState<string[]>([])
+  const [storedSpec, setStoredSpec] = React.useState<ChapterFilmSpecDto | null>(null)
   const submittingRef = React.useRef(false)
+  const executionId = context.pipelineCard?.executionId ?? null
+
+  // 回读章级已冻结的成片规格：技能装配与分段计划进度在章节页展示。
+  React.useEffect(() => {
+    if (!opened || !context.chapterId) return
+    let cancelled = false
+    void getChapterFilmSpec(context.chapterId)
+      .then((result) => { if (!cancelled) setStoredSpec(result.spec) })
+      .catch(() => { if (!cancelled) setStoredSpec(null) })
+    return () => { cancelled = true }
+  }, [opened, context.chapterId, context.liveStatus.kind])
 
   // Re-evaluate smart default tab & selected text candidate each time the hub opens.
   React.useEffect(() => {
@@ -456,6 +587,7 @@ export function CanvasFilmHubPanel({
     ...(context.textNodes.length > 0 ? [{ id: 'script' as const, label: '画布剧本', count: context.textNodes.length }] : []),
     { id: 'idea' as const, label: '一句话成片' },
     { id: 'novel' as const, label: '小说按章' },
+    ...(executionId ? [{ id: 'trace' as const, label: '成片追踪' }] : []),
   ]
 
   const currentTab: CanvasFilmHubTab = tabs.some((tab) => tab.id === activeTab)
@@ -536,7 +668,11 @@ export function CanvasFilmHubPanel({
             </button>
           </div>
 
-          <FilmHubStatusBanner liveStatus={context.liveStatus} onClose={onClose} />
+          <FilmHubStatusBanner
+            liveStatus={context.liveStatus}
+            onClose={onClose}
+            onOpenTrace={executionId ? () => setActiveTab('trace') : undefined}
+          />
 
           <div className="tc-film-hub__tabs" role="tablist" aria-label="成片来源方式">
             {tabs.map((tab) => (
@@ -576,7 +712,30 @@ export function CanvasFilmHubPanel({
             </div>
 
             {currentTab === 'chapter' ? (
-              <FilmHubChapterTab context={context} busy={busy} onClose={onClose} onOpenChapterSpec={onOpenChapterSpec} />
+              <FilmHubChapterTab
+                context={context}
+                busy={busy}
+                storedSpec={storedSpec}
+                onClose={onClose}
+                onOpenChapterSpec={onOpenChapterSpec}
+                onOpenLoadout={() => {
+                  setLoadoutKeys(storedSpec?.skillKeys ? [...storedSpec.skillKeys] : [])
+                  setLoadoutOpened(true)
+                }}
+                onContinueSegment={onContinueSegment && context.chapterId ? (plan) => {
+                  const spec = chapterFilmSpecFromDto(storedSpec)
+                  if (!spec) {
+                    toast('章级成片规格已失效，请重新配置后再继续下一段', 'error')
+                    return
+                  }
+                  onClose()
+                  onContinueSegment(spec, { ...plan, nextSegmentIndex: plan.nextSegmentIndex })
+                } : undefined}
+              />
+            ) : null}
+
+            {currentTab === 'trace' && executionId ? (
+              <FilmTracePanel executionId={executionId} chapterId={context.chapterId} />
             ) : null}
 
             {currentTab === 'script' ? (
@@ -622,6 +781,17 @@ export function CanvasFilmHubPanel({
           </div>
         </PanelCard>
       </div>
+      <FilmSkillLoadoutModal
+        opened={loadoutOpened}
+        projectId={context.projectId}
+        selectedKeys={loadoutKeys}
+        onClose={() => setLoadoutOpened(false)}
+        onConfirm={(keys) => {
+          setLoadoutOpened(false)
+          setStoredSpec((current) => (current ? { ...current, skillKeys: keys } : current))
+          writeSkillKeysToStorage(keys)
+        }}
+      />
     </BodyPortal>
   )
 }

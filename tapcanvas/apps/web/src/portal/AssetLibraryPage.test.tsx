@@ -9,6 +9,8 @@ const mocks = vi.hoisted(() => ({
   token: null as string | null,
   listServerAssets: vi.fn(),
   listTaskInbox: vi.fn(),
+  apiFetch: vi.fn(),
+  createMaterialAsset: vi.fn(),
   spaNavigate: vi.fn(),
   downloadUrl: vi.fn(),
   openCanvas: vi.fn(),
@@ -16,6 +18,20 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('../api/server', () => ({
+  API_BASE: 'http://api.test',
+  apiFetch: mocks.apiFetch,
+  withAuth: (init?: RequestInit) => init ?? {},
+  throwApiError: async (response: Response, fallback: string): Promise<never> => {
+    let message = fallback
+    try {
+      const body = await response.json() as { error?: string }
+      if (body?.error) message = body.error
+    } catch {
+      // ignore
+    }
+    throw new Error(message)
+  },
+  createMaterialAsset: mocks.createMaterialAsset,
   listServerAssets: mocks.listServerAssets,
   listTaskInbox: mocks.listTaskInbox,
 }))
@@ -72,6 +88,8 @@ beforeEach(() => {
   mocks.token = 'session'
   mocks.listServerAssets.mockResolvedValue({ items: uploads, cursor: null })
   mocks.listTaskInbox.mockResolvedValue({ items: generations, nextCursor: null, unreadCount: 0 })
+  mocks.apiFetch.mockResolvedValue({ ok: true, json: async () => ({ character: { id: 'c-1' } }) })
+  mocks.createMaterialAsset.mockResolvedValue({ asset: { id: 'm-1' }, version: { id: 'v-1' } })
   mocks.downloadUrl.mockResolvedValue(undefined)
 })
 
@@ -143,6 +161,46 @@ describe('AssetLibraryPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '转入画布：雨夜赛博朋克巷口' }))
     expect(mocks.openCanvas).toHaveBeenCalledWith(`雨夜赛博朋克巷口\n\n参考视频：${CDN}/clip.mp4`, [], { name: '雨夜赛博朋克巷口' })
+  })
+
+  it('saves an image asset as a character or a style and hides both actions for videos', async () => {
+    renderPage()
+    await screen.findByRole('img', { name: '首页参考图-clipboard.png' })
+
+    fireEvent.click(screen.getByRole('button', { name: '存为角色：首页参考图-clipboard.png' }))
+    await waitFor(() => expect(mocks.apiFetch).toHaveBeenCalledWith(
+      'http://api.test/assets/character-library/characters',
+      expect.objectContaining({ method: 'POST' }),
+    ))
+    const [, requestInit] = mocks.apiFetch.mock.calls[0] as [string, RequestInit]
+    expect(JSON.parse(String(requestInit.body))).toEqual({
+      name: '首页参考图-clipboard.png',
+      identity_hint: '首页参考图-clipboard.png',
+      full_body_image_url: `${CDN}/ref.png`,
+      source_full_body_image_url: `${CDN}/ref.png`,
+    })
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('已存为角色「首页参考图-clipboard.png」', 'success'))
+
+    fireEvent.click(screen.getByRole('button', { name: '存为风格：首页参考图-clipboard.png' }))
+    await waitFor(() => expect(mocks.createMaterialAsset).toHaveBeenCalledWith({
+      kind: 'style',
+      name: '首页参考图-clipboard.png',
+      initialData: { imageUrl: `${CDN}/ref.png` },
+    }))
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('已存为风格「首页参考图-clipboard.png」', 'success'))
+
+    expect(screen.queryByRole('button', { name: /存为角色：雨夜/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /存为风格：雨夜/ })).toBeNull()
+  })
+
+  it('reports save failures without breaking the asset list', async () => {
+    mocks.createMaterialAsset.mockRejectedValue(new Error('风格库暂时不可用'))
+    renderPage()
+    await screen.findByRole('img', { name: '首页参考图-clipboard.png' })
+
+    fireEvent.click(screen.getByRole('button', { name: '存为风格：首页参考图-clipboard.png' }))
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('风格库暂时不可用', 'error'))
+    expect(screen.getByRole('img', { name: '首页参考图-clipboard.png' })).toBeInTheDocument()
   })
 
   it('previews media in a lightbox with the same actions and closes on Escape', async () => {

@@ -1862,6 +1862,7 @@ model prompt_library_entries {
   updated_at           String
   community_like_count Int      @default(0)
   community_comment_count Int   @default(0)
+  enabled              Int      @default(1)
   prompt_library_likes prompt_library_likes[]
   prompt_library_comments prompt_library_comments[]
 

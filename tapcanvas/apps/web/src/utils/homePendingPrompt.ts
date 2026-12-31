@@ -1,3 +1,5 @@
+import { toast } from '../ui/toast'
+
 /**
  * 首页发起对话 → 画布自动发送的挂起 prompt。
  *
@@ -14,6 +16,7 @@ interface PendingPromptEntry {
   projectId: string
   text: string
   requiredSkills: string[]
+  referenceUrls: string[]
   createdAt: number
 }
 
@@ -38,12 +41,20 @@ function readPendingPromptEntries(): PendingPromptEntries {
       && requiredSkillsValue.every((item: unknown): item is string => typeof item === 'string')
       ? requiredSkillsValue
       : null
+    const referenceUrlsValue = record.referenceUrls
+    const referenceUrls = referenceUrlsValue === undefined
+      ? []
+      : Array.isArray(referenceUrlsValue)
+        && referenceUrlsValue.every((item: unknown): item is string => typeof item === 'string')
+        ? referenceUrlsValue
+        : null
     if (
       typeof record.projectId !== 'string'
       || record.projectId.trim() !== projectId
       || typeof record.text !== 'string'
       || !record.text.trim()
       || !requiredSkills
+      || !referenceUrls
       || typeof record.createdAt !== 'number'
       || !Number.isFinite(record.createdAt)
       || record.createdAt <= 0
@@ -54,6 +65,7 @@ function readPendingPromptEntries(): PendingPromptEntries {
       projectId,
       text: record.text.trim(),
       requiredSkills: Array.from(new Set(requiredSkills.map((item) => item.trim()).filter(Boolean))),
+      referenceUrls: Array.from(new Set(referenceUrls.map((item) => item.trim()).filter(Boolean))),
       createdAt: record.createdAt,
     }
   }
@@ -68,7 +80,12 @@ function persistPendingPromptEntries(entries: PendingPromptEntries): void {
   sessionStorage.setItem(KEY, JSON.stringify(entries))
 }
 
-export function writeHomePendingPrompt(projectId: string, text: string, requiredSkills: string[] = []): void {
+export function writeHomePendingPrompt(
+  projectId: string,
+  text: string,
+  requiredSkills: string[] = [],
+  referenceUrls: readonly string[] = [],
+): void {
   const normalizedProjectId = projectId.trim()
   const normalizedText = text.trim()
   if (!normalizedProjectId || !normalizedText) {
@@ -78,6 +95,7 @@ export function writeHomePendingPrompt(projectId: string, text: string, required
     projectId: normalizedProjectId,
     text: normalizedText,
     requiredSkills: Array.from(new Set(requiredSkills.map((item) => item.trim()).filter(Boolean))),
+    referenceUrls: Array.from(new Set(referenceUrls.map((item) => String(item || '').trim()).filter(Boolean))),
     createdAt: Date.now(),
   }
   const entries = readPendingPromptEntries()
@@ -88,23 +106,28 @@ export function writeHomePendingPrompt(projectId: string, text: string, required
  * 仅当挂起请求的目标项目与当前项目一致时取走并返回；
  * 不一致则原样保留（等 currentProject 对齐后由下一次 effect 消费）。
  */
-export function takeHomePendingPrompt(currentProjectId: string): Pick<PendingPromptEntry, 'text' | 'requiredSkills'> | null {
+export function takeHomePendingPrompt(
+  currentProjectId: string,
+): Pick<PendingPromptEntry, 'text' | 'requiredSkills' | 'referenceUrls'> | null {
   try {
     const normalizedProjectId = currentProjectId.trim()
     if (!normalizedProjectId) return null
     const now = Date.now()
     const entries = readPendingPromptEntries()
+    const requestedEntry = entries[normalizedProjectId]
+    const requestedExpired = Boolean(requestedEntry) && now - requestedEntry.createdAt > MAX_AGE_MS
     const freshEntries = Object.fromEntries(
       Object.entries(entries).filter(([, candidate]) => now - candidate.createdAt <= MAX_AGE_MS),
     )
     const entry = freshEntries[normalizedProjectId]
     if (!entry) {
       persistPendingPromptEntries(freshEntries)
+      if (requestedExpired) toast('上次的创作请求已过期，请重新发送', 'info')
       return null
     }
     delete freshEntries[normalizedProjectId]
     persistPendingPromptEntries(freshEntries)
-    return { text: entry.text, requiredSkills: entry.requiredSkills }
+    return { text: entry.text, requiredSkills: entry.requiredSkills, referenceUrls: entry.referenceUrls }
   } catch (error: unknown) {
     console.error('failed to consume home pending request', error)
     sessionStorage.removeItem(KEY)

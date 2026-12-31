@@ -68,14 +68,38 @@ describe('FloatingNav character library entry', () => {
     expect(useUIStore.getState().activePanel).toBeNull()
   })
 
-  it('opens and closes the capability bay without changing the active canvas panel', async () => {
+  it('labels the four everyday entries and keeps the rest under 更多', async () => {
     render(
       <MantineProvider>
         <FloatingNav />
       </MantineProvider>,
     )
 
-    fireEvent.click(screen.getByRole('button', { name: 'Agent 配置' }))
+    expect(screen.getByRole('button', { name: '一键成片' })).toHaveTextContent('一键成片')
+    expect(screen.getByRole('button', { name: /添加节点|Add Node/ })).toHaveTextContent(/添加|Add/)
+    expect(screen.getByRole('button', { name: '风格库' })).toHaveTextContent('风格')
+    expect(screen.getByRole('button', { name: '角色库' })).toHaveTextContent('角色')
+    expect(screen.queryByRole('button', { name: 'Agent 配置' })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: '更多' }))
+    expect(await screen.findByRole('menuitem', { name: '视觉方向' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: 'Agent 配置' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: /工作流|Workflow/ })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: '生成历史' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: '创作动态' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('menuitem', { name: /工作流|Workflow/ }))
+    expect(useUIStore.getState().activePanel).toBe('template')
+  })
+
+  it('opens and closes the capability bay from 更多 without changing the active canvas panel', async () => {
+    render(
+      <MantineProvider>
+        <FloatingNav />
+      </MantineProvider>,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: '更多' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Agent 配置' }))
     expect(await screen.findByRole('dialog', { name: 'Agent 配置' })).toBeInTheDocument()
     expect(useUIStore.getState().activePanel).toBeNull()
 

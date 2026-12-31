@@ -607,9 +607,13 @@ def parse_upgraded_tool_response(
         return None, str(reply_text or ""), False
 
     # Prompt-injection guard: reject envelopes carrying a wrong _nonce.
+    # Treat a mismatch as malformed so the caller repairs instead of returning
+    # the raw JSON envelope to the client as ordinary assistant text.
     if expected_nonce and isinstance(obj, dict) and "_nonce" in obj:
         if str(obj.get("_nonce") or "") != expected_nonce:
-            return None, s, (mode in ("required", "named"))
+            if errors_out is not None:
+                errors_out.append(f"Envelope _nonce mismatch: expected {expected_nonce}.")
+            return None, "", True
 
     raw_calls: list[Any] = []
     if isinstance(obj, dict) and obj.get("mode") == "op":
@@ -638,7 +642,9 @@ def parse_upgraded_tool_response(
         if not isinstance(item, dict):
             continue
         if expected_nonce and "_nonce" in item and str(item.get("_nonce") or "") != expected_nonce:
-            return None, s, (mode in ("required", "named"))
+            if errors_out is not None:
+                errors_out.append(f"Tool item _nonce mismatch: expected {expected_nonce}.")
+            return None, "", True
         raw_name = item.get("name") or item.get("tool") or item.get("function")
         if not isinstance(raw_name, str) or not raw_name.strip():
             continue
@@ -655,7 +661,9 @@ def parse_upgraded_tool_response(
                 args = parsed_args
         if isinstance(args, dict):
             if expected_nonce and "_nonce" in args and str(args.get("_nonce") or "") != expected_nonce:
-                return None, s, (mode in ("required", "named"))
+                if errors_out is not None:
+                    errors_out.append(f"Tool arguments _nonce mismatch: expected {expected_nonce}.")
+                return None, "", True
             if "_nonce" in args:
                 args = {k: v for k, v in args.items() if k != "_nonce"}
         if tools:

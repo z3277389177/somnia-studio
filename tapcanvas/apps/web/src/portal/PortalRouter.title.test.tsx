@@ -17,9 +17,12 @@ vi.mock('./portalRouteModules', () => {
     loadNeoTvPage: page('neo tv'),
     loadCanvasHubPage: page('canvas hub'),
     loadAssetLibraryPage: page('asset library'),
+    loadWorldPage: page('world'),
     loadSkillPortalPage: page('skills'),
     loadPromptLibraryPage: page('prompts'),
     loadPromptDetailPage: page('prompt detail'),
+    loadVoiceLibraryPage: page('voice library'),
+    loadMemoryPage: page('memory'),
   }
 })
 

@@ -5,13 +5,16 @@ import {
   IconLoader2,
   IconMaximize,
   IconMessageCirclePlus,
+  IconPalette,
   IconPhoto,
   IconPhotoOff,
   IconPlayerPlay,
   IconRefresh,
   IconSearch,
+  IconUserPlus,
   IconX,
 } from '@tabler/icons-react'
+import { API_BASE, apiFetch, createMaterialAsset, throwApiError, withAuth } from '../api/server'
 import { LoginModal } from '../auth/LoginModal'
 import { useAuth } from '../auth/store'
 import BodyPortal from '../ui/BodyPortal'
@@ -20,8 +23,12 @@ import { toast } from '../ui/toast'
 import {
   ASSET_LIBRARY_FILTERS,
   assetLibraryTag,
+  buildAssetCharacterSavePayload,
+  buildAssetStyleSavePayload,
   buildBroughtPrompt,
   buildCanvasPrompt,
+  canSaveAssetAsCharacter,
+  canSaveAssetAsStyle,
   filterAssetLibraryItems,
   type AssetLibraryFilter,
   type AssetLibraryItem,
@@ -52,6 +59,8 @@ type AssetActions = Readonly<{
   onDownload: () => void
   onBring: () => void
   onCanvas: () => void
+  onSaveCharacter: () => void
+  onSaveStyle: () => void
 }>
 
 function AssetCard({ item, onPreview, actions }: Readonly<{
@@ -114,6 +123,16 @@ function AssetCard({ item, onPreview, actions }: Readonly<{
             <button type="button" className="asset-card__action" aria-label={`转入画布：${caption}`} title="转入画布" onClick={actions.onCanvas}>
               <IconLayoutGridAdd size={15} stroke={1.8} aria-hidden="true" />
             </button>
+            {canSaveAssetAsCharacter(item) ? (
+              <button type="button" className="asset-card__action" aria-label={`存为角色：${caption}`} title="存为角色" onClick={actions.onSaveCharacter}>
+                <IconUserPlus size={15} stroke={1.8} aria-hidden="true" />
+              </button>
+            ) : null}
+            {canSaveAssetAsStyle(item) ? (
+              <button type="button" className="asset-card__action" aria-label={`存为风格：${caption}`} title="存为风格" onClick={actions.onSaveStyle}>
+                <IconPalette size={15} stroke={1.8} aria-hidden="true" />
+              </button>
+            ) : null}
           </div>
         </div>
       </div>
@@ -149,13 +168,14 @@ function AssetPreview({ item, onClose, actions }: Readonly<{
         <div className="asset-preview__meta">
           <span className="asset-preview__tag">{assetLibraryTag(item)}</span>
           <p className="asset-preview__caption" title={caption}>{caption}</p>
-          <span className="asset-preview__hint">媒体链接限时有效，请尽快下载保存</span>
           <time className="asset-preview__time" dateTime={item.createdAt}>{formatDate(item.createdAt)}</time>
         </div>
         <div className="asset-preview__actions">
           <button type="button" onClick={actions.onDownload}><IconDownload size={15} stroke={1.9} aria-hidden="true" />下载</button>
           <button type="button" onClick={actions.onBring}><IconMessageCirclePlus size={15} stroke={1.9} aria-hidden="true" />带进新对话</button>
           <button type="button" onClick={actions.onCanvas}><IconLayoutGridAdd size={15} stroke={1.9} aria-hidden="true" />转入画布</button>
+          {canSaveAssetAsCharacter(item) ? <button type="button" onClick={actions.onSaveCharacter}><IconUserPlus size={15} stroke={1.9} aria-hidden="true" />存为角色</button> : null}
+          {canSaveAssetAsStyle(item) ? <button type="button" onClick={actions.onSaveStyle}><IconPalette size={15} stroke={1.9} aria-hidden="true" />存为风格</button> : null}
         </div>
       </div>
       <button type="button" className="asset-preview__close" aria-label="关闭预览" autoFocus onClick={onClose}>
@@ -165,13 +185,32 @@ function AssetPreview({ item, onClose, actions }: Readonly<{
   )
 }
 
+function useDesktopBarSafeArea(): boolean {
+  const [desktop, setDesktop] = React.useState(() => (
+    typeof window !== 'undefined'
+    && typeof window.matchMedia === 'function'
+    && window.matchMedia('(min-width: 961px)').matches
+  ))
+  React.useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return
+    const query = window.matchMedia('(min-width: 961px)')
+    const update = (): void => setDesktop(query.matches)
+    update()
+    query.addEventListener?.('change', update)
+    return () => query.removeEventListener?.('change', update)
+  }, [])
+  return desktop
+}
+
 // 我的资产库：当前用户上传的参考图与生成的图片 / 视频，统一筛选、预览并带进对话或画布。
 export default function AssetLibraryPage(): JSX.Element {
   const token = useAuth((state) => state.token)
+  const desktopBarSafeArea = useDesktopBarSafeArea()
   const [filter, setFilter] = React.useState<AssetLibraryFilter>('all')
   const [keyword, setKeyword] = React.useState('')
   const [preview, setPreview] = React.useState<AssetLibraryItem | null>(null)
   const [loginOpen, setLoginOpen] = React.useState(false)
+  const [savingKey, setSavingKey] = React.useState('')
   const library = useAssetLibrary(Boolean(token))
   const { openCanvas } = useOpenCanvas({ onRequestLogin: () => setLoginOpen(true) })
   const visible = React.useMemo(
@@ -179,6 +218,51 @@ export default function AssetLibraryPage(): JSX.Element {
     [library.items, filter, keyword],
   )
   const requestLogin = React.useCallback((): void => setLoginOpen(true), [])
+
+  const saveAsCharacter = React.useCallback(async (item: AssetLibraryItem): Promise<void> => {
+    if (!canSaveAssetAsCharacter(item)) return
+    if (!token) {
+      setLoginOpen(true)
+      return
+    }
+    const key = `${item.id}:character`
+    if (savingKey) return
+    setSavingKey(key)
+    const payload = buildAssetCharacterSavePayload(item)
+    try {
+      const response = await apiFetch(`${API_BASE}/assets/character-library/characters`, withAuth({
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      }))
+      if (!response.ok) await throwApiError(response, '存为角色失败')
+      toast(`已存为角色「${payload.name}」`, 'success')
+    } catch (reason: unknown) {
+      toast(reason instanceof Error ? reason.message : '存为角色失败', 'error')
+    } finally {
+      setSavingKey('')
+    }
+  }, [savingKey, token])
+
+  const saveAsStyle = React.useCallback(async (item: AssetLibraryItem): Promise<void> => {
+    if (!canSaveAssetAsStyle(item)) return
+    if (!token) {
+      setLoginOpen(true)
+      return
+    }
+    const key = `${item.id}:style`
+    if (savingKey) return
+    setSavingKey(key)
+    const payload = buildAssetStyleSavePayload(item)
+    try {
+      await createMaterialAsset(payload)
+      toast(`已存为风格「${payload.name}」`, 'success')
+    } catch (reason: unknown) {
+      toast(reason instanceof Error ? reason.message : '存为风格失败', 'error')
+    } finally {
+      setSavingKey('')
+    }
+  }, [savingKey, token])
 
   const actionsFor = (item: AssetLibraryItem): AssetActions => ({
     onDownload: () => {
@@ -193,6 +277,8 @@ export default function AssetLibraryPage(): JSX.Element {
     onCanvas: () => {
       void openCanvas(buildCanvasPrompt(item), item.kind === 'image' ? [item.url] : [], { name: captionOf(item) })
     },
+    onSaveCharacter: () => { void saveAsCharacter(item) },
+    onSaveStyle: () => { void saveAsStyle(item) },
   })
 
   const filtered = Boolean(keyword.trim()) || filter !== 'all'
@@ -202,7 +288,7 @@ export default function AssetLibraryPage(): JSX.Element {
       <PortalHeader active="assets" onRequestLogin={requestLogin} />
       <div className="tc-portal-scroll-area">
         <main className="asset-library">
-          <header className="asset-library__bar">
+          <header className="asset-library__bar" style={desktopBarSafeArea ? { paddingRight: 280 } : undefined}>
             <h1 className="asset-library__title">我的资产库</h1>
             {token ? (
               <>

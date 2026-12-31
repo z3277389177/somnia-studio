@@ -17,6 +17,7 @@ import { frozenChapterSources, type ChapterSequenceFrozenSource } from "./execut
 import { validateWorkflowToolArguments } from "./execution.json-schema-validator";
 import { compileChapterScriptSequence, type PlannedChapterScriptBeat } from "./execution.chapter-script-projection";
 import { parseWorkflowVideoDeliveryDurationPlan } from "./execution.video-workflow-contract";
+import { shotDurationStrategyLabel } from "../task/video-orchestrator.clip-plan";
 
 /** Authors own ordered content and explicit clip grouping; models own shot and speech pacing. */
 type JsonRecord = Record<string, unknown>;
@@ -52,7 +53,8 @@ function describeWindowPlan(plan: DurationPlan): string {
 		: `每个供应商片段 clips[].durationSeconds 必须选 [${plan.durationOptions.join(", ")}] 秒；这是整个执行片段的时长。`;
 	const total = plan.targetDurationSeconds !== null ? `用户交付总时长为 ${plan.targetDurationSeconds} 秒，所有片段时长之和必须等于它。` : "用户未指定总时长，作者根据内容自主划分片段数量。";
 	const count = topology?.source === "user_clip_count" ? `片段数量固定为 ${topology.expectedClipCount}。`
-		: topology?.source === "model_max_duration" ? `供应商上限要求至少 ${topology.expectedClipCount} 个片段。` : "";
+		: topology?.source === "model_max_duration" ? `供应商上限要求至少 ${topology.expectedClipCount} 个片段。`
+		: topology?.source === "shot_duration_strategy" ? `用户选择的镜头时长策略「${shotDurationStrategyLabel(plan.shotDurationStrategy)}」要求恰好 ${topology.expectedClipCount} 个片段，参考拆分 ${JSON.stringify(topology.minimumClipDurations)} 秒。` : "";
 	return `${fixed}${total}${count}片段内镜头与发声节奏由视频模型适配，稿件不分配拍内时钟。`;
 }
 

@@ -784,17 +784,25 @@ export function buildAgentsLlmUpstreamHeaders(input: {
 	relayToken: string;
 	accept: string;
 	body: Record<string, unknown>;
+	sessionId?: string;
 }): Record<string, string> {
 	const headers: Record<string, string> = {
 		"Content-Type": "application/json",
 		Authorization: `Bearer ${input.relayToken}`,
 		Accept: input.accept,
 	};
+	if (input.sessionId?.trim()) headers["x-session-id"] = input.sessionId.trim().slice(0, 200);
 	const tools = Array.isArray(input.body.tools) ? input.body.tools : [];
 	// Muse web assistant has no native function-calling; request muse2api's prompt tool
 	// protocol whenever the Harness provider sends tool definitions.
 	if (tools.length > 0) headers["X-Muse2api-Tool-Protocol"] = "1";
 	return headers;
+}
+
+function resolveAgentsLlmSessionId(c: AppContext, userId: string): string {
+	const sessionId = c.req.header("x-session-id")?.trim()
+		|| c.req.header("x-conversation-id")?.trim();
+	return sessionId ? `agents:${userId}:${sessionId}` : `agents:${userId}`;
 }
 
 export async function handleAgentsLlmChatCompletions(
@@ -920,6 +928,7 @@ export async function handleAgentsLlmChatCompletions(
 					relayToken: relay.token,
 					accept: useResponses || isStream ? "text/event-stream" : "application/json",
 					body: upstreamBody,
+					sessionId: resolveAgentsLlmSessionId(c, userId),
 				}),
 				body: JSON.stringify(upstreamBody),
 				signal: fetchSignal,
@@ -1045,6 +1054,7 @@ export async function handleAgentsLlmResponses(c: AppContext): Promise<Response>
 				"Content-Type": "application/json",
 				Authorization: `Bearer ${relay.token}`,
 				Accept: body.stream === true ? "text/event-stream" : "application/json",
+				"x-session-id": resolveAgentsLlmSessionId(c, userId),
 			},
 			body: JSON.stringify(body),
 			signal,

@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   Bell,
+  ChatLineSquare,
   Coin,
   Cpu,
   DataAnalysis,
@@ -13,6 +14,7 @@ import {
   Goods,
   Key,
   List,
+  MagicStick,
   Money,
   Present,
   Setting,
@@ -51,6 +53,8 @@ const navGroups = [
     label: '内容与运营',
     items: [
       { path: '/showcase', title: '门面与模板', icon: FolderOpened },
+      { path: '/skills', title: '技能管理', icon: MagicStick },
+      { path: '/prompts', title: '提示词库', icon: ChatLineSquare },
       { path: '/moderation', title: '作品审核', icon: Document },
       { path: '/announcements', title: '公告与站内通知', icon: Bell },
     ],

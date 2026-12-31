@@ -51,3 +51,7 @@
   outline: 1px solid var(--tc-color-accent-cyan, #22d3ee);
   outline-offset: 2px;
 }
+
+.subtitle-panel__segment-text2 {
+  margin-top: 4px;
+}

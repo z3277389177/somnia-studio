@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { resolveWorldInfo, type WorldInfoLoader } from "./world-info.service";
+import { isWorldInfoInjectEnabled, resolveWorldInfo, type WorldInfoLoader } from "./world-info.service";
 
 function loaderOf(parts: { materials?: unknown; bibles?: unknown; style?: unknown }): WorldInfoLoader {
 	return {
@@ -55,5 +55,51 @@ describe("resolveWorldInfo（编排：加载→命中→拼装）", () => {
 		const loader: WorldInfoLoader = { loadMaterials: async () => [] };
 		const r = await resolveWorldInfo({ shotText: "空镜", loader });
 		expect(r.prompt).toBe("空镜");
+	});
+
+	it("命中结果附带 hits（名称/类型/命中词/常驻标记），供工作台实时预览", async () => {
+		const r = await resolveWorldInfo({
+			shotText: "老李推门走进客厅",
+			loader: loaderOf({
+				materials: [
+					{
+						id: "m1",
+						kind: "character",
+						name: "李医生",
+						wi: { triggerKeys: ["老李"], lockText: "白大褂" },
+					},
+					{
+						id: "m2",
+						kind: "style",
+						name: "胶片暖调",
+						wi: { constant: true, lockText: "柔和暖光" },
+					},
+					{
+						id: "m3",
+						kind: "scene",
+						name: "民国客厅",
+						wi: { triggerKeys: ["咖啡馆"], lockText: "木楼梯" },
+					},
+				],
+			}),
+		});
+		expect(r.hitCount).toBe(2);
+		expect(r.hits).toEqual([
+			{ id: "m1", name: "李医生", kind: "character", hitKey: "老李", constant: false },
+			{ id: "m2", name: "胶片暖调", kind: "style", constant: true },
+		]);
+	});
+});
+
+describe("isWorldInfoInjectEnabled", () => {
+	it.each([
+		[{ WORLD_INFO_INJECT: "1" }, true],
+		[{ WORLD_INFO_INJECT: "TRUE" }, true],
+		[{ WORLD_INFO_INJECT: "on" }, true],
+		[{ WORLD_INFO_INJECT: "off" }, false],
+		[{}, false],
+		[null, false],
+	])("env=%j → %s", (env, expected) => {
+		expect(isWorldInfoInjectEnabled(env as Record<string, unknown> | null)).toBe(expected);
 	});
 });

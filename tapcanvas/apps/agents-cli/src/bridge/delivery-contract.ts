@@ -1,6 +1,7 @@
 import { responseSourceEvidence } from "./response-source-evidence.js";
 import { isDeepStrictEqual } from "node:util";
 import { latestWorkflowReceipts, verifiedToolDelivery } from "./tool-delivery-evidence.js";
+import { isSuccessfulStateChangeExecution, verifiedAsyncMediaSubmissionDelivery } from "./artifact-delivery-report.js";
 import type { StructuredSubmission } from "./structured-output.js";
 import { createHash } from "node:crypto";
 
@@ -26,6 +27,7 @@ type FrozenResponseContract = Readonly<{
   requirementIds: readonly string[];
   successCriteria: readonly string[];
   blockedResponse?: true;
+  mutationResponse?: true;
   workflowReceipt?: Readonly<{
     executionId: string;
     toolName: string;
@@ -96,7 +98,9 @@ function readFrozenResponseContract(value: unknown): FrozenResponseContract | nu
  * A frozen intent contract with unresolved blockers cannot execute its
  * artifact/state-change delivery. The root agent may still return a verified
  * response describing the blockers and what the user must confirm; that
- * response is bound to the same frozen contract's must requirements.
+ * response is bound to the same frozen contract's must requirements. A
+ * clarification response may itself freeze delivery.mode="response", so that
+ * mode is accepted here as a blocked response too.
  */
 function readFrozenBlockedResponseContract(value: unknown): FrozenResponseContract | null {
   if (!isJsonObject(value) || value.version !== 2) return null;
@@ -109,7 +113,7 @@ function readFrozenBlockedResponseContract(value: unknown): FrozenResponseContra
   if (
     !contractHash
     || !delivery
-    || (mode !== "state_change" && mode !== "async_artifact")
+    || (mode !== "state_change" && mode !== "async_artifact" && mode !== "response")
     || !nonEmptyString(delivery.kind)
     || !nonEmptyString(delivery.output)
     || !unresolved
@@ -118,6 +122,36 @@ function readFrozenBlockedResponseContract(value: unknown): FrozenResponseContra
 
   const must = readFrozenMust(value.must);
   return must ? { value, contractHash, ...must, blockedResponse: true } : null;
+}
+
+/**
+ * A non-media state_change contract (for example "create this node and leave it
+ * unrun") is completed by a successful direct canvas mutation without any
+ * durable workflow receipt or media output. A response-mode report that
+ * preserves the frozen contract may close the turn after that mutation.
+ */
+function readFrozenMutationResponseContract(
+  value: unknown,
+  executions: readonly RemoteToolExecution[],
+): FrozenResponseContract | null {
+  if (!isJsonObject(value) || value.version !== 2) return null;
+  const contractHash = nonEmptyString(value.contractHash);
+  const delivery = isJsonObject(value.delivery) ? value.delivery : null;
+  const unresolved = Array.isArray(value.unresolved) ? value.unresolved : null;
+  if (
+    !contractHash
+    || !delivery
+    || delivery.mode !== "state_change"
+    || (delivery.mediaType !== null && delivery.mediaType !== undefined)
+    || !nonEmptyString(delivery.kind)
+    || !nonEmptyString(delivery.output)
+    || !unresolved
+    || unresolved.length > 0
+    || !executions.some(isSuccessfulStateChangeExecution)
+  ) return null;
+
+  const must = readFrozenMust(value.must);
+  return must ? { value, contractHash, ...must, mutationResponse: true } : null;
 }
 
 function findWorkflowExecutionReceipt(value: unknown, depth = 0): JsonObject | null {
@@ -277,6 +311,31 @@ function failedClosure(input: {
   };
 }
 
+function transportEvidenceAttributes(value: unknown): JsonObject {
+  const source = isJsonObject(value) ? value : {};
+  const result: JsonObject = {};
+  for (const [key, item] of Object.entries(source).slice(0, 32)) {
+    const normalizedKey = key.trim().slice(0, 120);
+    if (!normalizedKey) continue;
+    if (item === null || typeof item === "boolean") {
+      result[normalizedKey] = item;
+    } else if (typeof item === "number") {
+      result[normalizedKey] = Number.isFinite(item) ? item : null;
+    } else if (typeof item === "string") {
+      result[normalizedKey] = item.slice(0, 1_000) || null;
+    } else if (item !== undefined) {
+      let serialized = "";
+      try {
+        serialized = JSON.stringify(item);
+      } catch {
+        serialized = String(item);
+      }
+      result[normalizedKey] = (serialized || "null").slice(0, 1_000);
+    }
+  }
+  return result;
+}
+
 /**
  * Closes one DeepSeek Harness physical run using TapCanvas's durable protocol.
  * The function only projects frozen structured facts. It never infers intent
@@ -351,6 +410,35 @@ export function buildHarnessDeliveryClosure(input: {
       runOutcome: runOutcome(true, reasonCode), succeeded: true,
     };
   }
+  const asyncMediaSubmission = input.text.trim()
+    ? verifiedAsyncMediaSubmissionDelivery({
+        contract: input.turnContext.userIntentContract ?? input.deliveryReport?.expectedDelivery,
+        executions: input.remoteExecutions ?? [],
+      })
+    : null;
+  if (asyncMediaSubmission) {
+    const reasonCode = 'tool_delivery_verified';
+    return {
+      runtime: {
+        terminalAuthority: authority,
+        userIntentContract: asyncMediaSubmission.expectedDelivery,
+        terminalDelivery: {
+          version: 1,
+          requestTerminal: { version: 1, terminal: true, status: 'succeeded', reason: reasonCode },
+          ...asyncMediaSubmission,
+        },
+        physicalRunExit: physicalExit({ turnContext: input.turnContext, succeeded: true, reasonCode, exitedAt }),
+      },
+      completion: completion({
+        source: 'terminal_delivery_verifier',
+        succeeded: true,
+        reason: 'The runtime verified an accepted async media submission receipt and bound the final response to the frozen contract.',
+        successCriteria: [],
+      }),
+      runOutcome: runOutcome(true, reasonCode),
+      succeeded: true,
+    };
+  }
   const pendingReceipts = latestWorkflowReceipts(input.remoteExecutions ?? []).filter(receipt => receipt.acceptedAsync === true
     && receipt.terminal !== true && (receipt.status === 'queued' || receipt.status === 'running'));
   if (pendingReceipts.length > 0 && pendingReceipts.every(receipt => receipt.completionBoundary === 'submission'
@@ -387,7 +475,8 @@ export function buildHarnessDeliveryClosure(input: {
   const frozenSource = input.turnContext.userIntentContract ?? input.deliveryReport?.expectedDelivery;
   const frozenContract = readFrozenResponseContract(frozenSource)
     ?? readFrozenWorkflowResponseContract(input.remoteExecutions ?? [], input.text)
-    ?? readFrozenBlockedResponseContract(frozenSource);
+    ?? readFrozenBlockedResponseContract(frozenSource)
+    ?? readFrozenMutationResponseContract(frozenSource, input.remoteExecutions ?? []);
   const reportMatches = input.deliveryReport && frozenContract
     && isDeepStrictEqual(input.deliveryReport.expectedDelivery, frozenContract.value)
     && frozenContract.requirementIds.every(id => input.deliveryReport?.requirementIds.includes(id));
@@ -408,6 +497,19 @@ export function buildHarnessDeliveryClosure(input: {
 
   const evidenceId = "runtime-final-response";
   const textSha256 = createHash("sha256").update(input.text, "utf8").digest("hex");
+  const transportSourceEvidence = (input.deliveryReport?.sourceEvidence ?? []).map((item) => {
+    const itemEvidenceId = typeof item.evidenceId === "string" ? item.evidenceId : "";
+    const boundRequirementIds = Object.entries(input.deliveryReport?.sourceEvidenceByRequirement ?? {})
+      .filter(([, ids]) => Array.isArray(ids) && ids.includes(itemEvidenceId))
+      .map(([requirementId]) => requirementId);
+    return {
+      evidenceId: itemEvidenceId,
+      kind: typeof item.kind === "string" ? item.kind : "source",
+      sourceRef: typeof item.sourceRef === "string" ? item.sourceRef : itemEvidenceId,
+      requirementIds: boundRequirementIds.length ? boundRequirementIds : [...frozenContract.requirementIds],
+      attributes: transportEvidenceAttributes(item.attributes),
+    };
+  });
   const evidence: JsonObject = {
     evidenceId,
     kind: "final_response",
@@ -419,7 +521,7 @@ export function buildHarnessDeliveryClosure(input: {
     ? "runtime-workflow-execution-receipt"
     : null;
   const deliveryEvidence: JsonObject[] = [
-    ...(input.deliveryReport?.sourceEvidence ?? []),
+    ...transportSourceEvidence,
     ...(frozenContract.workflowReceipt ? [{
       evidenceId: workflowEvidenceId!,
       kind: "tool_call",
@@ -449,7 +551,9 @@ export function buildHarnessDeliveryClosure(input: {
         : criterionEvidenceIds,
       reason: workflowEvidenceId
         ? "The runtime verified a successful terminal workflow receipt and exact equality between its sole authored text output and the emitted final response."
-        : frozenContract.blockedResponse
+        : frozenContract.mutationResponse
+          ? "The frozen state_change contract is satisfied by a successful direct mutation tool output, and the runtime bound the emitted final response to the exact frozen contract by SHA-256."
+          : frozenContract.blockedResponse
           ? "The frozen intent contract has unresolved blockers; the runtime bound the emitted blocker report to the final response by SHA-256."
           : "The Somnia creative engine completed the frozen response requirement and the runtime bound the emitted final response by SHA-256.",
     })),

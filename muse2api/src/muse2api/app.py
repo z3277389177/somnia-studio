@@ -4177,6 +4177,8 @@ def _run_upgraded_tool_turn(cookies: dict, send_prompt: str, expires: dict | Non
     else:
         err_msg = f'Output must be a single valid JSON object matching {{"mode":"op"{nonce_hint},"ops":[{{"name":"<operation_name>","args":{{...}}}}]}} or {{"mode":"reply","text":"<answer>"}}'
     repair_errs = parse_errs[:4] + [err_msg] if parse_errs else [err_msg]
+    if expected_nonce:
+        repair_errs.append(f'Copy "_nonce":{json.dumps(expected_nonce)} verbatim from the tool instructions.')
     repair_prompt = build_repair_prompt(repair_errs, 1, max_attempts=1)
     sid = meta.get("session_id")
     bseq = int(meta.get("seq") or 0)

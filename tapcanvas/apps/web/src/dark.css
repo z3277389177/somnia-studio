@@ -12,7 +12,7 @@
   --canvas-node-bg: var(--tc-color-surface);
   --canvas-node-border: var(--tc-color-border-subtle);
   --canvas-node-border-selected: var(--tc-color-lavender);
-  --canvas-node-shadow: 0 18px 40px rgba(0, 0, 0, 0.46);
+  --canvas-node-shadow: var(--tc-highlight-top);
   --canvas-node-text: var(--tc-color-text-primary);
   --canvas-node-subtext: var(--tc-color-text-secondary);
   --canvas-node-header-bg: var(--tc-color-rail);
@@ -23,11 +23,11 @@
   --canvas-node-action-border: rgba(255, 255, 255, 0.08);
   --canvas-node-action-text: var(--tc-color-text-primary);
   --canvas-node-action-hover-bg: rgba(255, 255, 255, 0.1);
-  --canvas-node-action-primary-bg: var(--tc-color-gold);
-  --canvas-node-action-primary-hover-bg: var(--tc-color-gold-hover);
-  --canvas-node-action-primary-text: var(--tc-color-on-gold);
+  --canvas-node-action-primary-bg: var(--tc-color-cta);
+  --canvas-node-action-primary-hover-bg: var(--tc-color-cta-hover);
+  --canvas-node-action-primary-text: var(--tc-color-on-cta);
   --canvas-node-action-muted-text: #9a9ba0;
-  --canvas-surface-bg: radial-gradient(ellipse at 52% 45%, #6d5ef510, transparent 66%), var(--tc-color-app-bg);
+  --canvas-surface-bg: radial-gradient(ellipse at 52% 45%, rgba(168, 174, 184, 0.06), transparent 66%), var(--tc-color-app-bg);
 
   --canvas-io-bg: var(--tc-glass);
   --canvas-io-border: var(--tc-color-border-subtle);
@@ -41,9 +41,9 @@
   --canvas-group-shadow: 0 0 0 1px rgba(232, 232, 236, 0.12), 0 14px 28px rgba(0, 0, 0, 0.24);
   --canvas-group-shadow-selected: 0 0 0 1px rgba(228, 228, 232, 0.34), 0 18px 34px rgba(0, 0, 0, 0.32);
 
-  --tc-run-card-bg: linear-gradient(180deg, rgba(26, 26, 29, 0.98), rgba(16, 16, 18, 0.98));
-  --tc-run-card-border: rgba(168, 170, 176, 0.12);
-  --tc-run-card-shadow: 0 24px 58px rgba(0, 0, 0, 0.42);
+  --tc-run-card-bg: linear-gradient(180deg, var(--tc-color-surface-raised), var(--tc-color-surface));
+  --tc-run-card-border: rgba(212, 215, 220, 0.08);
+  --tc-run-card-shadow: var(--tc-highlight-top);
   --tc-run-accent-strong: rgba(255, 255, 255, 0.14);
   --tc-run-accent-soft: rgba(255, 255, 255, 0.08);
   --tc-run-accent-line: rgba(228, 228, 232, 0.9);
@@ -85,9 +85,7 @@
 :root[data-mantine-color-scheme="dark"] .mantine-AppShell-aside {
   background: var(--tc-color-rail) !important;
   border: none !important;
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.34);
+  box-shadow: var(--tc-highlight-top), inset 0 -1px 0 var(--tc-color-border-subtle);
 }
 
 button {
@@ -117,14 +115,14 @@ button {
 
 :root[data-mantine-color-scheme="dark"] .mantine-Paper-root[data-with-border]:not(.template-panel-shell):not(.template-panel-card):not(.template-space):not(.template-detail) {
   background: linear-gradient(180deg, var(--tc-color-surface-raised), var(--tc-color-surface)) !important;
-  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.28);
+  box-shadow: var(--tc-highlight-top);
 }
 
 :root[data-mantine-color-scheme="dark"] .mantine-Card-root[data-with-border] {
   background: linear-gradient(180deg, var(--tc-color-surface-raised), var(--tc-color-surface)) !important;
   border-color: var(--tc-color-border-subtle) !important;
   border-radius: 10px !important;
-  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.28);
+  box-shadow: var(--tc-highlight-top);
 }
 
 :root[data-mantine-color-scheme="dark"] .mantine-Paper-root[data-with-border],
@@ -158,14 +156,14 @@ button {
 }
 
 :root[data-mantine-color-scheme="dark"] .glass {
-  background: linear-gradient(180deg, rgba(24, 24, 27, 0.96), rgba(16, 16, 18, 0.96)) !important;
-  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.3);
-  backdrop-filter: blur(10px) !important;
-  -webkit-backdrop-filter: blur(10px) !important;
+  background: var(--tc-color-surface-raised) !important;
+  border: var(--tc-border-card);
+  box-shadow: var(--tc-shadow-popover);
 }
 
 :root[data-mantine-color-scheme="dark"] .mantine-Paper-root[data-with-border].workflow-history-panel-shell.glass {
   background: linear-gradient(180deg, var(--tc-color-surface-raised), var(--tc-color-surface)) !important;
+  box-shadow: var(--tc-highlight-top);
 }
 
 :root[data-mantine-color-scheme="dark"] .panel-arrow {
@@ -173,11 +171,10 @@ button {
 }
 
 :root[data-mantine-color-scheme="dark"] .react-flow__controls {
-  background: rgba(16, 16, 18, 0.96) !important;
+  background: var(--tc-color-surface-raised) !important;
+  border: var(--tc-border-card);
   border-radius: 10px !important;
-  box-shadow: 0 14px 30px rgba(0,0,0,0.32);
-  backdrop-filter: blur(8px) !important;
-  -webkit-backdrop-filter: blur(8px) !important;
+  box-shadow: var(--tc-shadow-popover);
 }
 :root[data-mantine-color-scheme="dark"] .react-flow__controls-button {
   background: transparent !important;
@@ -215,7 +212,7 @@ button {
   height: 12px;
   background: linear-gradient(140deg, rgba(214, 215, 219, 0.35), rgba(150, 151, 156, 0.7)) !important;
   border: none !important;
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.75), 0 0 0 2px rgba(8, 8, 10, 0.8);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.75), 0 0 0 2px rgba(10, 10, 11, 0.8);
   z-index: 3;
 }
 :root[data-mantine-color-scheme="dark"] .react-flow__node.selected .react-flow__handle {

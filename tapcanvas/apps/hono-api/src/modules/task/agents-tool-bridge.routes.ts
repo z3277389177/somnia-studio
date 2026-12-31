@@ -165,7 +165,7 @@ import { writeFinalNodeToChapterCanvas } from "./agents-tool-bridge.chapter-canv
 import { videoCompareForAgent } from "./agents-tool-bridge.video-compare";
 import { fetchVideoFromUrlForAgent } from "./agents-tool-bridge.fetch-video-from-url";
 import { critiqueShotTable, critiqueTextStoryboard } from "./shot-table-critic";
-import { stableContentHash } from "./video-orchestrator.authoring.repo";
+import { stableContentHash, getChapterFilmSpec } from "./video-orchestrator.authoring.repo";
 import { VIDEO_ORCHESTRATOR_PROTOCOL_VERSION } from "@tapcanvas/video-orchestrator-protocol";
 import {
   loadFilmBibleDurable,
@@ -220,6 +220,7 @@ import {
 } from "../execution/execution.resume-service";
 import { buildWorkflowProjectContextForRun } from "../execution/execution.project-context-runtime";
 import { freezeWorkflowVideoPlanAtAdmission } from "./workflow-video-plan-admission";
+import { applyChapterFilmSpecToTriggerPayload } from "./workflow-video-delivery-selection";
 import { requireStoryboardV12ArtifactPayload } from "../storyboard/storyboard-persistence-contract";
 import {
   type StoryboardPlanRecord,
@@ -784,6 +785,8 @@ const EQUIPPED_WORKFLOW_TRIGGER_FIELDS = [
 	"videoResolution",
 	"videoAspectRatio",
 	"imageAspectRatio",
+	"shotDurationStrategy",
+	"customShotSeconds",
 ] as const;
 
 /**
@@ -1390,7 +1393,8 @@ export function registerPublicAgentsToolBridgeRoutes(publicApiRouter: OpenAPIHon
     }
 
     if (body.toolName === "tapcanvas_tool_schema_get") {
-      const requestedName = readTrimmedString(body.args.name);
+      // Harness 向模型暴露的工具名带 mcp__tapcanvas__ 前缀，模型按暴露名查 schema 时按裸名归一。
+      const requestedName = readTrimmedString(body.args.name).replace(/^mcp__tapcanvas__/, "");
       if (!requestedName) {
         throw new AppError("schema lookup requires a tool name", {
           status: 400,
@@ -1980,6 +1984,15 @@ export function registerPublicAgentsToolBridgeRoutes(publicApiRouter: OpenAPIHon
 			parsedTriggerPayload = { ...parsedTriggerPayload, imageSize: canonicalImageSize };
 		}
 	  }
+      // 章级成片治理合同（onlyVideoNodes / filmMode / 镜头时长策略 / 分段计划）在受理时读取并冻结到 trigger；
+      // 书内章节 id（book-…-chN）在 chapters 表无行，查不到即不注入，旧行为不变。
+      const callerChapterFilmSpec = readTrimmedString(body.chapterId)
+        ? await getChapterFilmSpec(readTrimmedString(body.chapterId))
+        : null;
+      parsedTriggerPayload = applyChapterFilmSpecToTriggerPayload({
+        triggerPayload: parsedTriggerPayload,
+        chapterSpec: callerChapterFilmSpec,
+      });
       const admittedVideoPlan = await freezeWorkflowVideoPlanAtAdmission({
         c: c as unknown as AppContext,
         triggerPayload: parsedTriggerPayload,

@@ -29,6 +29,7 @@ import { getNodeAbsPosition, getNodeSize } from './utils/nodeBounds'
 import type { NodeRect, NodeSize, XY } from './utils/nodeBounds'
 import { validateWorkflowIoForRun } from './workflowIo'
 import { isValidConnectionType } from './utils/validation'
+import { getVideoFrameInputRole, isVideoFrameInputHandle, type VideoFrameInputRole } from './utils/edgeRules'
 import { normalizeWorkflowEdgeMeta, normalizeWorkflowNodeMeta } from './workflowMeta'
 import { normalizeProductionNodeMeta, normalizeProductionNodeMetaRecord } from './productionMeta'
 import { sanitizeFlowValueForPersistence } from './utils/persistenceSanitizer'
@@ -358,7 +359,7 @@ function getTaskNodeHandles(node: Node): { targets: Set<string>; sources: Set<st
   const sources = Array.isArray(handles.sources) ? handles.sources : []
   const targetIds = new Set<string>(targets.map((h) => String(h.id || '').trim()).filter(Boolean))
   const sourceIds = new Set<string>(sources.map((h) => String(h.id || '').trim()).filter(Boolean))
-  const defaultInputType = String(targets[0]?.type || 'any').trim() || 'any'
+  const defaultInputType = String(targets.find((h) => String(h.type || '').trim() === 'any')?.type || targets[0]?.type || 'any').trim() || 'any'
   const defaultOutputType = String(sources[0]?.type || 'any').trim() || 'any'
   targetIds.add(`in-${defaultInputType}-wide`)
   sourceIds.add(`out-${defaultOutputType}-wide`)
@@ -461,6 +462,35 @@ export function computeInheritableUpstreamIds(
     const kind = String(((n.data as Record<string, unknown>)?.kind) || '').trim()
     return isValidConnectionType(kind, currentKind)
   })
+}
+
+const VIDEO_FRAME_BINDING_KEYS: Record<VideoFrameInputRole, { nodeKey: string; urlKey: string }> = {
+  first: { nodeKey: 'firstFrameFromNodeId', urlKey: 'firstFrameUrl' },
+  last: { nodeKey: 'lastFrameFromNodeId', urlKey: 'lastFrameUrl' },
+}
+
+function readNodeCoreType(node: Node | undefined): string {
+  const kind = typeof (node?.data as Record<string, unknown> | undefined)?.kind === 'string'
+    ? String((node!.data as Record<string, unknown>).kind)
+    : null
+  return getTaskNodeCoreType(kind)
+}
+
+function bindVideoFrameSource(node: Node, role: VideoFrameInputRole, sourceNodeId: string): Node {
+  const keys = VIDEO_FRAME_BINDING_KEYS[role]
+  const nextData = { ...(node.data as Record<string, unknown>), [keys.nodeKey]: sourceNodeId }
+  delete nextData[keys.urlKey]
+  return { ...node, data: nextData }
+}
+
+function clearVideoFrameBinding(node: Node, role: VideoFrameInputRole): Node {
+  const keys = VIDEO_FRAME_BINDING_KEYS[role]
+  const data = node.data as Record<string, unknown> | undefined
+  if (!data || typeof data[keys.nodeKey] !== 'string') return node
+  const nextData = { ...data }
+  delete nextData[keys.nodeKey]
+  delete nextData[keys.urlKey]
+  return { ...node, data: nextData }
 }
 
 function sanitizeEdgesForNodes(nodes: Node[], edges: Edge[]): Edge[] {
@@ -2386,16 +2416,35 @@ export const useRFStore = createWithEqualityFn<RFState>((set, get) => ({
 	    const isDragRelated = hasDragMove || hasDragStop
 	    const shouldCaptureHistory = hasNonDragRelatedChange || !isDragRelated || isDragStart
     const sanitizedEdges = needsEdgeSanitize ? sanitizeEdgesForNodes(updated, s.edges) : s.edges
+    let updatedNodes = updated
+    if (changes.some((change) => change.type === 'remove')) {
+      const remainingNodeIds = new Set(updated.map((node) => node.id))
+      let changed = false
+      const cleaned = updated.map((node) => {
+        if (readNodeCoreType(node) !== 'video') return node
+        const data = node.data as Record<string, unknown> | undefined
+        if (!data) return node
+        let next = node
+        for (const role of ['first', 'last'] as const) {
+          const sourceId = data[VIDEO_FRAME_BINDING_KEYS[role].nodeKey]
+          if (typeof sourceId !== 'string' || remainingNodeIds.has(sourceId)) continue
+          next = clearVideoFrameBinding(next, role)
+          changed = true
+        }
+        return next
+      })
+      if (changed) updatedNodes = cleaned
+    }
     if (!shouldCaptureHistory) {
       return sanitizedEdges === s.edges
-        ? { nodes: updated, ...userMovedUpdate }
-        : { nodes: updated, edges: sanitizedEdges, ...userMovedUpdate }
+        ? { nodes: updatedNodes, ...userMovedUpdate }
+        : { nodes: updatedNodes, edges: sanitizedEdges, ...userMovedUpdate }
     }
 
     const past = [...s.historyPast, snapshotGraph(s.nodes, s.edges)].slice(-50)
     const membershipChanged = changes.some(change => change.type === 'add' || change.type === 'remove' || change.type === 'replace')
     return {
-      nodes: updated,
+      nodes: updatedNodes,
       ...(membershipChanged ? {
         locallyDeletedNodeIds: updateLocalCanvasDeletions(s.locallyDeletedNodeIds, s.nodes, updated),
         detachedWorkflowExecutionIds: updateDetachedExecutions(s.detachedWorkflowExecutionIds, s.nodes, updated),
@@ -2406,16 +2455,55 @@ export const useRFStore = createWithEqualityFn<RFState>((set, get) => ({
   onEdgesChange: (changes) => set((s) => {
     const updated = applyEdgeChanges(changes, s.edges)
     const sanitized = sanitizeEdgesForNodes(s.nodes, updated)
+    let updatedNodes = s.nodes
+    if (changes.some((change) => change.type === 'remove')) {
+      const removedEdges = changes.flatMap((change) => {
+        if (change.type !== 'remove') return []
+        const edge = s.edges.find((item) => item.id === change.id)
+        return edge && isVideoFrameInputHandle(edge.targetHandle) ? [edge] : []
+      })
+      if (removedEdges.length) {
+        let changed = false
+        const cleaned = s.nodes.map((node) => {
+          let next = node
+          for (const edge of removedEdges) {
+            if (edge.target !== next.id) continue
+            const role = getVideoFrameInputRole(edge.targetHandle)
+            if (!role) continue
+            const data = next.data as Record<string, unknown> | undefined
+            if (data?.[VIDEO_FRAME_BINDING_KEYS[role].nodeKey] !== edge.source) continue
+            next = clearVideoFrameBinding(next, role)
+            changed = true
+          }
+          return next
+        })
+        if (changed) updatedNodes = cleaned
+      }
+    }
     const past = [...s.historyPast, snapshotGraph(s.nodes, s.edges)].slice(-50)
-    return { edges: sanitized, historyPast: past, historyFuture: [] }
+    return {
+      ...(updatedNodes !== s.nodes ? { nodes: updatedNodes } : {}),
+      edges: sanitized,
+      historyPast: past,
+      historyFuture: [],
+    }
   }),
   onConnect: (connection: Connection) => set((s) => {
+    const frameRole = getVideoFrameInputRole(connection.targetHandle)
+    const targetNode = connection.target ? s.nodes.find((n) => n.id === connection.target) : undefined
+    const sourceNode = connection.source ? s.nodes.find((n) => n.id === connection.source) : undefined
+    if (frameRole && (readNodeCoreType(targetNode) !== 'video' || readNodeCoreType(sourceNode) !== 'image')) {
+      return {}
+    }
     const exists = s.edges.some((e) =>
       e.source === connection.source &&
       e.target === connection.target &&
       e.sourceHandle === connection.sourceHandle &&
       e.targetHandle === connection.targetHandle
     )
+    const baseEdges = frameRole
+      ? s.edges.filter((e) => !(e.target === connection.target && e.targetHandle === connection.targetHandle))
+      : s.edges
     const nextEdges = exists
       ? s.edges
       : addEdge(
@@ -2424,7 +2512,7 @@ export const useRFStore = createWithEqualityFn<RFState>((set, get) => ({
             animated: (connection as any)?.animated ?? false,
             type: (connection as any)?.type || 'typed',
           },
-          s.edges,
+          baseEdges,
         )
     const sanitizedEdges = sanitizeEdgesForNodes(s.nodes, nextEdges)
     const past = exists ? s.historyPast : [...s.historyPast, snapshotGraph(s.nodes, s.edges)].slice(-50)
@@ -2433,18 +2521,21 @@ export const useRFStore = createWithEqualityFn<RFState>((set, get) => ({
     }
 
     let updatedNodes = s.nodes
+    if (frameRole && targetNode && sourceNode && connection.source) {
+      updatedNodes = updatedNodes.map((n) =>
+        n.id === targetNode.id ? bindVideoFrameSource(n, frameRole, connection.source!) : n,
+      )
+    }
     if (connection.target && connection.source) {
-      const targetNode = s.nodes.find((n) => n.id === connection.target)
-      const sourceNode = s.nodes.find((n) => n.id === connection.source)
       if (
         targetNode &&
-        getTaskNodeCoreType(typeof (targetNode.data as Record<string, unknown> | undefined)?.kind === 'string' ? String((targetNode.data as Record<string, unknown>).kind) : null) === 'video' &&
+        readNodeCoreType(targetNode) === 'video' &&
         sourceNode &&
-        getTaskNodeCoreType(typeof (sourceNode.data as Record<string, unknown> | undefined)?.kind === 'string' ? String((sourceNode.data as Record<string, unknown>).kind) : null) === 'video'
+        readNodeCoreType(sourceNode) === 'video'
       ) {
         const remixId = getRemixTargetIdFromNode(sourceNode)
         if (remixId) {
-          updatedNodes = s.nodes.map((n) =>
+          updatedNodes = updatedNodes.map((n) =>
             n.id === connection.target
               ? { ...n, data: { ...n.data, remixTargetId: remixId } }
               : n,
@@ -3386,8 +3477,20 @@ export const useRFStore = createWithEqualityFn<RFState>((set, get) => ({
     const target = s.nodes.find((n) => n.id === id)
     if (target && isNodeDeleteProtected(target)) return s
     if (target) requestWorkflowCancellationForDeletedNodes(s.nodes, [id])
-    const nextNodesRaw = s.nodes.filter(n => n.id !== id)
-    const nextNodes = ensureParentFirstOrder(nextNodesRaw)
+    const remainingNodes = s.nodes.filter(n => n.id !== id)
+    const cleanedNodes = remainingNodes.map((node) => {
+      if (readNodeCoreType(node) !== 'video') return node
+      const data = node.data as Record<string, unknown> | undefined
+      if (!data) return node
+      let next = node
+      for (const role of ['first', 'last'] as const) {
+        if (data[VIDEO_FRAME_BINDING_KEYS[role].nodeKey] === id) {
+          next = clearVideoFrameBinding(next, role)
+        }
+      }
+      return next
+    })
+    const nextNodes = ensureParentFirstOrder(cleanedNodes)
     return {
       nodes: nextNodes,
       locallyDeletedNodeIds: updateLocalCanvasDeletions(s.locallyDeletedNodeIds, s.nodes, nextNodes),

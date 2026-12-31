@@ -310,6 +310,35 @@
   background: var(--tc-color-surface-inline, rgba(255, 255, 255, 0.035));
 }
 
+.creative-memory-lens__manage {
+  flex: 0 0 auto;
+  margin: -3px -6px -3px auto;
+  color: var(--tc-color-text-secondary, #a9afb9);
+}
+
+.creative-memory-lens__item-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.creative-memory-lens__item-headline {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.creative-memory-lens__copy {
+  flex: 0 0 auto;
+  margin-top: -3px;
+  opacity: 0;
+  transition: opacity 140ms ease;
+}
+
+.creative-memory-lens__item:hover .creative-memory-lens__copy,
+.creative-memory-lens__copy:focus-visible {
+  opacity: 1;
+}
+
 .creative-memory-lens__notice-icon {
   flex: 0 0 auto;
   margin-top: 1px;

@@ -72,15 +72,18 @@ export async function listPromptLibrary(
 		],
 	} : {};
 	const where: Prisma.prompt_library_entriesWhereInput = {
+		enabled: 1,
 		...(input.mediaType ? { media_type: input.mediaType } : {}),
 		...(modelEntryIds ? { id: { in: modelEntryIds } } : {}),
 		...queryWhere,
 	};
 	const mediaFacetWhere: Prisma.prompt_library_entriesWhereInput = {
+		enabled: 1,
 		...(modelEntryIds ? { id: { in: modelEntryIds } } : {}),
 		...queryWhere,
 	};
 	const modelFacetEntriesWhere: Prisma.prompt_library_entriesWhereInput = {
+		enabled: 1,
 		...(input.mediaType ? { media_type: input.mediaType } : {}),
 		...queryWhere,
 	};
@@ -161,7 +164,7 @@ export async function listPromptLibrary(
 
 export async function getPromptLibraryDetail(db: PrismaClient, id: string, viewerUserId?: string | null): Promise<PromptLibraryDetail | null> {
 	const entry = await db.prompt_library_entries.findUnique({ where: { id } });
-	if (!entry || (entry.media_type !== "image" && entry.media_type !== "video")) return null;
+	if (!entry || entry.enabled === 0 || (entry.media_type !== "image" && entry.media_type !== "video")) return null;
 	const [associations, source, viewerLike, communityComments] = await Promise.all([
 		readEntryAssociations(db, [id]),
 		db.prompt_library_sources.findFirst({ where: { entry_id: id }, orderBy: { fetched_at: "desc" } }),
@@ -202,8 +205,8 @@ export async function getPromptLibraryDetail(db: PrismaClient, id: string, viewe
 }
 
 export async function togglePromptLibraryLike(db: PrismaClient, entryId: string, userId: string): Promise<{ liked: boolean; likes: number }> {
-	const entry = await db.prompt_library_entries.findUnique({ where: { id: entryId }, select: { id: true } });
-	if (!entry) return Promise.reject(new Error("提示词不存在"));
+	const entry = await db.prompt_library_entries.findUnique({ where: { id: entryId }, select: { id: true, enabled: true } });
+	if (!entry || entry.enabled === 0) return Promise.reject(new Error("提示词不存在"));
 	const now = new Date().toISOString();
 	let liked = false;
 	await db.$transaction(async (tx) => {

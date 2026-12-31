@@ -2,8 +2,12 @@ import { describe, expect, it } from 'vitest'
 import type { ServerAssetDto, TaskInboxItemDto } from '../api/server'
 import {
   assetLibraryTag,
+  buildAssetCharacterSavePayload,
+  buildAssetStyleSavePayload,
   buildBroughtPrompt,
   buildCanvasPrompt,
+  canSaveAssetAsCharacter,
+  canSaveAssetAsStyle,
   filterAssetLibraryItems,
   mergeAssetLibraryItems,
 } from './assetLibraryModel'
@@ -53,6 +57,27 @@ function task(input: {
 }
 
 describe('mergeAssetLibraryItems', () => {
+  it('merges historical loopback media across ports and restores local thumbnails', () => {
+    const current = 'http://localhost:41010'
+    const url = current + '/assets/muse/clip.mp4'
+    const saved = assetRow({ id: 'clip', data: { kind: 'generation', type: 'video', url } })
+    const historical = task({ taskId: 'prior', assets: [{
+      type: 'video', url: 'http://localhost:41000/assets/muse/clip.mp4',
+      thumbnailUrl: 'http://127.0.0.1:8788/assets/local/gen/thumb.jpg?w=320',
+    }] })
+    expect(mergeAssetLibraryItems([saved], [historical], current)).toMatchObject([
+      { url, thumbnailUrl: current + '/assets/local/gen/thumb.jpg?w=320', taskId: 'prior' },
+    ])
+    expect(mergeAssetLibraryItems([saved], [historical], CDN)).toHaveLength(2)
+  })
+
+  it('preserves remote media and unrelated loopback URLs', () => {
+    for (const url of [CDN + '/assets/muse/clip.mp4', 'http://localhost:41000/sample.png']) {
+      const item = task({ taskId: 'prior', assets: [{ type: 'image', url }] })
+      expect(mergeAssetLibraryItems([], [item], 'http://localhost:41010')[0].url).toBe(url)
+    }
+  })
+
   it('collects uploads and generated media, newest first', () => {
     const items = mergeAssetLibraryItems(
       [
@@ -141,5 +166,41 @@ describe('asset hand-off prompts', () => {
     expect(buildCanvasPrompt({ kind: 'image', prompt: '', title: '剪贴板图片', url: `${CDN}/ref.png` })).toBe('请以这张参考图为基础开始创作')
     expect(buildCanvasPrompt({ kind: 'image', prompt: '赛博朋克巷口', title: '', url: `${CDN}/a.png` })).toBe('赛博朋克巷口')
     expect(buildCanvasPrompt({ kind: 'video', prompt: '', title: '', url: `${CDN}/b.mp4` })).toBe(`请基于这段视频继续创作\n\n参考视频：${CDN}/b.mp4`)
+  })
+})
+
+describe('asset library save actions', () => {
+  const imageItem = {
+    id: 'task:t1:0',
+    kind: 'image' as const,
+    source: 'generation' as const,
+    url: `${CDN}/face.png`,
+    thumbnailUrl: null,
+    prompt: '雨夜街头的女侦探',
+    title: '',
+    createdAt: '2026-12-24T02:05:00.000Z',
+    taskId: 't1',
+  }
+  const videoItem = { ...imageItem, id: 'task:t1:1', kind: 'video' as const, url: `${CDN}/clip.mp4` }
+
+  it('only allows images to be saved as characters or styles', () => {
+    expect(canSaveAssetAsCharacter(imageItem)).toBe(true)
+    expect(canSaveAssetAsStyle(imageItem)).toBe(true)
+    expect(canSaveAssetAsCharacter(videoItem)).toBe(false)
+    expect(canSaveAssetAsStyle(videoItem)).toBe(false)
+  })
+
+  it('builds character and style payloads with readable fallback names', () => {
+    expect(buildAssetCharacterSavePayload(imageItem)).toEqual({
+      name: '雨夜街头的女侦探',
+      identity_hint: '雨夜街头的女侦探',
+      full_body_image_url: `${CDN}/face.png`,
+      source_full_body_image_url: `${CDN}/face.png`,
+    })
+    expect(buildAssetStyleSavePayload({ ...imageItem, title: '冷色胶片' })).toEqual({
+      kind: 'style',
+      name: '冷色胶片',
+      initialData: { imageUrl: `${CDN}/face.png` },
+    })
   })
 })

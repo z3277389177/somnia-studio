@@ -156,6 +156,7 @@
 }
 
 .asset-card {
+  container-type: inline-size;
   min-width: 0;
   overflow: hidden;
   border: 1px solid var(--tc-color-border-subtle);
@@ -238,21 +239,28 @@
 
 .asset-card__foot {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   margin-top: 8px;
 }
 
+@container (max-width: 310px) {
+  .asset-card__time { width: 100%; }
+}
+
 .asset-card__time {
   font-family: var(--tc-font-mono);
-  color: rgba(255, 255, 255, 0.4);
+  color: var(--tc-color-text-tertiary);
   font-size: 11.5px;
   white-space: nowrap;
 }
 
 .asset-card__actions {
   display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 1px;
 }
 
@@ -439,6 +447,8 @@
 
 .asset-preview__actions {
   display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 8px;
 }
 
@@ -555,5 +565,25 @@
   .asset-preview {
     animation: none;
     transition: none;
+  }
+}
+
+/* 640px 移动端：搜索框与卡片单列、40px 触控区 */
+@media (max-width: 640px) {
+  .asset-library__tab,
+  .asset-library__refresh,
+  .asset-library__upload,
+  .asset-library__search {
+    min-height: 40px;
+  }
+
+  .asset-card__action,
+  .asset-card__menu-trigger {
+    min-width: 40px;
+    min-height: 40px;
+  }
+
+  .asset-library__grid {
+    grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
   }
 }

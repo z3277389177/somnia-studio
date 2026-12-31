@@ -151,8 +151,8 @@ export function CanvasBottomControls({
             border: isDarkCanvas ? '1px solid rgba(255,255,255,0.07)' : '1px solid rgba(0,0,0,0.08)',
           }}
           bgColor={isDarkCanvas ? 'var(--tc-color-surface)' : '#f1f2f4'}
-          maskColor={isDarkCanvas ? '#0e0c15b8' : 'rgba(15, 17, 20, 0.08)'}
-          nodeColor={isDarkCanvas ? '#b8a8fb82' : 'rgba(15, 17, 20, 0.18)'}
+          maskColor={isDarkCanvas ? '#0a0a0bb8' : 'rgba(15, 17, 20, 0.08)'}
+          nodeColor={isDarkCanvas ? '#d4d7dc82' : 'rgba(15, 17, 20, 0.18)'}
           nodeStrokeColor="transparent"
           maskStrokeColor={isDarkCanvas ? 'rgba(255, 255, 255, 0.16)' : 'rgba(15, 17, 20, 0.2)'}
           maskStrokeWidth={1}

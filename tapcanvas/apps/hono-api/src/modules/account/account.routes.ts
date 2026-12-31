@@ -23,7 +23,9 @@ import {
 	listCredits,
 	listLikes,
 	listNotifications,
+	listProjectCredits,
 	listUserSessions,
+	getCreditCategorySummary,
 	listWorks,
 	logoutCurrentSession,
 	markAllNotificationsRead,
@@ -95,6 +97,12 @@ accountRouter.get("/credits", async (c) => {
 	const parsed = ListQuerySchema.safeParse(c.req.query());
 	if (!parsed.success) return c.json({ error: "Invalid query", issues: parsed.error.issues }, 400);
 	return c.json(await listCredits(c, requireUserId(c), parsed.data.cursor, parsed.data.limit));
+});
+accountRouter.get("/credits/summary", async (c) => c.json(await getCreditCategorySummary(c, requireUserId(c))));
+accountRouter.get("/projects/:projectId/credits", async (c) => {
+	const parsed = ListQuerySchema.safeParse(c.req.query());
+	if (!parsed.success) return c.json({ error: "Invalid query", issues: parsed.error.issues }, 400);
+	return c.json(await listProjectCredits(c, requireUserId(c), c.req.param("projectId").trim(), parsed.data.cursor, parsed.data.limit));
 });
 
 accountRouter.get("/check-in", async (c) => c.json(await getCheckIn(c, requireUserId(c), c.get("auth"))));

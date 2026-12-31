@@ -17,6 +17,7 @@ import { createReusableWorkflowGraph, readReusableWorkflowGraph } from './canvas
 import KeyboardShortcuts from './KeyboardShortcuts'
 import { applyTemplate, captureCurrentSelection, deleteTemplate, listTemplateNames, saveTemplate, renameTemplate } from './templates'
 import { ToastHost, toast } from './ui/toast'
+import { ProjectCreditsDetailHost, openProjectCreditsModal } from './portal/account/ProjectCreditsDetailModal'
 import {
   serializeCreationSessionForPersistence,
   useUIStore,
@@ -58,6 +59,7 @@ import ProjectPanel from './ui/ProjectPanel'
 import AssetManagerDrawer from './ui/AssetManagerDrawer'
 import CanvasStyleLibraryPanel from './ui/styleLibrary/CanvasStyleLibraryPanel'
 import CanvasCharacterLibraryPanel from './ui/assets/CanvasCharacterLibraryPanel'
+import VisualDirectionStudio from './canvas/components/VisualDirectionStudio/VisualDirectionStudio'
 import PendingUploadsBar from './ui/PendingUploadsBar'
 import ModelPanel from './ui/ModelPanel'
 import HistoryPanel from './ui/HistoryPanel'
@@ -347,6 +349,7 @@ function CanvasApp({
   const studioFlowId = studioRouteScope.flowId || ''
   const [headerTeam, setHeaderTeam] = React.useState<TeamDto | null>(null)
   const [headerPointsLoading, setHeaderPointsLoading] = React.useState(false)
+  const [headerPointsError, setHeaderPointsError] = React.useState(false)
   const [annotationModeActive, setAnnotationModeActive] = React.useState(false)
   const [headerAdminWorkbenchOpen, setHeaderAdminWorkbenchOpen] = React.useState(false)
   const [hasCanvasNodes, setHasCanvasNodes] = React.useState(() => useRFStore.getState().nodes.length > 0)
@@ -555,15 +558,18 @@ function CanvasApp({
     const user = auth.user
     if (!user || user.guest) {
       setHeaderTeam(null)
+      setHeaderPointsError(false)
       setHeaderPointsLoading(false)
       return
     }
     setHeaderPointsLoading(true)
+    setHeaderPointsError(false)
     try {
       const membership = await getMyTeam()
       setHeaderTeam(membership?.team || null)
     } catch {
       setHeaderTeam(null)
+      setHeaderPointsError(true)
     } finally {
       setHeaderPointsLoading(false)
     }
@@ -1758,6 +1764,7 @@ function CanvasApp({
 
       <KeyboardShortcuts className="app-keyboard-shortcuts" />
       <ToastHost className="app-toast-host" />
+      <ProjectCreditsDetailHost />
       <ExecutionLogModal className="app-exec-log-modal" opened={execLogOpen} executionId={execId} onClose={() => setExecLogOpen(false)} />
       <WorkflowExecutionSnapshotHost
         onOpenLog={(id) => {
@@ -1808,21 +1815,29 @@ function CanvasApp({
                       AI 执行台
                     </Button>
                   ) : null}
-					<Badge
-						className="app-credit-balance"
-						variant="light"
-						leftSection={<IconCoins size={13} />}
-					>
-						{headerPointsLoading ? '…' : String(Math.max(0, Number(headerTeam?.creditsAvailable || 0)))}
-					</Badge>
-					<Button
-						className="app-credit-recharge-entry"
-						size="xs"
-						variant="light"
-						onClick={() => { void navigateToPricing() }}
-					>
-						会员 / 充值
-					</Button>
+                  <Button
+                    className="app-credit-balance"
+                    size="xs"
+                    variant="light"
+                    leftSection={<IconCoins size={13} />}
+                    title="查看项目积分明细"
+                    onClick={() => {
+                      const project = useUIStore.getState().currentProject
+                      if (!project?.id) return
+                      openProjectCreditsModal({ projectId: project.id, projectName: project.name })
+                    }}
+                  >
+                    {headerPointsLoading ? '…' : headerPointsError ? '—' : String(Math.max(0, Number(headerTeam?.creditsAvailable || 0)))}
+                  </Button>
+                  <Button
+                    className="app-credit-recharge-entry"
+                    size="xs"
+                    variant="light"
+                    onClick={() => { void navigateToPricing() }}
+                  >
+                    会员 / 充值
+                  </Button>
+                  <span className="app-header-divider" aria-hidden="true" style={{ width: 1, height: 20, margin: '0 4px', background: 'rgba(212, 215, 220, 0.14)', flex: '0 0 auto' }} />
                 </>
               ) : null}
               <Tooltip label="章节画布" withArrow>
@@ -1849,6 +1864,7 @@ function CanvasApp({
                 </Button>
               </Tooltip>
               <Button className="app-save-button" size="xs" onClick={doSave} disabled={!isDirty} loading={saving} data-tour="save-button">{$('保存')}</Button>
+              <span className="app-header-divider" aria-hidden="true" style={{ width: 1, height: 20, margin: '0 4px', background: 'rgba(212, 215, 220, 0.14)', flex: '0 0 auto' }} />
               <CanvasShareTransferMenu
                 onCopyShareLink={handleCopyShareLink}
                 onExportCanvas={handleExportCanvas}
@@ -1856,6 +1872,24 @@ function CanvasApp({
                 onExportWorkflow={handleExportWorkflow}
                 onImportWorkflow={handleImportWorkflow}
               />
+              <ProjectConfigChip showRoleSkillConfig={Boolean(auth.user)} />
+              <span className="app-header-divider" aria-hidden="true" style={{ width: 1, height: 20, margin: '0 4px', background: 'rgba(212, 215, 220, 0.14)', flex: '0 0 auto' }} />
+              {auth.token ? (
+                <PortalAccountMenu
+                  showPricingEntry={false}
+                  onRequestLogin={() => setCanvasLoginModalOpen(true)}
+                  onOpenPricing={() => { void navigateToPricing() }}
+                />
+              ) : (
+                <Button
+                  className="app-account-login"
+                  size="xs"
+                  variant="subtle"
+                  onClick={() => setCanvasLoginModalOpen(true)}
+                >
+                  登录
+                </Button>
+              )}
               <input
                 className="app-canvas-import-input"
                 ref={importFileInputRef}
@@ -1872,22 +1906,6 @@ function CanvasApp({
                 style={{ display: 'none' }}
                 onChange={handleWorkflowImportFileChange}
               />
-              <ProjectConfigChip showRoleSkillConfig={Boolean(auth.user)} />
-              {auth.token ? (
-                <PortalAccountMenu
-                  onRequestLogin={() => setCanvasLoginModalOpen(true)}
-                  onOpenPricing={() => { void navigateToPricing() }}
-                />
-              ) : (
-                <Button
-                  className="app-account-login"
-                  size="xs"
-                  variant="subtle"
-                  onClick={() => setCanvasLoginModalOpen(true)}
-                >
-                  登录
-                </Button>
-              )}
             </Group>
           </Group>
         </div>
@@ -1896,6 +1914,7 @@ function CanvasApp({
         <TemplatePanel className="app-template-panel" />
         <CanvasStyleLibraryPanel />
         <CanvasCharacterLibraryPanel />
+        <VisualDirectionStudio />
         <ProjectPanel />
         <AssetManagerDrawer />
         <PendingUploadsBar />

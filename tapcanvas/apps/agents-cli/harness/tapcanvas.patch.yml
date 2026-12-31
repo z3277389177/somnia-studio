@@ -35,6 +35,24 @@
   config:
     customSkillDirs: [!!js process.env.TAPCANVAS_DSH_REQUEST_SKILLS_DIR]
 
+# 画布小 T 的所有授权能力都由 Hono 通过 tapcanvas MCP 工具提供，不向模型暴露
+# 宿主仓库的本地 shell / 文件系统 / 搜索 / 网络 / 工程说明注入。否则模型会在
+# 建节点时调用 bash / grep / read 去翻源码找节点字段，导致超长工具循环与 60s 超时。
+- id: tool-bash
+  disabled: true
+- id: tool-fs
+  disabled: true
+- id: tool-fs-search
+  disabled: true
+- id: tool-jobs
+  disabled: true
+- id: tool-web
+  disabled: true
+- id: tool-str-replace-editor
+  disabled: true
+- id: agent-instructions
+  disabled: true
+
 - insert:
     - id: tapcanvas-request-mcp
       name: '@deepseek-ai/dsh-mcp-client'

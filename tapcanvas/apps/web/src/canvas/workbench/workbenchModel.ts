@@ -1,6 +1,7 @@
 import type { Edge, Node } from '@xyflow/react'
 import { normalizeTaskNodeKind } from '../nodes/taskNodeSchema'
 import type { CreationStage, ProductionLayer } from '../productionMeta'
+import { isVideoFrameInputHandle } from '../utils/edgeRules'
 import { internalWorkflowDetail } from './workbenchFailure'
 import { projectWorkflowMediaAttempts } from '../workflowMediaAttemptProjection'
 
@@ -45,6 +46,12 @@ export type WorkbenchItem = {
   durationSeconds: number | null
   /** Scene references bound to a workflow clip, in binding order (first is the clip's main scene). */
   sceneRefs: SceneRef[]
+  productionLayer: string
+  /** An approved or identity-anchor asset: downstream clips keep this look. */
+  locked: boolean
+  library: 'character' | 'material' | null
+  /** Upstream nodes wired into this clip's first/last-frame ports. */
+  frameInputIds: string[]
 }
 
 export type SceneRef = Readonly<{ nodeId: string; name: string }>
@@ -197,11 +204,17 @@ function hasStructuredTextResult(data: Record<string, unknown>): boolean {
 export function projectWorkbench(nodes: readonly Node[], edges: readonly Edge[]): WorkbenchItem[] {
   const projection = projectWorkflowMediaAttempts(nodes, edges)
   const upstreamById = new Map<string, Set<string>>()
+  const framesById = new Map<string, Set<string>>()
   for (const edge of projection.edges) {
     if (edge.source === edge.target) continue
     const upstream = upstreamById.get(edge.target) ?? new Set<string>()
     upstream.add(edge.source)
     upstreamById.set(edge.target, upstream)
+    if (isVideoFrameInputHandle(edge.targetHandle)) {
+      const frames = framesById.get(edge.target) ?? new Set<string>()
+      frames.add(edge.source)
+      framesById.set(edge.target, frames)
+    }
   }
   return projection.nodes.flatMap((node): WorkbenchItem[] => {
     const data = record(node.data) ?? {}
@@ -250,6 +263,11 @@ export function projectWorkbench(nodes: readonly Node[], edges: readonly Edge[])
       shotScript: originalText(data.workflowSourcePrompt),
       durationSeconds: positiveNumber(data.videoDurationSeconds),
       sceneRefs: sceneRefsOf(data),
+      productionLayer: text(data.productionLayer),
+      locked: data.approvalStatus === 'approved' || data.characterAssetRole === 'identity_anchor',
+      library: data.source === 'ai_character_library' || text(data.characterLibraryCharacterId) ? 'character'
+        : text(data.sourceMaterialAssetId) ? 'material' : null,
+      frameInputIds: [...(framesById.get(node.id) ?? [])],
     }]
   })
 }

@@ -76,6 +76,10 @@ export function readHomepagePreviewSnapshotMessage(value: unknown): HomepagePrev
   }
 }
 
+export function isHomepagePreviewOrigin(origin: string, portalOrigin: string, adminOrigin?: string): boolean {
+  return origin === portalOrigin || Boolean(adminOrigin && origin === adminOrigin)
+}
+
 export function useHomepagePreviewSnapshot(): HomepagePreviewSnapshot | null {
   const [snapshot, setSnapshot] = React.useState<HomepagePreviewSnapshot | null>(null)
 
@@ -83,8 +87,9 @@ export function useHomepagePreviewSnapshot(): HomepagePreviewSnapshot | null {
     const previewEnabled = new URLSearchParams(window.location.search).get(HOMEPAGE_PREVIEW_QUERY_KEY) === '1'
     if (!previewEnabled || window.parent === window) return
 
+    const adminOrigin = import.meta.env.VITE_ADMIN_PREVIEW_ORIGIN || (import.meta.env.DEV ? 'http://localhost:5176' : undefined)
     const receiveSnapshot = (event: MessageEvent<unknown>): void => {
-      if (event.origin !== window.location.origin || event.source !== window.parent) return
+      if (event.source !== window.parent || !isHomepagePreviewOrigin(event.origin, window.location.origin, adminOrigin)) return
       const nextSnapshot = readHomepagePreviewSnapshotMessage(event.data)
       if (!nextSnapshot) {
         console.error('[homepage-preview] rejected invalid temporary snapshot message')
@@ -93,6 +98,13 @@ export function useHomepagePreviewSnapshot(): HomepagePreviewSnapshot | null {
       setSnapshot(nextSnapshot)
     }
     window.addEventListener('message', receiveSnapshot)
+    // 懒加载可能晚于 iframe 的 load，监听就绪后再向受信任的父页面请求一次草稿。
+    if (document.referrer) {
+      const origin = new URL(document.referrer).origin
+      if (isHomepagePreviewOrigin(origin, window.location.origin, adminOrigin)) {
+        window.parent.postMessage({ type: 'tapcanvas:homepage-preview-ready' }, origin)
+      }
+    }
     return () => window.removeEventListener('message', receiveSnapshot)
   }, [])
 

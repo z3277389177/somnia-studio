@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Node } from '@xyflow/react'
 import { projectWorkbench } from './workbenchModel'
-import { isShotDesign, withShotDesigns } from './shotDesign'
+import { isShotDesign, keyframePrompt, withShotDesigns } from './shotDesign'
 
 function task(id: string, data: Record<string, unknown>): Node {
   return { id, type: 'taskNode', position: { x: 0, y: 0 }, data }
@@ -44,6 +44,36 @@ describe('shot design', () => {
     if (!isShotDesign(design)) throw new Error('expected a shot design')
     expect(design).toMatchObject({ label: 'Clip 3', clipIndex: 2 })
     expect(design.shotDesign.staging.map((item) => item.id)).toEqual(['staging-3'])
+  })
+
+  it('collects a clip\'s keyframes from its frame ports and tied stills, keeping blocking diagrams as staging', () => {
+    const items = projectWorkbench([
+      task('clip', { kind: 'video', workflowClipId: 'clip-01', clipIndex: 0, workflowSourcePrompt: SCRIPT }),
+      task('first', { kind: 'image', imageUrl: 'https://cdn.test/first.png' }),
+      task('still', { kind: 'storyboardImage', clipId: 'clip-01', imageUrl: 'https://cdn.test/still.png' }),
+      task('diagram', { kind: 'image', productionLayer: 'blocking_diagram', clipId: 'clip-01', imageUrl: 'https://cdn.test/d.png' }),
+      task('scene', { kind: 'image', referenceType: 'scene', imageUrl: 'https://cdn.test/scene.png' }),
+    ], [
+      { id: 'frame', source: 'first', target: 'clip', targetHandle: 'in-first-frame' },
+      { id: 'staging', source: 'diagram', target: 'clip' },
+      { id: 'scene', source: 'scene', target: 'clip' },
+    ])
+    const storyboard = withShotDesigns(items).filter((item) => item.category === 'storyboard')
+    expect(storyboard.map((item) => item.id)).toEqual(['shot-design:clip'])
+    const [design] = storyboard
+    if (!isShotDesign(design)) throw new Error('expected a shot design')
+    expect(design.shotDesign.keyframes.map((item) => item.id)).toEqual(['first', 'still'])
+    expect(design.shotDesign.staging.map((item) => item.id)).toEqual(['diagram'])
+    expect(design.shotDesign.references.map((item) => item.id)).toEqual(['scene'])
+    expect(design.imageUrl).toBe('https://cdn.test/first.png')
+    // Everything the clip absorbed leaves the standalone list; the scene reference stays where it is.
+    const remaining = withShotDesigns(items).map((item) => item.id)
+    expect(remaining).toEqual(['shot-design:clip', 'clip', 'scene'])
+  })
+
+  it('pictures the first shot of a clip as its opening keyframe prompt', () => {
+    expect(keyframePrompt(SCRIPT)).toBe('【第一场：百花酒楼二楼雅间，午后，暖琥珀色，顾观棋坐于东侧主位】\n镜头1：雅间全景，机位静止，午后阳光洒入雅间。')
+    expect(keyframePrompt('  雨夜，林青推开旧书店的门。  ')).toBe('雨夜，林青推开旧书店的门。')
   })
 
   it('leaves canvases without clip scripts unchanged', () => {

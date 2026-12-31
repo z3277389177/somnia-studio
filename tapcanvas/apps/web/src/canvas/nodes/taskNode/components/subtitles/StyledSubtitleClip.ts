@@ -2,7 +2,7 @@ import type { IClip } from '@webav/av-cliper'
 import { paintSubtitle, resolveSubtitleStyle, type SubtitleFontSizeTier, type SubtitleStyle } from './subtitleStyle'
 import { resolveSubtitleTextAtTime, type RenderSubtitle } from './renderTimeline'
 
-type Caption = Readonly<{ start: number; end: number; text: string }>
+type Caption = Readonly<{ start: number; end: number; text: string; text2?: string }>
 
 /** Transparent WebAV overlay using the same painter as the editor preview. */
 export class StyledSubtitleClip implements IClip {
@@ -13,7 +13,7 @@ export class StyledSubtitleClip implements IClip {
   private readonly style: ReturnType<typeof resolveSubtitleStyle>
   private readonly renderCaptions: readonly RenderSubtitle[]
   private cached: VideoFrame | null = null
-  private cachedText: string | null = null
+  private cachedKey = ''
   private destroyed = false
 
   constructor(
@@ -24,7 +24,7 @@ export class StyledSubtitleClip implements IClip {
     private readonly customStyle?: SubtitleStyle,
   ) {
     this.style = resolveSubtitleStyle(tier, customStyle)
-    this.renderCaptions = captions.map(caption => ({ startUs: caption.start, endUs: caption.end, text: caption.text }))
+    this.renderCaptions = captions.map(caption => ({ startUs: caption.start, endUs: caption.end, text: caption.text, text2: caption.text2 }))
     this.meta = { width, height, duration: captions.reduce((end, caption) => Math.max(end, caption.end), 0) }
     this.canvas = new OffscreenCanvas(width, height)
     const context = this.canvas.getContext('2d')
@@ -37,12 +37,14 @@ export class StyledSubtitleClip implements IClip {
     if (this.destroyed) throw new Error('字幕绘制素材已释放')
     if (time >= this.meta.duration) return { state: 'done' }
     const text = resolveSubtitleTextAtTime(this.renderCaptions, time)
-    if (text !== this.cachedText || !this.cached) {
+    const text2 = resolveSubtitleTextAtTime(this.renderCaptions, time, 'text2')
+    const key = `${text}\n${text2}`
+    if (key !== this.cachedKey || !this.cached) {
       this.cached?.close()
       this.context.clearRect(0, 0, this.meta.width, this.meta.height)
-      paintSubtitle(this.context, this.meta.width, this.meta.height, text, this.style)
+      paintSubtitle(this.context, this.meta.width, this.meta.height, text, this.style, text2)
       this.cached = new VideoFrame(this.canvas, { timestamp: time })
-      this.cachedText = text
+      this.cachedKey = key
     }
     return { video: new VideoFrame(this.cached, { timestamp: time }), state: 'success' }
   }

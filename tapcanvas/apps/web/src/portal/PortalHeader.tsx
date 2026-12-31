@@ -7,6 +7,7 @@ import {
   IconMessageCircle,
   IconMovie,
   IconSparkles,
+  IconWorld,
 } from '@tabler/icons-react'
 import { useAuth } from '../auth/store'
 import PricingEntry from '../billing/PricingEntry'
@@ -18,7 +19,7 @@ import { usePortalShell } from './PortalShellContext'
 const PortalAccountRuntime = React.lazy(() => import('./PortalAccountRuntime'))
 const PortalLoginRuntime = React.lazy(() => import('./PortalLoginRuntime'))
 
-export type PortalRoute = 'home' | 'neo-tv' | 'prompts' | 'projects' | 'skills' | 'assets'
+export type PortalRoute = 'home' | 'neo-tv' | 'prompts' | 'projects' | 'skills' | 'assets' | 'world' | 'voices' | 'memory'
 
 type PortalHeaderProps = {
   active: PortalRoute
@@ -35,6 +36,7 @@ const NAV_ITEMS: ReadonlyArray<{
   { key: 'home', label: '创作对话', href: '/home', icon: IconMessageCircle },
   { key: 'projects', label: '我的画布', href: '/canvas', icon: IconArtboard },
   { key: 'assets', label: '资产库', href: '/assets', icon: IconLibraryPhoto },
+  { key: 'world', label: '角色与世界', href: '/world', icon: IconWorld },
   { key: 'neo-tv', label: '作品广场', href: '/neo-tv', icon: IconMovie },
   { key: 'prompts', label: '提示词', href: '/prompts', icon: IconBraces },
   { key: 'skills', label: '技能', href: '/skills', icon: IconSparkles },

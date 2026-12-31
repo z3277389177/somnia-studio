@@ -66,11 +66,20 @@ export function buildChapterFilmSpecDirective(spec: ChapterFilmSpec): string {
   const adaptationInstruction = spec.adaptationMode === 'creative'
     ? '创意改编：原文是创作底稿而非逐字剧本；保留核心人物身份与关系、世界规则、主线因果、关键结果和可追溯原文台词账本，同时主动设计新增桥段、冲突升级、反转预埋/揭晓、角色选择、视觉奇观、互动/广告/付费等适合成片的表达。新增内容必须服务主线并在同链记录来源锚点、创作理由和新增人声，不要另起平行故事。'
     : '忠实原文：完整保留原文事实、因果与逐字台词，只把内容镜头化并补足可拍的动作承接。'
-  return `\n用户已确认的章级交付范围（结构化事实，必须逐项遵守；改编模式是创作合同的一部分）：${JSON.stringify({
+  const governanceInstruction = spec.filmMode === 'quick'
+    ? '\n成片模式为「快速」：保留导演规划与画质，跳过试读（人声审计）与终剪润色（商业后期），拼接片即最终交付；不要提交 finishingContract 或 speechAuditContract。'
+    : ''
+  const strategyInstruction = spec.shotDurationStrategy
+    ? `\n镜头时长策略为「${spec.shotDurationStrategy === 'custom' ? `自定义每镜 ${spec.customShotSeconds} 秒` : spec.shotDurationStrategy}」：调用 tapcanvas_equipped_workflow_run 时必须把它作为 triggerPayload.shotDurationStrategy（自定义时连同 customShotSeconds）与 targetDurationSeconds 一起逐字传入，不要改用 requestedClipDurationsSeconds。`
+    : ''
+  const skillInstruction = spec.skillKeys?.length
+    ? `\n本轮已按用户装配预读技能：${spec.skillKeys.join('、')}；请直接使用已加载内容指导改编与镜头设计，不要再次调用 Skill 加载同名技能。`
+    : ''
+  return `\n用户已确认的章级交付范围（结构化事实，必须逐项遵守；改编模式与成片模式是创作合同的一部分）：${JSON.stringify({
     ...spec,
     executionScope: 'media_delivery',
     executionVariant: 'full_video',
-  })}\n${adaptationInstruction}`
+  })}\n${adaptationInstruction}${governanceInstruction}${strategyInstruction}${skillInstruction}`
 }
 
 export function buildCanvasNodeFilmChatText(nodeId: string): string {

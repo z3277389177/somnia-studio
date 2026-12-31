@@ -1,12 +1,14 @@
 import type { AppContext, PrismaClient } from "../../types";
 import {
 	buildMemoryContext,
+	deleteMemoryEntry,
 	listProjectChatArtifactSessions,
 	listProjectChatSessionSummaries,
 	listExecutionTraces,
 	persistConversationTurn,
 	searchMemoryEntries,
 	supersedeSessionMemoryEntries,
+	updateMemoryEntry,
 	writeExecutionTrace,
 	writeMemoryEntries,
 	PUBLIC_CHAT_REFERENCE_PROVENANCE_REQUEST_KIND,
@@ -20,6 +22,7 @@ import {
 import type {
 	ExecutionTraceWriteRequest,
 	MemoryContextRequest,
+	MemoryEntryUpdateRequest,
 	MemoryProjectChatArtifactSessionsRequest,
 	MemoryProjectSessionsRequest,
 	MemorySearchRequest,
@@ -99,6 +102,19 @@ export async function searchUserMemoryEntries(
 	input: MemorySearchRequest,
 ) {
 	return searchMemoryEntries(c.env.DB, userId, input);
+}
+
+export async function updateUserMemoryEntry(
+	c: AppContext,
+	userId: string,
+	id: string,
+	patch: MemoryEntryUpdateRequest,
+) {
+	return updateMemoryEntry(c.env.DB, userId, id, patch);
+}
+
+export async function deleteUserMemoryEntry(c: AppContext, userId: string, id: string) {
+	return deleteMemoryEntry(c.env.DB, userId, id);
 }
 
 export async function listUserProjectChatArtifactSessions(

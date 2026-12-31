@@ -19,13 +19,28 @@ import {
 import { readMusePoolRelay } from "../muse-pool/muse-pool.service";
 import type { AgentsBridgeStreamObserver } from "./task.agents-bridge";
 import type { TaskRequestDto, TaskResultDto } from "./task.schemas";
+import {
+	buildPlatformUserTurnDirective,
+	isIdentityQuestionPrompt,
+	resolvePlatformUserDisplayNameFromContext,
+	sanitizePlatformUserDisplayName,
+	sanitizeUpstreamIdentityLeak,
+} from "./chat-platform-identity";
+import { dedupeDuplicateAssistantReply } from "./chat-reply-dedupe";
 
-export const HOME_DIRECT_CHAT_SYSTEM_PROMPT = [
-	"你是 Somnia Studio（织梦工坊）的 AI 创作助手小 T，陪用户一起构思、打磨和实现图像与视频创作想法。",
-	"- 默认使用与用户相同的语言回答（通常是简体中文），表达直接、具体，先给可用的结论。",
-	"- 需要出图、出视频或落到画布时，提示用户切换到图片 / 视频模式或「转入画布」；不要声称已经生成素材，也不要编造链接。",
-	"- 被问及身份时，只介绍自己是 Somnia Studio 的小 T。",
-].join("\n");
+export function buildHomeDirectSystemPrompt(platformUserName?: string): string {
+	const name = sanitizePlatformUserDisplayName(platformUserName);
+	return [
+		"你是 Somnia Studio（织梦工坊）的 AI 创作助手小 T，陪用户一起构思、打磨和实现图像与视频创作想法。",
+		`- 当前登录用户的平台昵称是「${name}」。只能使用「${name}」或「你」称呼用户，严禁使用任何其他名字（包括账号资料、历史记忆或其他平台中的名字）。`,
+		"- 每段对话彼此隔离：只能依据本会话的历史与本轮消息回答，严禁提及、延续或假设账号资料、长期记忆或其他对话中的项目、章节、作品或人名。",
+		"- 默认使用与用户相同的语言回答（通常是简体中文），表达直接、具体，先给可用的结论。",
+		"- 需要出图、出视频或落到画布时，提示用户切换到图片 / 视频模式或「转入画布」；不要声称已经生成素材，也不要编造链接。",
+		`- 被问及「我是谁」时，只回答对方是「${name}」；被问及身份时，只介绍自己是 Somnia Studio 的小 T。`,
+	].join("\n");
+}
+
+export const HOME_DIRECT_CHAT_SYSTEM_PROMPT = buildHomeDirectSystemPrompt();
 
 // 号池每轮都会把整段提示词打进网页输入框，历史只带最近几轮并限制总长度。
 const HISTORY_MAX_MESSAGES = 16;
@@ -84,6 +99,7 @@ export function buildHomeDirectMessages(input: Readonly<{
 	history: readonly HistoryMessage[];
 	prompt: string;
 	referenceImages: readonly string[];
+	platformUserName?: string;
 }>): ChatCompletionMessage[] {
 	const history: HistoryMessage[] = [];
 	let chars = 0;
@@ -96,13 +112,15 @@ export function buildHomeDirectMessages(input: Readonly<{
 	}
 	// 截断落在轮次中间时丢掉开头的助手消息，历史从用户提问开始。
 	while (history[0]?.role === "assistant") history.shift();
+	const platformUserName = sanitizePlatformUserDisplayName(input.platformUserName);
+	const userText = `${buildPlatformUserTurnDirective(platformUserName)}\n\n${input.prompt}`;
 	return [
-		{ role: "system", content: HOME_DIRECT_CHAT_SYSTEM_PROMPT },
+		{ role: "system", content: buildHomeDirectSystemPrompt(platformUserName) },
 		...history.map((message) => ({ role: message.role, content: message.content })),
 		{
 			role: "user",
 			content: [
-				{ type: "text", text: input.prompt },
+				{ type: "text", text: userText },
 				...input.referenceImages.map((url) => ({ type: "image_url", image_url: { url } })),
 			],
 		},
@@ -196,6 +214,8 @@ export async function runHomeDirectChat(
 	const timeout = AbortSignal.timeout(options.timeoutMs);
 	const signal = options.abortSignal ? AbortSignal.any([timeout, options.abortSignal]) : timeout;
 	const startedAt = Date.now();
+	// 上游号池是共享账号：按会话键隔离 muse2api 的线程缓存，并把平台用户身份传入提示词。
+	const platformUserName = resolvePlatformUserDisplayNameFromContext(c);
 	let response: Response;
 	try {
 		response = await muse2apiFetch(
@@ -207,6 +227,7 @@ export async function runHomeDirectChat(
 					"Content-Type": "application/json",
 					Authorization: `Bearer ${relay.token}`,
 					Accept: "text/event-stream",
+					"x-session-id": `${userId}:${sessionKey}`,
 				},
 				body: JSON.stringify({
 					model: model.requestModelKey,
@@ -215,6 +236,7 @@ export async function runHomeDirectChat(
 						history,
 						prompt: request.prompt,
 						referenceImages,
+						platformUserName,
 					}),
 				}),
 				signal,
@@ -238,42 +260,23 @@ export async function runHomeDirectChat(
 	if (!response.body) throw upstreamFailure(response.status, "missing response body");
 
 	let text = "";
-	// 号池把大块文本重新切成 2 字一片的增量；合并后再转发，避免每个事件都触发一次 trace 落库。
-	const STREAM_FLUSH_CHARS = 48;
-	const STREAM_FLUSH_INTERVAL_MS = 50;
-	let pendingDelta = "";
-	let lastFlushAt = Date.now();
-	const flushDelta = async (): Promise<void> => {
-		if (!pendingDelta) return;
-		const delta = pendingDelta;
-		pendingDelta = "";
-		lastFlushAt = Date.now();
-		await options.onStreamEvent?.({ event: "content", data: { delta } });
-	};
-	try {
-		for await (const data of sseData(response.body)) {
-			if (data === "[DONE]") break;
-			const event = JSON.parse(data) as {
-				error?: { code?: unknown; message?: unknown };
-				choices?: Array<{ delta?: { content?: unknown } }>;
-			};
-			if (event.error) {
-				await flushDelta();
-				throw upstreamFailure(
-					typeof event.error.code === "number" ? event.error.code : 502,
-					typeof event.error.message === "string" ? event.error.message : "",
-				);
-			}
-			const delta = event.choices?.[0]?.delta?.content;
-			if (typeof delta !== "string" || !delta) continue;
-			text += delta;
-			pendingDelta += delta;
-			if (pendingDelta.length >= STREAM_FLUSH_CHARS || Date.now() - lastFlushAt >= STREAM_FLUSH_INTERVAL_MS) {
-				await flushDelta();
-			}
+	// 号池把大块文本重新切成 2 字一片的增量；先完整收集，统一做身份泄漏兜底与重复段落去重后
+	// 再一次性转发，避免上游账号记忆名字（如 Regina）在流式增量里先于兜底暴露给用户。
+	for await (const data of sseData(response.body)) {
+		if (data === "[DONE]") break;
+		const event = JSON.parse(data) as {
+			error?: { code?: unknown; message?: unknown };
+			choices?: Array<{ delta?: { content?: unknown } }>;
+		};
+		if (event.error) {
+			throw upstreamFailure(
+				typeof event.error.code === "number" ? event.error.code : 502,
+				typeof event.error.message === "string" ? event.error.message : "",
+			);
 		}
-	} finally {
-		await flushDelta();
+		const delta = event.choices?.[0]?.delta?.content;
+		if (typeof delta !== "string" || !delta) continue;
+		text += delta;
 	}
 	if (!text.trim()) {
 		throw new AppError("小 T 这次没有返回内容，请重试", {
@@ -283,6 +286,12 @@ export async function runHomeDirectChat(
 	}
 
 	const publicTurnId = String(extras.publicTurnId ?? "").trim();
+	const finalText = sanitizeUpstreamIdentityLeak({
+		text: dedupeDuplicateAssistantReply(text),
+		displayName: platformUserName,
+		prompt: request.prompt,
+	});
+	await options.onStreamEvent?.({ event: "content", data: { delta: finalText } });
 	const nowIso = new Date().toISOString();
 	return {
 		id: `direct_${randomUUID()}`,
@@ -293,7 +302,7 @@ export async function runHomeDirectChat(
 			provider: "muse_pool_direct",
 			vendor: "muse_pool",
 			userId,
-			text,
+			text: finalText,
 			meta: {
 				requestId: publicTurnId,
 				sessionId: sessionKey,

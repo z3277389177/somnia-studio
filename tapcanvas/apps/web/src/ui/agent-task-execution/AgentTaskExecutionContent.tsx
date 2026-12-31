@@ -30,6 +30,7 @@ type CurrentTraceProjection = {
 
 const STATUS_LABELS: Record<string, string> = {
   running: '执行中',
+  queued: '排队中',
   succeeded: '已完成',
   failed: '失败',
   cancelled: '已取消',
@@ -41,7 +42,7 @@ const STATUS_LABELS: Record<string, string> = {
 }
 
 function statusLabel(status: string): string {
-  return STATUS_LABELS[status] ?? status
+  return STATUS_LABELS[status] ?? '状态待确认'
 }
 
 function statusColor(status: string): string {

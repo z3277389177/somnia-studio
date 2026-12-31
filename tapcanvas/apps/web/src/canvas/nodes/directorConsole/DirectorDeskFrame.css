@@ -18,6 +18,38 @@
   background: var(--canvas-node-header-bg, rgba(16, 16, 18, 0.96));
 }
 
+/* 顶部快捷预设：运镜 / 灯光。控制条只有 30px 高，按钮压到 22px；预设组靠左，其余控制靠右。 */
+.tc-director-desk__presets {
+  margin-right: auto;
+}
+
+.tc-director-desk__preset-btn {
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px;
+  border: 1px solid rgba(212, 215, 220, 0.1);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--canvas-node-text, #ededef);
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+
+.tc-director-desk__preset-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(212, 215, 220, 0.18);
+}
+
+.tc-director-desk__preset-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
 .tc-director-desk__body {
   position: relative;
   flex: 1 1 auto;

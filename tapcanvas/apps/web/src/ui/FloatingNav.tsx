@@ -1,7 +1,7 @@
 import React from 'react'
 import { AsyncDialogLoading } from './AsyncLoadingFeedback'
-import { ActionIcon, Badge, Tooltip, useMantineColorScheme } from '@mantine/core'
-import { IconActivity, IconCpu, IconHistory, IconPalette, IconPlus, IconTopologyStar3, IconUsersGroup } from '@tabler/icons-react'
+import { ActionIcon, Badge, Menu, Tooltip, useMantineColorScheme } from '@mantine/core'
+import { IconActivity, IconColumns3, IconCpu, IconDots, IconHistory, IconPalette, IconPlus, IconTopologyStar3, IconUsersGroup } from '@tabler/icons-react'
 
 import { useUIStore } from './uiStore'
 import { useRFStore } from '../canvas/store'
@@ -13,6 +13,7 @@ import { $ } from '../canvas/i18n'
 import { BOTTOM_BAR_LAYOUT_CENTER } from './utils/panelPosition'
 import { useAuth } from '../auth/store'
 import { useTaskInbox } from './useTaskInbox'
+import './FloatingNav.css'
 
 const CapabilityBayDialog = React.lazy(async () => {
   const module = await import('./capabilities/CapabilityBayDialog')
@@ -21,6 +22,8 @@ const CapabilityBayDialog = React.lazy(async () => {
 
 type FloatingNavItemProps = {
   label: string
+  /** Visible caption; the accessible name stays `label`. */
+  text?: string
   icon: React.ReactNode
   // 仅点击唤起（已去掉 hover 展开）；回调带触发项水平中心，供上方弹出面板居中。
   onClick?: (x: number) => void
@@ -33,6 +36,7 @@ type FloatingNavItemProps = {
 
 const FloatingNavItem = React.memo(function FloatingNavItem({
   label,
+  text,
   icon,
   onClick,
   badge,
@@ -52,13 +56,11 @@ const FloatingNavItem = React.memo(function FloatingNavItem({
         label={tooltipLabel}
         position="top"
         withArrow
-        disabled={!tooltipLabel}
+        disabled={!tooltipLabel || Boolean(text)}
       >
-        <ActionIcon
+        <button
           className="floating-nav-item"
-          variant="subtle"
-          size={32}
-          radius="sm"
+          type="button"
           aria-label={label}
           disabled={disabled}
           onClick={(e) => {
@@ -68,7 +70,8 @@ const FloatingNavItem = React.memo(function FloatingNavItem({
           style={active ? activeStyle : undefined}
         >
           {icon}
-        </ActionIcon>
+          {text ? <span className="floating-nav-item-label">{text}</span> : null}
+        </button>
       </Tooltip>
       {badge ? (
         <Badge
@@ -155,6 +158,8 @@ export default function FloatingNav({ className }: { className?: string }): JSX.
   }, [setPanelAnchorX])
 
   const navClassName = ['floating-nav', 'floating-nav--bottom', className].filter(Boolean).join(' ')
+  const inboxBadge = taskInbox.unreadCount > 0 ? (taskInbox.unreadCount > 99 ? '99+' : String(taskInbox.unreadCount)) : undefined
+  const inWorkflowGroup = activePanel === 'template' || activePanel === 'history'
 
   return (
     <div className={navClassName} style={{ position: 'fixed', bottom: 18, left: BOTTOM_BAR_LAYOUT_CENTER, transform: 'translateX(-50%)', zIndex: 300, transition: 'left 220ms ease' }} data-ux-floating data-tour="floating-nav">
@@ -162,13 +167,11 @@ export default function FloatingNav({ className }: { className?: string }): JSX.
         <div className="floating-nav-stack">
           <CanvasFilmDockControl />
           <div className="floating-nav-divider" />
-          <ActionIcon
-            className="floating-nav-add"
-            size={34}
-            radius="sm"
+          <button
+            className="floating-nav-add floating-nav-add--labeled"
+            type="button"
             aria-label={$('添加节点')}
             disabled={viewOnly}
-            variant="subtle"
             data-active={activePanel === 'add' ? 'true' : 'false'}
             onClick={(e) => {
               anchorFrom(e)
@@ -176,11 +179,13 @@ export default function FloatingNav({ className }: { className?: string }): JSX.
             }}
             data-ux-floating
             data-tour="add-button">
-            <IconPlus className="floating-nav-add-icon" size={18} stroke={2.2} />
-          </ActionIcon>
+            <IconPlus className="floating-nav-add-icon" size={17} stroke={2.2} />
+            <span className="floating-nav-item-label">{$('添加')}</span>
+          </button>
           <div className="floating-nav-divider" />
           <FloatingNavItem
             label="风格库"
+            text="风格"
             disabled={viewOnly}
             icon={<IconPalette className="floating-nav-item-icon" size={18} />}
             tooltipLabel="风格库"
@@ -193,6 +198,7 @@ export default function FloatingNav({ className }: { className?: string }): JSX.
           />
           <FloatingNavItem
             label="角色库"
+            text="角色"
             disabled={viewOnly}
             icon={<IconUsersGroup className="floating-nav-item-icon" size={18} />}
             tooltipLabel="角色库"
@@ -203,55 +209,55 @@ export default function FloatingNav({ className }: { className?: string }): JSX.
             active={activePanel === 'character-library'}
             activeStyle={activeItemStyle}
           />
-          <FloatingNavItem
-            label="Agent 配置"
-            icon={<IconCpu className="floating-nav-item-icon" size={18} />}
-            tooltipLabel="Agent 配置"
-            onClick={() => {
-              clearCapabilityBayOpenRequest()
-              setCapabilityBayOpened(true)
-            }}
-            active={capabilityBayOpened}
-            activeStyle={activeItemStyle}
-          />
           <div className="floating-nav-divider" />
-          <FloatingNavItem
-            label={$('工作流')}
-            icon={<IconTopologyStar3 className="floating-nav-item-icon" size={18} />}
-            tooltipLabel="工作流 · 历史记录"
-            onClick={(x) => {
-              setPanelAnchorX(x)
-              const inGroup = activePanel === 'template' || activePanel === 'history'
-              setActivePanel(inGroup ? null : 'template')
-            }}
-            active={activePanel === 'template' || activePanel === 'history'}
-            activeStyle={activeItemStyle}
-          />
-          <FloatingNavItem
-            label="生成历史"
-            icon={<IconHistory className="floating-nav-item-icon" size={18} />}
-            tooltipLabel="生成历史"
-            onClick={(x) => {
-              setPanelAnchorX(x)
-              setActivePanel(activePanel === 'generation-history' ? null : 'generation-history')
-            }}
-            active={activePanel === 'generation-history'}
-            activeStyle={activeItemStyle}
-          />
-          <FloatingNavItem
-            label="创作动态"
-            icon={<IconActivity className="floating-nav-item-icon" size={18} />}
-            tooltipLabel="创作动态 · 记忆"
-            badge={taskInbox.unreadCount > 0
-              ? (taskInbox.unreadCount > 99 ? '99+' : String(taskInbox.unreadCount))
-              : undefined}
-            onClick={(x) => {
-              setPanelAnchorX(x)
-              setActivePanel(activePanel === 'task-inbox' ? null : 'task-inbox')
-            }}
-            active={activePanel === 'task-inbox'}
-            activeStyle={activeItemStyle}
-          />
+          <Menu className="floating-nav-more" position="top-end" offset={10} withinPortal shadow="md" radius={10} trigger="click"
+            middlewares={{ flip: true, shift: true }}>
+            <Menu.Target>
+              <button className="floating-nav-item floating-nav-more__trigger" type="button" aria-label="更多" data-ux-floating
+                data-active={capabilityBayOpened || inWorkflowGroup || activePanel === 'generation-history' || activePanel === 'task-inbox'
+                  || activePanel === 'visual-direction-studio' ? 'true' : 'false'}>
+                <IconDots className="floating-nav-item-icon" size={18} />
+                <span className="floating-nav-item-label">更多</span>
+              </button>
+            </Menu.Target>
+            <Menu.Dropdown className="floating-nav-more__dropdown">
+              <Menu.Item className="floating-nav-more__item" leftSection={<IconColumns3 size={16} />} disabled={viewOnly || !currentProjectId}
+                onClick={() => { setActivePanel(activePanel === 'visual-direction-studio' ? null : 'visual-direction-studio') }}>
+                视觉方向
+              </Menu.Item>
+              <Menu.Item className="floating-nav-more__item" leftSection={<IconCpu size={16} />}
+                onClick={() => {
+                  clearCapabilityBayOpenRequest()
+                  setCapabilityBayOpened(true)
+                }}>
+                Agent 配置
+              </Menu.Item>
+              <Menu.Item className="floating-nav-more__item" leftSection={<IconTopologyStar3 size={16} />}
+                onClick={(e) => {
+                  const r = e.currentTarget.getBoundingClientRect()
+                  setPanelAnchorX(r.left + r.width / 2)
+                  setActivePanel(inWorkflowGroup ? null : 'template')
+                }}>
+                {$('工作流')}
+              </Menu.Item>
+              <Menu.Item className="floating-nav-more__item" leftSection={<IconHistory size={16} />}
+                onClick={(e) => {
+                  const r = e.currentTarget.getBoundingClientRect()
+                  setPanelAnchorX(r.left + r.width / 2)
+                  setActivePanel(activePanel === 'generation-history' ? null : 'generation-history')
+                }}>
+                生成历史
+              </Menu.Item>
+              <Menu.Item className="floating-nav-more__item" leftSection={<IconActivity size={16} />} rightSection={inboxBadge ? <Badge size="xs" variant="light">{inboxBadge}</Badge> : null}
+                onClick={(e) => {
+                  const r = e.currentTarget.getBoundingClientRect()
+                  setPanelAnchorX(r.left + r.width / 2)
+                  setActivePanel(activePanel === 'task-inbox' ? null : 'task-inbox')
+                }}>
+                创作动态
+              </Menu.Item>
+            </Menu.Dropdown>
+          </Menu>
           <div className="floating-nav-divider floating-nav-divider--bottom" />
           {/* 键盘快捷键「?」：从 CanvasBottomControls 独立浮动按钮合并至此。 */}
           <KeyboardShortcutsButton />

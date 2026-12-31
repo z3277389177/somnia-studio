@@ -28,9 +28,12 @@ import {
 } from "./chapter.canvas-flow.service";
 import { subscribeToChapter, broadcastPatch } from "./canvas-sse.manager";
 
-import { setChapterFilmSpec } from "../task/video-orchestrator.authoring.repo";
+import { parseStoredChapterFilmSpec, setChapterFilmSpec } from "../task/video-orchestrator.authoring.repo";
+import { mergeChapterFilmSpec, parseChapterFilmSpecUpdate } from "./chapter.film-spec";
+import { parseChapterFilmPlanPreviewRequest, previewChapterFilmPlan } from "./chapter.film-plan";
 import { buildChapterVideoRunStatusSnapshot } from "../task/video-run.status-snapshot";
 import { isAdminRequest } from "../team/team.service";
+
 
 export const chapterRouter = new Hono<AppEnv>();
 
@@ -211,47 +214,94 @@ authed.get("/:id/canvas-events", async (c) => {
 	});
 });
 
-// 章级入口持久化交付范围与用户明确选择的改编模式。模型、画幅和分辨率来自 AI 对话生成偏好，分段由工作流决定。
+// 章级入口持久化交付范围、改编模式与成片治理合同（模式 / 镜头时长策略 / 技能装配 / 分段计划）。
+// 增量合并到既有规格（不再丢 onlyVideoNodes）；开头片段目标时长超出单次规划上限时，
+// 必须带上与当前输入一致的 planHash 表示用户已在分段确认弹窗里确认，否则 409 并附分段方案。
 authed.put("/:id/film-spec", async (c) => {
 	const userId = c.get("userId");
 	if (!userId) return c.json({ error: "Unauthorized" }, 401);
 	const chapterId = c.req.param("id");
 	const body = await c.req.json().catch(() => null);
-	if (!body || typeof body !== "object" || Array.isArray(body)) {
-		return c.json({ error: "Invalid spec" }, 400);
-	}
-	const spec = body as Record<string, unknown>;
-	if (spec.freeAdaptation !== undefined) {
-		return c.json({ error: "freeAdaptation 已停用，请使用 adaptationMode=creative 或 faithful" }, 400);
-	}
-	if (spec.enableQa !== undefined) {
-		return c.json({ error: "enableQa 已停用；创作复盘只在作者链内修订，不再作为出片前门禁" }, 400);
-	}
-	const adaptationMode = spec.adaptationMode;
-	if (adaptationMode !== undefined && adaptationMode !== "faithful" && adaptationMode !== "creative") {
-		return c.json({ error: "Invalid adaptationMode" }, 400);
-	}
-	const deliveryScope = spec.deliveryScope;
-	const targetDurationSeconds = spec.targetDurationSeconds;
-	if (deliveryScope !== undefined && deliveryScope !== "full_chapter" && deliveryScope !== "opening_duration") {
-		return c.json({ error: "Invalid deliveryScope" }, 400);
-	}
-	if (deliveryScope === "opening_duration" && (!Number.isInteger(targetDurationSeconds) || Number(targetDurationSeconds) <= 0)) {
-		return c.json({ error: "opening_duration requires a positive integer targetDurationSeconds" }, 400);
+	const update = parseChapterFilmSpecUpdate(body);
+	const prisma = c.env.DB;
+	const chapter = await prisma.chapters.findFirst({
+		where: { id: chapterId, owner_id: userId },
+		select: { id: true, project_id: true, film_spec: true },
+	});
+	if (!chapter) return c.json({ error: "chapter not found" }, 404);
+	const merged = mergeChapterFilmSpec(parseStoredChapterFilmSpec(chapter.film_spec), update);
+	if (merged.deliveryScope === "opening_duration" && merged.targetDurationSeconds) {
+		const preview = await previewChapterFilmPlan({
+			c,
+			userId,
+			projectId: chapter.project_id,
+			request: {
+				deliveryScope: "opening_duration",
+				targetDurationSeconds: merged.targetDurationSeconds,
+				...(merged.shotDurationStrategy
+					? { shotDurationStrategy: merged.shotDurationStrategy, customShotSeconds: merged.customShotSeconds }
+					: {}),
+			},
+		});
+		if (preview.overflow) {
+			if (!update.segmentPlan || update.segmentPlan.planHash !== preview.planHash) {
+				return c.json({
+					error: "目标时长超出单次规划上限，请先确认分段方案后再派发",
+					code: "chapter_film_plan_confirmation_required",
+					details: { plan: preview },
+				}, 409);
+			}
+			merged.segmentPlan = {
+				planHash: preview.planHash,
+				singlePlanMaxClips: preview.singlePlanMaxClips,
+				videoModelKey: preview.videoModelKey,
+				durationOptions: preview.durationOptions,
+				...(preview.shotDurationStrategy ? { shotDurationStrategy: preview.shotDurationStrategy } : {}),
+				...(preview.customShotSeconds !== undefined ? { customShotSeconds: preview.customShotSeconds } : {}),
+				nextSegmentIndex: update.segmentPlan.nextSegmentIndex,
+				segments: preview.segments.map((segment) => ({
+					index: segment.index,
+					targetDurationSeconds: segment.targetDurationSeconds,
+					clipDurations: segment.clipDurations,
+				})),
+			};
+		} else {
+			delete merged.segmentPlan;
+		}
 	}
 	const ok = await setChapterFilmSpec({
 		chapterId,
 		ownerId: userId,
-		spec: {
-			...(adaptationMode === "faithful" || adaptationMode === "creative" ? { adaptationMode } : {}),
-			...(deliveryScope === "full_chapter" || deliveryScope === "opening_duration" ? { deliveryScope } : {}),
-			...(deliveryScope === "opening_duration" ? { targetDurationSeconds: Number(targetDurationSeconds) } : {}),
-			...(typeof spec.notes === "string" ? { notes: spec.notes.slice(0, 2000) } : {}),
-		},
+		spec: merged,
 		nowIso: new Date().toISOString(),
 	});
 	if (!ok) return c.json({ error: "chapter not found" }, 404);
-	return c.json({ ok: true });
+	return c.json({ ok: true, spec: merged });
+});
+
+// 读取章级成片规格（Hub 展示已冻结的模式 / 策略 / 分段计划进度）。
+authed.get("/:id/film-spec", async (c) => {
+	const userId = c.get("userId");
+	if (!userId) return c.json({ error: "Unauthorized" }, 401);
+	const chapter = await c.env.DB.chapters.findFirst({
+		where: { id: c.req.param("id"), owner_id: userId },
+		select: { film_spec: true },
+	});
+	if (!chapter) return c.json({ error: "chapter not found" }, 404);
+	return c.json({ spec: parseStoredChapterFilmSpec(chapter.film_spec) });
+});
+
+// 时长超限分段方案预览：纯计算，不写库、不预扣积分、不派发。
+authed.post("/:id/film-plan/preview", async (c) => {
+	const userId = c.get("userId");
+	if (!userId) return c.json({ error: "Unauthorized" }, 401);
+	const request = parseChapterFilmPlanPreviewRequest(await c.req.json().catch(() => null));
+	const chapter = await c.env.DB.chapters.findFirst({
+		where: { id: c.req.param("id"), owner_id: userId },
+		select: { project_id: true },
+	});
+	if (!chapter) return c.json({ error: "chapter not found" }, 404);
+	return c.json(await previewChapterFilmPlan({ c, userId, projectId: chapter.project_id, request }));
 });
 
 authed.post("/:id/canvas-patches", async (c) => {

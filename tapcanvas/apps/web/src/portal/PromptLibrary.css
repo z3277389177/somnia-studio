@@ -31,7 +31,7 @@
 .prompt-library-page__intro {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(580px, 1fr) minmax(380px, 0.82fr);
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 35%);
   align-items: end;
   justify-content: space-between;
   gap: clamp(40px, 6vw, 96px);
@@ -68,7 +68,8 @@
   margin: 0;
   max-width: 720px;
   color: var(--tc-color-text-primary);
-  font-size: clamp(36px, 3.35vw, 50px);
+  font-size: clamp(34px, 3.15vw, 50px);
+  text-wrap: balance;
   font-weight: 700;
   letter-spacing: -0.05em;
   line-height: 1.08;
@@ -1457,3 +1458,20 @@
 
 .tc-portal-shell .prompt-library-page,
 .tc-portal-shell .prompt-detail-page { background: transparent; }
+
+/* 640px 移动端：筛选控件与卡片操作满足 40px 触控 */
+@media (max-width: 640px) {
+  .prompt-library-page__search,
+  .prompt-library-page__search-input,
+  .prompt-library-card__action,
+  .prompt-library-card__actions button,
+  .prompt-library-card__carousel-button,
+  .prompt-library-page__more-button {
+    min-height: 40px;
+  }
+
+  .prompt-model-select,
+  .prompt-sort-select {
+    width: 100%;
+  }
+}

@@ -5,7 +5,7 @@ export type WorkflowWaitingReasonCode =
 	| "external_dependency_unavailable";
 
 export type WorkflowWaitingReason = Readonly<{
-	code: WorkflowWaitingReasonCode;
+	code: WorkflowWaitingReasonCode | null;
 	label: string;
 }>;
 
@@ -14,4 +14,4 @@ export type WorkflowWaitingReason = Readonly<{
  * receipt. Conflicting or unknown reason codes stay generic instead of being
  * guessed from error prose, node labels, prompts or task content.
  */
-export declare function resolveWorkflowWaitingReason(outputRefs: unknown): WorkflowWaitingReason | null;
+export declare function resolveWorkflowWaitingReason(outputRefs: unknown): WorkflowWaitingReason;

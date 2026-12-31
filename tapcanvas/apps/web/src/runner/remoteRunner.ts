@@ -79,6 +79,7 @@ import {
   collectNodeReferenceImageUrls,
   readNodeFirstFrameUrl,
   readNodeLastFrameUrl,
+  resolveVideoFramePortUrls,
 } from './nodeReferenceInputs'
 import {
   doesRoleCardStateMatchQuery,
@@ -3217,8 +3218,13 @@ async function prepareVideoTaskInput(ctx: RunnerContext): Promise<PreparedVideoT
     limit: maxReferenceImages,
   })
   let autoReferenceImages = mergedReferenceImages
-  const firstFrameUrl = readNodeFirstFrameUrl(data)
-  const lastFrameUrl = readNodeLastFrameUrl(data)
+  const framePortUrls = resolveVideoFramePortUrls(
+    id,
+    nodes,
+    Array.isArray((state as { edges?: unknown }).edges) ? (state as { edges: Edge[] }).edges : [],
+  )
+  const firstFrameUrl = framePortUrls.firstFrameUrl || readNodeFirstFrameUrl(data)
+  const lastFrameUrl = framePortUrls.lastFrameUrl || readNodeLastFrameUrl(data)
   const isSoraModel = isSoraVideoModel(videoModelValue)
   let uploadedReferenceAssets: PreparedVideoReferenceAsset[] = []
   let uploadedFirstFrameAsset: PreparedVideoReferenceAsset | null = null
@@ -3466,7 +3472,7 @@ async function finalizeGenericVideoSuccess(input: {
   if (snapshot.assets && snapshot.assets.length && !isCanceled(id)) notifyAssetRefresh()
 }
 
-function buildVeoTaskExtras(input: {
+export function buildVeoTaskExtras(input: {
   kind: string
   id: string
   model: string
@@ -3524,8 +3530,8 @@ function buildVeoTaskExtras(input: {
         role: item.role,
       }))),
     ]
-  } else if (input.firstFrameUrl) {
-    extras.firstFrameUrl = input.firstFrameUrl
+  } else if (input.firstFrameUrl || input.lastFrameUrl) {
+    if (input.firstFrameUrl) extras.firstFrameUrl = input.firstFrameUrl
     if (input.lastFrameUrl) extras.lastFrameUrl = input.lastFrameUrl
   }
   if (input.uploadedReferenceAssets?.length && !input.uploadedFirstFrameAsset?.assetId) {
@@ -3672,7 +3678,7 @@ async function runVideoTask(ctx: RunnerContext) {
       referenceImages: prepared.referenceImagesForVideo,
       durationSeconds: prepared.videoDurationSeconds,
       firstFrameUrl: prepared.effectiveFirstFrameUrl,
-      lastFrameUrl: prepared.effectiveFirstFrameUrl ? prepared.lastFrameUrlValue : '',
+      lastFrameUrl: prepared.lastFrameUrlValue,
       uploadedReferenceAssets: prepared.uploadedReferenceAssets,
       uploadedFirstFrameAsset: prepared.uploadedFirstFrameAsset,
       uploadedLastFrameAsset: prepared.uploadedLastFrameAsset,

@@ -153,6 +153,56 @@ describe('home generation store', () => {
     expect(getTrackedTurn(SESSION, 'second')).toBeNull()
   })
 
+  it('isolates concurrent chat streams across sessions and interrupts only the selected turn', async () => {
+    const SESSION_B = 'home:22222222-2222-4222-8222-222222222222'
+    const streams = new Map<string, {
+      onEvent: (event: { event: string; data: Record<string, unknown> }) => void
+      release: ReturnType<typeof vi.fn>
+    }>()
+    mocks.agentsChatStream.mockImplementation(async (
+      payload: { sessionKey: string },
+      handlers: {
+        onOpen?: (context: { turnId: string }) => void
+        onEvent: (event: { event: string; data: Record<string, unknown> }) => void
+      },
+    ) => {
+      const release = vi.fn()
+      streams.set(payload.sessionKey, { onEvent: handlers.onEvent, release })
+      handlers.onOpen?.({ turnId: `turn:${payload.sessionKey}` })
+      return release
+    })
+    mocks.interruptAgentsChatTurn.mockResolvedValue({})
+
+    enqueueHomeTurn({
+      sessionKey: SESSION,
+      turnId: 'chat-a',
+      request: { mode: 'chat', prompt: '会话 A', referenceUrls: [], modelKey: 'muse-spark' },
+    })
+    enqueueHomeTurn({
+      sessionKey: SESSION_B,
+      turnId: 'chat-b',
+      request: { mode: 'chat', prompt: '会话 B', referenceUrls: [], modelKey: 'muse-spark' },
+    })
+    for (let i = 0; i < 10; i += 1) await Promise.resolve()
+
+    expect(streams.has(SESSION)).toBe(true)
+    expect(streams.has(SESSION_B)).toBe(true)
+    streams.get(SESSION)?.onEvent({ event: 'content', data: { delta: 'A 回复' } })
+    streams.get(SESSION_B)?.onEvent({ event: 'content', data: { delta: 'B 回复' } })
+    expect(getTrackedTurn(SESSION, 'chat-a')?.content).toBe('A 回复')
+    expect(getTrackedTurn(SESSION_B, 'chat-b')?.content).toBe('B 回复')
+
+    cancelHomeTurn(SESSION, 'chat-a')
+    expect(mocks.interruptAgentsChatTurn).toHaveBeenCalledWith({
+      sessionKey: SESSION,
+      turnId: `turn:${SESSION}`,
+      cancellationScope: 'logical_task',
+    })
+    expect(getTrackedTurn(SESSION, 'chat-a')?.status).toBe('cancelled')
+    expect(getTrackedTurn(SESSION_B, 'chat-b')?.status).toBe('running')
+    expect(streams.get(SESSION_B)?.release).not.toHaveBeenCalled()
+  })
+
   it('marks a running chat turn stop as a logical user interrupt for billing', async () => {
     mocks.agentsChatStream.mockImplementation(async () => () => {})
     mocks.interruptAgentsChatTurn.mockResolvedValue({})

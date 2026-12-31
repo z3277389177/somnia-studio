@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { VIDEO_PRODUCTION_WORKFLOW_KEY } from '@tapcanvas/video-orchestrator-protocol'
-import { API_BASE } from '../../api/server'
+import { setChapterFilmSpec } from '../../api/server'
 import { loadGenerationPrefs } from '../../config/generationPrefs'
 import { useChatCommandStore } from '../../ui/chat/chatCommandStore'
 import { toast } from '../../ui/toast'
@@ -13,10 +13,16 @@ import {
   CHAPTER_FILM_CHAT_DISPLAY_TEXT,
   TEXT_NODE_FILM_CHAT_DISPLAY_TEXT,
 } from '../filmChatCommand'
-import type { ChapterFilmSpec } from '../nodes/taskNode/ChapterFilmSpecModal'
+import type { ChapterFilmLaunchOptions, ChapterFilmSpec } from '../nodes/taskNode/ChapterFilmSpecModal'
 import { resolveIntentChapterContext } from '../nodes/taskNode/intentChapterContext'
 import { resolveTextNodePlainText, type TextNodeDisplaySource } from '../nodes/taskNode/textNodeContent'
 import { useRFStore } from '../store'
+import {
+  buildSegmentDirective,
+  filmModeLabel,
+  normalizeChapterFilmSpec,
+  shotDurationStrategyLabel,
+} from './chapterFilmSpec'
 
 function stripHtmlToText(html: string): string {
   if (typeof document === 'undefined') return html.replace(/<[^>]+>/g, ' ').trim()
@@ -113,7 +119,7 @@ export function useFilmLaunch(nodeId: string | null) {
     }
   }
 
-  const launchChapterFilm = async (spec: ChapterFilmSpec): Promise<boolean> => {
+  const launchChapterFilm = async (spec: ChapterFilmSpec, options: ChapterFilmLaunchOptions = {}): Promise<boolean> => {
     if (pending.current) return false
     pending.current = true
     setPreparing(true)
@@ -131,20 +137,12 @@ export function useFilmLaunch(nodeId: string | null) {
       if (!specChapter?.chapterId) {
         throw new Error('无法确认当前章节作用域，未派发成片任务')
       }
-      const response = await fetch(
-        `${API_BASE}/chapters/${encodeURIComponent(specChapter.chapterId)}/film-spec`,
-        {
-          method: 'PUT',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          credentials: 'include',
-          body: JSON.stringify(spec),
-        },
-      )
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`)
-      }
+      // 写入章级规格（含成片模式 / 镜头时长策略 / 技能装配 / 已确认的分段计划）。
+      // 超限未确认时服务端返回 409，这里只透传中文原因，不会派发。
+      await setChapterFilmSpec(specChapter.chapterId, {
+        ...normalizeChapterFilmSpec(spec),
+        segmentPlan: options.segmentPlan ?? null,
+      })
       // Complete pending preference writes before the server snapshots a new execution.
       await loadGenerationPrefs(true)
       if (!mounted.current || currentNodeId.current !== nodeId) return false
@@ -165,9 +163,9 @@ export function useFilmLaunch(nodeId: string | null) {
       }
       useUIStore.getState().setAiChatOpen(true)
       useChatCommandStore.getState().dispatchSend({
-        text: buildChapterFilmChatText(spec) + buildChapterFilmSpecDirective(spec),
+        text: buildChapterFilmChatText(spec) + buildChapterFilmSpecDirective(spec) + buildSegmentDirective(spec, options.segmentPlan),
         displayText: spec.onlyVideoNodes ? '生成本章视频节点（不自动生成视频）' : CHAPTER_FILM_CHAT_DISPLAY_TEXT,
-        requiredSkills: ['tapcanvas-video-workflow'],
+        requiredSkills: ['tapcanvas-video-workflow', ...(spec.skillKeys ?? [])],
         executionToolPolicy: buildChapterFilmExecutionToolPolicy({
           bookId: currentChapter.bookId,
           chapterId: currentChapter.chapterId,
@@ -177,8 +175,9 @@ export function useFilmLaunch(nodeId: string | null) {
         workflowKey: VIDEO_PRODUCTION_WORKFLOW_KEY,
         requestedWorkflowExecutionVariant: 'full_video',
       })
+      const segmentLabel = options.segmentPlan ? ` · 分段 ${(options.segmentPlan.nextSegmentIndex ?? 0) + 1}/${options.segmentPlan.segments.length}` : ''
       toast(
-        `正在准备本章成片请求 · ${spec.adaptationMode === 'creative' ? '创意改编' : '忠实原文'} · 受理时读取最新启用偏好${spec.notes ? ' · 含备注' : ''}（进度看右侧对话面板）`,
+        `正在准备本章成片请求 · ${filmModeLabel(spec.filmMode)} · ${spec.adaptationMode === 'creative' ? '创意改编' : '忠实原文'}${spec.shotDurationStrategy ? ` · ${shotDurationStrategyLabel(spec.shotDurationStrategy)}` : ''}${segmentLabel}${spec.notes ? ' · 含备注' : ''}（进度看右侧对话面板）`,
         'info',
       )
       return true

@@ -4,8 +4,9 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { VideoComposeEditorModal } from './VideoComposeEditorModal'
 import { drawSubtitleOverlay } from './subtitles/drawSubtitle'
-import { useVideoCompose } from './useVideoCompose'
+import { useVideoCompose, type ComposeVideoSource, type VideoComposeHookOptions } from './useVideoCompose'
 import type { ComposeSubtitleState } from './subtitles/types'
+import { SUBTITLE_STYLE_PRESETS } from './subtitles/subtitleStyle'
 
 vi.mock('./useVideoCompose', () => ({ useVideoCompose: vi.fn() }))
 vi.mock('./subtitles/drawSubtitle', () => ({ drawSubtitleOverlay: vi.fn() }))
@@ -34,9 +35,9 @@ const initialSubtitles: ComposeSubtitleState = {
   segments: [{ id: 'subtitle-one', sourceUrl: videos[0].url, startUs: 0, endUs: 1_000_000, text: '保留这句对白', source: 'manual' }],
 }
 
-function EditorHarness({ onSaved }: { onSaved: (value: ComposeSubtitleState) => void }) {
+function EditorHarness({ onSaved, initial = initialSubtitles }: { onSaved: (value: ComposeSubtitleState) => void; initial?: ComposeSubtitleState }) {
   const [opened, setOpened] = useState(true)
-  const [subtitles, setSubtitles] = useState(initialSubtitles)
+  const [subtitles, setSubtitles] = useState(initial)
   return <MantineProvider>
     <button className="subtitle-editor-test__reopen" onClick={() => setOpened(true)}>重新打开剪辑</button>
     {opened && <VideoComposeEditorModal opened onClose={() => setOpened(false)} upstreamVideos={videos}
@@ -46,7 +47,7 @@ function EditorHarness({ onSaved }: { onSaved: (value: ComposeSubtitleState) => 
 }
 
 describe('video editor subtitle style delivery', () => {
-  const compose = vi.fn(async () => null)
+  const compose = vi.fn(async (_videos: ComposeVideoSource[], _options?: VideoComposeHookOptions): Promise<Blob | null> => null)
   beforeEach(() => {
     Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() })
     compose.mockClear()
@@ -107,5 +108,43 @@ describe('video editor subtitle style delivery', () => {
       expect(call?.[3]?.fontSizeRatio).toBeUndefined()
       expect(call?.[3]?.backgroundOpacity).toBe(0.4)
     })
+  })
+
+  it('previews the second track with safe-area guides, edits it, toggles the guides and exports it', async () => {
+    const saved = vi.fn()
+    const initial: ComposeSubtitleState = {
+      ...initialSubtitles,
+      style: { ...initialSubtitles.style, secondary: { color: '#7FE3C6', fontScale: 0.8 }, platformSafeZone: 'douyin', shadowBlur: 6 },
+      segments: [{ ...initialSubtitles.segments[0], text2: 'Keep this line' }],
+    }
+    render(<EditorHarness onSaved={saved} initial={initial} />)
+    await waitFor(() => expect(screen.getByRole('button', { name: '合成视频' })).toBeEnabled())
+    await waitFor(() => expect(vi.mocked(drawSubtitleOverlay).mock.lastCall?.[4]).toEqual({ text2: 'Keep this line', safeAreaGuides: true }))
+    expect(vi.mocked(drawSubtitleOverlay).mock.lastCall?.[3]).toEqual(initial.style)
+    const text2 = screen.getByRole('textbox', { name: /第二语言/ })
+    fireEvent.change(text2, { target: { value: 'Edited line' } })
+    await waitFor(() => expect(vi.mocked(drawSubtitleOverlay).mock.lastCall?.[4]?.text2).toBe('Edited line'))
+    fireEvent.click(screen.getByLabelText('样式'))
+    expect(screen.getByLabelText('安全区参考线')).toBeChecked()
+    fireEvent.click(screen.getByLabelText('安全区参考线'))
+    await waitFor(() => expect(vi.mocked(drawSubtitleOverlay).mock.lastCall?.[4]?.safeAreaGuides).toBe(false))
+    fireEvent.click(screen.getByRole('button', { name: '合成视频' }))
+    expect(compose.mock.lastCall?.[1]?.subtitles).toEqual({
+      fontSize: 'md', style: initial.style,
+      segments: [{ startUs: 0, endUs: 1_000_000, text: '保留这句对白', text2: 'Edited line' }],
+    })
+    expect(saved.mock.lastCall?.[0].segments).toEqual([expect.objectContaining({ text2: 'Edited line' })])
+  })
+
+  it('applies a preset from the panel, persists it on close and keeps old captions exportable without a second track', async () => {
+    const saved = vi.fn()
+    render(<EditorHarness onSaved={saved} />)
+    await waitFor(() => expect(screen.getByRole('button', { name: '合成视频' })).toBeEnabled())
+    fireEvent.click(screen.getByLabelText('样式'))
+    fireEvent.click(screen.getByRole('button', { name: '竖屏口播' }))
+    await waitFor(() => expect(vi.mocked(drawSubtitleOverlay).mock.lastCall?.[3]).toEqual(expect.objectContaining({ autoStroke: true, platformSafeZone: 'douyin' })))
+    await waitFor(() => expect(vi.mocked(drawSubtitleOverlay).mock.lastCall?.[4]?.safeAreaGuides).toBe(true))
+    fireEvent.click(screen.getByRole('button', { name: '关闭视频编辑器' }))
+    expect(saved.mock.lastCall?.[0].style).toEqual(SUBTITLE_STYLE_PRESETS.find((item) => item.id === 'vertical-talking')!.style)
   })
 })

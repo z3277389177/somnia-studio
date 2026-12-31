@@ -259,7 +259,7 @@ function TopToolbar({
   const actionLayoutKey = allActions.map((action) => `${action.key}:${action.label}:${action.loading ? 1 : 0}`).join('|')
 
   React.useLayoutEffect(() => {
-    if (!libtvImageMode || !isVisible || (!hasContent && !hasGenerationContext)) {
+    if ((!libtvImageMode && !libtvVideoMode) || !isVisible || (!hasContent && !hasGenerationContext)) {
       viewportShiftXRef.current = 0
       viewportShiftYRef.current = 0
       setViewportShiftX(0)
@@ -310,7 +310,7 @@ function TopToolbar({
       window.removeEventListener('resize', updateShift)
       observer?.disconnect()
     }
-  }, [actionLayoutKey, hasContent, hasGenerationContext, isVisible, libtvImageMode])
+  }, [actionLayoutKey, hasContent, hasGenerationContext, isVisible, libtvImageMode, libtvVideoMode])
 
   if (!isVisible || (!hasContent && !hasGenerationContext)) return null
 

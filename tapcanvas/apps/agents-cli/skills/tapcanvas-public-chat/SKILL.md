@@ -38,6 +38,9 @@ description: 定义 TapCanvas agents chat 运行时协作原则：web 收集上�
 - 回写既有图片节点提示词时，优先用 `tapcanvas_flow_patch.patchNodeData`，并显式传 `allowOverwrite=true`，避免因为已有 `prompt/systemPrompt/negativePrompt` 被 409 拦下
 - `kind=text` 的节点允许为空内容占位；若用户明确要求“空文本节点/空白文本节点”，不要把 `prompt` / `text` 当成必填项
 - 对“添加空白文本节点”这类确定性写入，优先使用 `tapcanvas_flow_patch.createNodes`；最小可用示例：`{"createNodes":[{"type":"taskNode","position":{"x":0,"y":0},"data":{"kind":"text","label":"空白文本","nodeWidth":380,"nodeHeight":360}}]}`。空占位时可省略 `prompt` / `text` / `textResults`
+- 豆包语音音频节点（用户只要求建节点、暂不合成时）直接调用 `tapcanvas_flow_patch.createNodes`，不需要查找源码或重复读取工具 schema。最小可用示例：`{"createNodes":[{"type":"taskNode","position":{"x":120,"y":120},"data":{"kind":"audio","label":"豆包语音｜甜美桃子","prompt":"在这里填写配音文案","audioModel":"doubao-seed-audio-1-0","doubaoVoiceId":"zh_female_tianmeitaozi_uranus_bigtts","voiceLabel":"甜美桃子","speechRate":0,"pitchRate":0,"loudnessRate":0,"status":"idle"}}]}`。`status:"idle"` 就是未运行；用户明确说“先不要运行”时不要调用任何生成/运行工具。
+- 声音克隆参考：先创建一个 `data:{kind:"audio",audioUrl:<参考音频URL>,assetId:<资产ID>,status:"success"}` 的音频节点，再用 `edges` 把它连到目标音频节点的 `in-audio`（`sourceHandle:"out-audio"`, `targetHandle:"in-audio"`）；这两步都走 `tapcanvas_flow_patch`。
+- 节点创建/修改属于非媒体 `state_change` 交付：完成写入后调用一次 `get_delivery_evidence`，`report_delivery` 可用 artifact 形式引用 `state-change:` 证据，或用 response 形式保留冻结合同；不要因为“没有生成媒体”而重复执行或改用本地命令。
 - 对 chapter-grounded 的 `image` / `storyboard` / `composeVideo` / `video` 写入，必须在同一轮 patch 内同步提交 `data.productionMetadata`；禁止先落节点、下一轮再补 metadata
 - SOP、创作方法论、提示词方法、连续性方法都属于 skill，而不是常驻 system prompt
 - 事实判断必须来自实时工具结果，不得来自 docs/assets/ai-metadata

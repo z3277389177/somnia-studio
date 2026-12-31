@@ -58,3 +58,22 @@ it('formats timeline time to hundredths without wrapping minutes', () => {
   expect(formatSubtitleTimelineTime(62_340_000)).toBe('01:02.34')
   expect(formatSubtitleTimelineTime(3_600_000_000)).toBe('60:00.00')
 })
+
+describe('updateSubtitleTiming with magnet snapping', () => {
+  const snap = { pointsUs: [1_100_000, 2_050_000, 9_000_000], thresholdUs: 60_000 }
+
+  it('snaps a dragged edge within the pixel threshold and keeps the duration', () => {
+    expect(updateSubtitleTiming('move', 1_000_000, 2_000_000, 45_000, 5_000_000, snap)).toEqual({ startUs: 1_100_000, endUs: 2_100_000 })
+    expect(updateSubtitleTiming('move', 1_000_000, 2_000_000, 20_000, 5_000_000, snap)).toEqual({ startUs: 1_050_000, endUs: 2_050_000 })
+    expect(updateSubtitleTiming('start', 1_000_000, 2_000_000, 40_000, 5_000_000, snap)).toEqual({ startUs: 1_100_000, endUs: 2_000_000 })
+    expect(updateSubtitleTiming('end', 1_000_000, 2_000_000, 30_000, 5_000_000, snap)).toEqual({ startUs: 1_000_000, endUs: 2_050_000 })
+  })
+
+  it('leaves timing free beyond the threshold and ignores points outside the legal range', () => {
+    expect(updateSubtitleTiming('move', 1_000_000, 2_000_000, 200_000, 5_000_000, snap)).toEqual({ startUs: 1_200_000, endUs: 2_200_000 })
+    expect(updateSubtitleTiming('move', 1_000_000, 2_000_000, 2_900_000, 5_000_000, snap)).toEqual({ startUs: 3_900_000, endUs: 4_900_000 })
+    expect(updateSubtitleTiming('end', 4_000_000, 4_950_000, 40_000, 5_000_000, snap)).toEqual({ startUs: 4_000_000, endUs: 4_990_000 })
+    expect(updateSubtitleTiming('start', 1_000_000, 2_000_000, 45_000, 5_000_000, { pointsUs: [], thresholdUs: 60_000 }))
+      .toEqual({ startUs: 1_045_000, endUs: 2_000_000 })
+  })
+})

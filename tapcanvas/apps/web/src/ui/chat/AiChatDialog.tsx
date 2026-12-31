@@ -109,7 +109,7 @@ import { recoverAcceptedChatTurnAfterTransportLoss } from './durableChatTranspor
 import { resolveChatInterruptPresentation } from './chatInterruptPresentation'
 import { executeCanvasPlan, parseCanvasPlanFromReply } from './canvasPlan'
 import { autoRunAiChatCanvasNodes, autoRunAiChatPatchedCanvasNodes } from './autoRunCanvasNodes'
-import { resolveAiChatReloadAutoRunPlan } from './canvasMutation'
+import { resolveAiChatReloadAutoRunPlan, userRequestedIdleNodes } from './canvasMutation'
 import { resolveChatCanvasInsertionScope } from './canvasInsertion'
 import { resolveLiveCanvasBinding } from './canvasBinding'
 import {
@@ -331,6 +331,8 @@ type SendOptions = {
   freshConversation?: boolean
   attachCanvasContext?: boolean
   requiredSkills?: string[]
+  /** 挂起指令携带的参考图 URL，首轮与文本一起提交为 referenceImages。 */
+  referenceUrls?: readonly string[]
 	executionToolPolicy?: AgentsChatRequestDto['executionToolPolicy']
 	canvasNodeId?: string
   forcedAgentRole?: string
@@ -3312,6 +3314,7 @@ export default function AiChatDialog({ className }: { className?: string }): JSX
     <ChatSyncAlertBar
       sessionKey={effectiveChatSessionKey}
       turnStatusError={chatTurnStatusDiagnostic}
+      resumeError={isChatTurnResumeError(chatTurnStatusError) ? chatTurnStatusError : null}
       turnStateUncertain={chatTurnStateUncertain}
       onRefreshTurnStatus={handleRefreshTurnStatus}
     />
@@ -4541,6 +4544,7 @@ export default function AiChatDialog({ className }: { className?: string }): JSX
       useChatCommandStore.getState().enqueueUntilFlow({
         text,
         ...(options?.displayText ? { displayText: options.displayText } : {}),
+        ...(options?.referenceUrls?.length ? { referenceUrls: [...options.referenceUrls] } : {}),
         queuedMessageId,
         queuedProjectId: liveQueueScope.projectId,
       })
@@ -4615,6 +4619,7 @@ export default function AiChatDialog({ className }: { className?: string }): JSX
         text: queuedText,
         ...(queuedDisplayText !== queuedText ? { displayText: queuedDisplayText } : {}),
         ...(options?.requiredSkills ? { requiredSkills: [...options.requiredSkills] } : {}),
+        ...(options?.referenceUrls?.length ? { referenceUrls: [...options.referenceUrls] } : {}),
         ...(options?.attachCanvasContext !== undefined ? { attachCanvasContext: options.attachCanvasContext } : {}),
         ...(options?.freshConversation ? { freshConversation: true } : {}),
         ...(options?.workflowKey ? { workflowKey: options.workflowKey } : {}),
@@ -4949,9 +4954,10 @@ export default function AiChatDialog({ className }: { className?: string }): JSX
         autoFocusedFreshNodes = true
         focusCanvasNodeAfterReload(freshNodeIds)
       }
-      const manualReferenceImagesPayload = Array.isArray(referenceImages)
-        ? referenceImages.map((u) => String(u || '').trim()).filter(Boolean)
-        : []
+      const manualReferenceImagesPayload = Array.from(new Set([
+        ...(Array.isArray(referenceImages) ? referenceImages : []),
+        ...(options?.referenceUrls ?? []),
+      ].map((u) => String(u || '').trim()).filter(Boolean)))
       // 显式节点入口（例如“本章做成视频”）的事实作用域只属于该入口节点。
       // 画布上残留的选中图片不是用户在本轮声明的参考资产，不能混入请求并
       // 覆盖章节主角/场景。普通自由对话仍可读取显式选中节点。
@@ -5749,6 +5755,8 @@ export default function AiChatDialog({ className }: { className?: string }): JSX
       const turnVerdictSummary = formatTurnVerdictSummary(displayedTurnVerdict)
       const failedTurn = isFailedChatTurn(resp)
       const failedTurnMessage = turnVerdictSummary || '执行失败：本轮没有形成有效结果'
+      // 用户本轮明确要求「先不运行」时，agent 已按指令只建 idle 节点，前端不再自动运行。
+      const keepIdleNodes = userRequestedIdleNodes(displayText || requestText)
       const missingCanvasPlan = shouldShowMissingCanvasPlanError({
         hasCanvasPlan: Boolean(canvasPlan),
         hasWrongCanvasPlanTag,
@@ -5783,7 +5791,7 @@ export default function AiChatDialog({ className }: { className?: string }): JSX
         try {
           const executed = await executeCanvasPlan(canvasPlan)
           canvasPlanExecuted = executed.createdNodeIds.length > 0
-          if (!failedTurn && executed.createdNodeIds.length > 0) {
+          if (!failedTurn && executed.createdNodeIds.length > 0 && !keepIdleNodes) {
             autoRunAiChatCanvasNodes(executed.createdNodeIds)
           }
           const executedPrimaryNodeId = pickPrimaryCreationNodeId(
@@ -5813,6 +5821,7 @@ export default function AiChatDialog({ className }: { className?: string }): JSX
             newNodeIds: reloaded.newNodeIds,
             traceCanvasMutation: resp.trace?.canvasMutation,
             failedTurn,
+            keepIdle: keepIdleNodes,
           })
           if (reloaded.reloaded) {
             if (reloadAutoRunPlan.focusNodeIds.length > 0) {
@@ -6273,6 +6282,7 @@ export default function AiChatDialog({ className }: { className?: string }): JSX
         freshConversation: cmd.freshConversation === true,
         ...(cmd.displayText ? { displayText: cmd.displayText } : {}),
         ...(cmd.requiredSkills ? { requiredSkills: cmd.requiredSkills } : {}),
+        ...(cmd.referenceUrls?.length ? { referenceUrls: cmd.referenceUrls } : {}),
 		...(cmd.executionToolPolicy
 			? {
 				executionToolPolicy: {
@@ -6534,7 +6544,13 @@ export default function AiChatDialog({ className }: { className?: string }): JSX
     const pending = takeHomePendingPrompt(currentProjectId)
     if (pending == null) return
     homePendingPromptConsumedRef.current = true
-    setTimeout(() => { void send({ text: pending.text, requiredSkills: pending.requiredSkills }) }, 800)
+    setTimeout(() => {
+      void send({
+        text: pending.text,
+        requiredSkills: pending.requiredSkills,
+        referenceUrls: pending.referenceUrls,
+      })
+    }, 800)
   }, [currentProjectId, send])
 
   React.useEffect(() => {

@@ -86,6 +86,29 @@ test("requires schema disclosure before a deferred tool can execute", async (con
   assert.deepEqual(wireNames, ["tapcanvas_tool_schema_get", deferredTool.name]);
 });
 
+test("a schema loaded through the Harness-exposed mcp__tapcanvas__ name unlocks the deferred tool", async (context) => {
+  const originalFetch = globalThis.fetch;
+  context.after(() => {
+    globalThis.fetch = originalFetch;
+  });
+  globalThis.fetch = async () => new Response(JSON.stringify({ content: "ok" }), { status: 200 });
+
+  const gateway = new RequestMcpGateway();
+  const token = gateway.register([], [deferredTool], {
+    endpoint: "https://api.example/agents/tools/execute",
+  }, null, { contractHash: 'frozen-test-contract' });
+  const call = (name: string, args: Record<string, unknown>) => gateway.handle(
+    token,
+    `Bearer ${token}`,
+    { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } },
+  );
+
+  await call("tapcanvas_get_tool_schema", { name: `mcp__tapcanvas__${deferredTool.name}` });
+  const executed = await call(deferredTool.name, { prompt: "animate" });
+
+  assert.doesNotMatch(JSON.stringify(executed.body), /schema 尚未加载/u);
+});
+
 test("records transport failures instead of silently returning an untraced MCP error", async (context) => {
   const originalFetch = globalThis.fetch;
   context.after(() => {
@@ -108,6 +131,89 @@ test("records transport failures instead of silently returning an untraced MCP e
 
   assert.equal(gateway.executions(token)[0]?.status, "failed");
   assert.match(gateway.executions(token)[0]?.outputText ?? "", /connection refused/u);
+});
+
+test("a failed repeated delivery self-check never clears an accepted report", async () => {
+  const gateway = new RequestMcpGateway();
+  const token = gateway.register([], [], null);
+  const call = (args: Record<string, unknown>) => gateway.handle(token, `Bearer ${token}`, {
+    jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "report_delivery", arguments: args },
+  });
+  const acceptedArgs = {
+    taskGoal: "介绍助手身份",
+    requestedOutput: "直接回答用户",
+    taskKind: "identity_answer",
+    delivery: { mode: "response", mediaType: null, kind: "answer", output: "助手身份说明" },
+    requirements: [{ id: "must:identity", statement: "说明助手身份" }],
+    rationale: "计划中的最终回答直接说明身份。",
+  };
+  const accepted = await call(acceptedArgs);
+  assert.equal(accepted.status, 200);
+  assert.ok(gateway.deliveryReport(token));
+
+  const rejected = await call({ taskGoal: "x", requestedOutput: "x", taskKind: "x", delivery: { mode: "response" }, requirements: [], rationale: "x" });
+  assert.equal(rejected.status, 200);
+  assert.match(JSON.stringify(rejected.body), /不满足 response-mode/u);
+  assert.ok(gateway.deliveryReport(token), "accepted delivery report must survive a later rejected retry");
+});
+
+test("a failed artifact retry preserves the accepted artifact delivery report", async (context) => {
+  const originalFetch = globalThis.fetch;
+  context.after(() => {
+    globalThis.fetch = originalFetch;
+  });
+  globalThis.fetch = async () => new Response(
+    JSON.stringify({ ok: true, flowId: "flow-1", stats: { createdNodes: 1 } }),
+    { status: 200, headers: { "Content-Type": "application/json" } },
+  );
+  const stateChangeContract = {
+    version: 2,
+    contractHash: "sha256:state-change-contract",
+    delivery: { mode: "state_change", mediaType: null, kind: "canvas_mutation", output: "新建未运行节点" },
+    must: [{ id: "create-audio-node", statement: "新建一个未运行的音频节点" }],
+    unresolved: [],
+  };
+  const gateway = new RequestMcpGateway();
+  const token = gateway.register([{
+    name: "tapcanvas_flow_patch",
+    description: "Patch flow",
+    execution: { sideEffect: "external_mutation" },
+    parameters: { type: "object", properties: {} },
+  }], [], { endpoint: "https://api.example/agents/tools/execute" }, null, stateChangeContract);
+  await gateway.handle(token, `Bearer ${token}`, {
+    jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "tapcanvas_flow_patch", arguments: { createNodes: [] } },
+  });
+  const evidence = await gateway.handle(token, `Bearer ${token}`, {
+    jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "get_delivery_evidence", arguments: {} },
+  });
+  assert.match(JSON.stringify(evidence.body), /state-change:/u);
+
+  const accepted = await gateway.handle(token, `Bearer ${token}`, {
+    jsonrpc: "2.0", id: 3, method: "tools/call",
+    params: {
+      name: "report_delivery",
+      arguments: {
+        expectedDelivery: stateChangeContract,
+        criteria: [{ requirementId: "create-audio-node", evidenceIds: ["state-change:0:[\"flowId\"]"], rationale: "节点已创建。" }],
+        rationale: "用户只要求建节点。",
+      },
+    },
+  });
+  assert.equal(accepted.status, 200);
+  assert.ok(gateway.artifactDelivery(token));
+  const rejected = await gateway.handle(token, `Bearer ${token}`, {
+    jsonrpc: "2.0", id: 4, method: "tools/call",
+    params: {
+      name: "report_delivery",
+      arguments: {
+        expectedDelivery: stateChangeContract,
+        criteria: [{ requirementId: "create-audio-node", evidenceIds: ["invented"], rationale: "x" }],
+        rationale: "x",
+      },
+    },
+  });
+  assert.equal(rejected.status, 200);
+  assert.ok(gateway.artifactDelivery(token), "accepted artifact report must survive a later rejected retry");
 });
 
 test("freezes the root agent's response delivery report without calling Hono", async (context) => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { editTimelineSubtitle, projectSegmentsToTimeline, subtitleSourceInstanceIds, subtitleSourceRanges, type ClipWindow } from './timeline'
+import { editTimelineSubtitle, projectSegmentsToTimeline, subtitleSourceInstanceIds, subtitleSourceRanges, withSubtitleText2, type ClipWindow } from './timeline'
 import type { SubtitleSegment } from './types'
 
 const S = 1_000_000
@@ -100,5 +100,31 @@ describe('editable subtitle source mapping', () => {
     expect(() => edit([segment], [window()], 0, 4, 4)).toThrow('时间范围无效')
     expect(() => edit([segment], [window()], 0, 11 * S, 12 * S)).toThrow('未落在')
     expect(() => editTimelineSubtitle([segment], [window()], 'missing', { delete: true }, () => 'new')).toThrow('找不到')
+  })
+
+  it('carries the second track through projection and edits it on the selected instance only', () => {
+    const windows = [window({ trimStart: 2 * S }), window({ sourceInstanceId: 'a-2', timelineStartUs: 8 * S })]
+    const tracks = (segments: SubtitleSegment[]) => projectSegmentsToTimeline(segments, windows).map(({ text, text2 }) => ({ text, text2 }))
+    const source: SubtitleSegment = { ...segment, text2: 'Line' }
+    expect(tracks([source])).toEqual([{ text: '原台词', text2: 'Line' }, { text: '原台词', text2: 'Line' }])
+    expect(projectSegmentsToTimeline([segment], windows).every((item) => item.text2 === undefined)).toBe(true)
+
+    let seq = 0
+    const target = projectSegmentsToTimeline([source], windows)[0].segmentId
+    const edited = editTimelineSubtitle([source], windows, target, { text2: '  Edited  ' }, () => `t2-${++seq}`)
+    expect(tracks(edited.segments)).toEqual([{ text: '原台词', text2: 'Edited' }, { text: '原台词', text2: 'Line' }])
+    const cleared = editTimelineSubtitle(edited.segments, windows, edited.selectedSegmentId!, { text2: '   ' }, () => `t2-${++seq}`)
+    expect(tracks(cleared.segments)).toEqual([{ text: '原台词', text2: undefined }, { text: '原台词', text2: 'Line' }])
+    expect(cleared.segments.every((item) => item.text2 === undefined || item.text2 === 'Line')).toBe(true)
+
+    const moved = editTimelineSubtitle([source], windows, target, { startUs: 0, endUs: S }, () => `move-${++seq}`)
+    expect(moved.segments.filter((item) => item.text2 === 'Line').length).toBeGreaterThan(0)
+    expect(moved.segments.some((item) => 'text2' in item && item.text2 !== 'Line')).toBe(false)
+  })
+
+  it('sets or removes the second-track key without leaving an empty value behind', () => {
+    expect(withSubtitleText2(segment, '  x ')).toEqual({ ...segment, text2: 'x' })
+    expect(withSubtitleText2({ ...segment, text2: 'x' }, '   ')).toEqual(segment)
+    expect('text2' in withSubtitleText2({ ...segment, text2: 'x' }, '')).toBe(false)
   })
 })

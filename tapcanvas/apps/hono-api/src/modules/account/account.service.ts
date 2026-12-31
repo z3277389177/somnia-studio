@@ -3,16 +3,21 @@ import type { AppContext } from "../../types";
 import { AppError } from "../../middleware/error";
 import { getPrismaClient } from "../../platform/node/prisma";
 import { getMyTeam } from "../team/team.service";
+import { getProjectForUserAccess } from "../project/project.repo";
 import { listProductsForCatalog } from "../product/product.service";
 import type { AccountSettings } from "./account.schemas";
 import { readAccountSettings, resolveConfiguredPlatformOwnerId } from "./account.settings";
+import { CREDIT_CATEGORIES, categorizeCreditTaskKind } from "./account.credit-categories";
 import {
 	getAccountProfileRow,
 	findOwnedPublishedWorkRow,
+	listCreditDeductCategoryRows,
 	listCreditRows,
 	listLikedProjectRows,
 	listNotificationRows,
 	listOwnedPublishedWorkRows,
+	listProjectCreditRows,
+	summarizeProjectCredits,
 	updateOwnedPublishedWorkData,
 	deleteOwnedPublishedWorkRow,
 } from "./account.repo";
@@ -379,6 +384,77 @@ export async function listCredits(c: AppContext, userId: string, cursor: string 
 			creditsFrozenAfter: row.credits_frozen_after,
 			creditsAvailableAfter: row.credits_available_after,
 			settlesReservation: row.settles_reservation,
+		})),
+	};
+}
+
+export async function getCreditCategorySummary(c: AppContext, userId: string) {
+	const team = await personalTeam(c, userId);
+	const rows = await listCreditDeductCategoryRows(team.id);
+	const totals = new Map<string, { credits: number; entries: number }>();
+	for (const row of rows) {
+		const key = categorizeCreditTaskKind(row.task_kind);
+		const current = totals.get(key) ?? { credits: 0, entries: 0 };
+		totals.set(key, {
+			credits: current.credits + row.credits,
+			entries: current.entries + row.entries,
+		});
+	}
+	const categories = CREDIT_CATEGORIES.map((category) => ({
+		key: category.key,
+		label: category.label,
+		credits: totals.get(category.key)?.credits ?? 0,
+		entries: totals.get(category.key)?.entries ?? 0,
+	}));
+	return {
+		totalCredits: categories.reduce((sum, category) => sum + category.credits, 0),
+		categories,
+	};
+}
+
+export async function listProjectCredits(
+	c: AppContext,
+	userId: string,
+	projectId: string,
+	cursor: string | undefined,
+	limit: number,
+) {
+	const project = await getProjectForUserAccess(c.env.DB, projectId, userId);
+	if (!project) {
+		throw new AppError("项目不存在或无权查看", { status: 404, code: "project_not_found", details: { projectId } });
+	}
+	const teamId = project.team_id?.trim() || (await personalTeam(c, userId)).id;
+	const [rows, summary] = await Promise.all([
+		listProjectCreditRows(teamId, projectId, cursor, limit),
+		summarizeProjectCredits(teamId, projectId),
+	]);
+	const page = pageResult(rows, limit, (row) => row.id);
+	return {
+		project: { id: project.id, name: project.name },
+		summary: {
+			frozenCredits: summary.frozen_credits,
+			deductedCredits: summary.deducted_credits,
+			releasedCredits: summary.released_credits,
+			settlingCount: summary.settling_count,
+			settledCount: summary.settled_count,
+			failedTaskCount: summary.failed_task_count,
+		},
+		...page,
+		items: page.items.map((row) => ({
+			id: row.id,
+			type: row.entry_type,
+			amount: row.amount,
+			taskId: row.task_id,
+			taskKind: row.task_kind,
+			note: row.note,
+			createdAt: row.created_at,
+			settlesReservation: row.settles_reservation,
+			settlementState: row.settlement_state,
+			category: categorizeCreditTaskKind(row.task_kind),
+			taskStatus: row.task_status,
+			nodeId: row.node_id,
+			workflowExecutionId: row.workflow_execution_id,
+			failureReason: row.failure_reason,
 		})),
 	};
 }

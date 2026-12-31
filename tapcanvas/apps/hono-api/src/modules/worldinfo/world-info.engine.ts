@@ -14,6 +14,7 @@ export interface WorldEntry {
 	id: string;
 	source: "material" | "bible" | "sora" | "state";
 	kind: WorldEntryKind;
+	name?: string;
 	slot: Exclude<PromptSlot, "userScript" | "tailReinforce">;
 	triggerKeys: string[];
 	lockText: string;
@@ -99,6 +100,7 @@ export function buildWorldEntries(sources: BuildSources): WorldEntry[] {
 			id: b.characterBibleId,
 			source: "bible",
 			kind: "character",
+			name: b.name,
 			slot: "charLock",
 			triggerKeys: clean([b.name]),
 			lockText: clean([b.identityHint, b.outfit, b.distinctiveFeatures, b.era, b.scene]).join("·"),
@@ -115,6 +117,7 @@ export function buildWorldEntries(sources: BuildSources): WorldEntry[] {
 			id: m.id,
 			source: "material",
 			kind: m.kind,
+			name: m.name,
 			slot: slotForKind(m.kind),
 			triggerKeys: keys,
 			lockText: wi.lockText ?? "",
@@ -137,6 +140,7 @@ export function buildWorldEntries(sources: BuildSources): WorldEntry[] {
 				id: "style-bible",
 				source: "bible",
 				kind: "style",
+				name: sb.styleName,
 				slot: "styleConstant",
 				triggerKeys: [],
 				lockText: lockText || (sb.styleName ?? ""),

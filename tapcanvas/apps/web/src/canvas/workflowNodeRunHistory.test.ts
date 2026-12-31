@@ -82,7 +82,7 @@ describe('workflowNodeRunHistory', () => {
 
     expect(view.waitingItems).toBe(1)
     expect(view.failedItems).toBe(0)
-    expect(workflowNodeRunStatusLabel(run.status)).toBe('等待外部结果')
+    expect(workflowNodeRunStatusLabel(run.status)).toBe('处理中，请稍候')
   })
 
   it('uses an agreed structured balance reason in persisted run history', () => {

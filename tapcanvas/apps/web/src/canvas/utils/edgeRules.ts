@@ -7,6 +7,32 @@ import {
 
 type EdgeRuleMap = Record<string, string[]>
 
+export type EdgeValidationOptions = Readonly<{
+  sourceHandle?: string | null
+  targetHandle?: string | null
+}>
+
+export const VIDEO_FRAME_INPUT_HANDLES = ['in-first-frame', 'in-last-frame'] as const
+export type VideoFrameInputHandle = (typeof VIDEO_FRAME_INPUT_HANDLES)[number]
+export type VideoFrameInputRole = 'first' | 'last'
+
+const VIDEO_FRAME_HANDLE_ROLES: Readonly<Record<VideoFrameInputHandle, VideoFrameInputRole>> = {
+  'in-first-frame': 'first',
+  'in-last-frame': 'last',
+}
+
+export const isVideoFrameInputHandle = (
+  handleId?: string | null,
+): handleId is VideoFrameInputHandle => {
+  const normalized = typeof handleId === 'string' ? handleId.trim() : ''
+  return normalized in VIDEO_FRAME_HANDLE_ROLES
+}
+
+export const getVideoFrameInputRole = (handleId?: string | null): VideoFrameInputRole | null => {
+  if (!isVideoFrameInputHandle(handleId)) return null
+  return VIDEO_FRAME_HANDLE_ROLES[handleId.trim() as VideoFrameInputHandle]
+}
+
 const defaultEdgeRules: EdgeRuleMap = {
   text: ['image', 'video', 'audio'],
   image: ['image', 'storyboard', 'video'],
@@ -31,10 +57,21 @@ const isExactTargetAllowed = (sourceKind: string, targetKind: string): boolean =
   return exactTargetRules[getTaskNodeCoreType(sourceKind)]?.includes(target) ?? false
 }
 
+const isVideoFrameHandleConnectionAllowed = (
+  sourceKind: string,
+  targetKind: string,
+): boolean => {
+  return getTaskNodeCoreType(sourceKind) === 'image'
+    && normalizeTaskNodeKind(targetKind) === 'video'
+}
+
 export const buildEdgeValidator =
   (rules: EdgeRuleMap = defaultEdgeRules) =>
-  (sourceKind?: string | null, targetKind?: string | null) => {
+  (sourceKind?: string | null, targetKind?: string | null, options?: EdgeValidationOptions) => {
     if (!sourceKind || !targetKind) return true
+    if (isVideoFrameInputHandle(options?.targetHandle)) {
+      return isVideoFrameHandleConnectionAllowed(sourceKind, targetKind)
+    }
     const normalizedSource = normalizeTaskNodeKind(sourceKind)
     const normalizedTarget = normalizeTaskNodeKind(targetKind)
     if (normalizedSource === 'workflowTrigger' || normalizedTarget === 'workflowTrigger' || normalizedSource === 'workflowStage' || normalizedTarget === 'workflowStage') {

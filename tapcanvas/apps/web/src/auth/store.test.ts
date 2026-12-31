@@ -3,7 +3,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getBrowserSession } from '../api/server'
 import { requestSessionRefresh } from './authSessionRefresh'
-import { useAuth } from './store'
+import {
+  capturePendingRefCodeFromUrl,
+  clearPendingRefCode,
+  normalizeRefCode,
+  persistPendingRefCode,
+  readPendingRefCode,
+  useAuth,
+} from './store'
 
 vi.mock('../api/server', () => ({
   getBrowserSession: vi.fn(),
@@ -75,5 +82,39 @@ describe('auth store hydration', () => {
     expect(useAuth.getState().token).toBeNull()
     expect(useAuth.getState().user).toBeNull()
     expect(window.localStorage.getItem('tap_user')).toBeNull()
+  })
+})
+
+describe('referral ref code capture', () => {
+  afterEach(() => {
+    clearPendingRefCode()
+    window.history.replaceState({}, '', '/home')
+  })
+
+  it('captures ?ref= into sessionStorage and removes it from the address bar', () => {
+    window.history.replaceState({}, '', '/home?ref=abc234&x=1')
+
+    expect(capturePendingRefCodeFromUrl()).toBe('ABC234')
+    expect(readPendingRefCode()).toBe('ABC234')
+    expect(window.sessionStorage.getItem('tapcanvas:pendingRef')).toBe('ABC234')
+    expect(window.location.pathname).toBe('/home')
+    expect(window.location.search).toBe('?x=1')
+  })
+
+  it('normalizes manual input and removes the stored code when cleared', () => {
+    expect(normalizeRefCode(' xyz789 ')).toBe('XYZ789')
+    expect(normalizeRefCode('abc01o')).toBe('')
+    expect(persistPendingRefCode('xyz789')).toBe('XYZ789')
+    expect(readPendingRefCode()).toBe('XYZ789')
+    expect(persistPendingRefCode('')).toBe('')
+    expect(readPendingRefCode()).toBe('')
+    expect(window.sessionStorage.getItem('tapcanvas:pendingRef')).toBeNull()
+  })
+
+  it('clears the captured code after registration', () => {
+    window.history.replaceState({}, '', '/home?ref=ABC234')
+    capturePendingRefCodeFromUrl()
+    clearPendingRefCode()
+    expect(window.sessionStorage.getItem('tapcanvas:pendingRef')).toBeNull()
   })
 })

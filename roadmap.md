@@ -478,3 +478,214 @@
 - [x] 核对并同步 `spec.md` / `README.md`：浏览器扩展导入、章节画布五步闭环、瘦身治理结论、CHANGELOG 入口与公开仓库推送约定。
 - [x] 推前核查：开放 PR 为 0；`origin/main..dev` 全量 diff 无 `.env` / 密钥 / Cookie / 数据库 / 截图 / 构建产物；主仓 `git status --short` 干净；`origin/backup/muse2api-cdp` 与 `v1.0-cdp-headless` 未触碰。
 - [x] 本地打保护标签 `backup/pre-main-release-ebfa01a`（不推送）；`dev` 以 `--no-ff` 合并到 `main`，仅执行 `git push origin main`；回切 `dev` 并与 `main` 拉齐。
+
+---
+
+## 角色与世界工作台与 worldinfo 注入预览（CESH-129）
+
+规格见 `spec.md`「角色与世界工作台与 worldinfo 注入预览（CESH-129）」。
+
+- [x] 后端 `/world-info` 路由：workspace（条目 + 风格库上下文 + Look Bible 摘要 + 注入开关）、条目新建/保存/删除、同源注入预览；`resolveWorldInfo` 输出 `hits` 与 `isWorldInfoInjectEnabled`。
+- [x] 前端 `/world` 门户页「角色与世界」：项目选择、类型筛选与搜索、条目编辑（参考图绑定、触发词、正负向提示词、常驻注入、尾部重述、优先级）、实时注入预览、删除二次确认、新建条目、从 AI 角色库导入、风格库与 Look Bible 只读上下文；侧栏与导航入口。
+- [x] 受影响前后端单测、`web` `tsc --noEmit`、`vite build` 与 `hono-api` `pnpm build` 通过；中性科技灰视觉与 640px 响应式。
+- [x] 合入本地 `dev` 并附 Playwright 实机截图，未 `git push`。
+- [x] 发布到公开仓库（随 CESH-137 推送 `origin/main`）
+
+---
+
+## 视频节点首尾帧输入端口与参考帧链路打通（CESH-125）
+
+规格见 `spec.md`「视频节点首尾帧输入端口与参考帧链路打通（CESH-125）」。
+
+- [x] 视频节点新增 `in-first-frame` / `in-last-frame` 图像输入端口、端口级连接校验与已连参考图缩略图。
+- [x] 首尾帧连线写入节点引用并随复制粘贴重映射；移除连线或删除节点时清理残留引用。
+- [x] Runner 优先按端口连线解析 `firstFrameUrl` / `lastFrameUrl`，经 Sora 预处理或任务 extras 透传；不支持首尾帧的模型展示中文提示。
+- [x] 受影响单测 9 文件 46 项通过；`web` `tsc --noEmit` 0 错误、`vite build --mode production` 通过；合入本地 `dev` 并附 Playwright 实机截图，未 `git push`。
+- [x] 发布到公开仓库（随 CESH-137 推送 `origin/main`）
+
+---
+
+## 音色库浏览试听/克隆选择、创作记忆页面化与 3D 导演台 web-native 深化（CESH-131）
+
+规格见 `spec.md`「音色库浏览试听/克隆选择、创作记忆页面化与 3D 导演台 web-native 深化（CESH-131）」。打包收口 P2 三项增强（CESH-114 T33 / T34 / T35），属 CESH-115 Stage 4。
+
+- [x] P2-D 音色库：`voiceCatalogModel`（性别 / 风格推导、场景去重、交集筛选、画布请求模板）+ `VoiceCatalogBrowser`（筛选芯片 / 搜索 / 共享试听 / 选用回填 / 去画布配音）+ `CustomVoiceClonePicker`（选文件 / 时长校验 / 预览 / 上传）；`attachVoiceCloneReference` 把参考音频落成音频节点并连到 `in-audio` 走声音复刻；`DoubaoVoicePicker` 增「浏览音色库」「克隆我的声音」；门户 `/voices` 页面与侧栏「创作工具」分组。
+- [x] P2-E 创作记忆：后端 `PATCH` / `DELETE /memory/entries/:id`（归属校验、空 body 400、级联清理）；门户 `/memory` 浏览 / 搜索 / 范围与类型筛选 / 编辑 / 归档恢复 / 删除 / 一键引用到新对话或画布；`CreativeMemoryLens` 增「管理全部」与单条复制。
+- [x] P2-F 导演台：镜像上游 14 运镜 + 6 光影预设（单测对着源码防漂移）；宿主 `runTool` / `applyCameraPreset` / `applyLightingPreset`（read revision → `director_apply`）；顶部「运镜」「灯光」快捷菜单；上传进度经 `onProgress` 透传 + `kind:'notice'` 推给 iframe，桥接脚本右下角状态条，`describeExportError` 翻译底层报错；`VENDORING.md` 补差异。
+- [x] 单测：`web` 新增 35 项 + 既有路由 / 侧栏 / 记忆镜头测试通过；`hono-api` memory 模块 61 项通过。
+- [x] `web` `tsc --noEmit` 0 错误、`vite build --mode production` 通过；Playwright 1440×900 门户截图 11 张（登录态与样例记忆为 route 注入，不写库）。
+- [ ] 画布内音频节点音色弹层与导演台顶部菜单实机截图：导演台顶部「运镜 / 灯光」菜单已由 CESH-132 实拍；音频节点音色弹层因本机号池无豆包音频模型目录未出现。
+- [x] 和平合入本地 `dev`（未 `git push`），提交 `in_review`。
+- [x] 发布到公开仓库（随 CESH-137 推送 `origin/main`）
+
+---
+
+## 技能页焕新与资产库一键存为角色 / 风格（CESH-123）
+
+规格见 `spec.md`「技能页焕新与资产库一键存为角色 / 风格（CESH-123）」。整合 CESH-112 P0-3/P1-3/P1-4 与 CESH-114 T11/T25/T27，属 CESH-115 Stage 2。
+
+- [x] 技能封面兜底：`skillCoverFallback` 按 key / 分类映射中性科技灰主题封面与本地案例封面，`SkillLogo` 在无图或加载失败时回退到兜底封面与渐变首字；卡片高度与文字排版对齐。
+- [x] 内置方法论 SOP 技能包：8 个 agents-cli 方法论技能补齐中文简介、适用场景、封面与案例并置顶展示，新增「内置 SOP」分类与同 key 去重。
+- [x] 案例播放器：`SkillCasePlayer` 展示案例图 / 本地视频、工艺说明与缩略图切换，支持「带入新对话」与「收藏」，接入技能详情弹窗。
+- [x] 资产库「存为角色」「存为风格」：图片卡片与预览层调用既有角色库 `/assets/character-library` 与风格库 `/materials/assets`，视频不显示；失败 toast 提示。
+- [x] 已锁定资产摘要：Look Bible chip 与章节创意设置浮层展示锁定风格与已锁定角色卡，角色卡采用 `materialAssetPresentation` 中文标签。
+- [x] 受影响单测 14 文件 51 项通过；`web` `tsc --noEmit` 0 错误、`vite build --mode production` 通过；Playwright 实机截图并实测保存写入与清理。
+- [x] 和平合入本地 `dev`（未 `git push`），提交 `in_review`。
+- [x] 发布到公开仓库（随 CESH-137 推送 `origin/main`）
+
+---
+
+## 项目级积分明细、消费分类汇总与门户 640px 移动端适配（CESH-127）
+
+规格见 `spec.md`「项目级积分明细、消费分类汇总与门户 640px 移动端适配（CESH-127）」。打包收口 CESH-114 T28 与 T29 移动端，属 CESH-115 Stage 3。
+
+- [x] 后端新增 `GET /account/projects/:projectId/credits`（按项目归属团队只读聚合 `team_credit_ledger`，经 `public_chat_turn_runs` / `task_results` / `task_statuses` 的 `generationContext` 关联 `projectId`，返回冻结 / 实扣 / 解冻汇总、结算状态与失败任务重试锚点）与 `GET /account/credits/summary`（按对话 / 生图 / 生视频 / 合成 / 其他五类汇总 deduct）。
+- [x] 前端 `ProjectCreditsDetailModal` 接入画布顶栏积分区、项目配置菜单与画布卡片菜单；`AccountCreditsView` 增加五类消费汇总条。
+- [x] 门户与画布 / 流水线 640px 移动端：侧栏抽屉、顶栏动作折叠、卡片单列、40px 触控区、`safe-area-inset-*`；画布 / 流水线可浏览、查看进度、停止 / 重试且无横向溢出。
+- [x] `hono-api` account 模块 36 项单测通过（含新增 16 项）；`web` 受影响单测 13 项通过；`web` `tsc --noEmit` 0 错误、`vite build --mode production` 通过；`hono-api` `pnpm build` 通过。
+- [x] Playwright 实测（`localhost:5175` 真实后端）：1440×900 积分弹窗、390×844 积分弹窗 / 门户七页 / 画布 / 流水线 / 抽屉，页面 `scrollWidth === innerWidth`；项目积分弹窗显示 6 个失败任务重试入口与失败提示。
+- [x] 和平合入本地 `dev`（未 `git push`），主仓 `git status --short` 干净；附截图。
+- [x] 发布到公开仓库（随 CESH-137 推送 `origin/main`）
+
+---
+
+## 游客轻量官网首屏（LandingPage，中性科技灰电影级落地页）（CESH-128）
+
+规格见 `spec.md`「游客轻量官网首屏（LandingPage，中性科技灰电影级落地页）（CESH-128）」。补齐未登录游客第一眼转化门户（CESH-114 T30 & CESH-112 P2-1），属 CESH-115 Stage 4（S4-1 · P2-A）。
+
+- [x] P2-A 官网页面：新增 `portal/LandingPage.tsx` + `LandingPage.css`——吸顶极简导航（核心能力 / 精选成片 / 计费方式 + 登录 / 免费开始）、电影感 Hero（64px 无衬线主张 + 亮白胶囊「立即在线创作」+ 交互式四能力演示窗，悬停暂停、点击切换）、核心能力区、精选成片放映室（主卡 + 关键帧条，点击页内试看）、核心优势与透明计费（复用 `/site/plans` 积分示例与起步价，直达 `/pricing`）、收尾 CTA 与页脚；登录 / 注册复用 `PortalLoginRuntime` 浮层；全部使用 Somnia Studio 品牌与本地 / 自有素材。
+- [x] P2-A 路由：`RouteEntrypoint` 未登录访问 `/` 渲染官网，已登录访问 `/` 渲染门户首页并把地址栏落到 `/home`；`/home`、`/login` 等既有门户路径行为不变。
+- [x] P2-A 数据：`portal/landingPageModel.ts` 精选成片三级来源（门面官方精选 `GET /site/showcase?slot=home-showcase` → 已发布公开作品 `GET /assets/published?surface=homepage` → 本地演示片 `brand/auth-stage/tide-loop.mp4` 五帧），无封面时用视频首帧兜底；计费起步价取最低价积分包与会员。
+- [x] 单测：新增 21 项（模型 8 / 页面交互 8 / 路由分流 5）+ 既有 `RouteEntrypoint` / `PortalRouter.*` 14 项通过。
+- [x] `web` `tsc --noEmit` 0 错误、`vite build --mode production` 通过（官网拆为独立 chunk）；Playwright 1440×900 实机截图 10 张：游客首屏 / 完整长图 / 演示切换 / 精选成片 / 试看浮层 / 透明计费 / 收尾页脚 / 注册浮层 / 登录态 `/` 直达 `/home` / 390×844 移动端首屏（登录态为 route 注入，不写库）。
+- [x] 和平合入本地 `dev`（未 `git push`）；发布到公开仓库（随 CESH-137 推送 `origin/main`）
+
+---
+
+## 视觉定妆板与视觉方向工作室（CESH-130）
+
+规格见 `spec.md`「视觉定妆板与视觉方向工作室（CESH-130）」。落地 CESH-114 T32（P2-C），属 CESH-115 Stage 4。
+
+- [x] 定妆板：项目角色资产按 `identity_anchor` / `state_variant` / `pose` / `ensemble` / `voice` 聚合成角色定妆板，默认 / 变装 / 神态·姿态 / 群像 / 声音锚分组切换，身份锚主图旁读出四视图定妆合同（镜像后端 `identity_board_four_view`）、身份锚点、禁止漂移与审批状态；一键应用到画布。
+- [x] 视觉方向对比：候选 = 画布已有出图 / 项目风格素材 / 风格预设 / 已生成对比图（同图去重），最多 4 个方案并排（方向参考 + 定妆预览）；「生成对比图」复用既有 `imageEdit` 节点合同（与角色裂变同构）发起受控对比生成，不新增生成协议。
+- [x] 一键锁定（不触碰系统默认画风与提示词）：项目风格（`setLockedStyle`）/ 本章风格（`updateChapter.styleProfileOverride`）/ 项目视觉圣经（原文节点 + 受限工具策略交小T 编译新版本）。
+- [x] 单测：`web` 新增 15 项 + 既有 `FloatingNav` / `CanvasCharacterLibraryPanel` 通过；`tsc --noEmit` 0 错误、`vite build --mode production` 通过；Playwright 1440×900 实机截图 10 张（登录态与样例数据为 route 注入，不写库）。
+- [ ] 真实模型下的受控对比生成出图与视觉圣经编译实跑（CESH-132 已在真实项目数据上实机验证视觉方向工作室界面；受控对比生成出图与视觉圣经编译未实跑）。
+- [x] 和平合入本地 `dev`（未 `git push`），提交 `in_review`。
+- [x] 发布到公开仓库（随 CESH-137 推送 `origin/main`）
+
+---
+
+## 五步流水线看板化、分镜 Clip 缩略图、锁定/引用徽标与空画布起步体验（CESH-122）
+
+规格见 `spec.md`「五步流水线看板化、分镜 Clip 缩略图、锁定/引用徽标与空画布起步体验（CESH-122）」。整合 CESH-112 P0-4 / P1-1 / P1-3 与 CESH-114 T15–T17，属 CESH-115 Stage 2。
+
+- [x] T15 看板化：内容区顶部横向 5 阶段进度条（阶段名 + 状态点 + 已产出 / 待生成 / 生成中 / 异常计数，连线随阶段完成填实，与左轨同源切步）；`grid` 260 / `reading` 1040 铺满；`CanvasViewSwitcher` 改「画布｜流水线」文字分段控件；章节画布顶栏全部带文字标签并分四组。
+- [x] T16 卡片元数据：`WorkbenchItem` 增 `productionLayer / locked / library / frameInputIds`；`assetBadges` 按 `upstreamIds` 与 `sceneRefs` 统计镜头引用，角色 / 场景 / 道具卡显示「已锁定」「被 N 镜头引用」「来自角色库 / 资产库」。
+- [x] T16 分镜缩略图：`ShotDesign` 增 `keyframes`（首尾帧端口 + 绑定分镜图）与 `references`；`ShotDesignCard` 显示「镜头 N · 时长 · N 张关键帧」与 16:9 关键帧条，无图提供「生成关键帧」（新建 `keyframe` 图片节点，接入同一组参考卡并连到 `in-first-frame` 后生成）。
+- [x] T17 空态主动作：五步各有唯一主动作（导入小说 / 生成角色卡 / 生成分镜 / 生成视频 / 合成），缺输入时改为指路并切步；意图类动作复用 `IntentConfigModal` + `dispatchIntent`。
+- [x] T17 空画布与引导：起步卡接入 `theme-assets` 封面；Dock 常用 4 项文字标签 + 「更多」收纳其余（含 CESH-130 的「视觉方向」工作室入口）；`FeatureTour` 改 SVG spotlight 全层点击穿透、卡片避让 Dock、Esc 关闭；首进 `fitView` 退档 0.32→0.72 并等 fitView 落位再退档，实测章节首进占视口 51%×60%（原 23%×27%）。
+- [x] 单测：`web` 受影响 113 项通过（新增 / 扩充 `CanvasWorkbench`、`FeatureTour`、`assetBadges`、`StageEmptyAction`、`shotDesign`、`pipelineStages`、`FloatingNav`）。
+- [x] `web` `tsc --noEmit` 0 错误、`vite build --mode production` 通过；Playwright 1440×900 实机截图 15 张（真实管理员会话 + `page.route` 注入样例画布，不写库）。
+- [x] 和平合入本地 `dev`（未 `git push`），提交 `in_review`。
+- [ ] `App.tsx` 引导第 1 步文案仍写「悬停展开」，待顺手修订（文件边界外）。
+- [x] 发布到公开仓库（随 CESH-137 推送 `origin/main`）
+
+
+---
+
+## 登录态首页工作台化：状态总览、最近画布、精选横滑、启航进度与一键成片/文学入口（CESH-121）
+
+规格见 `spec.md`「登录态首页工作台化：状态总览、最近画布、精选横滑、启航进度与一键成片/文学入口（CESH-121）」。整合 CESH-112 P0-2 与 CESH-114 T04–T07、T29（首页文学入口），属 CESH-115 Stage 2。
+
+- [x] T04 状态总览 + 最近画布：`HomeStatusHeader` 三数（失败显示 `—`）；`HomeRecentCanvasBand` 最近 4 画布 + 新建卡 + 全部 / 个人 / 协作 + 搜索，无项目仅新建卡；不影响「+ 新建对话」与双轨分轨。
+- [x] T05 精选与模板横滑：`HomeShowcaseBand` 消费 `GET /site/showcase?slot=home-showcase` / 首页精选成片 / 轮播，6–8 张，无数据隐藏不占位。
+- [x] T06 侧栏分区 + 启航进度：创作 / 社区 / 灵感分组；最近对话保留；「启航进度 0/4」本地持久化（`somnia.onboarding.v1`）、可折叠可关闭。
+- [x] T07 入口卡重排 + 一键成片来源入口：「自由画布工作流」「影游互动·文学创作」+「一键成片」四来源（一句话 / 小说按章 / 画布剧本 / 当前章节）复用画布一键成片工作台。
+- [x] T29 首页文学入口：「影游互动·文学创作」入口卡与快捷芯片走现有进画布模式与小说导入 / 故事板向导（门户 640px 适配归 CESH-127）。
+- [x] `web` `tsc --noEmit` 0 错误、`vite build --mode production` 通过；Playwright 1440×900 登录态 `/home` 截图 12 张（真实账号登录只读；精选样例态为 route 注入）。
+- [ ] 一句话成片的新建画布 + 自动发起链路待 Stage 5 全链路实测实点（单测已覆盖；CESH-132 已实测一键成片治理 / 分段预览与 Hub，整片自动派发未在本地实跑）。
+- [x] 和平合入本地 `dev`（未 `git push`），提交 `in_review`。
+- [x] 发布到公开仓库（随 CESH-137 推送 `origin/main`）
+
+---
+
+## 全面升级 Stage 1–4 补充记录（CESH-116 / 117 / 118 / 119 / 120 / 124 / 126）
+
+补充 Stage 1–4 合入后未单独写入路线图的子单验收摘要（代码均已合入本地 `dev`，并随 CESH-137 推送公开仓库）：
+
+- [x] CESH-116 中性科技灰视觉系统 2.0：全站 Token 切换为 `#0a0a0b / #0f0f11 / #151517` + 1px 细边框 + 亮白主 CTA + 琥珀金积分强调，门户 / 画布 / 账户 / 管理端统一。
+- [x] CESH-117 新主题视觉素材：图标、氛围背景、起步卡与技能封面落地 `public/theme-assets/` 并以 manifest 映射。
+- [x] CESH-118 游客可见定价：`GET /site/plans` 匿名返回在售积分包 / 会员与消费示例；注册表单捕获 `?ref=` 邀请码并随 `x-tapcanvas-ref-code` 提交绑定。
+- [x] CESH-119 内容与门面运营闭环：管理端技能管理页、提示词库 CRUD 与 28 条内置种子、`/admin/showcase` 首页装修与 `home-showcase` 展示位。
+- [x] CESH-120 顶栏 / 门户微缺陷清扫、路由 404 容错与交互反馈统一。
+- [x] CESH-124 一键成片治理层：`filmMode`（快速 / 精品）、`shotDurationStrategy`（默认 / 均匀 / 快切 / 慢叙 / 自定义）、分段预览与 409 确认门禁、64 镜单次上限与分段计划冻结、成片追踪面板与技能装配。
+- [x] CESH-126 字幕样式扩至 17 字段（字体 / 字号比例 / 颜色 / 粗体 / 描边色宽 / 背景色与不透明度 / 位置 / 垂直边距 / 对齐 / 自动描边 / 阴影色、模糊、偏移 / 双语第二轨 / 平台安全区）与合成器时间轴、时间轨、绘制安全区升级。
+
+---
+
+## 全链路功能实测与全站截图采集（CESH-132）
+
+规格见 `spec.md`「核心 AI 创作真链路与全站实测（CESH-132）」。Stage 5 在全栈托管环境（本地 `dev`，端口 41010-41016）完成真实 API / 真实数据库 / 真实号池验收与 Playwright 截图采集。
+
+- [x] 重建与校验：`hono-api`（存量类型诊断 134 条不拦截）、`agents-cli`、`web` `tsc --noEmit` 0 错误 + `vite build`、`admin-web` `vue-tsc` 0 错误 + `vite build` 全部通过；补同步 `spec.md` / `roadmap.md` / `CHANGELOG.md` / `README.md`。
+- [x] 全链路真实 API 实测（含耗时与积分核对）：游客与转化接口、登录态门户 / 资产 / 角色与世界 / 创作记忆 / 积分明细、首页 SSE 对话 12.74s、Agent Harness 对话 24.25s、真实生图 22.89s（图片 200 加载并落库）、真实图生视频 70.55s（`/assets/muse/*` Range 206 与缩略图 200）、超限分段确认取消零扣费、字幕 17 字段契约与真实合成导出落盘 `/assets/local/*`（4.9 MB、206）、管理端技能 / 提示词 / 首页装修 / 号池 / 扩展导入接口与页面。完整时间表见 CESH-132 评论。
+- [x] 现场修复 3 处缺陷：
+  - 创作记忆检索参数错位：`searchMemoryEntries` 的 SELECT 排名占位符位于 WHERE 之前却把绑定追加在末尾，导致任意关键词（含中文）查询恒为空；改为按 SQL 文本顺序绑定并补标题 / 摘要 / 内容子串匹配，新增 `memory.repo.search.test.ts`（记忆模块 14 文件 62 项通过）。
+  - 首页移动端状态总览标签在 390px 折行（「画布项 / 目」）：640px 下收紧间距并保持单行。
+  - Multica 托管 `stack` 未给管理端传入 `VITE_PORTAL_BASE_URL`，门面「实时预览」iframe 指向未运行的 5175；`scripts/multica-env.sh` 改为传当前用户端端口。
+- [x] 全站高清截图：1440×900 桌面 39 张 + 390×844 移动端 5 张（官网首屏、登录、首页工作台、我的画布、资产库、作品广场、提示词、技能、游客 / 登录定价、空画布起步卡、非空画布与视频节点首尾帧端口、五步流水线 2–5 步、成片工作台 / 追踪 / 规格与超限确认、字幕合成器、积分明细、角色与世界、视觉方向、音色库、创作记忆搜索、导演台、管理端技能 / 提示词 / 门面 / 号池 + 移动端首页抽屉 / 画布 / 定价 / 作品广场），移动端实测无横向溢出。
+- [ ] 未覆盖项（环境限制）：豆包音频模型目录为空，画布音频节点音色弹层未出现（`/voices` 门户静态目录 440 条正常）；一句话成片整片自动派发与真实模型受控对比生成 / 视觉圣经编译未在本地实跑（避免长时间与额外额度消耗）。
+- [x] 修复已合入本地 `dev`（未 `git push`）；截图包与验收时间表见 CESH-132 评论附件。
+- [x] 发布到公开仓库（随 CESH-137 推送 `origin/main`）
+
+## Stage 6 · 视觉与布局终审（CESH-133）
+
+- [x] 按 CESH-132 的 39 张桌面与 5 张移动截图逐张复核，补拍故事剧本、移动端账户菜单及游客官网。完整截图与逐页巡检表随 CESH-133 交付。
+- [x] 修正门户导航被挤压、提示词标题孤字、作品搜索与浮动助手重叠、资产库跨端口重复与占位图、音色卡操作错位、窄屏画布签到图标及触控区。
+- [x] 移除画布重复重框，修正小地图紫调、节点工具栏越界、成片面板和弹窗按钮裁切、定妆预览无图与四视图裁切。原项目节点坐标保持不变。
+- [x] 管理端经营指标整行排列，技能首字支持 Unicode 码点，技能弹窗与号池操作列完整展示。修正预览构建时媒体代理误拦脚本，验证作品广场跨端口草稿同步。Stage 5 的未覆盖生成链路仍单独跟踪。
+- [x] 发布到公开仓库（随 CESH-137 推送 `origin/main`）
+
+---
+
+## 画布小T交付校验、对话身份与并发稳定性修复（CESH-135）
+
+规格见 `spec.md`「画布小T交付校验、对话身份与并发稳定性修复（CESH-135）」。
+
+- [x] 问题一：非媒体 `state_change` 交付校验放行、`get_delivery_evidence` 暴露画布变更证据、失败重试保留已接受报告；关闭本地 bash/fs 搜索工具并补齐音频节点技能文档；审计门户新建画布入口。
+- [x] 问题二：首页直连与 Harness 注入平台用户昵称及防上游记忆约束；首页 / LLM 代理透传会话键与 `ThreadCache` 显式会话隔离；Rust / Python / 首页最终文本三层重复回复去重。
+- [x] 问题三：Bridge SSE 心跳保活；Harness 默认初始化超时提升至 60s 且失败可重试；同会话新回合接管时中止旧回合；并发会话隔离单测与首页多会话流式隔离单测。
+- [x] `agents-cli` build + 测试（既有 1 条 skill-preload 基线失败）、`hono-api` build + 新增/相关测试、`muse2api` pytest + Rust `cargo test --release`、`web` `tsc` + `vite build` + 相关测试通过。
+- [x] 真实 E2E（本地 `dev` 托管栈 41010）：首页身份注入单份回复 14.8s（无上游账号名/章节串台）；音色库画布建节点 50.3s、6 次结构化工具调用、无源码探测、`logical_succeeded` / `tool_delivery_verified`。
+- [x] 和平合入本地 `dev`（未 `git push`），主仓 `git status` 干净。
+- [x] 发布到公开仓库（随 CESH-137 推送 `origin/main`）
+
+---
+
+## 多入口建画布、用户称呼隔离、小T多轮与多任务并发压力验收（CESH-136）
+
+规格见 `spec.md`「多入口建画布、用户称呼隔离、小T多轮与多任务并发压力验收（CESH-136）」。
+
+- [x] 基于最新 `dev` 重建并重启唯一在线托管全栈 `41000–41006`（`multica env start stack`，保留健康账号 `ce3cebdd52d7`），Web / Admin / API / Bridge / 号池就绪。
+- [x] 全入口新建画布 11/11 入口实测通过（音色库「配音 · 甜美桃子」建好先不运行重点复测）。
+- [x] 用户称呼隔离 23 轮（跨 5 个构建，最终构建 6 轮）0 泄露 / 0 重复 / 0 串台。
+- [x] 画布小T 5 轮 + 最终构建真实生图复测 1 轮，全部 `satisfied`，无源码探测。
+- [x] 并发压力 2 组 × 3 会话，最终构建 6/6 会话零失败、零串台。
+- [x] 实测残留就地修复 10 个提交合入本地 `dev`（前任 5 个 + 收尾 5 个：schema 前缀两端归一、`report_delivery` 证据 ID 互认与回写、「先不运行」不再被前端自动运行）。
+- [x] `hono-api` / `agents-cli` / `web` 相关单测通过，新增用例去修复即失败。
+- [x] 文档同步：`spec.md` / `roadmap.md` / `README.md` / `CHANGELOG.md`。
+- [ ] 入口自动发送路径对话卡片停「任务处理中」（刷新即恢复）与首页偶发自称「Muse」：另开单跟进。
+- [x] 发布到公开仓库（随 CESH-137 推送 `origin/main`）
+
+---
+
+## 大版本收口发布：安全体检、CHANGELOG 与文档收口、合入并推送 origin/main（CESH-137）
+
+负责人授权的大版本收口发布：把已验收的本地 `dev`（`9206a87`，领先 `origin/main@354fd80` 92 个提交，覆盖 CESH-116 ～ 133 / 135 / 136）收口后推送公开仓库 `main`；在线托管全栈 `41000–41006` 全程不重启。推送后的 `origin/main` SHA 与核验输出见 CESH-137 评论，不在此重复。
+
+- [x] 复核远端与 PR：开放 PR 为 0；`origin/main` 仍为 `354fd80`，`dev..origin/main` 为空（无远端冲突提交）；远端无 `dev` / `agent/*` 分支；主仓 `git status --short` 干净。
+- [x] 安全体检：`origin/main..dev` 全部 595 个新 blob（含只在中间提交出现的文件）做敏感信息模式扫描，私钥 / OpenAI·Anthropic·GitHub·Google·AWS·Slack·Stripe·Resend·ZPAY Key / JWT / Cloudflare 与 Muse Cookie / Bearer·Basic / URL 内嵌凭证均 0 命中；13 个二进制均为 `public/theme-assets/` webp 主题素材；树内仅 5 个 `.env.example` 模板，无数据库 / 实机截图 / 临时产物；低危命中均为测试占位值与文档描述，无需清理。
+- [x] `CHANGELOG.md`：顶部「本地 dev 待发布」条目改写为正式发布条目并按视觉门户 / 内容运营 / 画布链路 / 全链路实测分节，补录 CESH-120 / 133，CESH-135 / 136 条目从文末归位。
+- [x] 勾选 CESH-116 ～ 136 各单「发布到公开仓库」；`README.md` / `spec.md` 去除「本地 dev 待发布」「未推送」描述。
+- [x] 本地打保护标签 `backup/pre-main-release-354fd80`（不推送）；`dev` 以 `--no-ff` 合并到 `main`，仅执行 `git push origin main`（未强推、未推 `dev` / `agent/*` 与标签）；推送后 `dev` 与 `main` 拉齐到最新已推送 SHA，主仓工作区干净；`origin/backup/muse2api-cdp`（`3a0969c`）与 `v1.0-cdp-headless`（`e367648`）未变动。

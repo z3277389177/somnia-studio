@@ -103,10 +103,18 @@ class ThreadCache:
         with self._lock:
             expired = self._prune_locked(now)
             hit: ThreadEntry | None = None
+            sk_hash = _digest(session_key) if session_key else None
             for entry in self._entries.values():
                 if entry.session_id in self._in_flight:
                     continue
                 if entry.header_key != header_key:
+                    continue
+                # 显式会话键之间严格隔离：不同用户的相同消息前缀不能复用同一上游会话，
+                # 否则账号级会话上下文会跨会话串台。
+                if sk_hash is not None:
+                    if entry.session_key_hash != sk_hash:
+                        continue
+                elif entry.session_key_hash is not None:
                     continue
                 if entry.messages_count >= len(messages):
                     continue
@@ -121,8 +129,7 @@ class ThreadCache:
                     self._in_flight.add(hit.session_id)
                 return hit, False, expired
 
-            if session_key:
-                sk_hash = _digest(session_key)
+            if sk_hash is not None:
                 for entry in self._entries.values():
                     if entry.session_id in self._in_flight:
                         continue
@@ -162,6 +169,7 @@ class ThreadCache:
                     entry.header_key == header_key
                     and entry.messages_count == len(messages)
                     and entry.prefix_hash == p_hash
+                    and entry.session_key_hash == sk_hash
                 )
                 same_sk = bool(sk_hash and entry.session_key_hash == sk_hash)
                 if sid == session_id or same_prefix or same_sk:

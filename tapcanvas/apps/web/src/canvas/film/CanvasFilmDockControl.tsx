@@ -6,7 +6,8 @@ import { useUIStore } from '../../ui/uiStore'
 import { useChatCommandStore } from '../../ui/chat/chatCommandStore'
 import { useRFStore } from '../store'
 import { useWorkbenchViewStore } from '../workbench/workbenchViewStore'
-import type { ChapterFilmSpec } from '../nodes/taskNode/ChapterFilmSpecModal'
+import type { ChapterFilmSegmentPlanDto } from '../../api/server'
+import type { ChapterFilmLaunchOptions, ChapterFilmSpec } from '../nodes/taskNode/ChapterFilmSpecModal'
 import { isActiveExecutionStatus, readPipelineExecutionCard, resolveCanvasFilmContext } from './canvasFilmState'
 import { useFilmLaunch } from './useFilmLaunch'
 import './CanvasOneClickFilm.css'
@@ -197,6 +198,7 @@ export function CanvasFilmDockControl(): JSX.Element {
           activeVideoRuns={activeVideoRuns}
           onClose={() => setActivePanel(null)}
           onOpenChapterSpec={() => setChapterSpecOpened(true)}
+          onContinueSegment={(spec, plan) => { void launchChapterFilm(spec, { segmentPlan: plan }) }}
         />
       ) : null}
 
@@ -204,10 +206,12 @@ export function CanvasFilmDockControl(): JSX.Element {
         <React.Suspense fallback={null}>
           <ChapterFilmSpecModal
             opened={chapterModalActive}
+            chapterId={currentChapter?.chapterId ?? null}
+            projectId={currentProjectId}
             onCancel={() => setChapterSpecOpened(false)}
-            onConfirm={(spec: ChapterFilmSpec) => {
+            onConfirm={(spec: ChapterFilmSpec, options?: ChapterFilmLaunchOptions) => {
               setChapterSpecOpened(false)
-              void launchChapterFilm(spec)
+              void launchChapterFilm(spec, options)
             }}
           />
         </React.Suspense>
@@ -226,6 +230,7 @@ function CanvasFilmHubHost({
   activeVideoRuns,
   onClose,
   onOpenChapterSpec,
+  onContinueSegment,
 }: Readonly<{
   projectId: string | null
   chapter: ReturnType<typeof useUIStore.getState>['currentChapter']
@@ -233,6 +238,7 @@ function CanvasFilmHubHost({
   activeVideoRuns: ReturnType<typeof selectActiveRuns>
   onClose: () => void
   onOpenChapterSpec: () => void
+  onContinueSegment: (spec: ChapterFilmSpec, plan: ChapterFilmSegmentPlanDto) => void
 }>): JSX.Element {
   const nodes = useRFStore((state) => state.nodes)
   const context = React.useMemo(
@@ -254,6 +260,7 @@ function CanvasFilmHubHost({
         context={context}
         onClose={onClose}
         onOpenChapterSpec={onOpenChapterSpec}
+        onContinueSegment={onContinueSegment}
       />
     </React.Suspense>
   )

@@ -129,3 +129,37 @@ describe('transformCopiedGraph', () => {
     expect(result.nodes[2].data).toMatchObject({ status: 'success', progress: 100 })
   })
 })
+
+describe('transformCopiedGraph first/last frame ports', () => {
+  it('remaps frame node references and keeps first/last frame port handles on copied edges', () => {
+    const first = node('first', { kind: 'image', imageUrl: 'https://assets.example/first.png' })
+    const last = node('last', { kind: 'image', imageUrl: 'https://assets.example/last.png' })
+    const video = node('video', {
+      kind: 'video',
+      firstFrameFromNodeId: 'first',
+      lastFrameFromNodeId: 'last',
+      referenceImageNodeIds: ['first'],
+    })
+    const edges: Edge[] = [
+      { id: 'e-first', source: 'first', sourceHandle: 'out-image', target: 'video', targetHandle: 'in-first-frame' },
+      { id: 'e-last', source: 'last', sourceHandle: 'out-image', target: 'video', targetHandle: 'in-last-frame' },
+      { id: 'e-outside', source: 'outside-image', sourceHandle: 'out-image', target: 'video', targetHandle: 'in-last-frame' },
+    ]
+
+    const result = copy([first, last, video], edges)
+    const copiedVideo = result.nodes[2]
+    expect(result.idMap).toEqual(new Map([['first', 'copy-1'], ['last', 'copy-2'], ['video', 'copy-3']]))
+    expect(copiedVideo.data).toMatchObject({
+      firstFrameFromNodeId: 'copy-1',
+      lastFrameFromNodeId: 'copy-2',
+      referenceImageNodeIds: ['copy-1'],
+    })
+    expect(result.edges).toHaveLength(2)
+    expect(result.edges[0]).toMatchObject({
+      source: 'copy-1', target: 'copy-3', sourceHandle: 'out-image', targetHandle: 'in-first-frame',
+    })
+    expect(result.edges[1]).toMatchObject({
+      source: 'copy-2', target: 'copy-3', sourceHandle: 'out-image', targetHandle: 'in-last-frame',
+    })
+  })
+})

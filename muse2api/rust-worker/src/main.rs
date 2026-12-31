@@ -1293,6 +1293,92 @@ fn is_commentary_payload(pl: &Value) -> bool {
         || meta.get("recipient").and_then(|v| v.as_str()) == Some("commentary")
 }
 
+fn normalize_for_similarity(text: &str) -> String {
+    text.chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(|c| c.to_lowercase())
+        .collect()
+}
+
+fn similarity_bigrams(value: &str) -> HashSet<String> {
+    let chars: Vec<char> = value.chars().collect();
+    let mut set = HashSet::new();
+    for window in chars.windows(2) {
+        set.insert(window.iter().collect::<String>());
+    }
+    set
+}
+
+fn is_near_duplicate_message(candidate: &str, previous: &str) -> bool {
+    let a = normalize_for_similarity(candidate);
+    let b = normalize_for_similarity(previous);
+    if a.is_empty() || b.is_empty() {
+        return false;
+    }
+    if a == b {
+        return true;
+    }
+    let a_len = a.chars().count();
+    let b_len = b.chars().count();
+    let (shorter, longer) = if a_len <= b_len { (a.as_str(), b.as_str()) } else { (b.as_str(), a.as_str()) };
+    let shorter_len = a_len.min(b_len);
+    let longer_len = a_len.max(b_len);
+    if shorter_len < 8 {
+        return false;
+    }
+    if longer.contains(shorter) {
+        return true;
+    }
+    if longer_len as f64 / shorter_len as f64 > 2.5 {
+        return false;
+    }
+    let ba = similarity_bigrams(&a);
+    let bb = similarity_bigrams(&b);
+    if ba.is_empty() || bb.is_empty() {
+        return false;
+    }
+    let intersection = ba.intersection(&bb).count() as f64;
+    let containment = intersection / ba.len().min(bb.len()) as f64;
+    let prefix = a.chars().zip(b.chars()).take_while(|(x, y)| x == y).count();
+    (prefix >= 6 && containment >= 0.4) || containment >= 0.75
+}
+
+fn is_duplicate_message(candidate: &str, previous: &[String]) -> bool {
+    let text = candidate.trim();
+    if text.is_empty() {
+        return true;
+    }
+    previous.iter().any(|item| is_near_duplicate_message(text, item))
+}
+
+fn flush_held_message(
+    held_mid: &mut String,
+    held_text: &mut String,
+    merged_text: &str,
+    emitted: &mut Vec<String>,
+    has_sent: bool,
+) -> Vec<String> {
+    let original = std::mem::take(held_text);
+    held_mid.clear();
+    if original.trim().is_empty() {
+        return Vec::new();
+    }
+    let mut baselines: Vec<String> = Vec::new();
+    if !merged_text.is_empty() {
+        baselines.push(merged_text.to_string());
+    }
+    baselines.extend(emitted.iter().cloned());
+    if is_duplicate_message(&original, &baselines) {
+        return Vec::new();
+    }
+    emitted.push(original.clone());
+    if has_sent {
+        vec!["\n\n".to_string(), original]
+    } else {
+        vec![original]
+    }
+}
+
 fn extract_status_text(pl: &Value) -> Option<String> {
     let text = pl.get("activity_text").and_then(|v| v.as_str()).unwrap_or("").trim();
     if text.is_empty() {
@@ -1454,11 +1540,22 @@ async fn run_chat_stream(
         .min(Duration::from_secs(15));
     if let Ok(Some((sid, mut nd_buf))) = conn.open_subscribe(&session_id, sub_wait).await {
         sub_sid = Some(sid);
-        let mut current_mid = String::new();
+        let mut merged_mid = String::new();
+        let mut merged_text = String::new();
+        let mut held_mid = String::new();
+        let mut held_text = String::new();
+        let mut emitted_messages: Vec<String> = Vec::new();
         let mut skipped_ids: HashSet<String> = HashSet::new();
         let mut last_status = String::new();
         let mut last_probe_at = Instant::now();
+        // 上游 Muse 偶发静默丢消息：首条回复（文本）前若 60 秒无任何事件，
+        // 主动失败以便上层 safe_chat_stream 立即换新会话重试，避免白等整个 300 秒。
+        let mut last_activity_at = Instant::now();
+        let first_reply_timeout = Duration::from_secs_f64(req.timeout.max(5.0).min(60.0));
         'push: while Instant::now() < deadline {
+            if sent.is_empty() && held_text.is_empty() && last_activity_at.elapsed() >= first_reply_timeout {
+                break 'push;
+            }
             if tx.is_closed() {
                 let _ = conn
                     .request("POST", "/chat/cancel", json!({"session_id": session_id}).to_string().as_bytes(), Duration::from_secs(5))
@@ -1527,20 +1624,51 @@ async fn run_chat_stream(
                     if let Some(piece) = pl.get("text").and_then(|v| v.as_str()) {
                         if !piece.is_empty() {
                             tail_done_at = None;
-                            if !current_mid.is_empty() && !mid.is_empty() && mid != current_mid {
-                                if !send_ndjson(&tx, json!({"type": "delta", "text": "\n\n"})).await {
+                            let is_first_message = merged_mid.is_empty()
+                                && merged_text.is_empty()
+                                && emitted_messages.is_empty()
+                                && held_mid.is_empty();
+                            if is_first_message {
+                                merged_mid = mid.to_string();
+                                merged_text.push_str(piece);
+                                sent.push_str(piece);
+                                if !send_ndjson(&tx, json!({"type": "delta", "text": piece})).await {
                                     finished = true;
                                     break 'push;
                                 }
-                                sent.push_str("\n\n");
-                            }
-                            if !mid.is_empty() {
-                                current_mid = mid.to_string();
-                            }
-                            sent.push_str(piece);
-                            if !send_ndjson(&tx, json!({"type": "delta", "text": piece})).await {
-                                finished = true;
-                                break 'push;
+                            } else if mid.is_empty() || mid == merged_mid {
+                                merged_text.push_str(piece);
+                                sent.push_str(piece);
+                                if !send_ndjson(&tx, json!({"type": "delta", "text": piece})).await {
+                                    finished = true;
+                                    break 'push;
+                                }
+                            } else {
+                                // 同一轮里的新 message_id 先缓存，message_done 时与已输出
+                                // 内容比对，重复回复直接丢弃。
+                                if !held_mid.is_empty() && mid != held_mid {
+                                    let pieces = flush_held_message(
+                                        &mut held_mid,
+                                        &mut held_text,
+                                        &merged_text,
+                                        &mut emitted_messages,
+                                        !sent.is_empty(),
+                                    );
+                                    let mut send_failed = false;
+                                    for out_piece in pieces {
+                                        sent.push_str(&out_piece);
+                                        if !send_ndjson(&tx, json!({"type": "delta", "text": out_piece})).await {
+                                            send_failed = true;
+                                            break;
+                                        }
+                                    }
+                                    if send_failed {
+                                        finished = true;
+                                        break 'push;
+                                    }
+                                }
+                                held_mid = mid.to_string();
+                                held_text.push_str(piece);
                             }
                         }
                     }
@@ -1554,9 +1682,60 @@ async fn run_chat_stream(
                     let full = extract_done_text(pl);
                     let ev_wrap = json!({"event_name": "message.assistant", "display_text": full, "payload": pl});
                     collect_chat_media(&ev_wrap, collect_enabled, &mut seen_media, &mut pending_media);
-                    if !full.is_empty() && sent.is_empty() {
+                    if !held_mid.is_empty() && mid == held_mid {
+                        if held_text.is_empty() && !full.is_empty() {
+                            held_text = full.clone();
+                        }
+                        let pieces = flush_held_message(
+                            &mut held_mid,
+                            &mut held_text,
+                            &merged_text,
+                            &mut emitted_messages,
+                            !sent.is_empty(),
+                        );
+                        let mut send_failed = false;
+                        for out_piece in pieces {
+                            sent.push_str(&out_piece);
+                            if !send_ndjson(&tx, json!({"type": "delta", "text": out_piece})).await {
+                                send_failed = true;
+                                break;
+                            }
+                        }
+                        if send_failed {
+                            finished = true;
+                            break 'push;
+                        }
+                    } else if !full.is_empty() && sent.is_empty() {
+                        merged_mid = mid.to_string();
+                        merged_text = full.clone();
                         sent = full.clone();
                         let _ = send_ndjson(&tx, json!({"type": "delta", "text": full})).await;
+                    } else if !mid.is_empty() && !merged_mid.is_empty() && mid != merged_mid && !full.is_empty() {
+                        let mut baselines: Vec<String> = Vec::new();
+                        if !merged_text.is_empty() {
+                            baselines.push(merged_text.clone());
+                        }
+                        baselines.extend(emitted_messages.iter().cloned());
+                        if !is_duplicate_message(&full, &baselines) {
+                            emitted_messages.push(full.clone());
+                            let mut failed = false;
+                            if !sent.is_empty() {
+                                sent.push_str("\n\n");
+                                if !send_ndjson(&tx, json!({"type": "delta", "text": "\n\n"})).await {
+                                    failed = true;
+                                }
+                            }
+                            if !failed {
+                                sent.push_str(&full);
+                                if !send_ndjson(&tx, json!({"type": "delta", "text": full})).await {
+                                    failed = true;
+                                }
+                            }
+                            if failed {
+                                finished = true;
+                                break 'push;
+                            }
+                        }
                     }
                     let agent_id = pl.get("agent_id").and_then(|v| v.as_str()).unwrap_or("");
                     let root_id = pl.get("root_agent_id").and_then(|v| v.as_str()).unwrap_or("");
@@ -1579,6 +1758,17 @@ async fn run_chat_stream(
                         active_subagents = sub_cnt.max(0);
                     }
                     if !is_subagent_ev && matches!(st_val, "completed" | "failed" | "idle") && sub_cnt == 0 {
+                        let pieces = flush_held_message(
+                            &mut held_mid,
+                            &mut held_text,
+                            &merged_text,
+                            &mut emitted_messages,
+                            !sent.is_empty(),
+                        );
+                        for out_piece in pieces {
+                            sent.push_str(&out_piece);
+                            let _ = send_ndjson(&tx, json!({"type": "delta", "text": out_piece})).await;
+                        }
                         if let Some(s) = sub_sid.take() {
                             conn.send_reset(s).await;
                         }
@@ -1619,6 +1809,7 @@ async fn run_chat_stream(
                         continue;
                     }
                     last_probe_at = Instant::now();
+                    last_activity_at = Instant::now();
                     match ev.kind {
                         ServiceEventKind::BodyChunk(bc) => {
                             if !bc.data.is_empty() {
@@ -1649,6 +1840,7 @@ async fn run_chat_stream(
                         match conn.probe_alive(rem.min(Duration::from_secs(6))).await {
                             Ok(Some(ev)) => {
                                 if Some(ev.stream_id) == sub_sid {
+                                    last_activity_at = Instant::now();
                                     match ev.kind {
                                         ServiceEventKind::BodyChunk(bc) => {
                                             if !bc.data.is_empty() {
@@ -1694,6 +1886,18 @@ async fn run_chat_stream(
                     break 'push;
                 }
             }
+        }
+        // Flush a held follow-up message that never received message_done before the stream ended.
+        let pieces = flush_held_message(
+            &mut held_mid,
+            &mut held_text,
+            &merged_text,
+            &mut emitted_messages,
+            !sent.is_empty(),
+        );
+        for out_piece in pieces {
+            sent.push_str(&out_piece);
+            let _ = send_ndjson(&tx, json!({"type": "delta", "text": out_piece})).await;
         }
     }
 
@@ -2000,5 +2204,34 @@ mod tests {
         assert_eq!(resolve_request_id(Some(header_rid), " body_rid.2 "), "body_rid.2");
         let generated = resolve_request_id(None, "");
         assert_eq!(generated.len(), 32);
+    }
+
+    #[test]
+    fn test_duplicate_assistant_message_dedupe() {
+        let first = "你好，测试创作者。今天想一起构思什么图像或视频想法？";
+        let duplicate = "你好，测试创作者。今天想一起构思什么图像或视频想法？";
+        assert!(is_near_duplicate_message(duplicate, first));
+
+        let variant = "你好，Regina。今天想继续推进第001章，还是先构思一个新的画面或视频想法？";
+        let variant_a = "你好，Regina。我在，想继续打磨第001章的画面，还是先聊聊新的创作想法？";
+        assert!(is_near_duplicate_message(variant, variant_a));
+
+        assert!(!is_near_duplicate_message("你想叫我什么名字？", "嗨 Gomez，我是你的个人智能体，不只是普通的助手。"));
+        assert!(is_duplicate_message(duplicate, &[first.to_string()]));
+        assert!(!is_duplicate_message("你想叫我什么名字？", &[first.to_string()]));
+
+        let mut held_mid = "m2".to_string();
+        let mut held_text = duplicate.to_string();
+        let mut emitted = Vec::new();
+        let pieces = flush_held_message(&mut held_mid, &mut held_text, first, &mut emitted, true);
+        assert!(pieces.is_empty());
+        assert!(emitted.is_empty());
+
+        let mut held_mid = "m3".to_string();
+        let mut held_text = "你想叫我什么名字？".to_string();
+        let pieces = flush_held_message(&mut held_mid, &mut held_text, first, &mut emitted, true);
+        assert_eq!(pieces.len(), 2);
+        assert_eq!(pieces[0], "\n\n");
+        assert_eq!(pieces[1], "你想叫我什么名字？");
     }
 }
