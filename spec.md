@@ -12,7 +12,7 @@
 - 首页分空态创作台与沉浸式对话态：对话 / 生图 / 生视频结果进入同一条消息流，输入框停靠底部，`/home?conversation=<sessionKey>` 恢复会话；首页纯对话走轻量直连号池（`TAP_HOME_CHAT_DIRECT`），小 T 回复以 Markdown 渲染。
 - 双轨分轨工作区：左侧栏常驻「最近对话」（新建、切换、重命名、删除），对话内的参考图与生图 / 生视频结果完整持久化；画布、对话、素材分别归入「我的画布」「创作对话」「我的资产库」，三者可互相带入。
 - 邮箱验证码注册、登录与找回密码：门户右上角未登录并排「登录」「注册」，已登录为账户菜单（个人中心、签到、切换账号、退出登录）；`/login`、`/register`、`/forgot-password` 直达对应视图。账号密码登录失败统一提示「账号或密码错误」。
-- 曜石紫黑 × 暖金视觉覆盖门户、账户中心、登录注册与无限画布，画布右侧 AI 对话面板同风格。
+- 中性科技灰视觉 2.0（`#0a0a0b / #0f0f11 / #151517` + 1px 细边框 + 亮白主 CTA + 琥珀金积分强调）覆盖门户、账户中心、登录注册、无限画布与管理端（CESH-116），配套图标、氛围背景、起步卡与技能封面素材（CESH-117）；画布右侧 AI 对话面板与历史暖金消息排版保持兼容。
 - 专属定价页 `/pricing` 与首页右上角「会员 / 充值」入口；账户中心「我的订单」提供收银台、继续支付与退款申请；门户公告横幅与首页弹窗。
 - 音色库 `/voices`：浏览 / 按场景、性别、风格筛选 / 搜索 / 试听豆包在线音色，一键带进画布配音或上传参考音频克隆自己的声音（CESH-131）；画布音频节点的音色芯片可直接打开音色库大面板选用，或把参考音频节点连到 `in-audio` 走声音复刻。
 - 创作记忆 `/memory`：浏览、搜索、编辑、归档、删除 Somnia 在对话与画布里沉淀的记忆，一键引用到新对话或新画布（CESH-131）；画布任务收件箱的记忆镜头提供「管理全部」入口与单条复制。
@@ -1023,3 +1023,25 @@
 ## 验收记录归档
 
 各任务的过程性验收日志（单测条数、cherry-pick SHA、实测耗时 / 字节数、进程 PID、合入与重启记录等）已归档至 [`docs/history/acceptance-logs.md`](docs/history/acceptance-logs.md)（CESH-84 审计 P1-9 指定的 16 段：CESH-23/26/28/30/31/44/47/48/49/54/58/59/73/79，以及更早归档至 `docs/history/muse2api-cdp-spec.md` 的 CESH-37/45）。本文件只保留功能清单、边界与验收标准；后续新增章节同样只写结论，实测明细放归档文件或 Issue 评论。公开仓库 `main` 各发布批次的内容见根目录 [`CHANGELOG.md`](CHANGELOG.md)。
+
+## 全面升级 Stage 1–4 接口与契约摘要（CESH-116 / 117 / 118 / 119 / 120 / 124 / 126）
+
+- **视觉与素材（CESH-116 / 117）**：全站 Token 切换中性科技灰 2.0；`web/public/theme-assets/` 提供图标、氛围背景、起步卡与技能封面，并以 manifest 映射。
+- **游客定价与邀请码（CESH-118）**：`GET /site/plans` 匿名可读，返回在售积分包 / 会员与消费示例；注册表单捕获 `?ref=` 邀请码（`sessionStorage`）并从地址栏移除，提交注册时随 `x-tapcanvas-ref-code` 头进入后端绑定逻辑。
+- **内容与门面运营（CESH-119）**：管理端技能管理页（`GET/POST/DELETE /admin/agents/skills`）、提示词库 CRUD（`/admin/prompt-library/entries*`，含 28 条内置种子）；门面新增 `home-showcase` 展示位与首页装修 `GET/PUT /admin/showcase/homepage-decoration`，公开读取 `GET /assets/homepage-decoration`。
+- **顶栏与门户微缺陷（CESH-120）**：顶栏与门户交互反馈统一、未知路由 404 容错。
+- **一键成片治理（CESH-124）**：`PUT /chapters/:id/film-spec` 增量合并 `filmMode`（`quick` / `premium`）、`shotDurationStrategy`（`uniform` / `fast_cut` / `slow_narrative` / `custom` + `customShotSeconds`）、`skillKeys`、`segmentPlan`；`GET /chapters/:id/film-spec` 回读冻结规格；`POST /chapters/:id/film-plan/preview` 纯计算分段（不写库、不扣费、不派发），目标时长超过单次规划上限（64 镜）时返回分段方案、预计积分与 `planHash`；缺确认写超限规格返回 409 `chapter_film_plan_confirmation_required`，带一致 `planHash` 的完整分段计划后冻结。前端 `ChapterFilmSpecModal` / `DurationOverflowConfirmModal` / `FilmTracePanel` / `FilmSkillLoadoutModal` 与成片工作台消费同一合同。
+- **字幕 17 字段（CESH-126）**：`SubtitleStyle` 合法字段恰为 17 个——`fontFamily`、`fontSizeRatio`、`color`、`bold`、`strokeColor`、`strokeWidth`、`backgroundColor`、`backgroundOpacity`、`position`、`verticalMarginRatio`、`alignment`、`autoStroke`、`shadowColor`、`shadowBlur`、`shadowOffset`、`secondary`（`color` / `fontScale`）、`platformSafeZone`；`parseSubtitleStyle` 拒绝未知字段与越界值，`resolveSubtitleStyle` 产出默认值，预览与 WebAV 导出共用 `paintSubtitle`，合成器支持双语第二轨、字幕轨与平台安全区。
+
+---
+
+## 核心 AI 创作真链路与全站实测（CESH-132）
+
+Stage 5 在最终本地 `dev` 的完整托管栈（用户端 `:41010`、API `:41011`、Bridge `:41012`、Workflow `:41013`、管理端 `:41014`、号池 `:41015` / Rust Noise `:41016`）按真实 HTTP / SSE 接口、真实 PostgreSQL 与真实号池完成验收，不伪造结果：
+
+- **游客与转化**：`/site/config`、`/site/plans`、`/site/showcase`、`/prompt-library` 列表与筛选、`/auth/providers`、`/api/referral/campaign`、`/assets/published` / `homepage-carousel` / `homepage-decoration` 全 200；`?ref=5SF26J` 在浏览器中捕获并预填注册表单、从地址栏移除；验证码注册 201 且新号命中 50 积分欢迎额度。
+- **登录态门户与资产**：项目 / 任务收件箱 / 积分总览与分类汇总 / 账号总览 / 资产库 / 角色库 / 素材库 / 技能目录与商城 / 邀请 / 提示词样例与节点预设正常；角色与世界 `workspace` / `entries` 增改删 / `preview` 同源命中；素材「存为风格」、角色库「存为角色」创建与删除；创作记忆写入 / 检索 / 更新 / 删除；`/assets/upload` 落本地磁盘并由 `/assets/local/*` 读回。
+- **核心 AI 创作**：首页轻量直连对话 SSE（12.74s，14 个事件，扣 1 积分，会话落库）；Agent Harness 对话 SSE（24.25s，`验收通过`，扣 1 积分）；真实生图 `muse-image-2.0`（22.89s，图片 200 加载且资产落库）；真实图生视频 `muse-video-2.0`（70.55s，首帧参考 + 4s / 720p，`/assets/muse/*` Range 206、缩略图 200）；`muse-video-2.0` 未声明 `first_last_frame` 时节点正确显示首尾帧能力提示；UI 超限分段确认（20 分钟 / 300 镜 / 5 段）取消后积分不变；字幕 17 字段解析 / 解析值往返 / 未知字段拒绝，真实合成 4.9 MB 成片上传落盘 `/assets/local/*` 并可 206 播放。
+- **管理端**：技能新增 / 删除（API 与页面闭环）、提示词新增 / 更新 / 显隐 / 删除、首页装修读取 / 保存 / 公开读取、门面版本、号池状态 / 账号 / 队列 / Key 概览 / 扩展打包与导入令牌、模型目录与就绪、经营总览、号池健康；门面「实时预览」在托管端口下正确指向用户端。
+- **现场修复**：① 创作记忆 `searchMemoryEntries` 绑定顺序与 SQL 占位符错位导致任意关键词查询恒空，改为按文本顺序绑定并补标题 / 摘要 / 内容子串匹配与回归测试；② 首页 390px 状态总览标签折行，收紧移动端间距并保持单行；③ Multica 托管栈为管理端传入 `VITE_PORTAL_BASE_URL`。
+
