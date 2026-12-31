@@ -86,6 +86,29 @@ test("requires schema disclosure before a deferred tool can execute", async (con
   assert.deepEqual(wireNames, ["tapcanvas_tool_schema_get", deferredTool.name]);
 });
 
+test("a schema loaded through the Harness-exposed mcp__tapcanvas__ name unlocks the deferred tool", async (context) => {
+  const originalFetch = globalThis.fetch;
+  context.after(() => {
+    globalThis.fetch = originalFetch;
+  });
+  globalThis.fetch = async () => new Response(JSON.stringify({ content: "ok" }), { status: 200 });
+
+  const gateway = new RequestMcpGateway();
+  const token = gateway.register([], [deferredTool], {
+    endpoint: "https://api.example/agents/tools/execute",
+  }, null, { contractHash: 'frozen-test-contract' });
+  const call = (name: string, args: Record<string, unknown>) => gateway.handle(
+    token,
+    `Bearer ${token}`,
+    { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } },
+  );
+
+  await call("tapcanvas_get_tool_schema", { name: `mcp__tapcanvas__${deferredTool.name}` });
+  const executed = await call(deferredTool.name, { prompt: "animate" });
+
+  assert.doesNotMatch(JSON.stringify(executed.body), /schema 尚未加载/u);
+});
+
 test("records transport failures instead of silently returning an untraced MCP error", async (context) => {
   const originalFetch = globalThis.fetch;
   context.after(() => {

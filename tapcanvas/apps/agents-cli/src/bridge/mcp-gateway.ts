@@ -329,7 +329,8 @@ async function executeRemoteTool(
     };
   }
   if (name === SCHEMA_LOADER_TOOL.name) {
-    const deferredName = typeof args.name === "string" ? args.name.trim() : "";
+    // Harness 暴露的工具名带 mcp__tapcanvas__ 前缀；缓存键必须与守卫检查同为裸名，和 Hono 侧 schema 查找的归一一致。
+    const deferredName = typeof args.name === "string" ? args.name.trim().replace(/^mcp__tapcanvas__/u, "") : "";
     if (deferredName) runtime.loadedDeferredSchemas.add(deferredName);
   }
   appendExecution(runtime, {
