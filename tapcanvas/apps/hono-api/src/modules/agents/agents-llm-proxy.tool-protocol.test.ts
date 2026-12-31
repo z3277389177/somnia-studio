@@ -21,4 +21,14 @@ describe("agents LLM upstream headers", () => {
 		});
 		expect(headers["X-Muse2api-Tool-Protocol"]).toBeUndefined();
 	});
+
+	it("forwards the session isolation key to muse2api", () => {
+		const headers = buildAgentsLlmUpstreamHeaders({
+			relayToken: "pool-key",
+			accept: "text/event-stream",
+			body: { messages: [] },
+			sessionId: "agents:user-1:session-1",
+		});
+		expect(headers["x-session-id"]).toBe("agents:user-1:session-1");
+	});
 });
