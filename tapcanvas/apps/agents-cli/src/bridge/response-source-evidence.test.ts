@@ -30,6 +30,13 @@ test('the delivery verifier binds a source criterion to its receipt instead of f
       sourceEvidence: sources.evidence, sourceEvidenceByRequirement: sources.byRequirement } });
   assert.equal(result.succeeded, true);
   assert.match(JSON.stringify(result.runtime.terminalDelivery), /"evidenceIds":\["source:0"\]/);
+  const terminalDelivery = result.runtime.terminalDelivery as Record<string, unknown>;
+  const evidence = terminalDelivery.deliveryEvidence as Array<Record<string, unknown>>;
+  const sourceEvidence = evidence.find((item) => item.evidenceId === 'source:0');
+  assert.deepEqual(sourceEvidence?.requirementIds, ['read']);
+  for (const value of Object.values((sourceEvidence?.attributes ?? {}) as Record<string, unknown>)) {
+    assert.ok(value === null || ['string', 'number', 'boolean'].includes(typeof value));
+  }
 });
 
 

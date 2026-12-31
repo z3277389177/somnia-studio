@@ -309,6 +309,31 @@ function failedClosure(input: {
   };
 }
 
+function transportEvidenceAttributes(value: unknown): JsonObject {
+  const source = isJsonObject(value) ? value : {};
+  const result: JsonObject = {};
+  for (const [key, item] of Object.entries(source).slice(0, 32)) {
+    const normalizedKey = key.trim().slice(0, 120);
+    if (!normalizedKey) continue;
+    if (item === null || typeof item === "boolean") {
+      result[normalizedKey] = item;
+    } else if (typeof item === "number") {
+      result[normalizedKey] = Number.isFinite(item) ? item : null;
+    } else if (typeof item === "string") {
+      result[normalizedKey] = item.slice(0, 1_000) || null;
+    } else if (item !== undefined) {
+      let serialized = "";
+      try {
+        serialized = JSON.stringify(item);
+      } catch {
+        serialized = String(item);
+      }
+      result[normalizedKey] = (serialized || "null").slice(0, 1_000);
+    }
+  }
+  return result;
+}
+
 /**
  * Closes one DeepSeek Harness physical run using TapCanvas's durable protocol.
  * The function only projects frozen structured facts. It never infers intent
@@ -441,6 +466,19 @@ export function buildHarnessDeliveryClosure(input: {
 
   const evidenceId = "runtime-final-response";
   const textSha256 = createHash("sha256").update(input.text, "utf8").digest("hex");
+  const transportSourceEvidence = (input.deliveryReport?.sourceEvidence ?? []).map((item) => {
+    const itemEvidenceId = typeof item.evidenceId === "string" ? item.evidenceId : "";
+    const boundRequirementIds = Object.entries(input.deliveryReport?.sourceEvidenceByRequirement ?? {})
+      .filter(([, ids]) => Array.isArray(ids) && ids.includes(itemEvidenceId))
+      .map(([requirementId]) => requirementId);
+    return {
+      evidenceId: itemEvidenceId,
+      kind: typeof item.kind === "string" ? item.kind : "source",
+      sourceRef: typeof item.sourceRef === "string" ? item.sourceRef : itemEvidenceId,
+      requirementIds: boundRequirementIds.length ? boundRequirementIds : [...frozenContract.requirementIds],
+      attributes: transportEvidenceAttributes(item.attributes),
+    };
+  });
   const evidence: JsonObject = {
     evidenceId,
     kind: "final_response",
@@ -452,7 +490,7 @@ export function buildHarnessDeliveryClosure(input: {
     ? "runtime-workflow-execution-receipt"
     : null;
   const deliveryEvidence: JsonObject[] = [
-    ...(input.deliveryReport?.sourceEvidence ?? []),
+    ...transportSourceEvidence,
     ...(frozenContract.workflowReceipt ? [{
       evidenceId: workflowEvidenceId!,
       kind: "tool_call",
