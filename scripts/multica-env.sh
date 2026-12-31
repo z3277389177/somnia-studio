@@ -500,6 +500,7 @@ if [ "$START_ADMIN" = "1" ]; then
   start_bg admin-web "$ADMIN_DIR" env \
     VITE_API_PROXY_TARGET="http://127.0.0.1:$API_PORT" \
     VITE_API_BASE="/api" \
+    VITE_PORTAL_BASE_URL="http://localhost:$WEB_PORT" \
     ./node_modules/.bin/vite --host 127.0.0.1 --port "$ADMIN_PORT" --strictPort
   wait_http admin-web "http://127.0.0.1:$ADMIN_PORT/" 120
   wait_http admin-web "http://127.0.0.1:$ADMIN_PORT/api/health/ready" 120
