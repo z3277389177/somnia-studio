@@ -2189,7 +2189,17 @@
   .somnia-status__item {
     flex: 1 1 0;
     justify-content: space-between;
-    padding: 0 12px;
+    gap: 6px;
+    padding: 0 10px;
+  }
+
+  .somnia-status__label {
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  .somnia-status__value {
+    font-size: 16px;
   }
 
   .neo-home.is-workbench .somnia-hero {
