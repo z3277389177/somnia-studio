@@ -107,6 +107,7 @@ export function inspectArtifactDeliveryReport(input: { args: JsonObject; frozenC
   const ids = new Set<string>();
   const criteria: JsonObject[] = [];
   const used = new Map<string, JsonObject>();
+  const evidenceRequirementIds = new Map<string, Set<string>>();
   for (const requirement of expected.must) {
     if (!isJsonObject(requirement) || typeof requirement.id !== 'string' || !requirement.id.trim() || ids.has(requirement.id) || typeof requirement.statement !== 'string' || !requirement.statement.trim()) {
       return { delivery: null, error: 'Must requirement identities must be unique with explicit statements.' };
@@ -121,8 +122,11 @@ export function inspectArtifactDeliveryReport(input: { args: JsonObject; frozenC
       const evidence = catalogById.get(id);
       if (typeof id !== 'string' || !evidence) return { delivery: null, error: `Unknown terminal tool evidence: ${String(id)}.` };
       used.set(id, evidence);
+      const referenced = evidenceRequirementIds.get(id) ?? new Set<string>();
+      referenced.add(requirement.id);
+      evidenceRequirementIds.set(id, referenced);
     }
-    criteria.push({ ...criterion, status: 'satisfied' });
+    criteria.push({ ...criterion, status: 'satisfied', reason: criterion.rationale });
   }
   if (input.args.criteria.length !== criteria.length) return { delivery: null, error: 'Every submitted criterion must match exactly one frozen requirement.' };
   if (expected.delivery.mediaType !== null && expected.delivery.mediaType !== undefined
@@ -131,6 +135,31 @@ export function inspectArtifactDeliveryReport(input: { args: JsonObject; frozenC
   }
   const contractHash = typeof expected.contractHash === 'string' ? expected.contractHash
     : `sha256:${createHash('sha256').update(JSON.stringify(expected)).digest('hex')}`;
-  return { delivery: { expectedDelivery: { ...expected, contractHash }, deliveryEvidence: [...used.values()],
+  // 终态交付通过 Hono 的公开对话传输合同校验：证据必须是 tool_call 形状、带 requirementIds 与标量 attributes。
+  const transportEvidence = [...used.entries()].map(([id, item]) => ({
+    evidenceId: id,
+    kind: 'tool_call',
+    sourceRef: typeof item.sourceRef === 'string' && item.sourceRef.trim() ? item.sourceRef : `tool:${id}`,
+    requirementIds: [...(evidenceRequirementIds.get(id) ?? ids)],
+    attributes: {
+      toolName: typeof item.toolName === 'string' ? item.toolName : null,
+      sourceKind: typeof item.kind === 'string' ? item.kind : null,
+      path: JSON.stringify(item.path ?? []).slice(0, 1_000),
+      value: transportEvidenceValue(item.value),
+      ...(typeof item.executionId === 'string' ? { executionId: item.executionId.slice(0, 1_000) } : {}),
+    },
+  }));
+  return { delivery: { expectedDelivery: { ...expected, contractHash }, deliveryEvidence: transportEvidence,
     deliveryVerification: { version: 2, contractHash, status: 'satisfied', criteria, verifiedAt: new Date().toISOString(), rationale: input.args.rationale } }, error: null };
+}
+
+function transportEvidenceValue(value: unknown): string | number | boolean | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value === 'boolean' || typeof value === 'string') return String(value).slice(0, 1_000) || null;
+  try {
+    return (JSON.stringify(value) || 'null').slice(0, 1_000);
+  } catch {
+    return String(value).slice(0, 1_000);
+  }
 }

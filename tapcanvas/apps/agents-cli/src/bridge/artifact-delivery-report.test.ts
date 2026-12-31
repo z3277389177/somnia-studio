@@ -56,7 +56,21 @@ test('successful canvas state_change tool output supplies terminal evidence with
     }],
     rationale: '用户只要求建节点，不要求运行。',
   };
-  assert.ok(inspectArtifactDeliveryReport({ args: reportArgs, frozenContract: stateChangeContract, executions: [patchExecution] }).delivery);
+  const inspected = inspectArtifactDeliveryReport({ args: reportArgs, frozenContract: stateChangeContract, executions: [patchExecution] });
+  assert.ok(inspected.delivery);
+  const deliveryEvidence = inspected.delivery?.deliveryEvidence as Array<Record<string, unknown>>;
+  assert.ok(deliveryEvidence.length > 0);
+  for (const item of deliveryEvidence) {
+    assert.equal(item.kind, 'tool_call');
+    assert.deepEqual(item.requirementIds, ['create-audio-node']);
+    assert.equal(Object.hasOwn(item, 'mediaType'), false);
+    for (const value of Object.values(item.attributes as Record<string, unknown>)) {
+      assert.ok(value === null || ['string', 'number', 'boolean'].includes(typeof value));
+    }
+  }
+  const verification = inspected.delivery?.deliveryVerification as Record<string, unknown>;
+  const criteria = verification.criteria as Array<Record<string, unknown>>;
+  assert.ok(criteria.every((criterion) => typeof criterion.reason === 'string' && criterion.reason.length > 0));
 });
 
 test('failed mutation execution and state-change evidence cannot satisfy media delivery', () => {
