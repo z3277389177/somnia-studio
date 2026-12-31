@@ -13,7 +13,7 @@
 
 .neo-tv-launcher__subtitle {
   margin: 6px 0 0;
-  color: rgba(255, 255, 255, 0.5);
+  color: var(--tc-color-text-secondary);
   font-size: 13px;
   line-height: 1.4;
   letter-spacing: 0;
@@ -86,7 +86,7 @@ a.neo-tv-configured-skill:active {
 }
 
 .neo-tv-configured-skill__subtitle {
-  color: rgba(255, 255, 255, 0.42);
+  color: var(--tc-color-text-secondary);
   font-size: 10px;
   line-height: 1.3;
 }

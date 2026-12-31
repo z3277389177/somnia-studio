@@ -457,6 +457,7 @@ CORS_EXTRA="${CORS_ALLOWED_ORIGINS:-}"
 if [ "$START_ADMIN" = "1" ]; then
   CORS_EXTRA="${CORS_EXTRA:+$CORS_EXTRA,}http://localhost:$ADMIN_PORT,http://127.0.0.1:$ADMIN_PORT"
   ensure_admin_deps "$RUNTIME_ROOT"
+  export VITE_ADMIN_PREVIEW_ORIGIN="http://localhost:$ADMIN_PORT"
   if [ -z "${MUSE2API_ADMIN_KEY:-}" ]; then
     warn "hono-api .env 未设置 MUSE2API_ADMIN_KEY，号池管理面将回退生成 Key"
   fi

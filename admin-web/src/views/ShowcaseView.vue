@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, onMounted, reactive, ref, watch } from 'vue'
+import { nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { Plus, Refresh } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { createShowcaseVersion, listShowcaseVersions, publishShowcaseVersion, rollbackShowcaseVersion } from '@/api/phaseB'
@@ -237,7 +237,18 @@ function handleTabChange() {
   }
 }
 
+function handlePreviewReady(event: MessageEvent) {
+  if (event.origin !== portalOrigin || event.source !== previewFrame.value?.contentWindow) return
+  if (event.data?.type === 'tapcanvas:homepage-preview-ready') void handlePreviewLoad()
+}
+
+onUnmounted(() => {
+  window.removeEventListener('message', handlePreviewReady)
+  if (previewTimer) clearTimeout(previewTimer)
+})
+
 onMounted(() => {
+  window.addEventListener('message', handlePreviewReady)
   const start = new Date(); const end = new Date(Date.now() + 7 * 86400_000)
   form.startAt = toLocalInput(start.toISOString()); form.endAt = toLocalInput(end.toISOString())
   load()
@@ -341,7 +352,7 @@ onMounted(() => {
 
           <div class="surface-card preview-card">
             <div class="section-header">
-              <div class="section-title">实时预览</div>
+              <div class="section-title">作品广场 · 实时预览</div>
               <div class="page-toolbar-group">
                 <el-button size="small" :icon="Refresh" :loading="previewBusy" @click="refreshPreview">刷新预览</el-button>
                 <el-link :href="previewUrl" target="_blank" type="primary" :underline="false">新窗口打开</el-link>
@@ -352,7 +363,7 @@ onMounted(() => {
                 ref="previewFrame"
                 :src="previewUrl"
                 class="preview-frame"
-                title="首页装修预览"
+                title="作品广场装修预览"
                 @load="handlePreviewLoad"
               />
             </div>
@@ -373,5 +384,5 @@ onMounted(() => {
 .link-row { display: flex; align-items: center; gap: 8px; }
 .empty-tip { font-size: 12px; color: var(--text-muted); padding: 8px 0; }
 .preview-body { padding: 0; }
-.preview-frame { display: block; width: 100%; height: 720px; border: none; border-radius: 0 0 12px 12px; background: #0a0a0b; }
+.preview-frame { display: block; width: 100%; height: clamp(480px, calc(100dvh - 214px), 800px); border: none; border-radius: 0 0 12px 12px; background: #0a0a0b; }
 </style>

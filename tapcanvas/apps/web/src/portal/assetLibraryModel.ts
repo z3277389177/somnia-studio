@@ -64,13 +64,32 @@ function taskItems(task: TaskInboxItemDto): AssetLibraryItem[] {
   ))
 }
 
+// 旧任务可能记录了已退出的本地托管端口。仅本机的两类自托管媒体走当前同源代理。
+function localMediaUrl(value: string, origin: string): string {
+  if (!/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)) return value
+  try {
+    const url = new URL(value)
+    if (!['localhost', '127.0.0.1'].includes(url.hostname) || !/^https?:$/.test(url.protocol)) return value
+    if (!/^\/assets\/(local|muse)\//.test(url.pathname)) return value
+    return origin + url.pathname + url.search + url.hash
+  } catch {
+    return value
+  }
+}
+
 // 同一份媒体既在任务结果里、又被托管成资产行时合并成一条，来源记为生成。
 export function mergeAssetLibraryItems(
   assets: readonly ServerAssetDto[],
   tasks: readonly TaskInboxItemDto[],
+  origin = typeof window === 'undefined' ? '' : window.location.origin,
 ): AssetLibraryItem[] {
   const byUrl = new Map<string, AssetLibraryItem>()
-  for (const item of [...tasks.flatMap(taskItems), ...assets.flatMap(rowItems)]) {
+  for (const entry of [...tasks.flatMap(taskItems), ...assets.flatMap(rowItems)]) {
+    const item = {
+      ...entry,
+      url: localMediaUrl(entry.url, origin),
+      thumbnailUrl: entry.thumbnailUrl ? localMediaUrl(entry.thumbnailUrl, origin) : null,
+    }
     const existing = byUrl.get(item.url)
     if (!existing) {
       byUrl.set(item.url, item)

@@ -507,7 +507,7 @@
 }
 
 .neo-tv-launcher__input::placeholder {
-  color: rgba(255, 255, 255, 0.32);
+  color: var(--tc-color-text-tertiary);
 }
 
 .neo-tv-launcher__toolbar {
@@ -1276,7 +1276,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 16px;
   margin: 4px -1px 10px;
   padding: 12px 0;
@@ -1744,6 +1744,10 @@
 }
 
 @media (max-width: 568px) {
+  .neo-tv-main {
+    padding-top: 0;
+  }
+
   .neo-tv-page {
     background-size: 36px 36px;
   }
@@ -1929,6 +1933,23 @@
     display: none;
   }
 
+  .neo-tv-launcher__toolbar {
+    flex-basis: 40px;
+    min-height: 40px;
+  }
+
+  .neo-tv-launcher__tool,
+  .neo-tv-launcher__send,
+  .project-card-actions__trigger {
+    min-width: 40px;
+    min-height: 40px;
+  }
+
+  .neo-tv-skill,
+  .neo-tv-project-shelf__tab,
+  .neo-tv-project-shelf__view-all,
+  .neo-tv-project-shelf__search,
+  .neo-tv-feed__tab,
   .neo-tv-project-shelf__tool,
   .neo-tv-feed__action,
   .neo-portal-nav__item,

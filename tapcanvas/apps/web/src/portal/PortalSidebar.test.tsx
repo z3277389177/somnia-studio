@@ -45,6 +45,16 @@ describe('PortalSidebar footer', () => {
     expect(container.querySelectorAll('.somnia-sidebar__footer button')).toHaveLength(1)
   })
 
+  it('shows navigation labels in the mobile drawer even after collapsing on desktop', () => {
+    const { rerender } = render(<PortalSidebar active="home" onRequestLogin={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: '收起侧边栏' }))
+    expect(screen.queryByText('技能与模板')).toBeNull()
+    rerender(<PortalSidebar active="home" mobileOpen onRequestLogin={vi.fn()} />)
+    expect(screen.getByText('技能与模板')).toBeTruthy()
+    expect(screen.getByText('提示词灵感')).toBeTruthy()
+    localStorage.removeItem('somnia.portal.sidebar.collapsed')
+  })
+
   it('keeps only the rewards entry when signed in, and sends the entry to the rewards page', () => {
     mocks.token = 'cookie-session'
     const onRequestLogin = vi.fn()

@@ -1109,12 +1109,6 @@ function CanvasInner({
   }, [authToken, hasPendingManualMediaNodes, viewOnly])
 
   useEffect(() => {
-    // initial: no local restore, rely on explicit load from server via UI
-    setTimeout(() => rf.fitView?.({ padding: 0.2 }), 50)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  useEffect(() => {
     const root = rootRef.current
     if (!root || typeof ResizeObserver === 'undefined') return
 
@@ -1214,6 +1208,7 @@ function CanvasInner({
     })
   }, [rf, setCanvasViewport, updateZoom])
 
+  // 首屏和异步载入节点统一走这里。额外的延迟 fitView 会覆盖留白或恢复的视口。
   // fitView 在 React Flow 12 里是排队执行的（等节点测量完成才真正落位），必须等它完成再退档，
   // 否则会读到退档前的缩放、再被后到的 fitView 覆盖，首进视口占比随之漂移。
   const fitThenSettle = useCallback((after?: () => void) => {

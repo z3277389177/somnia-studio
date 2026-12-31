@@ -157,6 +157,19 @@ describe('VisualDirectionStudio', () => {
     useUIStore.setState({ activePanel: null, currentProject: null, currentChapter: null })
   })
 
+  it('opens an illustrated asset first and still allows selection of a text-only anchor', async () => {
+    const textOnly = asset('brief', 'character', '沈青', {
+      characterAssetRole: 'identity_anchor', roleName: '沈青', identityAnchors: ['文字设定'],
+    })
+    vi.mocked(listMaterialAssets).mockResolvedValue([textOnly, ...ASSETS])
+    renderStudio()
+    expect(await screen.findByText('银色发簪')).toBeInTheDocument()
+    const thumbs = document.querySelectorAll('.vds-thumb')
+    expect(thumbs[1]).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(thumbs[0])
+    expect(await screen.findByText('文字设定')).toBeInTheDocument()
+  })
+
   it('shows the casting board with the four-view contract and switches character states', async () => {
     renderStudio()
 

@@ -195,7 +195,7 @@ export function ChapterFilmSpecModal({ opened, chapterId, projectId, onConfirm, 
         opened={opened}
         onClose={onCancel}
         title="本章成片"
-        size="md"
+        size="lg"
         centered
       >
         <Stack gap="sm">
@@ -217,7 +217,7 @@ export function ChapterFilmSpecModal({ opened, chapterId, projectId, onConfirm, 
               onChange={(value) => setFilmMode(value as NonNullable<ChapterFilmSpec['filmMode']>)}
               data={FILM_MODE_OPTIONS.map((option) => ({ value: option.value, label: option.label }))}
             />
-            <Text size="xs" c={filmMode === 'quick' ? 'blue.4' : 'dimmed'} mt={4}>
+            <Text size="xs" c={filmMode === 'quick' ? 'var(--tc-color-text-primary)' : 'dimmed'} mt={4}>
               {filmMode === 'quick'
                 ? '保留导演规划与画质，跳过试读与终剪润色，出片更快。'
                 : '完整链路：导演规划、试读校验、终剪润色与交付验收。'}
@@ -238,7 +238,7 @@ export function ChapterFilmSpecModal({ opened, chapterId, projectId, onConfirm, 
                 { value: 'opening_duration', label: '开头片段' },
               ]}
             />
-            <Text size="xs" c={deliveryScope === 'opening_duration' ? 'blue.4' : 'dimmed'} mt={4}>
+            <Text size="xs" c={deliveryScope === 'opening_duration' ? 'var(--tc-color-text-primary)' : 'dimmed'} mt={4}>
               {deliveryScope === 'opening_duration'
                 ? (onlyVideoNodes ? '从本章开头开始，为指定时长准备视频节点与完整提示词。' : '从本章开头开始，生成指定时长的片段并合成为一条视频。')
                 : '以本章完整原文为来源，具体分段与本次生产上限由已装配工作流冻结。'}
@@ -310,7 +310,7 @@ export function ChapterFilmSpecModal({ opened, chapterId, projectId, onConfirm, 
                 { value: 'creative', label: '创意改编' },
               ]}
             />
-            <Text size="xs" c={adaptationMode === 'creative' ? 'blue.4' : 'dimmed'} mt={4}>
+            <Text size="xs" c={adaptationMode === 'creative' ? 'var(--tc-color-text-primary)' : 'dimmed'} mt={4}>
               {adaptationMode === 'creative'
                 ? '保留核心人物、关系、世界规则与主线结果；允许新增桥段、对白、冲突、反转、视觉包装与商业化表达，让平板原文变成更有戏的成片。'
                 : '完整保留原文事实、因果与逐字台词，只把内容镜头化并补足可拍的动作承接。'}
@@ -364,12 +364,13 @@ export function ChapterFilmSpecModal({ opened, chapterId, projectId, onConfirm, 
         {submitError ? (
           <Text className="tc-film-error" size="xs" role="alert">{submitError}</Text>
         ) : null}
-        <Group justify="flex-end" gap="xs" mt={4}>
+        <Group className="chapter-film-spec-modal__actions" justify="flex-end" gap="xs">
           <Button variant="default" size="xs" onClick={onCancel}>
             取消
           </Button>
           <Button
             size="xs"
+            className="tc-film-modal-cta"
             disabled={(opening && !durationValid) || !customValid}
             leftSection={previewing ? <Loader size={12} /> : undefined}
             onClick={() => { void submit() }}

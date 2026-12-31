@@ -1,8 +1,18 @@
 import { describe, expect, it } from 'vitest'
 
-import { readHomepagePreviewSnapshotMessage } from './homepagePreviewSnapshot'
+import { isHomepagePreviewOrigin, readHomepagePreviewSnapshotMessage } from './homepagePreviewSnapshot'
 
 describe('homepage preview snapshot message', () => {
+  it('only accepts the portal and its configured admin origin', () => {
+    const portal = 'http://localhost:41790'
+    const admin = 'http://localhost:41794'
+    expect(isHomepagePreviewOrigin(portal, portal)).toBe(true)
+    expect(isHomepagePreviewOrigin(admin, portal, admin)).toBe(true)
+    expect(isHomepagePreviewOrigin(admin, portal)).toBe(false)
+    expect(isHomepagePreviewOrigin('http://localhost:41795', portal, admin)).toBe(false)
+    expect(isHomepagePreviewOrigin('https://localhost:41794', portal, admin)).toBe(false)
+  })
+
   it('accepts a complete same-shape temporary snapshot payload', () => {
     const snapshot = readHomepagePreviewSnapshotMessage({
       type: 'tapcanvas:homepage-preview-snapshot',

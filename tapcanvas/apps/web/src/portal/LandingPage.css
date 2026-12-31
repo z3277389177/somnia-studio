@@ -520,6 +520,7 @@
 /* ── 精选成片放映室 ───────────────────────────────────── */
 .lp-theatre__stage {
   position: relative;
+  width: 100%;
   aspect-ratio: 16 / 9;
   max-height: 560px;
   border: 1px solid var(--lp-edge);
@@ -968,6 +969,10 @@
     display: none;
   }
 
+  .lp-header .lp-brand {
+    min-height: 40px;
+  }
+
   .lp-brand__name small {
     display: none;
   }
@@ -998,7 +1003,6 @@
 
   .lp-preview__tab {
     flex: 1 0 auto;
-    height: 36px;
     text-align: center;
   }
 

@@ -57,6 +57,27 @@ function task(input: {
 }
 
 describe('mergeAssetLibraryItems', () => {
+  it('merges historical loopback media across ports and restores local thumbnails', () => {
+    const current = 'http://localhost:41010'
+    const url = current + '/assets/muse/clip.mp4'
+    const saved = assetRow({ id: 'clip', data: { kind: 'generation', type: 'video', url } })
+    const historical = task({ taskId: 'prior', assets: [{
+      type: 'video', url: 'http://localhost:41000/assets/muse/clip.mp4',
+      thumbnailUrl: 'http://127.0.0.1:8788/assets/local/gen/thumb.jpg?w=320',
+    }] })
+    expect(mergeAssetLibraryItems([saved], [historical], current)).toMatchObject([
+      { url, thumbnailUrl: current + '/assets/local/gen/thumb.jpg?w=320', taskId: 'prior' },
+    ])
+    expect(mergeAssetLibraryItems([saved], [historical], CDN)).toHaveLength(2)
+  })
+
+  it('preserves remote media and unrelated loopback URLs', () => {
+    for (const url of [CDN + '/assets/muse/clip.mp4', 'http://localhost:41000/sample.png']) {
+      const item = task({ taskId: 'prior', assets: [{ type: 'image', url }] })
+      expect(mergeAssetLibraryItems([], [item], 'http://localhost:41010')[0].url).toBe(url)
+    }
+  })
+
   it('collects uploads and generated media, newest first', () => {
     const items = mergeAssetLibraryItems(
       [

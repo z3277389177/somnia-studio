@@ -25,8 +25,9 @@ export default defineConfig(({ mode }) => {
           xfwd: true,
           rewrite: (path) => path.replace(/^\/api/, ''),
         },
-        '/assets/local': mediaProxy,
-        '/assets/muse': mediaProxy,
+        // 路径必须以 / 结尾，避免预览构建产物时把 musePool-*.js 当成媒体转发。
+        '/assets/local/': mediaProxy,
+        '/assets/muse/': mediaProxy,
       },
     },
     build: {

@@ -171,7 +171,7 @@ function BoardPanel({ board, studio }: { board: CharacterCastingBoard; studio: V
   const groupItems = board.groups[studio.activeGroupId]
   const [focusedAssetId, setFocusedAssetId] = React.useState('')
   React.useEffect(() => { setFocusedAssetId('') }, [board.key, studio.activeGroupId])
-  const focused = groupItems.find((item) => item.asset.id === focusedAssetId) ?? groupItems[0] ?? null
+  const focused = groupItems.find((item) => item.asset.id === focusedAssetId) ?? groupItems.find((item) => item.imageUrl) ?? groupItems[0] ?? null
   const totalStates = board.groups.costume.length + board.groups.pose.length + board.groups.ensemble.length
 
   return (

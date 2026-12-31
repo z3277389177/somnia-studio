@@ -5,6 +5,10 @@
   pointer-events: none;
 }
 
+body:has([role="dialog"][aria-modal="true"]) .director-pet-plane {
+  visibility: hidden;
+}
+
 .director-pet-plane--chat-open {
   z-index: 640;
 }

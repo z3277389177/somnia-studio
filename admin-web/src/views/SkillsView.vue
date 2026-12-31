@@ -177,7 +177,7 @@ onMounted(load)
           <el-table-column label="技能" min-width="240">
             <template #default="{ row }">
               <div class="skill-cell">
-                <el-avatar :size="34" shape="square" :src="row.logoUrl || undefined">{{ row.name.slice(0, 1) }}</el-avatar>
+                <el-avatar :size="34" shape="square" :src="row.logoUrl || undefined">{{ Array.from(row.name)[0] }}</el-avatar>
                 <div class="skill-cell__text">
                   <div class="skill-cell__name">{{ row.name }}</div>
                   <div class="mono-text skill-cell__key">{{ row.key }}</div>
@@ -217,7 +217,7 @@ onMounted(load)
       </div>
     </div>
 
-    <el-dialog v-model="dialogVisible" :title="form.id ? '编辑技能' : '新建技能'" width="640px">
+    <el-dialog v-model="dialogVisible" :title="form.id ? '编辑技能' : '新建技能'" width="640px" top="6vh">
       <el-form label-position="top">
         <div class="grid-2">
           <el-form-item label="名称">

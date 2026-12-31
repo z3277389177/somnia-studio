@@ -89,7 +89,8 @@ export function PortalSidebar({
 }: PortalSidebarProps): JSX.Element {
   const token = useAuth((state) => state.token)
   const activeKey = useHomeSessionsStore((state) => state.activeKey)
-  const [collapsed, setCollapsed] = React.useState(readInitialCollapsed)
+  const [desktopCollapsed, setCollapsed] = React.useState(readInitialCollapsed)
+  const collapsed = desktopCollapsed && !mobileOpen
 
   const toggleCollapsed = React.useCallback((): void => {
     setCollapsed((current) => {
@@ -113,7 +114,7 @@ export function PortalSidebar({
   }, [onCloseMobile, onNavigate])
 
   // 折叠态只留图标；移动端抽屉始终展开，所以仍然展示最近对话。
-  const showSessions = Boolean(token) && (!collapsed || mobileOpen)
+  const showSessions = Boolean(token) && !collapsed
 
   const renderNavItem = (item: SidebarNavItem): JSX.Element => {
     const ItemIcon = item.icon
@@ -147,7 +148,7 @@ export function PortalSidebar({
         onClick={onCloseMobile}
       />
       <aside
-        className={`somnia-sidebar${collapsed ? ' is-collapsed' : ''}${mobileOpen ? ' is-mobile-open' : ''}${showSessions ? ' has-sessions' : ''}`}
+        className={`somnia-sidebar${collapsed ? ' is-collapsed' : ''}${mobileOpen ? ' is-mobile-open' : ''}`}
         aria-label="Somnia Studio 主导航"
       >
         <div className="somnia-sidebar__header">
@@ -206,24 +207,26 @@ export function PortalSidebar({
           </button>
         </div>
 
-        <nav className="somnia-sidebar__nav" aria-label="工作台导航">
-          {NAV_GROUPS.map((group) => (
-            <div className="somnia-sidebar__group" key={group.label}>
-              {!collapsed ? <div className="somnia-sidebar__group-label">{group.label}</div> : null}
-              {group.items.map(renderNavItem)}
-            </div>
-          ))}
-        </nav>
+        <div className="somnia-sidebar__scroll">
+          <nav className="somnia-sidebar__nav" aria-label="工作台导航">
+            {NAV_GROUPS.map((group) => (
+              <div className="somnia-sidebar__group" key={group.label}>
+                {!collapsed ? <div className="somnia-sidebar__group-label">{group.label}</div> : null}
+                {group.items.map(renderNavItem)}
+              </div>
+            ))}
+          </nav>
 
-        {showSessions ? (
-          <SidebarConversations
-            activeKey={active === 'home' ? activeKey : null}
-            onOpen={(sessionKey) => {
-              onCloseMobile?.()
-              openHomeConversation(sessionKey)
-            }}
-          />
-        ) : null}
+          {showSessions ? (
+            <SidebarConversations
+              activeKey={active === 'home' ? activeKey : null}
+              onOpen={(sessionKey) => {
+                onCloseMobile?.()
+                openHomeConversation(sessionKey)
+              }}
+            />
+          ) : null}
+        </div>
 
         {showSessions ? <SidebarOnboardingProgress /> : null}
 

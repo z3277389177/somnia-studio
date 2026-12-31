@@ -70,7 +70,7 @@
   border: 1px solid rgba(212, 215, 220, 0.16);
   border-radius: 10px;
   background: #121317;
-  color: rgba(244, 245, 247, 0.4);
+  color: var(--tc-color-text-tertiary);
   transition: border-color 160ms ease;
 }
 
@@ -91,7 +91,7 @@
 }
 
 .memory-library__search-input::placeholder {
-  color: rgba(244, 245, 247, 0.32);
+  color: var(--tc-color-text-tertiary);
 }
 
 .memory-library__search-clear {
@@ -104,7 +104,7 @@
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: rgba(244, 245, 247, 0.4);
+  color: var(--tc-color-text-tertiary);
   cursor: pointer;
 }
 
@@ -166,7 +166,7 @@
 
 .memory-library__filter-label {
   flex: 0 0 32px;
-  color: rgba(244, 245, 247, 0.4);
+  color: var(--tc-color-text-tertiary);
   font-size: 12px;
   font-weight: 500;
 }
@@ -199,7 +199,7 @@
 
 .memory-library__note {
   margin: 0 0 12px;
-  color: rgba(244, 245, 247, 0.4);
+  color: var(--tc-color-text-tertiary);
   font-size: 12px;
 }
 
@@ -227,7 +227,7 @@
 }
 
 .memory-group__count {
-  color: rgba(244, 245, 247, 0.4);
+  color: var(--tc-color-text-tertiary);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 11px;
 }
@@ -278,7 +278,7 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-  color: rgba(244, 245, 247, 0.4);
+  color: var(--tc-color-text-tertiary);
   font-size: 12px;
 }
 

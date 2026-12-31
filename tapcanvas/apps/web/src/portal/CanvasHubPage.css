@@ -54,26 +54,6 @@
   margin-right: 8px;
 }
 
-.canvas-hub-page .neo-portal-account-actions {
-  gap: 10px;
-}
-
-.canvas-hub-page .neo-portal-check-in {
-  height: 34px;
-  padding: 0 16px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
-  color: #f0b53f;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.canvas-hub-page .neo-portal-header__avatar-button,
-.canvas-hub-page .neo-portal-header__avatar {
-  width: 38px;
-  height: 38px;
-}
-
 .canvas-hub-page .tc-portal-scroll-area {
   scrollbar-gutter: auto;
   scrollbar-width: none;
@@ -289,7 +269,7 @@
   border: 0;
   border-radius: 8px;
   background: transparent;
-  color: rgba(255, 255, 255, 0.42);
+  color: var(--tc-color-text-tertiary);
   font-size: 16px;
   font-weight: 600;
   line-height: 24px;
@@ -386,7 +366,7 @@
 }
 
 .canvas-hub-search__input::placeholder {
-  color: rgba(255, 255, 255, 0.3);
+  color: var(--tc-color-text-tertiary);
 }
 
 .canvas-hub-search__clear {
@@ -794,6 +774,7 @@
   .canvas-hub-tab,
   .canvas-hub-toolbar__create,
   .canvas-hub-size button,
+  .canvas-hub-breadcrumbs__item,
   .canvas-hub-directory__action,
   .canvas-hub-pagination__button {
     min-height: 40px;
@@ -810,7 +791,16 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .canvas-hub-card {
-    min-height: 0;
+  .canvas-hub-card--create {
+    min-height: 96px;
+    gap: 8px;
+  }
+
+  .canvas-hub-size__button {
+    width: 40px;
+  }
+
+  .canvas-hub-search {
+    height: 40px;
   }
 }

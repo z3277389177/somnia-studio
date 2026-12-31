@@ -152,7 +152,7 @@
 
 .tc-film-hub {
   width: min(520px, calc(100vw - 24px));
-  max-height: min(560px, calc(100vh - 110px));
+  max-height: min(640px, calc(100dvh - 110px));
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -236,6 +236,7 @@
 /* Status banner (inline surface, no outer rounded border nesting) */
 .tc-film-hub__status {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -250,6 +251,7 @@
 
 .tc-film-hub__status-main {
   display: flex;
+  flex: 1 1 180px;
   align-items: center;
   gap: 8px;
   min-width: 0;
@@ -279,6 +281,8 @@
 
 .tc-film-hub__status-actions {
   display: inline-flex;
+  flex-wrap: wrap;
+  max-width: 100%;
   align-items: center;
   gap: 6px;
   flex-shrink: 0;
@@ -1459,6 +1463,15 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.chapter-film-spec-modal__actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  padding: 12px 0;
+  border-top: 1px solid var(--tc-color-border-subtle);
+  background: var(--mantine-color-body);
 }
 
 /* 新增弹窗的主按钮沿用亮白 CTA，不走 Mantine 默认蓝 */

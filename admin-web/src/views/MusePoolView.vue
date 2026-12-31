@@ -608,7 +608,7 @@ onBeforeUnmount(clearExtCountdown)
             </template>
           </el-table-column>
 
-          <el-table-column label="熔断" width="160">
+          <el-table-column label="熔断" width="120">
             <template #default="{ row }">
               <template v-if="row.consecutive_failures || hasBreakerCooldown(row) || row.probe_result">
                 <div
@@ -642,7 +642,7 @@ onBeforeUnmount(clearExtCountdown)
             </template>
           </el-table-column>
 
-          <el-table-column label="Cookie / 过期" min-width="120">
+          <el-table-column label="Cookie / 过期" min-width="134">
             <template #default="{ row }">
               <div class="tabular-nums">{{ row.cookie_count ?? 0 }} 条 · {{ row.one_tap_ready ? 'One-Tap' : '常规' }}</div>
               <div class="mono-text" style="color: var(--text-muted)">{{ formatDateTime(row.expires_at) }}</div>
@@ -655,7 +655,7 @@ onBeforeUnmount(clearExtCountdown)
             </template>
           </el-table-column>
 
-          <el-table-column label="操作" width="172" fixed="right">
+          <el-table-column label="操作" width="198" fixed="right">
             <template #default="{ row }">
               <el-space wrap :size="4">
                 <el-button size="small" link type="primary" :loading="actionBusy === `test:${row.id}`" @click="handleTestAccount(row)">

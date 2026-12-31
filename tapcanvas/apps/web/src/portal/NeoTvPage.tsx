@@ -629,7 +629,7 @@ export default function NeoTvPage(): JSX.Element {
         </main>
         <PortalFooter />
       </div>
-      <DirectorPetLauncher onActivate={() => promptInputRef.current?.focus()} />
+      {!previewSnapshot && <DirectorPetLauncher onActivate={() => promptInputRef.current?.focus()} />}
 
       {showBackToTop ? (
         <button

@@ -403,7 +403,7 @@
 }
 
 .somnia-composer__textarea::placeholder {
-  color: rgba(139, 144, 156, 0.72);
+  color: var(--tc-color-text-tertiary);
 }
 
 /* 已上传参考图缩略图条：状态角标 + 悬停删除 */
@@ -2231,7 +2231,12 @@
     padding-bottom: calc(12px + var(--tc-safe-bottom));
   }
 
+  .somnia-composer__submit {
+    min-width: 40px;
+  }
+
   .somnia-composer__submit,
+  .somnia-band__tab,
   .somnia-mode-tabs button,
   .somnia-quick-chip,
   .somnia-select-pill,
