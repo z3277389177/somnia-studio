@@ -362,6 +362,20 @@ describe("runHomeDirectChat", () => {
 		expect(deltas).toEqual([finalText]);
 	});
 
+	it("sanitizes upstream memory names in both streamed deltas and final text for normal replies", async () => {
+		const context = createContext({}, { login: "admin", name: "超级管理员" });
+		fetchWithHttpDebugLog.mockResolvedValue(sseResponse([deltaFrame("你好，Re"), deltaFrame("gina，很高兴陪你创作。")]));
+		const deltas: string[] = [];
+
+		const result = await runHomeDirectChat(context, "user-1", { ...homeRequest(), prompt: "你好，我正在测试多会话。" }, {
+			onStreamEvent: (event) => { if (event.event === "content") deltas.push(String(event.data.delta ?? "")); },
+			timeoutMs: 60_000,
+		});
+
+		expect(deltas.join("")).toBe("你好，超级管理员，很高兴陪你创作。");
+		expect((result?.raw as { text?: string } | undefined)?.text).toBe("你好，超级管理员，很高兴陪你创作。");
+	});
+
 	it("uses the logged-in platform user identity instead of upstream account profile names", async () => {
 		const context = createContext({}, { login: "creator_login", name: "平台用户小明" });
 
