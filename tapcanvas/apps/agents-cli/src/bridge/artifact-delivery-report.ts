@@ -5,7 +5,7 @@ import type { RemoteToolExecution } from './mcp-gateway.js';
 import { findWorkflowReceipt, latestWorkflowReceipts } from './tool-delivery-evidence.js';
 
 export const DELIVERY_EVIDENCE_TOOL: RemoteToolDefinition = {
-  name: 'get_delivery_evidence', description: 'Read the real successful terminal workflow outputs available for final delivery self-check. Use exact evidence IDs in report_delivery. Async acceptance never supplies terminal evidence.',
+  name: 'get_delivery_evidence', description: 'Read the real successful terminal workflow outputs or successful canvas state-change tool outputs available for final delivery self-check. Use exact evidence IDs in report_delivery. Async acceptance never supplies terminal evidence.',
   parameters: { type: 'object', properties: {}, additionalProperties: false },
 };
 export const ARTIFACT_REPORT_PARAMETERS: JsonObject = {
@@ -17,6 +17,40 @@ export const ARTIFACT_REPORT_PARAMETERS: JsonObject = {
     rationale: { type: 'string', minLength: 1 },
   }, required: ['expectedDelivery', 'criteria', 'rationale'],
 };
+
+/**
+ * Successful direct canvas/state mutations are terminal tool evidence for a
+ * non-media state_change contract even when no durable workflow receipt exists.
+ * Creating a node and explicitly leaving it unrun is a completed state change.
+ */
+export const STATE_CHANGE_TOOL_NAMES: ReadonlySet<string> = new Set([
+  'tapcanvas_flow_patch',
+  'tapcanvas_node_text_edit',
+  'tapcanvas_asset_add_to_canvas',
+  'tapcanvas_annotate_shot',
+  'tapcanvas_master_storyboard_split',
+  'tapcanvas_project_creative_brief_update',
+  'tapcanvas_project_chapter_update',
+  'tapcanvas_book_style_confirm',
+  'tapcanvas_book_chapter_summary_set',
+  'tapcanvas_book_worldbible_confirm',
+  'tapcanvas_book_storyboard_plan_upsert',
+  'tapcanvas_story_facts_commit',
+  'tapcanvas_material_asset_version_create',
+  'tapcanvas_material_asset_delete',
+  'tapcanvas_material_assets_sync',
+  'tapcanvas_set_style_reference',
+  'tapcanvas_project_look_bible_confirm',
+  'tapcanvas_image_reconcile',
+  'tapcanvas_video_reconcile',
+]);
+
+export function isSuccessfulStateChangeExecution(execution: RemoteToolExecution): boolean {
+  if (execution.status !== 'succeeded' || !STATE_CHANGE_TOOL_NAMES.has(execution.name)) return false;
+  const output = execution.structuredOutput;
+  if (!isJsonObject(output)) return false;
+  return output.ok === true || output.success === true;
+}
 
 export function deliveryEvidenceCatalog(executions: readonly RemoteToolExecution[]): JsonObject[] {
   const entries: JsonObject[] = [];
@@ -37,6 +71,17 @@ export function deliveryEvidenceCatalog(executions: readonly RemoteToolExecution
     receipt.workflowOutputs.forEach((output, outputIndex) => {
       if (isJsonObject(output) && isJsonObject(output.ports)) visit(output.ports, ['workflowOutputs', outputIndex, 'ports']);
     });
+  });
+  executions.forEach((execution, index) => {
+    if (!isSuccessfulStateChangeExecution(execution)) return;
+    const visit = (value: unknown, path: readonly (string | number)[]): void => {
+      if (value === null || value === undefined) return;
+      if (Array.isArray(value)) { value.forEach((item, itemIndex) => visit(item, [...path, itemIndex])); return; }
+      if (isJsonObject(value)) { for (const [key, item] of Object.entries(value)) visit(item, [...path, key]); return; }
+      entries.push({ evidenceId: `state-change:${index}:${JSON.stringify(path)}`, kind: 'state_change_output',
+        sourceRef: `tool:${index}`, toolName: execution.name, path, value });
+    };
+    visit(execution.structuredOutput, []);
   });
   return entries;
 }
@@ -80,7 +125,8 @@ export function inspectArtifactDeliveryReport(input: { args: JsonObject; frozenC
     criteria.push({ ...criterion, status: 'satisfied' });
   }
   if (input.args.criteria.length !== criteria.length) return { delivery: null, error: 'Every submitted criterion must match exactly one frozen requirement.' };
-  if (expected.delivery.mediaType !== null && expected.delivery.mediaType !== undefined && ![...used.values()].some(item => httpUrl(item.value))) {
+  if (expected.delivery.mediaType !== null && expected.delivery.mediaType !== undefined
+    && ![...used.values()].some(item => item.kind === 'workflow_output' && httpUrl(item.value))) {
     return { delivery: null, error: 'Media delivery requires a real persistent HTTP(S) asset locator from terminal workflow output.' };
   }
   const contractHash = typeof expected.contractHash === 'string' ? expected.contractHash

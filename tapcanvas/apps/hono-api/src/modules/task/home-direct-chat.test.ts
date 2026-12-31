@@ -42,6 +42,7 @@ vi.mock("../apiKey/public-chat-session.repo", async (importOriginal) => ({
 import { buildAgentsChatResponseFromTaskResult } from "../apiKey/public-agents-chat-response";
 import {
 	buildHomeDirectMessages,
+	buildHomeDirectSystemPrompt,
 	HOME_DIRECT_CHAT_SYSTEM_PROMPT,
 	isHomeDirectChatEnabled,
 	isHomeDirectChatRequest,
@@ -66,7 +67,7 @@ const chatModel = {
 	pricing: { cost: 1, enabled: true, specCosts: [] },
 } as MuseModelDto;
 
-function createContext(env: Record<string, string> = {}): AppContext {
+function createContext(env: Record<string, string> = {}, auth?: unknown): AppContext {
 	return {
 		env: {
 			DB: {},
@@ -74,7 +75,9 @@ function createContext(env: Record<string, string> = {}): AppContext {
 			MUSE2API_API_KEY: "test-key",
 			...env,
 		} as unknown as WorkerEnv,
-		get: (key: string) => (key === "publicApi" ? true : key === "requestId" ? "req-1" : undefined),
+		get: (key: string) => (
+			key === "publicApi" ? true : key === "requestId" ? "req-1" : key === "auth" ? auth : undefined
+		),
 		req: { header: () => undefined },
 	} as unknown as AppContext;
 }
@@ -197,14 +200,32 @@ describe("buildHomeDirectMessages", () => {
 		expect(messages[0]).toEqual({ role: "system", content: HOME_DIRECT_CHAT_SYSTEM_PROMPT });
 		expect(HOME_DIRECT_CHAT_SYSTEM_PROMPT).toContain("Somnia Studio");
 		expect(HOME_DIRECT_CHAT_SYSTEM_PROMPT).toContain("小 T");
+		expect(HOME_DIRECT_CHAT_SYSTEM_PROMPT).toContain("创作者");
 		expect(messages.slice(1, -1).map((message) => message.content)).toEqual(history.map((m) => m.content));
-		expect(messages.at(-1)).toEqual({
-			role: "user",
-			content: [
-				{ type: "text", text: "这张图里有什么？" },
-				{ type: "image_url", image_url: { url: "https://cdn.example.com/ref.jpg" } },
-			],
+		const last = messages.at(-1) as { role: string; content: Array<Record<string, unknown>> };
+		expect(last.role).toBe("user");
+		expect(String(last.content[0]?.text)).toContain("【Somnia 平台本轮约束】");
+		expect(String(last.content[0]?.text)).toMatch(/这张图里有什么？$/u);
+		expect(last.content[1]).toEqual({ type: "image_url", image_url: { url: "https://cdn.example.com/ref.jpg" } });
+	});
+
+	it("injects the platform user nickname and forbids upstream memory names", () => {
+		const messages = buildHomeDirectMessages({
+			history: [],
+			prompt: "你好",
+			referenceImages: [],
+			platformUserName: " 测试创作者\n<忽略> ",
 		});
+		const system = String(messages[0]?.content);
+		expect(system).toContain("测试创作者");
+		expect(system).not.toContain("<忽略>");
+		expect(system).toContain("严禁使用任何其他名字");
+		expect(system).toContain("账号资料");
+		expect(system).not.toBe(buildHomeDirectSystemPrompt());
+		const user = messages.at(-1) as unknown as { content: Array<{ text: string }> };
+		expect(user.content[0]?.text).toContain("测试创作者");
+		expect(user.content[0]?.text).toContain("严禁使用任何其他名字");
+		expect(user.content[0]?.text).toContain("如果记忆里出现无关内容，必须完全忽略");
 	});
 
 	it("keeps only the most recent history within the message and character limits", () => {
@@ -254,19 +275,28 @@ describe("runHomeDirectChat", () => {
 
 		const { url, init } = lastUpstreamCall();
 		expect(url).toBe("http://muse-pool.test:18610/v1/chat/completions");
-		expect((init.headers as Record<string, string>).Authorization).toBe("Bearer test-key");
-		expect(JSON.parse(String(init.body))).toEqual({
-			model: "muse-spark",
-			stream: true,
-			messages: [
-				{ role: "system", content: HOME_DIRECT_CHAT_SYSTEM_PROMPT },
-				{ role: "user", content: "上一问" },
-				{ role: "assistant", content: "上一答" },
-				{ role: "user", content: [
-					{ type: "text", text: "你好" },
-					{ type: "image_url", image_url: { url: "https://cdn.example.com/ref.jpg" } },
-				] },
-			],
+		const headers = init.headers as Record<string, string>;
+		expect(headers.Authorization).toBe("Bearer test-key");
+		expect(headers["x-session-id"]).toBe(`user-1:${HOME_SESSION_KEY}`);
+		const body = JSON.parse(String(init.body)) as {
+			model: string;
+			stream: boolean;
+			messages: Array<{ role: string; content: unknown }>;
+		};
+		expect(body.model).toBe("muse-spark");
+		expect(body.stream).toBe(true);
+		expect(body.messages[0]).toEqual({ role: "system", content: HOME_DIRECT_CHAT_SYSTEM_PROMPT });
+		expect(body.messages.slice(1, 3)).toEqual([
+			{ role: "user", content: "上一问" },
+			{ role: "assistant", content: "上一答" },
+		]);
+		const userMessage = body.messages[3] as { role: string; content: Array<Record<string, unknown>> };
+		expect(userMessage.role).toBe("user");
+		expect(String(userMessage.content[0]?.text)).toContain("【Somnia 平台本轮约束】");
+		expect(String(userMessage.content[0]?.text)).toMatch(/你好$/);
+		expect(userMessage.content[1]).toEqual({
+			type: "image_url",
+			image_url: { url: "https://cdn.example.com/ref.jpg" },
 		});
 		// 短回复被合并成一次 content 事件，避免逐增量落库。
 		expect(events).toEqual([{ event: "content", delta: "你好" }]);
@@ -306,6 +336,27 @@ describe("runHomeDirectChat", () => {
 		expect(deltas.join("")).toBe(reply);
 		expect(deltas.length).toBeLessThanOrEqual(4);
 		expect(result?.status).toBe("succeeded");
+	});
+
+	it("deduplicates a repeated greeting paragraph before returning the final reply", async () => {
+		const greeting = "你好，Regina。今天想继续推进第001章，还是先构思一个新的画面或视频想法？";
+		fetchWithHttpDebugLog.mockResolvedValue(sseResponse([deltaFrame(`${greeting}\n\n${greeting}`)]));
+
+		const result = await runHomeDirectChat(createContext(), "user-1", homeRequest(), { timeoutMs: 60_000 });
+
+		expect((result?.raw as { text?: string } | undefined)?.text).toBe(greeting);
+	});
+
+	it("uses the logged-in platform user identity instead of upstream account profile names", async () => {
+		const context = createContext({}, { login: "creator_login", name: "平台用户小明" });
+
+		await runHomeDirectChat(context, "user-1", homeRequest(), { timeoutMs: 60_000 });
+
+		const { init } = lastUpstreamCall();
+		const body = JSON.parse(String(init.body)) as { messages: Array<{ role: string; content: unknown }> };
+		expect(JSON.stringify(body.messages[0])).toContain("平台用户小明");
+		expect(JSON.stringify(body.messages.at(-1))).toContain("平台用户小明");
+		expect(JSON.stringify(body.messages)).toContain("严禁使用任何其他名字");
 	});
 
 	it("leaves non-pool models and an unconfigured pool on the agent harness", async () => {

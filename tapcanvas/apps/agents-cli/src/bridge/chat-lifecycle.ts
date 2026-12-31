@@ -332,9 +332,15 @@ export class HarnessChatLifecycleStore {
   async begin(request: AgentsChatRequest): Promise<ChatTurnLease> {
     const userId = request.userId ?? "anonymous";
     const { sessionId, turnId } = requiredIdentity(request);
+    const key = this.key(userId, sessionId);
+    const prior = this.active.get(key);
+    if (prior && prior.snapshot.turn?.turnId !== turnId) {
+      // 同一会话出现新的物理回合时，显式中止旧回合，避免两个 run 并发写同一画布/会话。
+      prior.controller.abort(Object.assign(new Error("chat_turn_superseded"), { code: "chat_turn_superseded" }));
+    }
     const controller = new AbortController();
     const snapshot = runningSnapshot(request, `harness_turn_${randomUUID()}`);
-    this.active.set(this.key(userId, sessionId), { controller, snapshot });
+    this.active.set(key, { controller, snapshot });
     await this.persist(userId, snapshot);
     return { signal: controller.signal, sessionId, turnId };
   }

@@ -8,6 +8,13 @@ metadata:
 
 # TapCanvas API
 
+## 画布节点写入（音频 / 豆包语音 / 声音克隆）
+
+- 画布节点创建/改结构是结构化工具工作，直接调用 `tapcanvas_flow_patch`；不要运行 shell、搜索或读取本地源码来查字段。
+- 豆包语音音频节点（用户只要求建节点、暂不合成）最小示例：`{"createNodes":[{"type":"taskNode","position":{"x":120,"y":120},"data":{"kind":"audio","label":"豆包语音｜甜美桃子","prompt":"在这里填写配音文案","audioModel":"doubao-seed-audio-1-0","doubaoVoiceId":"zh_female_tianmeitaozi_uranus_bigtts","voiceLabel":"甜美桃子","speechRate":0,"pitchRate":0,"loudnessRate":0,"status":"idle"}}]}`。`status:"idle"` 即未运行；用户说“先不要运行”时不要调用任何生成/运行工具。
+- 声音克隆参考：先创建一个 `data:{kind:"audio",audioUrl:<托管参考音频URL>,assetId:<资产ID>,status:"success"}` 的音频节点，再用 `edges` 把它连到目标音频节点的 `in-audio`（`sourceHandle:"out-audio"`, `targetHandle:"in-audio"`）；两步都走 `tapcanvas_flow_patch`。
+- 非媒体 `state_change` 交付（例如只建好节点不运行）：成功写入后调用一次 `get_delivery_evidence`，`report_delivery` 可用 artifact 形式引用 `state-change:` 证据，或用 response 形式保留冻结合同；不要因未生成媒体而重复执行。
+
 ## 画布字幕状态
 
 手动视频合成编辑器的 `node.data.composeSubtitles` 保存 `segments`、`fontSize`、可选 `style/model`。每段包含 `id/sourceUrl/startUs/endUs/text/source`，时间以源视频原始零点为基准、单位微秒；可选 `sourceInstanceId` 是真实上游视频节点 ID，用于区分同 URL 的不同素材实例，省略表示源字幕应用到所有同 URL 实例。修改现有节点其他字段时保留这些已保存字幕与实例标识，不把源时间当作合成时间，也不根据名称猜实例 ID。编辑器负责裁剪/分割后的投影、手动对时与重叠字幕分行；新增交互没有新增公开字幕改时或服务端导出工具，不能把保存字段当作已经执行视频导出的证据。

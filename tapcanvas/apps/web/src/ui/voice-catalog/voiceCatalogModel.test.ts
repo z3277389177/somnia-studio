@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 
 import type { SeedAudioVoice } from '../../canvas/nodes/seedAudioVoiceService'
 import {
+  buildVoiceCanvasPrompt,
+  buildVoiceCloneCanvasPrompt,
   EMPTY_VOICE_CATALOG_FILTERS,
   filterVoices,
   hasActiveVoiceFilters,
@@ -48,8 +50,7 @@ describe('listVoiceScenes', () => {
   })
 })
 
-describe('filterVoices', () => {
-  it('无筛选条件时原样返回', () => {
+describe('filterVoices', () => {  it('无筛选条件时原样返回', () => {
     expect(hasActiveVoiceFilters(EMPTY_VOICE_CATALOG_FILTERS)).toBe(false)
     expect(filterVoices(voices, EMPTY_VOICE_CATALOG_FILTERS)).toEqual(voices)
   })
@@ -81,5 +82,23 @@ describe('filterVoices', () => {
   it('多个条件取交集', () => {
     const result = filterVoices(voices, { scene: '通用场景', gender: 'male', style: 'domineering', keyword: '' })
     expect(result.map((v) => v.name)).toEqual(['傲娇霸总'])
+  })
+})
+
+describe('voice canvas prompts', () => {
+  it('创建配音节点后要求先不运行，避免误触发合成', () => {
+    const prompt = buildVoiceCanvasPrompt({ id: 'zh_female_tianmeitaozi_uranus_bigtts', name: '甜美桃子' })
+    expect(prompt).toContain('zh_female_tianmeitaozi_uranus_bigtts')
+    expect(prompt).toContain('甜美桃子')
+    expect(prompt).toContain('在这里填写配音文案')
+    expect(prompt).toContain('先不要运行')
+  })
+
+  it('声音克隆提示词携带托管资产 ID 以便画布直接绑定参考', () => {
+    const prompt = buildVoiceCloneCanvasPrompt('https://cdn.example.com/ref.mp3', 'me.mp3', 'asset-123')
+    expect(prompt).toContain('https://cdn.example.com/ref.mp3')
+    expect(prompt).toContain('asset-123')
+    expect(prompt).toContain('in-audio')
+    expect(prompt).toContain('先不要运行')
   })
 })

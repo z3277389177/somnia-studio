@@ -78,12 +78,12 @@ class ThreadCacheUnitTests(unittest.TestCase):
         self.assertEqual(hit.messages_count, 1)
 
         # In-flight lock prevents concurrent callers from sharing one session
-        locked_hit, _, _ = cache.find(m2, "chat:muse-spark", mark_in_flight=True)
+        locked_hit, _, _ = cache.find(m2, "chat:muse-spark", session_key="conv-1", mark_in_flight=True)
         self.assertIsNotNone(locked_hit)
-        concurrent_hit, _, _ = cache.find(m2, "chat:muse-spark", mark_in_flight=True)
+        concurrent_hit, _, _ = cache.find(m2, "chat:muse-spark", session_key="conv-1", mark_in_flight=True)
         self.assertIsNone(concurrent_hit)
         cache.release(locked_hit.session_id)
-        unlocked_hit, _, _ = cache.find(m2, "chat:muse-spark")
+        unlocked_hit, _, _ = cache.find(m2, "chat:muse-spark", session_key="conv-1")
         self.assertIsNotNone(unlocked_hit)
 
         # Rewound/diverged history with same session_key triggers resync
@@ -105,6 +105,30 @@ class ThreadCacheUnitTests(unittest.TestCase):
         hit3, _, expired3 = cache.find(m2, "chat:muse-spark")
         self.assertIsNone(hit3)
         self.assertEqual({e.session_id for e in expired3}, {"s2", "s3"})
+
+    def test_explicit_session_keys_never_share_upstream_sessions_by_prefix(self):
+        cache = ThreadCache(max_entries=8, ttl_seconds=60)
+        shared_prefix = [{"role": "user", "content": "你好"}]
+        next_turn = shared_prefix + [
+            {"role": "assistant", "content": "你好，我在。"},
+            {"role": "user", "content": "继续"},
+        ]
+        cache.remember("s-user-a", "a1", shared_prefix, "chat:muse-spark", session_key="user-a::home:1")
+        cache.remember("s-user-b", "a1", shared_prefix, "chat:muse-spark", session_key="user-b::home:2")
+        hit_a, resync_a, _ = cache.find(next_turn, "chat:muse-spark", session_key="user-a::home:1")
+        self.assertIsNotNone(hit_a)
+        self.assertEqual(hit_a.session_id, "s-user-a")
+        self.assertFalse(resync_a)
+        hit_anon, _, _ = cache.find(next_turn, "chat:muse-spark")
+        self.assertIsNone(hit_anon)
+        hit_other, resync_other, _ = cache.find(
+            [{"role": "user", "content": "另一个问题"}],
+            "chat:muse-spark",
+            session_key="user-b::home:2",
+        )
+        self.assertIsNotNone(hit_other)
+        self.assertEqual(hit_other.session_id, "s-user-b")
+        self.assertTrue(resync_other)
 
 
 class NoiseClientSessionTests(unittest.TestCase):

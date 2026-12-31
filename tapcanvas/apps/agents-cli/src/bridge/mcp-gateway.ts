@@ -242,7 +242,7 @@ async function executeRemoteTool(
   }
   if (name === DELIVERY_REPORT_TOOL.name && isJsonObject(args.expectedDelivery)) {
     const inspected = inspectArtifactDeliveryReport({ args, frozenContract: runtime.frozenContract, executions: runtime.executions });
-    runtime.artifactReportArgs = inspected.delivery ? args : null;
+    if (inspected.delivery) runtime.artifactReportArgs = args;
     const outputText = inspected.error ?? 'Terminal artifact delivery self-check accepted against real workflow output evidence.';
     appendExecution(runtime, { name, args, startedAt, startedAtMs, status: inspected.delivery ? 'succeeded' : 'failed', outputText });
     return { content: [{ type: 'text', text: outputText }], ...(inspected.delivery ? { structuredContent: inspected.delivery } : { isError: true }) };
@@ -358,7 +358,7 @@ function executeDeliveryReport(
   startedAt: string,
   startedAtMs: number,
 ): JsonObject {
-  runtime.deliveryReport = null;
+  // 失败的重复自检不能抹掉此前已经冻结成功的交付报告；只有通过校验才更新。
   const taskGoal = requiredText(args.taskGoal, 2_000);
   const requestedOutput = requiredText(args.requestedOutput, 2_000);
   const taskKind = requiredText(args.taskKind, 160);
@@ -484,7 +484,7 @@ export class RequestMcpGateway {
     const token = randomUUID();
     const visibleTools = [
       ...(outputContract ? [structuredOutputTool(outputContract)] : [{ ...DELIVERY_REPORT_TOOL,
-        description: 'Submit final semantic delivery self-check. For a response use the response contract. For artifacts first call get_delivery_evidence, then bind every frozen must requirement to exact real terminal output evidence IDs; explain why those facts satisfy the user request.',
+        description: 'Submit the final semantic delivery self-check exactly once. For a response use the response contract (after a non-media canvas state_change mutation this response form is also valid). For artifacts first call get_delivery_evidence, then bind every frozen must requirement to exact real terminal workflow or state-change output evidence IDs; explain why those facts satisfy the user request. Once accepted, do not call it again.',
         parameters: { type: "object", anyOf: [DELIVERY_REPORT_TOOL.parameters, ARTIFACT_REPORT_PARAMETERS] } }, DELIVERY_EVIDENCE_TOOL, USER_INTENT_TOOL]),
       ...tools.filter((tool) =>
         tool.name !== "tapcanvas_tool_schema_get" && tool.name !== DELIVERY_REPORT_TOOL.name && tool.name !== STRUCTURED_OUTPUT_TOOL && tool.name !== DELIVERY_EVIDENCE_TOOL.name && tool.name !== USER_INTENT_TOOL_NAME

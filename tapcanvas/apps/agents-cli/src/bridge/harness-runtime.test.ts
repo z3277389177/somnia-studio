@@ -18,6 +18,8 @@ test("sends only the Somnia 小 T identity to the model and never the SDK name",
   // 官方 profile 自带的身份开场白由 patch 关闭；这里保证 Bridge 自己注入的段落也不再提到 SDK。
   assert.doesNotMatch(prompt, /deepseek|harness/i);
   assert.match(prompt, /<tapcanvas_delivery_protocol>[\s\S]*<\/tapcanvas_delivery_protocol>/);
+  assert.match(prompt, /state_change contract without media output/u);
+  assert.match(prompt, /Never run shell commands, search or read local files/u);
 });
 
 test("rejects invalid explicit SDK handshake timeouts before initializing runtime resources", () => {
@@ -50,6 +52,17 @@ test("derives the same opaque session id from the same physical execution facts"
   assert.match(first, /^tapcanvas-[a-f0-9]{64}$/);
   assert.equal(first.includes(request.sessionId), false);
   assert.equal(first.includes(request.userId), false);
+});
+
+test("allows enough handshake time for concurrent multi-task runtimes by default", () => {
+  const runtime = new HarnessRuntime({
+    workspaceRoot: process.cwd(),
+    bridgeOrigin: "http://127.0.0.1:1",
+    mcpGateway: new RequestMcpGateway(),
+    environment: {},
+  });
+  // 默认握手时限必须高于 SDK 的 10s，否则并发拉起多个 dsh 子进程时会整轮失败。
+  assert.equal((runtime as unknown as { initializeTimeoutMs: number }).initializeTimeoutMs, 60_000);
 });
 
 test("keeps ephemeral physical execution sessions unique without external identity", () => {

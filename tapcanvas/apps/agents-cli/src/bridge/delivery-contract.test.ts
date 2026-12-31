@@ -41,6 +41,78 @@ test("binds a completed response-mode turn to the exact final response", () => {
   assert.match(String((evidence[0]?.attributes as Record<string, unknown>).sha256), /^[a-f0-9]{64}$/u);
 });
 
+test("verifies a non-media state_change response after a successful canvas mutation", () => {
+  const stateChangeContract = {
+    version: 2,
+    contractHash: "sha256:state-change-contract",
+    delivery: {
+      mode: "state_change",
+      mediaType: null,
+      kind: "canvas_doubao_voice_audio_node",
+      output: "在当前画布新建一个未运行的音频节点",
+    },
+    must: [{ id: "create-audio-node", statement: "在当前画布新建一个音频节点" }],
+    unresolved: [],
+  };
+  const closure = buildHarnessDeliveryClosure({
+    turnContext: {
+      logicalTaskId: "turn-state-change",
+      userIntentContract: stateChangeContract,
+    },
+    deliveryReport: {
+      expectedDelivery: stateChangeContract,
+      taskSummary: {},
+      requirementIds: ["create-audio-node"],
+      successCriteria: ["在当前画布新建一个音频节点"],
+      rationale: "节点已通过 tapcanvas_flow_patch 创建且保持未运行。",
+    },
+    text: "已创建音频节点，尚未运行。",
+    harnessCompleted: true,
+    exitedAt: "2026-12-31T05:00:00.000Z",
+    remoteExecutions: [{
+      name: "tapcanvas_flow_patch",
+      args: { createNodes: [] },
+      startedAt: "2026-12-31T04:59:59.000Z",
+      finishedAt: "2026-12-31T05:00:00.000Z",
+      durationMs: 76,
+      status: "succeeded",
+      outputText: "{\"ok\":true,\"flowId\":\"flow-1\"}",
+      structuredOutput: { ok: true, flowId: "flow-1" },
+    }],
+  });
+
+  assert.equal(closure.succeeded, true);
+  assert.equal(closure.runOutcome.reason, "delivery_verified");
+  const terminalDelivery = closure.runtime.terminalDelivery as Record<string, unknown>;
+  const verification = terminalDelivery.deliveryVerification as Record<string, unknown>;
+  assert.match(JSON.stringify(verification.criteria), /state_change/u);
+});
+
+test("still rejects a state_change response without a successful mutation tool execution", () => {
+  const stateChangeContract = {
+    version: 2,
+    contractHash: "sha256:state-change-no-tool",
+    delivery: { mode: "state_change", mediaType: null, kind: "canvas_mutation", output: "写入画布" },
+    must: [{ id: "create-audio-node", statement: "在当前画布新建一个音频节点" }],
+    unresolved: [],
+  };
+  const closure = buildHarnessDeliveryClosure({
+    turnContext: { logicalTaskId: "turn-state-change-no-tool", userIntentContract: stateChangeContract },
+    deliveryReport: {
+      expectedDelivery: stateChangeContract,
+      taskSummary: {},
+      requirementIds: ["create-audio-node"],
+      successCriteria: ["在当前画布新建一个音频节点"],
+      rationale: "声称已完成。",
+    },
+    text: "已经建好了。",
+    harnessCompleted: true,
+  });
+
+  assert.equal(closure.succeeded, false);
+  assert.equal(closure.runOutcome.reason, "delivery_verification_missing");
+});
+
 test("refuses to manufacture success for an executable delivery from response text", () => {
   const closure = buildHarnessDeliveryClosure({
     turnContext: {

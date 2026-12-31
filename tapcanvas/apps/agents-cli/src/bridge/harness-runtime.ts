@@ -46,10 +46,13 @@ const TAPCANVAS_DELIVERY_SYSTEM_PROTOCOL = [
   "A normal assistant answer without that successful tool receipt is an explicit failed logical task, even if the prose appears useful.",
   "Classify delivery by what the user must finally receive, not by whether an execution tool was used. When a successful workflow returns authored user-facing text and the final answer must reproduce that text, the final delivery is response-mode: first require the workflow's terminal factual receipt, then call report_delivery to verify the planned exact response.",
   "For artifact delivery, use authorized tools, obtain terminal output evidence through get_delivery_evidence, and submit the artifact form of report_delivery with exact evidence IDs for every frozen requirement. Never use a response-mode report to substitute for artifact evidence that was actually available.",
+  "For a state_change contract without media output (for example creating or editing canvas nodes that the user explicitly asked not to run yet), the successful authorized canvas mutation output itself is sufficient state-change evidence: call get_delivery_evidence once, then either submit the artifact form citing that evidence or submit a response-mode report preserving the frozen contract. Do not reject or repeat the mutation merely because no media was generated.",
   "When the frozen user intent contract records unresolved blockers that prevent the requested execution, do not execute side effects; call response-mode report_delivery preserving every frozen must requirement, then answer by reporting the exact blockers and what the user must confirm.",
   "If a required delivery tool is unavailable or its receipt fails, state the exact failure; do not omit the protocol or manufacture success.",
   "When an authorized durable workflow receipt explicitly declares completionBoundary=submission and executionOwner=durable_executor, end this conversation with an accurate submission handoff. Do not poll, register a conversation continuation, or report media completion; the durable executor owns subsequent production and verification.",
   "When a response requirement asks you to read a source or call a tool, get_delivery_evidence exposes successful source receipts from any authorized tool. Mark requiresToolEvidence=true and cite exact sourceEvidenceIds for that requirement in report_delivery. Final prose alone cannot prove a required read. Reuse settled receipts; do not repeat completed reads merely to satisfy the self-check. Failed tool calls never prove a requirement.",
+  "Once report_delivery succeeds, do not call it again; emit the final answer. A failed later retry never invalidates an earlier accepted report.",
+  "Never run shell commands, search or read local files, or inspect repository source code. All canvas capabilities are exposed as authorized structured tools; if a node field is not documented in the loaded skill or tool schema, call tapcanvas_get_tool_schema once, then perform the canvas change directly with tapcanvas_flow_patch.",
   "</tapcanvas_delivery_protocol>",
 ].join("\n");
 const TAPCANVAS_EQUIPPED_WORKFLOW_PROTOCOL = [
@@ -147,6 +150,8 @@ function structuredPrompt(
     "For a plain response, you MUST call mcp__tapcanvas__report_delivery exactly once and receive its successful result before emitting any final-response text. This is mandatory regardless of task complexity or whether another tool is needed.",
     "A workflow whose successful terminal output is user-facing text still has a response-mode final delivery. Require its factual receipt first, then use report_delivery to verify the exact response; the reporter does not replace workflow execution.",
     "For a state/artifact delivery, require terminal authorized workflow output, call get_delivery_evidence, and call report_delivery with the frozen expectedDelivery and semantic criteria bound to exact evidence IDs. Async acceptance is only waiting, never finished media.",
+    "When the user explicitly asks only to create or edit canvas nodes or structure without running generation, the frozen contract is a non-media state_change; after the successful canvas mutation tool, get_delivery_evidence exposes that mutation output, and report_delivery may use either the artifact form citing it or the response form preserving the frozen contract.",
+    "Call canvas mutation tools directly (for example tapcanvas_flow_patch). Never use bash, grep, read, or other local source inspection tools; they are not available and not authorized for user canvas work.",
     "An explicit completionBoundary=submission and executionOwner=durable_executor receipt completes only the submission handoff. End the conversation without report_delivery or polling, clearly state that final media remains pending, and leave production to that durable owner.",
     "If the required pre-final action cannot succeed, expose that exact failure instead of emitting an unverified final answer.",
     "</tapcanvas_required_pre_final_action>",
@@ -431,14 +436,17 @@ export class HarnessRuntime {
     this.bridgeOrigin = options.bridgeOrigin.replace(/\/+$/u, "");
     this.gateway = options.mcpGateway;
     this.environment = { ...(options.environment ?? process.env) };
-    this.initializeTimeoutMs = positiveInteger(this.environment.AGENTS_INITIALIZE_TIMEOUT_MS);
-    if (this.environment.AGENTS_INITIALIZE_TIMEOUT_MS !== undefined && this.initializeTimeoutMs === undefined) {
+    const configuredInitializeTimeout = positiveInteger(this.environment.AGENTS_INITIALIZE_TIMEOUT_MS);
+    if (this.environment.AGENTS_INITIALIZE_TIMEOUT_MS !== undefined && configuredInitializeTimeout === undefined) {
       throw new BridgeRequestError(
         "AGENTS_INITIALIZE_TIMEOUT_MS 必须是正安全整数（毫秒）",
         "deepseek_harness_initialize_timeout_invalid",
         503,
       );
     }
+    // 并发多任务时会同时拉起多个 dsh 运行时；SDK 默认 10s 握手时限在负载下会
+    // 误杀整轮执行（实测 16 个并发节点全部 initialize timed out），留足启动时间。
+    this.initializeTimeoutMs = configuredInitializeTimeout ?? 60_000;
     this.dshHome = resolveDshHome(this.environment);
     this.skillDirectory = resolveSkillDirectory(this.environment, this.workspaceRoot);
     this.emptyRequestSkillDirectory = path.join(this.dshHome, "tapcanvas-empty-request-skills");
@@ -449,7 +457,14 @@ export class HarnessRuntime {
   }
 
   initialize(): Promise<void> {
-    this.initialization ??= this.initializeProfile();
+    if (!this.initialization) {
+      // 首次 profile 自检如果偶发失败（例如并发拉起负载瞬时过高），不能把失败的
+      // Promise 永久缓存，否则之后所有画布对话都会复用同一条初始化错误。
+      this.initialization = this.initializeProfile().catch((error: unknown) => {
+        this.initialization = undefined;
+        throw error;
+      });
+    }
     return this.initialization;
   }
 
@@ -469,21 +484,37 @@ export class HarnessRuntime {
           stdio: ["ignore", "ignore", "pipe"],
         },
       );
+      let settled = false;
+      const timeoutMs = this.initializeTimeoutMs ?? 60_000;
+      const timer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        child.kill("SIGKILL");
+        reject(new Error(`Somnia 创作引擎初始化超时（${timeoutMs}ms）：${stderr.join("").trim()}`));
+      }, timeoutMs);
+      const settle = (result: () => void) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        result();
+      };
       child.stderr.on("data", (chunk: Buffer) => {
         stderr.push(String(chunk));
         if (stderr.join("").length > 16_000) stderr.shift();
       });
-      child.once("error", reject);
+      child.once("error", (error) => settle(() => reject(error)));
       child.once("exit", (code, signal) => {
-        if (code === 0) {
-          resolve();
-          return;
-        }
-        reject(
-          new Error(
-            `Somnia 创作引擎初始化失败 (code=${String(code)}, signal=${String(signal)}): ${stderr.join("").trim()}`,
-          ),
-        );
+        settle(() => {
+          if (code === 0) {
+            resolve();
+            return;
+          }
+          reject(
+            new Error(
+              `Somnia 创作引擎初始化失败 (code=${String(code)}, signal=${String(signal)}): ${stderr.join("").trim()}`,
+            ),
+          );
+        });
       });
     });
   }

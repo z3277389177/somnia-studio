@@ -30,3 +30,52 @@ test('only the latest receipt for an execution can supply artifact evidence', ()
     assert.equal(inspectArtifactDeliveryReport({ args: args(), frozenContract, executions: updated }).delivery, null);
   }
 });
+
+const stateChangeContract = {
+  version: 2,
+  contractHash: 'sha256:state-change',
+  delivery: { mode: 'state_change', mediaType: null, kind: 'canvas_mutation', output: '新建一个未运行的音频节点' },
+  must: [{ id: 'create-audio-node', statement: '新建一个未运行的音频节点' }],
+};
+const patchExecution: RemoteToolExecution = {
+  name: 'tapcanvas_flow_patch', args: {}, status: 'succeeded', startedAt: '', finishedAt: '', durationMs: 76,
+  outputText: '{"ok":true,"flowId":"flow-1","stats":{"createdNodes":1}}',
+  structuredOutput: { ok: true, flowId: 'flow-1', stats: { createdNodes: 1 } },
+};
+
+test('successful canvas state_change tool output supplies terminal evidence without a workflow receipt', () => {
+  const entries = deliveryEvidenceCatalog([patchExecution]);
+  assert.ok(entries.length > 0);
+  assert.ok(entries.every((entry) => entry.kind === 'state_change_output'));
+  const reportArgs = {
+    expectedDelivery: stateChangeContract,
+    criteria: [{
+      requirementId: 'create-audio-node',
+      evidenceIds: [entries[0]!.evidenceId],
+      rationale: 'tapcanvas_flow_patch 成功创建了未运行的音频节点。',
+    }],
+    rationale: '用户只要求建节点，不要求运行。',
+  };
+  assert.ok(inspectArtifactDeliveryReport({ args: reportArgs, frozenContract: stateChangeContract, executions: [patchExecution] }).delivery);
+});
+
+test('failed mutation execution and state-change evidence cannot satisfy media delivery', () => {
+  const failed = [{ ...patchExecution, status: 'failed' as const }];
+  assert.deepEqual(deliveryEvidenceCatalog(failed), []);
+  const mediaContract = {
+    version: 2,
+    contractHash: 'hash-media',
+    delivery: { mode: 'async_artifact', mediaType: 'video' },
+    must: [{ id: 'final', statement: 'Complete requested film' }],
+  };
+  const entries = deliveryEvidenceCatalog([patchExecution]);
+  assert.equal(inspectArtifactDeliveryReport({
+    args: {
+      expectedDelivery: mediaContract,
+      criteria: [{ requirementId: 'final', evidenceIds: [entries[0]!.evidenceId], rationale: 'Claimed state change as media.' }],
+      rationale: 'Checked.',
+    },
+    frozenContract: mediaContract,
+    executions: [patchExecution],
+  }).delivery, null);
+});

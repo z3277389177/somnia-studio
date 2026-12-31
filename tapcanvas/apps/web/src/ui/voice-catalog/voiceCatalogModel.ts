@@ -95,10 +95,12 @@ export function buildVoiceCanvasPrompt(voice: Pick<SeedAudioVoice, 'id' | 'name'
 }
 
 /** 门户「克隆我的声音」：参考音频已托管，让画布 Agent 建音频节点并连到 in-audio。 */
-export function buildVoiceCloneCanvasPrompt(url: string, fileName: string): string {
+export function buildVoiceCloneCanvasPrompt(url: string, fileName: string, assetId?: string): string {
+  const assetLine = assetId?.trim() ? [`- 资产 ID：${assetId.trim()}`] : []
   return [
     '我想用自己的声音做配音，请帮我在画布上新建一个豆包语音音频节点，并把这段参考音频作为音色克隆参考连到它的 in-audio：',
     `- 参考音频：${url}（${fileName}）`,
+    ...assetLine,
     '- 配音文案：「在这里填写配音文案」',
     '节点和参考连好后先不要运行，等我改完文案再合成。',
   ].join('\n')

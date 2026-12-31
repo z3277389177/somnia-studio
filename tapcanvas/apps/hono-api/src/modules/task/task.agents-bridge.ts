@@ -39,6 +39,10 @@ import { persistBuiltAgentObservability } from "../agents/agent-observability.se
 import { redactHttpImageUrls } from "./agents-image-url-privacy";
 import { buildPublicChatSystemPrompt } from "./chat-system-prompt";
 import {
+	buildPlatformUserIdentityPrompt,
+	resolvePlatformUserDisplayNameFromContext,
+} from "./chat-platform-identity";
+import {
 	isHomeDirectChatEnabled,
 	isHomeDirectChatRequest,
 	runHomeDirectChat,
@@ -4379,6 +4383,8 @@ function buildTapCanvasFlowPatchDescription(input: {
 		"Bind media by node/asset IDs or edges; never persist media URLs in prompts/data.",
 		`Chapter ${imageLikeKinds} / video / composeVideo needs productionLayer, creationStage, approvalStatus and productionMetadata.`,
 		"Preserve spatialBlocking provenance.",
+		"Doubao speech audio node: data.kind='audio', audioModel='doubao-seed-audio-1-0', doubaoVoiceId=<speaker id>, voiceLabel=<voice name>, speechRate/pitchRate/loudnessRate=0 defaults, prompt=<copy>, status='idle' means not run yet.",
+		"Voice clone: create an audio reference node with audioUrl/assetId and connect its out-audio to the target audio node in-audio.",
 		"patchNodeData merges; appendNodeArrays appends; replacing non-null data needs allowOverwrite=true.",
 		"Returns stats/IDs only.",
 	].join(" ");
@@ -9361,6 +9367,7 @@ export async function runAgentsBridgeChatTask(
 		hostManifest ? renderHostManifestPrompt(hostManifest, hostCanvasContext) : null,
 		finalSystemPrompt,
 		factualContextPrompt,
+		buildPlatformUserIdentityPrompt(resolvePlatformUserDisplayNameFromContext(c)),
 		userGenerationPrefsBlock,
 		effectiveChatContext.canvasSummary
 			? `<canvas_overview readonly>${effectiveChatContext.canvasSummary}</canvas_overview>`

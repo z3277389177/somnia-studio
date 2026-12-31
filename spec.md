@@ -1052,3 +1052,20 @@ Stage 5 在最终本地 `dev` 的完整托管栈（用户端 `:41010`、API `:41
 - 我的资产库在本地开发及托管预览中，先将历史回环地址的 `/assets/local/` 和 `/assets/muse/` 媒体与缩略图指向当前同源代理，再按 URL 合并任务结果和资产记录。保留查询串、外部地址与数据库原值。
 - 画布首进仅沿用已有的适配视口与缩放流程，避免延迟重框覆盖留白。视频节点上方工具栏与图片工具栏共用边界校正。成片规格操作区随表单滚动保持可见，模态对话框打开时隐藏浮动助手。定妆板优先展示当前组中有图的素材，保留手动选取纯文字条目的能力，不改变身份锚合同。
 - 管理端「首页装修」中的问候副标题、占位文案和技能卡作用于作品广场 `/neo-tv`。预览与实际展示页一致，登录工作台 `/home` 保留独立布局。用户端仅接收父窗口来自同源或指定管理端 `VITE_ADMIN_PREVIEW_ORIGIN` 的预览快照，管理端校验 iframe 来源与窗口。托管栈按实际端口传值，独立部署跨源预览时需在用户端构建时指定管理端 origin，在管理端配置 `VITE_PORTAL_BASE_URL`。临时预览不写入正式配置。
+
+## 画布小T交付校验、对话身份与并发稳定性修复（CESH-135）
+
+针对 `dev@625cff3` 真实使用反馈的三类高优问题完成根因修复：
+
+- **非媒体 `state_change` 交付不再误杀**：画布只建节点 / 改结构、用户明确暂不运行时，冻结合同是 `state_change + mediaType=null`。此前 `deliveryEvidenceCatalog` 只认工作流回执，`delivery_contract` 只接受 `response` / 阻塞态合同，导致 `report_delivery` 两次失败；即使最后改走 response 自检成功，最终物理退出仍报 `delivery_verification_missing`。现在成功的结构化画布变更工具（`tapcanvas_flow_patch` 等）输出会作为 `state_change_output` 证据暴露给 `get_delivery_evidence`，artifact 自检可直接引用；response 自检在存在成功变更且保留完整冻结合同时也可绑定通过。失败的重复 `report_delivery` 不再清空此前已成功的交付报告。
+- **消除源码探测工具循环**：关闭 Harness 默认暴露的本地 `bash` / 文件读写 / 搜索 / 网络 / 工程说明注入插件，画布能力全部走 TapCanvas 结构化工具；在 `tapcanvas-api` 与 `tapcanvas-public-chat` 技能文档补充豆包语音音频节点与声音克隆参考的字段示例和 `state_change` 自检说明；`tapcanvas_flow_patch` 工具描述补充音频节点字段。声音克隆入口额外传入托管资产 ID。审计门户所有新建画布入口（`/voices`、`/home` 入口卡与快捷芯片、`/projects`、`/skills`、`/prompts`、`/world`、`/assets`、`/neo-tv`、`/memory`）参数与预填指令，统一走 `tapcanvas_flow_patch` + 非运行态交付合同。
+- **对话身份与上游记忆隔离**：首页轻量直连与画布/Agent Harness 全部注入当前登录的 Somnia Studio 用户昵称（缺失或内部 id 时回退「创作者」），同时在 system 与用户回合前置强约束，禁止使用账号资料 / 长期记忆里的其他人名、项目或章节；首页直连向 muse2api 传递 `x-session-id`（`userId:sessionKey`），Harness LLM 代理按用户会话透传，`ThreadCache` 对显式会话键间严格隔离，禁止相同前缀跨会话复用上游 Muse 会话。
+- **单轮回复去重**：上游号池偶发在同一用户回合返回两个 `message.assistant`（不同 message_id）；Rust worker / Python Noise 回退在收到后续 message_id 时先缓冲，完成后与已输出消息按归一化文本相似度比对，重复消息丢弃；首页直连最终正文再做保守段落去重。正常多段回答不受影响。
+- **并发稳定性**：Bridge SSE 增加 15s 心跳保活；Harness 子进程默认握手时限 10s → 60s，并避免首次 profile 自检失败被永久缓存；同一会话新物理回合接管前显式中止旧回合控制器；不同会话之间互不影响。首页前端多会话流式隔离补回归测试。
+
+### 验收标准
+- [x] `agents-cli` 构建通过，新增/受影响单测覆盖非运行态 `state_change` 交付（artifact/response）、失败重试不清空已接受报告、会话并发隔离、默认握手超时与系统提示约束。
+- [x] `hono-api` 构建通过、类型错误无新增；新增单测覆盖用户名注入、上游记忆禁令、重复段落去重、会话头隔离与前端多会话并发。
+- [x] `muse2api` `test_thread_cache.py` / `test_chat_dedupe.py` / Rust `cargo test --release` 通过。
+- [x] `web` `tsc --noEmit` 0 错误、`vite build --mode production` 通过，受影响单测通过。
+- [x] 和平合入本地 `dev`（未 `git push`）。

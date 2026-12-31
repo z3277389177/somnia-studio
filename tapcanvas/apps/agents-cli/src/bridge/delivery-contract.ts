@@ -1,6 +1,7 @@
 import { responseSourceEvidence } from "./response-source-evidence.js";
 import { isDeepStrictEqual } from "node:util";
 import { latestWorkflowReceipts, verifiedToolDelivery } from "./tool-delivery-evidence.js";
+import { isSuccessfulStateChangeExecution } from "./artifact-delivery-report.js";
 import type { StructuredSubmission } from "./structured-output.js";
 import { createHash } from "node:crypto";
 
@@ -26,6 +27,7 @@ type FrozenResponseContract = Readonly<{
   requirementIds: readonly string[];
   successCriteria: readonly string[];
   blockedResponse?: true;
+  mutationResponse?: true;
   workflowReceipt?: Readonly<{
     executionId: string;
     toolName: string;
@@ -118,6 +120,36 @@ function readFrozenBlockedResponseContract(value: unknown): FrozenResponseContra
 
   const must = readFrozenMust(value.must);
   return must ? { value, contractHash, ...must, blockedResponse: true } : null;
+}
+
+/**
+ * A non-media state_change contract (for example "create this node and leave it
+ * unrun") is completed by a successful direct canvas mutation without any
+ * durable workflow receipt or media output. A response-mode report that
+ * preserves the frozen contract may close the turn after that mutation.
+ */
+function readFrozenMutationResponseContract(
+  value: unknown,
+  executions: readonly RemoteToolExecution[],
+): FrozenResponseContract | null {
+  if (!isJsonObject(value) || value.version !== 2) return null;
+  const contractHash = nonEmptyString(value.contractHash);
+  const delivery = isJsonObject(value.delivery) ? value.delivery : null;
+  const unresolved = Array.isArray(value.unresolved) ? value.unresolved : null;
+  if (
+    !contractHash
+    || !delivery
+    || delivery.mode !== "state_change"
+    || (delivery.mediaType !== null && delivery.mediaType !== undefined)
+    || !nonEmptyString(delivery.kind)
+    || !nonEmptyString(delivery.output)
+    || !unresolved
+    || unresolved.length > 0
+    || !executions.some(isSuccessfulStateChangeExecution)
+  ) return null;
+
+  const must = readFrozenMust(value.must);
+  return must ? { value, contractHash, ...must, mutationResponse: true } : null;
 }
 
 function findWorkflowExecutionReceipt(value: unknown, depth = 0): JsonObject | null {
@@ -387,7 +419,8 @@ export function buildHarnessDeliveryClosure(input: {
   const frozenSource = input.turnContext.userIntentContract ?? input.deliveryReport?.expectedDelivery;
   const frozenContract = readFrozenResponseContract(frozenSource)
     ?? readFrozenWorkflowResponseContract(input.remoteExecutions ?? [], input.text)
-    ?? readFrozenBlockedResponseContract(frozenSource);
+    ?? readFrozenBlockedResponseContract(frozenSource)
+    ?? readFrozenMutationResponseContract(frozenSource, input.remoteExecutions ?? []);
   const reportMatches = input.deliveryReport && frozenContract
     && isDeepStrictEqual(input.deliveryReport.expectedDelivery, frozenContract.value)
     && frozenContract.requirementIds.every(id => input.deliveryReport?.requirementIds.includes(id));
@@ -449,7 +482,9 @@ export function buildHarnessDeliveryClosure(input: {
         : criterionEvidenceIds,
       reason: workflowEvidenceId
         ? "The runtime verified a successful terminal workflow receipt and exact equality between its sole authored text output and the emitted final response."
-        : frozenContract.blockedResponse
+        : frozenContract.mutationResponse
+          ? "The frozen state_change contract is satisfied by a successful direct mutation tool output, and the runtime bound the emitted final response to the exact frozen contract by SHA-256."
+          : frozenContract.blockedResponse
           ? "The frozen intent contract has unresolved blockers; the runtime bound the emitted blocker report to the final response by SHA-256."
           : "The Somnia creative engine completed the frozen response requirement and the runtime bound the emitted final response by SHA-256.",
     })),

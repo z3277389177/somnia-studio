@@ -121,9 +121,9 @@ export default function VoiceLibraryPage(): JSX.Element {
                   if (!url) throw new Error(`${label}上传结果缺少可用 URL`)
                   return { url, assetId: uploaded.id }
                 }}
-                onPicked={({ url, file }) => {
+                onPicked={({ url, assetId, file }) => {
                   toast('参考音频已上传，正在打开画布', 'success')
-                  void openCanvas(buildVoiceCloneCanvasPrompt(url, file.name), [], { name: `克隆配音 · ${file.name}` })
+                  void openCanvas(buildVoiceCloneCanvasPrompt(url, file.name, assetId), [], { name: `克隆配音 · ${file.name}` })
                 }}
               />
             </section>

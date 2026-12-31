@@ -27,28 +27,42 @@ export type HarnessHttpServer = Readonly<{
 
 class BodyLimitError extends Error {}
 
+const SSE_HEARTBEAT_INTERVAL_MS = 15_000;
+
 class SseWriter {
   private queue: Promise<void> = Promise.resolve();
   private closed = false;
+  private readonly heartbeat: NodeJS.Timeout;
 
-  constructor(private readonly response: ServerResponse) {}
+  constructor(private readonly response: ServerResponse) {
+    this.heartbeat = setInterval(() => {
+      if (this.closed || this.response.writableEnded) return;
+      this.writeFrame(": ping\n\n");
+    }, SSE_HEARTBEAT_INTERVAL_MS);
+    this.heartbeat.unref?.();
+  }
 
-  emit(event: BridgeStreamEvent): void {
+  private writeFrame(frame: string): void {
     if (this.closed) return;
-    const frame = `event: ${event.event}\ndata: ${JSON.stringify(event.data)}\n\n`;
     this.queue = this.queue.then(async () => {
       if (this.closed || this.response.writableEnded) return;
       if (!this.response.write(frame)) await once(this.response, "drain");
     });
   }
 
+  emit(event: BridgeStreamEvent): void {
+    this.writeFrame(`event: ${event.event}\ndata: ${JSON.stringify(event.data)}\n\n`);
+  }
+
   async finish(): Promise<void> {
+    clearInterval(this.heartbeat);
     await this.queue;
     this.closed = true;
     if (!this.response.writableEnded) this.response.end();
   }
 
   stop(): void {
+    clearInterval(this.heartbeat);
     this.closed = true;
   }
 }
