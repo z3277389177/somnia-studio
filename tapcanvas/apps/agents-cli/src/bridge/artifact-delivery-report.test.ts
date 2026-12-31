@@ -86,6 +86,25 @@ test('sourceEvidence ids resolve to the same successful execution as catalog ids
   // 落到执行 0 在证据目录里的同一条真实终态证据。
   assert.match(String(evidence[0]?.evidenceId), /^state-change:0:/u);
   assert.equal(attributes.sourceKind, 'state_change_output');
+  // 混用两套 ID 时，criteria 回写解析后的 ID，保持 Hono 的 evidence ⊆ deliveryEvidence 结构一致。
+  const twoMust = { ...stateChangeContract, must: [...stateChangeContract.must, { id: 'not-run', statement: '保持不运行' }] };
+  const mixedOk = inspectArtifactDeliveryReport({
+    args: {
+      expectedDelivery: twoMust,
+      criteria: [
+        { requirementId: 'create-audio-node', evidenceIds: ['state-change:0:["ok"]'], rationale: 'flow_patch ok' },
+        { requirementId: 'not-run', evidenceIds: ['source:0'], rationale: 'idle' },
+      ],
+      rationale: '用户只要求建节点，不要求运行。',
+    },
+    frozenContract: twoMust, executions: [patchExecution],
+  });
+  assert.ok(mixedOk.delivery);
+  const mixedEvidence = mixedOk.delivery?.deliveryEvidence as Array<Record<string, unknown>>;
+  const mixedCriteria = (mixedOk.delivery?.deliveryVerification as Record<string, unknown>).criteria as Array<Record<string, unknown>>;
+  assert.deepEqual(mixedCriteria.map((criterion) => criterion.evidenceIds), [['state-change:0:["ok"]'], ['state-change:0:["ok"]']]);
+  assert.ok(mixedCriteria.every((criterion) => (criterion.evidenceIds as string[]).every((id) =>
+    (mixedEvidence.find((item) => item.evidenceId === id)?.requirementIds as string[]).includes(String(criterion.requirementId)))));
   // 执行序号不在证据目录内（内部工具 / 失败执行 / 越界）仍然视为未知证据。
   const internal: RemoteToolExecution = { ...patchExecution, name: 'record_user_intent' };
   const failed: RemoteToolExecution = { ...patchExecution, status: 'failed' };

@@ -182,15 +182,19 @@ export function inspectArtifactDeliveryReport(input: { args: JsonObject; frozenC
     if (!criterion || !Array.isArray(criterion.evidenceIds) || !criterion.evidenceIds.length || typeof criterion.rationale !== 'string' || !criterion.rationale.trim()) {
       return { delivery: null, error: `Missing semantic self-check and evidence for ${requirement.id}.` };
     }
+    const resolvedIds: string[] = [];
     for (const id of criterion.evidenceIds) {
       const evidence = resolveDeliveryEvidence(id, catalog, catalogById);
       if (!evidence) return { delivery: null, error: `Unknown terminal tool evidence: ${String(id)}.` };
-      used.set(String(evidence.evidenceId), evidence);
-      const referenced = evidenceRequirementIds.get(String(evidence.evidenceId)) ?? new Set<string>();
+      const resolvedId = String(evidence.evidenceId);
+      if (!resolvedIds.includes(resolvedId)) resolvedIds.push(resolvedId);
+      used.set(resolvedId, evidence);
+      const referenced = evidenceRequirementIds.get(resolvedId) ?? new Set<string>();
       referenced.add(requirement.id);
-      evidenceRequirementIds.set(String(evidence.evidenceId), referenced);
+      evidenceRequirementIds.set(resolvedId, referenced);
     }
-    criteria.push({ ...criterion, status: 'satisfied', reason: criterion.rationale });
+    // Hono 按 criteria[].evidenceIds ⊆ deliveryEvidence[].evidenceId 校验终态合同，必须回写解析后的 ID。
+    criteria.push({ ...criterion, evidenceIds: resolvedIds, status: 'satisfied', reason: criterion.rationale });
   }
   if (input.args.criteria.length !== criteria.length) return { delivery: null, error: 'Every submitted criterion must match exactly one frozen requirement.' };
   if (deliverySpec.mediaType !== null && deliverySpec.mediaType !== undefined) {
