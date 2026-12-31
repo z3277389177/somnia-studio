@@ -15,16 +15,28 @@ export function collectTracePatchedNodeIds(
   ])
 }
 
+// 用户本轮明确要求节点先不运行（如音色库入口「节点建好后先不要运行，等我改完文案再合成」）时，
+// 前端不能替用户自动运行 agent 新建的节点；agent 侧已按指令只建 idle 节点。
+const IDLE_INSTRUCTION_RE = /(?:(?:不要|不必|不用|别|勿|暂不|先不)\s*(?:运行|执行|跑)|(?:保持|维持)?(?:不|未)(?:运行|执行)|do\s*not\s+(?:run|execute)|don'?t\s+(?:run|execute))/i
+
+export function userRequestedIdleNodes(prompt: string | null | undefined): boolean {
+  return Boolean(prompt && IDLE_INSTRUCTION_RE.test(prompt))
+}
+
 export function resolveAiChatReloadAutoRunPlan(input: {
   newNodeIds: readonly string[]
   traceCanvasMutation?: TraceCanvasMutation | null
   failedTurn: boolean
+  keepIdle?: boolean
 }): {
   focusNodeIds: string[]
   autoRunNewNodeIds: string[]
   autoRunPatchedNodeIds: string[]
 } {
   const focusNodeIds = dedupeNodeIds(input.newNodeIds)
+  if (input.keepIdle) {
+    return { focusNodeIds, autoRunNewNodeIds: [], autoRunPatchedNodeIds: [] }
+  }
   if (input.failedTurn) {
     const executableNodeIds = dedupeNodeIds(
       Array.isArray(input.traceCanvasMutation?.executableNodeIds)

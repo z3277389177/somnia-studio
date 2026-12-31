@@ -109,7 +109,7 @@ import { recoverAcceptedChatTurnAfterTransportLoss } from './durableChatTranspor
 import { resolveChatInterruptPresentation } from './chatInterruptPresentation'
 import { executeCanvasPlan, parseCanvasPlanFromReply } from './canvasPlan'
 import { autoRunAiChatCanvasNodes, autoRunAiChatPatchedCanvasNodes } from './autoRunCanvasNodes'
-import { resolveAiChatReloadAutoRunPlan } from './canvasMutation'
+import { resolveAiChatReloadAutoRunPlan, userRequestedIdleNodes } from './canvasMutation'
 import { resolveChatCanvasInsertionScope } from './canvasInsertion'
 import { resolveLiveCanvasBinding } from './canvasBinding'
 import {
@@ -5755,6 +5755,8 @@ export default function AiChatDialog({ className }: { className?: string }): JSX
       const turnVerdictSummary = formatTurnVerdictSummary(displayedTurnVerdict)
       const failedTurn = isFailedChatTurn(resp)
       const failedTurnMessage = turnVerdictSummary || '执行失败：本轮没有形成有效结果'
+      // 用户本轮明确要求「先不运行」时，agent 已按指令只建 idle 节点，前端不再自动运行。
+      const keepIdleNodes = userRequestedIdleNodes(displayText || requestText)
       const missingCanvasPlan = shouldShowMissingCanvasPlanError({
         hasCanvasPlan: Boolean(canvasPlan),
         hasWrongCanvasPlanTag,
@@ -5789,7 +5791,7 @@ export default function AiChatDialog({ className }: { className?: string }): JSX
         try {
           const executed = await executeCanvasPlan(canvasPlan)
           canvasPlanExecuted = executed.createdNodeIds.length > 0
-          if (!failedTurn && executed.createdNodeIds.length > 0) {
+          if (!failedTurn && executed.createdNodeIds.length > 0 && !keepIdleNodes) {
             autoRunAiChatCanvasNodes(executed.createdNodeIds)
           }
           const executedPrimaryNodeId = pickPrimaryCreationNodeId(
@@ -5819,6 +5821,7 @@ export default function AiChatDialog({ className }: { className?: string }): JSX
             newNodeIds: reloaded.newNodeIds,
             traceCanvasMutation: resp.trace?.canvasMutation,
             failedTurn,
+            keepIdle: keepIdleNodes,
           })
           if (reloaded.reloaded) {
             if (reloadAutoRunPlan.focusNodeIds.length > 0) {
