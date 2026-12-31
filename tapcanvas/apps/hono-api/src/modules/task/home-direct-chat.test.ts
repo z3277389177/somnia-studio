@@ -339,12 +339,27 @@ describe("runHomeDirectChat", () => {
 	});
 
 	it("deduplicates a repeated greeting paragraph before returning the final reply", async () => {
-		const greeting = "你好，Regina。今天想继续推进第001章，还是先构思一个新的画面或视频想法？";
+		const greeting = "你好，今天想一起构思什么画面？";
 		fetchWithHttpDebugLog.mockResolvedValue(sseResponse([deltaFrame(`${greeting}\n\n${greeting}`)]));
 
 		const result = await runHomeDirectChat(createContext(), "user-1", homeRequest(), { timeoutMs: 60_000 });
 
 		expect((result?.raw as { text?: string } | undefined)?.text).toBe(greeting);
+	});
+
+	it("rewrites an upstream identity leak for identity questions and buffers the stream", async () => {
+		const context = createContext({}, { login: "admin", name: "超级管理员" });
+		fetchWithHttpDebugLog.mockResolvedValue(sseResponse([deltaFrame("我来确认一下身份。\n你是 Regina。")]));
+		const deltas: string[] = [];
+
+		const result = await runHomeDirectChat(context, "user-1", { ...homeRequest(), prompt: "我是谁？请只回复一句。" }, {
+			onStreamEvent: (event) => { if (event.event === "content") deltas.push(String(event.data.delta ?? "")); },
+			timeoutMs: 60_000,
+		});
+
+		const finalText = "你是超级管理员，Somnia Studio 平台用户。我是小 T，你的 AI 创作助手。";
+		expect((result?.raw as { text?: string } | undefined)?.text).toBe(finalText);
+		expect(deltas).toEqual([finalText]);
 	});
 
 	it("uses the logged-in platform user identity instead of upstream account profile names", async () => {

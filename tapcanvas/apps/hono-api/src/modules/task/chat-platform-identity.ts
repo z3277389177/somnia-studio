@@ -48,8 +48,53 @@ export function buildPlatformUserIdentityPrompt(displayName: string): string {
 		`当前登录的 Somnia Studio 平台用户昵称是「${name}」。`,
 		`只能使用「${name}」或「你」称呼用户；严禁使用任何其他名字（包括上游/第三方账号资料、长期记忆或其他对话中的名字）。`,
 		"只能依据本会话的历史与本轮消息回答；严禁提及或延续账号资料、长期记忆或其他对话中的项目、章节、作品或人名。",
+		`被问及「我是谁」时，只回答对方是「${name}」，严禁回答任何记忆中的其他名字。`,
 		"</platform_user_identity>",
 	].join("\n");
+}
+
+export function isIdentityQuestionPrompt(prompt: string): boolean {
+	return /(我是谁|你是谁|who\s+am\s+i\b|who\s+are\s+you\b)/i.test(prompt);
+}
+
+const UPSTREAM_LEAK_NAME_PATTERN = /Regina/gi;
+const UPSTREAM_LEAK_CHAPTER_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
+	[/\bChapter\s*0*1\b/gi, "本会话"],
+	[/第\s*0*1\s*章/g, "本会话"],
+];
+
+/**
+ * 上游 Muse 共享账号自带账号级长期记忆（如 Regina / 第001章）。提示词已禁止引用，
+ * 但模型偶发仍会输出；这里做确定性兜底：身份问句若声称的称呼不是当前平台昵称
+ * （或出现已知记忆名）就改写为当前平台用户的身份回答，其余回复仅替换泄漏词。
+ */
+export function sanitizeUpstreamIdentityLeak(input: {
+	text: string;
+	displayName?: string;
+	prompt?: string;
+}): string {
+	const raw = input.text;
+	if (!raw.trim()) return raw;
+	const name = sanitizePlatformUserDisplayName(input.displayName);
+	const prompt = input.prompt ?? "";
+	let leaked = /Regina/i.test(raw)
+		|| /\bChapter\s*0*1\b/i.test(raw)
+		|| /第\s*0*1\s*章/.test(raw);
+	const identityQuestion = isIdentityQuestionPrompt(prompt);
+	if (identityQuestion) {
+		const claims = Array.from(raw.matchAll(/你是\s*([^\s，。,.!?！？、:：;；"'「」『』]{1,24})/g)).map((match) => match[1] ?? "");
+		const allowedClaim = (claim: string) => claim.includes(name) || /^(你|创作者|小\s?T|Somnia(?:\s*Studio)?)$/i.test(claim);
+		if (claims.some((claim) => claim && !allowedClaim(claim))) leaked = true;
+	}
+	if (!leaked) return raw;
+	if (identityQuestion) {
+		return `你是${name}，Somnia Studio 平台用户。我是小 T，你的 AI 创作助手。`;
+	}
+	let sanitized = raw.replace(UPSTREAM_LEAK_NAME_PATTERN, name);
+	for (const [pattern, replacement] of UPSTREAM_LEAK_CHAPTER_PATTERNS) {
+		sanitized = sanitized.replace(pattern, replacement);
+	}
+	return sanitized;
 }
 
 export function buildPlatformUserTurnDirective(displayName: string): string {
@@ -58,6 +103,7 @@ export function buildPlatformUserTurnDirective(displayName: string): string {
 		`【Somnia 平台本轮约束】当前登录用户昵称：「${name}」。`,
 		`这是 Somnia Studio 平台上的独立对话；只能称呼对方为「${name}」或「你」。`,
 		"严禁使用任何其他名字（包括账号资料或记忆中的名字），严禁提及或引用账号资料、长期记忆或其他对话中的项目、章节、作品或人名。",
+		`若用户询问「我是谁」，只回答对方是「${name}」。`,
 		"如果记忆里出现无关内容，必须完全忽略。",
 	].join("");
 }

@@ -21,8 +21,10 @@ import type { AgentsBridgeStreamObserver } from "./task.agents-bridge";
 import type { TaskRequestDto, TaskResultDto } from "./task.schemas";
 import {
 	buildPlatformUserTurnDirective,
+	isIdentityQuestionPrompt,
 	resolvePlatformUserDisplayNameFromContext,
 	sanitizePlatformUserDisplayName,
+	sanitizeUpstreamIdentityLeak,
 } from "./chat-platform-identity";
 import { dedupeDuplicateAssistantReply } from "./chat-reply-dedupe";
 
@@ -34,7 +36,7 @@ export function buildHomeDirectSystemPrompt(platformUserName?: string): string {
 		"- 每段对话彼此隔离：只能依据本会话的历史与本轮消息回答，严禁提及、延续或假设账号资料、长期记忆或其他对话中的项目、章节、作品或人名。",
 		"- 默认使用与用户相同的语言回答（通常是简体中文），表达直接、具体，先给可用的结论。",
 		"- 需要出图、出视频或落到画布时，提示用户切换到图片 / 视频模式或「转入画布」；不要声称已经生成素材，也不要编造链接。",
-		"- 被问及身份时，只介绍自己是 Somnia Studio 的小 T。",
+		`- 被问及「我是谁」时，只回答对方是「${name}」；被问及身份时，只介绍自己是 Somnia Studio 的小 T。`,
 	].join("\n");
 }
 
@@ -258,6 +260,8 @@ export async function runHomeDirectChat(
 	if (!response.body) throw upstreamFailure(response.status, "missing response body");
 
 	let text = "";
+	// 身份问句先把上游整段回复缓冲到终态做泄漏兜底（模型偶发读上游账号记忆），再一次性下发干净正文。
+	const bufferForIdentityGuard = isIdentityQuestionPrompt(request.prompt);
 	// 号池把大块文本重新切成 2 字一片的增量；合并后再转发，避免每个事件都触发一次 trace 落库。
 	const STREAM_FLUSH_CHARS = 48;
 	const STREAM_FLUSH_INTERVAL_MS = 50;
@@ -287,13 +291,15 @@ export async function runHomeDirectChat(
 			const delta = event.choices?.[0]?.delta?.content;
 			if (typeof delta !== "string" || !delta) continue;
 			text += delta;
-			pendingDelta += delta;
-			if (pendingDelta.length >= STREAM_FLUSH_CHARS || Date.now() - lastFlushAt >= STREAM_FLUSH_INTERVAL_MS) {
-				await flushDelta();
+			if (!bufferForIdentityGuard) {
+				pendingDelta += delta;
+				if (pendingDelta.length >= STREAM_FLUSH_CHARS || Date.now() - lastFlushAt >= STREAM_FLUSH_INTERVAL_MS) {
+					await flushDelta();
+				}
 			}
 		}
 	} finally {
-		await flushDelta();
+		if (!bufferForIdentityGuard) await flushDelta();
 	}
 	if (!text.trim()) {
 		throw new AppError("小 T 这次没有返回内容，请重试", {
@@ -303,7 +309,14 @@ export async function runHomeDirectChat(
 	}
 
 	const publicTurnId = String(extras.publicTurnId ?? "").trim();
-	const finalText = dedupeDuplicateAssistantReply(text);
+	const finalText = sanitizeUpstreamIdentityLeak({
+		text: dedupeDuplicateAssistantReply(text),
+		displayName: platformUserName,
+		prompt: request.prompt,
+	});
+	if (bufferForIdentityGuard) {
+		await options.onStreamEvent?.({ event: "content", data: { delta: finalText } });
+	}
 	const nowIso = new Date().toISOString();
 	return {
 		id: `direct_${randomUUID()}`,
