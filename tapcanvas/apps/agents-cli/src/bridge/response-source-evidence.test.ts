@@ -20,6 +20,18 @@ test('failed, missing and private self-reports cannot replace source receipts', 
 test('plain responses remain valid without a source-reading requirement', () => {
   assert.equal(bindResponseSources([{ id: 'answer', statement: 'Explain a concept' }], []).error, null);
 });
+test('catalog-shaped evidence ids bind to the same successful execution as source ids', () => {
+  const executions = [receipt('tapcanvas_flow_patch', 'succeeded')];
+  for (const id of ['state-change:0:["content"]', 'tool-output:0:["workflowOutputs",0,"ports"]', 'async-submission:0', 'source:0']) {
+    const result = bindResponseSources([{ id: 'create-node', requiresToolEvidence: true, sourceEvidenceIds: [id] }], executions);
+    assert.equal(result.error, null, id);
+    assert.deepEqual(result.byRequirement['create-node'], ['source:0']);
+  }
+  for (const id of ['state-change:1:["content"]', 'source:1', 'invented', 7]) {
+    assert.ok(bindResponseSources([{ id: 'create-node', requiresToolEvidence: true, sourceEvidenceIds: [id] }], executions).error, String(id));
+  }
+  assert.ok(bindResponseSources([{ id: 'create-node', requiresToolEvidence: true, sourceEvidenceIds: ['state-change:0:["content"]'] }], [receipt('tapcanvas_flow_patch', 'failed')]).error);
+});
 
 test('the delivery verifier binds a source criterion to its receipt instead of final prose', async () => {
   const { buildHarnessDeliveryClosure } = await import('./delivery-contract.js');

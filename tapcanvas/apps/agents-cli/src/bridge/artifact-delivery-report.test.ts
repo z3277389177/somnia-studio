@@ -73,6 +73,44 @@ test('successful canvas state_change tool output supplies terminal evidence with
   assert.ok(criteria.every((criterion) => typeof criterion.reason === 'string' && criterion.reason.length > 0));
 });
 
+test('sourceEvidence ids resolve to the same successful execution as catalog ids', () => {
+  const reportArgs = (evidenceIds: string[]) => ({
+    expectedDelivery: stateChangeContract,
+    criteria: [{ requirementId: 'create-audio-node', evidenceIds, rationale: 'tapcanvas_flow_patch 成功创建了未运行的音频节点。' }],
+    rationale: '用户只要求建节点，不要求运行。',
+  });
+  const inspected = inspectArtifactDeliveryReport({ args: reportArgs(['source:0']), frozenContract: stateChangeContract, executions: [patchExecution] });
+  assert.ok(inspected.delivery);
+  const evidence = inspected.delivery?.deliveryEvidence as Array<Record<string, unknown>>;
+  const attributes = evidence[0]?.attributes as Record<string, unknown>;
+  // 落到执行 0 在证据目录里的同一条真实终态证据。
+  assert.match(String(evidence[0]?.evidenceId), /^state-change:0:/u);
+  assert.equal(attributes.sourceKind, 'state_change_output');
+  // 执行序号不在证据目录内（内部工具 / 失败执行 / 越界）仍然视为未知证据。
+  const internal: RemoteToolExecution = { ...patchExecution, name: 'record_user_intent' };
+  const failed: RemoteToolExecution = { ...patchExecution, status: 'failed' };
+  for (const [id, executions] of [['source:0', [internal]], ['source:0', [failed]], ['source:1', [patchExecution]], ['invented', [patchExecution]]] as const) {
+    assert.equal(inspectArtifactDeliveryReport({ args: reportArgs([id]), frozenContract: stateChangeContract, executions }).delivery, null, id);
+  }
+  // 异步媒体回执同样可以按 source:N 引用。
+  const imageContract = {
+    version: 2, contractHash: 'sha256:async-source',
+    delivery: { mode: 'async_artifact', mediaType: 'image', kind: 'keyframe', output: '生成首幕关键帧并落到画布' },
+    must: [{ id: 'keyframe', statement: '生成首幕关键帧并落到画布' }],
+  };
+  const submission: RemoteToolExecution = {
+    name: 'tapcanvas_image_generate_to_canvas', args: {}, status: 'succeeded', startedAt: '', finishedAt: '', durationMs: 80,
+    outputText: '{"ok":true,"nodeId":"n-1","taskId":"task-1","status":"running","completionBoundary":"submission"}',
+    structuredOutput: { ok: true, nodeId: 'n-1', taskId: 'task-1', status: 'running', completionBoundary: 'submission' },
+  };
+  const asyncInspected = inspectArtifactDeliveryReport({
+    args: { expectedDelivery: imageContract, criteria: [{ requirementId: 'keyframe', evidenceIds: ['source:0'], rationale: '生图已受理。' }], rationale: '提交已完成。' },
+    frozenContract: imageContract, executions: [submission],
+  });
+  assert.ok(asyncInspected.delivery);
+  assert.equal(((asyncInspected.delivery?.deliveryEvidence as Array<Record<string, unknown>>)[0]?.attributes as Record<string, unknown>).taskId, 'task-1');
+});
+
 test('accepted async media submission receipt satisfies async_artifact media self-check', () => {
   const imageContract = {
     version: 2,

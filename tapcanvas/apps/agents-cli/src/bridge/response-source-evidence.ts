@@ -11,6 +11,15 @@ export function responseSourceEvidence(executions: readonly RemoteToolExecution[
   }] : []);
 }
 
+/**
+ * get_delivery_evidence 同时返回 `evidence`（state-change / tool-output / async-submission）与
+ * `sourceEvidence`（source）两套 ID；它们指向的都是某一次工具执行，这里归一出执行序号。
+ */
+export function evidenceExecutionIndex(evidenceId: string): number | null {
+  const match = /^(?:source|async-submission):(\d+)$/u.exec(evidenceId) ?? /^(?:state-change|tool-output):(\d+):/u.exec(evidenceId);
+  return match ? Number(match[1]) : null;
+}
+
 export function bindResponseSources(requirements: readonly JsonObject[], executions: readonly RemoteToolExecution[]): {
   evidence: JsonObject[]; byRequirement: Record<string, string[]>; error: string | null;
 } {
@@ -20,13 +29,19 @@ export function bindResponseSources(requirements: readonly JsonObject[], executi
   for (const requirement of requirements) {
     if (typeof requirement.id !== 'string') return { evidence: [], byRequirement: {}, error: 'Requirement identity missing.' };
     const ids = requirement.sourceEvidenceIds;
-    if (ids !== undefined && (!Array.isArray(ids) || ids.some(id => typeof id !== 'string' || !catalog.has(id)))) {
+    if (ids !== undefined && !Array.isArray(ids)) {
       return { evidence: [], byRequirement: {}, error: `Unknown or failed source evidence for ${requirement.id}.` };
     }
-    if (requirement.requiresToolEvidence === true && (!Array.isArray(ids) || !ids.length)) {
+    const bound: string[] = [];
+    for (const id of Array.isArray(ids) ? ids : []) {
+      const index = typeof id === 'string' ? evidenceExecutionIndex(id) : null;
+      const sourceId = index === null ? '' : `source:${index}`;
+      if (!catalog.has(sourceId)) return { evidence: [], byRequirement: {}, error: `Unknown or failed source evidence for ${requirement.id}.` };
+      bound.push(sourceId);
+    }
+    if (requirement.requiresToolEvidence === true && !bound.length) {
       return { evidence: [], byRequirement: {}, error: `Requirement ${requirement.id} needs a settled successful tool receipt, not final prose.` };
     }
-    const bound = Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : [];
     byRequirement[requirement.id] = bound;
     for (const id of bound) selected.set(id, catalog.get(id)!);
   }

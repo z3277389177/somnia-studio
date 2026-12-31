@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { isJsonObject, type JsonObject, type RemoteToolDefinition } from './contracts.js';
 import type { RemoteToolExecution } from './mcp-gateway.js';
 import { findWorkflowReceipt, latestWorkflowReceipts } from './tool-delivery-evidence.js';
+import { evidenceExecutionIndex } from './response-source-evidence.js';
 
 export const DELIVERY_EVIDENCE_TOOL: RemoteToolDefinition = {
   name: 'get_delivery_evidence', description: 'Read the real successful terminal workflow outputs or successful canvas state-change tool outputs available for final delivery self-check. Use exact evidence IDs in report_delivery. Async acceptance never supplies terminal evidence.',
@@ -138,6 +139,21 @@ function httpUrl(value: unknown): boolean {
   try { const url = new URL(value); return url.protocol === 'https:' || url.protocol === 'http:'; } catch { return false; }
 }
 
+// get_delivery_evidence 同时返回 evidence 与 sourceEvidence 两套 ID，`source:N` 按执行序号落到该次执行的
+// 一条终态证据（优先完整输出 content，其次可持久化的 HTTP(S) 媒体地址）；执行不在证据目录内则仍视为未知。
+function resolveDeliveryEvidence(id: unknown, catalog: readonly JsonObject[], catalogById: Map<unknown, JsonObject>): JsonObject | null {
+  if (typeof id !== 'string') return null;
+  const own = catalogById.get(id);
+  if (own) return own;
+  const index = evidenceExecutionIndex(id);
+  if (index === null) return null;
+  const matches = catalog.filter((item) => evidenceExecutionIndex(String(item.evidenceId)) === index);
+  return matches.find((item) => JSON.stringify(item.path) === '["content"]')
+    ?? matches.find((item) => httpUrl(item.value))
+    ?? matches[0]
+    ?? null;
+}
+
 export function inspectArtifactDeliveryReport(input: { args: JsonObject; frozenContract: JsonObject | null; executions: readonly RemoteToolExecution[] }): {
   delivery: JsonObject | null; error: string | null;
 } {
@@ -167,12 +183,12 @@ export function inspectArtifactDeliveryReport(input: { args: JsonObject; frozenC
       return { delivery: null, error: `Missing semantic self-check and evidence for ${requirement.id}.` };
     }
     for (const id of criterion.evidenceIds) {
-      const evidence = catalogById.get(id);
-      if (typeof id !== 'string' || !evidence) return { delivery: null, error: `Unknown terminal tool evidence: ${String(id)}.` };
-      used.set(id, evidence);
-      const referenced = evidenceRequirementIds.get(id) ?? new Set<string>();
+      const evidence = resolveDeliveryEvidence(id, catalog, catalogById);
+      if (!evidence) return { delivery: null, error: `Unknown terminal tool evidence: ${String(id)}.` };
+      used.set(String(evidence.evidenceId), evidence);
+      const referenced = evidenceRequirementIds.get(String(evidence.evidenceId)) ?? new Set<string>();
       referenced.add(requirement.id);
-      evidenceRequirementIds.set(id, referenced);
+      evidenceRequirementIds.set(String(evidence.evidenceId), referenced);
     }
     criteria.push({ ...criterion, status: 'satisfied', reason: criterion.rationale });
   }
