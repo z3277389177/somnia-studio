@@ -647,4 +647,5 @@
 - [x] 问题二：首页直连与 Harness 注入平台用户昵称及防上游记忆约束；首页 / LLM 代理透传会话键与 `ThreadCache` 显式会话隔离；Rust / Python / 首页最终文本三层重复回复去重。
 - [x] 问题三：Bridge SSE 心跳保活；Harness 默认初始化超时提升至 60s 且失败可重试；同会话新回合接管时中止旧回合；并发会话隔离单测与首页多会话流式隔离单测。
 - [x] `agents-cli` build + 测试（既有 1 条 skill-preload 基线失败）、`hono-api` build + 新增/相关测试、`muse2api` pytest + Rust `cargo test --release`、`web` `tsc` + `vite build` + 相关测试通过。
-- [x] 和平合入本地 `dev`（未 `git push`）。
+- [x] 真实 E2E（本地 `dev` 托管栈 41010）：首页身份注入单份回复 14.8s（无上游账号名/章节串台）；音色库画布建节点 50.3s、6 次结构化工具调用、无源码探测、`logical_succeeded` / `tool_delivery_verified`。
+- [x] 和平合入本地 `dev`（未 `git push`），主仓 `git status` 干净。

@@ -1062,10 +1062,12 @@ Stage 5 在最终本地 `dev` 的完整托管栈（用户端 `:41010`、API `:41
 - **对话身份与上游记忆隔离**：首页轻量直连与画布/Agent Harness 全部注入当前登录的 Somnia Studio 用户昵称（缺失或内部 id 时回退「创作者」），同时在 system 与用户回合前置强约束，禁止使用账号资料 / 长期记忆里的其他人名、项目或章节；首页直连向 muse2api 传递 `x-session-id`（`userId:sessionKey`），Harness LLM 代理按用户会话透传，`ThreadCache` 对显式会话键间严格隔离，禁止相同前缀跨会话复用上游 Muse 会话。
 - **单轮回复去重**：上游号池偶发在同一用户回合返回两个 `message.assistant`（不同 message_id）；Rust worker / Python Noise 回退在收到后续 message_id 时先缓冲，完成后与已输出消息按归一化文本相似度比对，重复消息丢弃；首页直连最终正文再做保守段落去重。正常多段回答不受影响。
 - **并发稳定性**：Bridge SSE 增加 15s 心跳保活；Harness 子进程默认握手时限 10s → 60s，并避免首次 profile 自检失败被永久缓存；同一会话新物理回合接管前显式中止旧回合控制器；不同会话之间互不影响。首页前端多会话流式隔离补回归测试。
+- **交付链路收口**：画布变更 artifact 终态交付证据归一化为 Hono 公开对话传输合同（`tool_call` + `requirementIds` + 标量 attributes + criteria `reason`）；来源证据同样压平嵌套字段并绑定 requirement；号池升级工具信封 `_nonce` 不匹配改为标记 malformed 并带正确 nonce 进入修复，不再把原始 JSON 信封当正文回显导致画布小T中断。
 
 ### 验收标准
 - [x] `agents-cli` 构建通过，新增/受影响单测覆盖非运行态 `state_change` 交付（artifact/response）、失败重试不清空已接受报告、会话并发隔离、默认握手超时与系统提示约束。
 - [x] `hono-api` 构建通过、类型错误无新增；新增单测覆盖用户名注入、上游记忆禁令、重复段落去重、会话头隔离与前端多会话并发。
 - [x] `muse2api` `test_thread_cache.py` / `test_chat_dedupe.py` / Rust `cargo test --release` 通过。
 - [x] `web` `tsc --noEmit` 0 错误、`vite build --mode production` 通过，受影响单测通过。
-- [x] 和平合入本地 `dev`（未 `git push`）。
+- [x] 真实 E2E（本地 `dev` 托管栈 `http://localhost:41010`，真实 PostgreSQL 与号池）：首页发送「你好」14.8s 返回「你好，验收用户小橙。今天想一起构思什么图像或视频想法？」（单份回复、无 Regina/第001章）；音色库画布建节点 50.3s、6 次工具调用（`record_user_intent` → `get_tool_schema` → `tapcanvas_flow_patch` → `get_delivery_evidence` → `report_delivery` 1 次失败后成功）→ `logical_succeeded` / `tool_delivery_verified`，无 `bash`/`grep`/`read` 源码探测循环（原 3 分 37 秒 / 28 次工具调用）。
+- [x] 和平合入本地 `dev`（未 `git push`），主仓 `git status` 干净。
