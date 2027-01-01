@@ -1296,3 +1296,33 @@ Stage 5 在最终本地 `dev` 的完整托管栈（用户端 `:41010`、API `:41
 - [x] `hono-api` 身份清洗、首页直连与音频能力/计费单测通过，类型检查无新增错误。
 - [x] `muse2api` 线程缓存与 Anthropic 兼容单测通过，增量更新保留 system 约束。
 - [x] 同步 `spec.md` / `roadmap.md` / `README.md`，和平合入本地 `dev`（未 `git push`）。
+
+---
+
+## 前端 P0 踩空修复：图片编辑模型硬编码、上传回退与构建去上游域名（CESH-156）
+
+覆盖双模型盲审 B-01 / C-05 / C-06 / C-14 / C-16 / C-22 / B06 / B07。仅改动 `TaskNode.tsx`、`hostedUploadUrl.ts`、`reliableClipFetch.ts`、`VideoComposeContent.tsx`（成片持久化提示位）、`api/server.ts` 上传段、`config/objectStorageAssets.ts`、`config/generationPrefs.ts`、`vite.config.ts`、`imageUrlTransform.ts`、`homeComposerModel.ts`、`canvas/utils/serialization.ts`、`videoPosterUrl.ts`、`hono-api/src/modules/auth/generation-prefs.ts`、`web/.env.example` 与根文档；不改 `AiChatDialog.tsx` / `VoiceLibraryPage.tsx` / `AddNodePanel.tsx` / `PortalSidebar.tsx`。
+
+### 图片编辑模型与默认偏好
+- `TaskNode.tsx` 9 处 `resolveImageEditModelForAction('gpt-image-2')`（图片视图编辑操作、人像质感、角色裂变、高清宫格、蒙版擦除重绘、元素编辑、高清增强、情绪调节、扩图）改为无参调用：按当前节点 `imageModel` 匹配动态目录，未设置时取目录首个可用模型；目录未加载、加载失败或无模型时沿用既有 toast 并中止。
+- 新账号初始偏好两端同步改为 `muse-image`（`1K`）/ `muse-video`（`720p`·`16:9`）：`web/src/config/generationPrefs.ts` 的 `DEFAULT_GENERATION_PREFS` 与 `hono-api` 的 `DEFAULT_USER_GENERATION_PREFS`；消费方仍以实时目录校验，不可用时显式失败，不换模型。
+
+### 视频 / 音频 / 大文件上传本地回退
+- `api/server.ts`：`VITE_OBJECT_STORAGE_PROVIDER=local` 构建下 `shouldUseDirectUpload` 恒为 false，视频 / 音频 / 大文件直接走服务端；非 local 构建下 `presignAssetUpload` 非 2xx（典型：后端未配置对象存储固定 500）返回 null，由 `uploadServerAssetFileDirect` 回退 `uploadServerAssetFileViaServer`，不再直接抛 500。服务端中转上传抽为独立函数：有元数据走 multipart，否则原始流式 body；失败仍抛 `upload asset failed: <status>` 以保留既有 401 / 413 恢复逻辑。
+- `TaskNode.tsx` 浏览器合成成片：后台持久化抽为 `persistComposedVideo`，失败时保留 blob: 现场并以节点内状态驱动 `VideoComposeContent` 常驻「成片未持久化，刷新后会丢失 · 重试」横幅（错误详情进 title），重试成功后清除；上传结果缺少成片地址同样视为未持久化，不再静默保留临时地址。
+- `reliableClipFetch.ts`：local 构建跳过 `/assets/storage-stream` 代理；`/assets/(storage|local|muse)/` 片段一律直读；代理返回 400 / 500 立即切换原始地址，不再重试 3 次。
+
+### 本地资产不再被误判为外站图 + 相对路径兼容
+- `hostedUploadUrl.ts`：`/assets/(storage|local|muse)/` 路径与当前站点 origin 均视为已托管；站内根路径按 `globalThis.location.origin` 补全。`TaskNode.tsx` / `remoteRunner.ts` / `videoReferenceAssetPrep.ts` 共用该判定，本地资产不再反复下载重传。
+- `homeComposerModel.ts` 新增 `resolveHttpAssetUrl`：绝对 HTTP(S) 原样、根相对路径补当前站点 origin、`data:` / `blob:` / 非根相对字符串判无效；`isHttpAssetUrl` / `extractUploadedAssetUrl` / `sanitizeReferenceImageUrls` 统一走它，发给服务端的参考图一律为绝对地址。
+- `serialization.ts` `isRemoteUrl` 与 `videoPosterUrl.ts` `readDisplayableImageUrl` 接受站内根路径：本地资产图片 / 视频节点不再被持久化过滤丢弃，`/assets/muse/*` 封面可直接作 poster。
+
+### 构建期去上游域名，支持 local 零云存储构建
+- `VITE_OBJECT_STORAGE_PROVIDER` 新增 `local`（`local | tos | r2`）。`vite.config.ts` 与 `objectStorageAssets.ts` 在 local 下不再要求 `VITE_TOS_PUBLIC_BASE_URL` / `VITE_R2_PUBLIC_BASE_URL`，填写了仍按 https 校验并纳入托管 host 识别；`tos` / `r2` 仍要求两套域名齐全。
+- local 下无任何云存储域名时不注册 Service Worker 对象存储缓存规则（避免空 alternation 正则匹配全部 https 请求）；`imageUrlTransform.ts` 在无 TOS 域名时不再 `new URL('')`。`web/.env.example` 默认改为 `local` 并移除占位域名。`Dockerfile` / `docker-compose.yml` 的构建默认值由 CESH-158 处理。
+
+### 验收标准
+- [x] `TaskNode.tsx` 中 `gpt-image-2` 0 处；两端默认偏好单测断言 `muse-image` / `muse-video` / `720p`。
+- [x] `web` `tsc --noEmit` 0 错误；触及改动面的 27 个测试文件 147 项通过（含新增 `hostedUploadUrl`、`objectStorageAssets.local`、`reliableClipFetch.local`、`server.uploadLocal`、`VideoComposeContent.persistFailure`、`serialization.persistence`、`generationPrefs.defaults`）；`hono-api` `generation-prefs` 13 项通过。
+- [x] `VITE_OBJECT_STORAGE_PROVIDER=local` 且无任何云存储域名时 `vite build --mode production` 通过，产物 `sw.js` 无 `object-storage-assets-v1` 规则、无空 alternation 正则、不含上游域名；`tos` 模式回归构建通过且保留对象存储缓存规则；缺域名 / http 域名 / 未知取值仍被构建期拒绝。
+- [x] 同步 `spec.md` / `roadmap.md` / `README.md`；和平合入本地 `dev`（未 `git push`）。

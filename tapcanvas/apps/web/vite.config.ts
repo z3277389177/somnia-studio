@@ -60,16 +60,26 @@ function createManualChunks(id: string): string | undefined {
 export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_');
   const storageProvider = env.VITE_OBJECT_STORAGE_PROVIDER?.trim().toLowerCase();
-  if (storageProvider !== 'tos' && storageProvider !== 'r2') {
-    throw new Error('[tapcanvas] VITE_OBJECT_STORAGE_PROVIDER must be either tos or r2.');
+  if (storageProvider !== 'local' && storageProvider !== 'tos' && storageProvider !== 'r2') {
+    throw new Error('[tapcanvas] VITE_OBJECT_STORAGE_PROVIDER must be one of local, tos or r2.');
   }
-  const storagePublicBases = [
-    requireStoragePublicBase(env.VITE_TOS_PUBLIC_BASE_URL, 'VITE_TOS_PUBLIC_BASE_URL'),
-    requireStoragePublicBase(env.VITE_R2_PUBLIC_BASE_URL, 'VITE_R2_PUBLIC_BASE_URL'),
-  ];
-  const storageHostPattern = new RegExp(
-    `^https://(?:${storagePublicBases.map((base) => escapeRegExp(new URL(base).hostname)).join('|')})(?:/|$)`,
-  );
+  // local 模式无云存储，公开域名可省略；填写了仍按 https 校验，用于识别切到 local 之前持久化的云存储地址。
+  const storagePublicBases = (
+    [
+      [env.VITE_TOS_PUBLIC_BASE_URL, 'VITE_TOS_PUBLIC_BASE_URL'],
+      [env.VITE_R2_PUBLIC_BASE_URL, 'VITE_R2_PUBLIC_BASE_URL'],
+    ] as const
+  ).flatMap(([value, envKey]) => {
+    const trimmed = (value ?? '').trim();
+    if (!trimmed && storageProvider === 'local') return [];
+    return [requireStoragePublicBase(trimmed, envKey)];
+  });
+  // 无任何云存储域名时不注册对象存储缓存规则，否则空 alternation 会匹配所有 https 请求。
+  const storageHostPattern = storagePublicBases.length
+    ? new RegExp(
+        `^https://(?:${storagePublicBases.map((base) => escapeRegExp(new URL(base).hostname)).join('|')})(?:/|$)`,
+      )
+    : null;
 
   if (command === 'build' && mode !== 'production') {
     throw new Error(
@@ -153,16 +163,18 @@ export default defineConfig(({ command, mode }) => {
                 cacheableResponse: { statuses: [200] },
               },
             },
-            {
-              urlPattern: storageHostPattern,
-              handler: 'CacheFirst' as const,
-              options: {
-                cacheName: 'object-storage-assets-v1',
-                expiration: { maxEntries: 10000, maxAgeSeconds: 2592000 },
-                cacheableResponse: { statuses: [200] },
-                rangeRequests: true,
-              },
-            },
+            ...(storageHostPattern
+              ? [{
+                  urlPattern: storageHostPattern,
+                  handler: 'CacheFirst' as const,
+                  options: {
+                    cacheName: 'object-storage-assets-v1',
+                    expiration: { maxEntries: 10000, maxAgeSeconds: 2592000 },
+                    cacheableResponse: { statuses: [200] },
+                    rangeRequests: true,
+                  },
+                }]
+              : []),
             {
               urlPattern: /\.(?:png|jpg|jpeg|webp|svg|ico|avif|gif)$/,
               handler: 'CacheFirst' as const,

@@ -25,6 +25,7 @@ import {
 } from '@tapcanvas/project-directory-protocol'
 import { type User } from '../auth/store';
 import { sanitizeFlowValueForPersistence } from '../canvas/utils/persistenceSanitizer'
+import { OBJECT_STORAGE_PROVIDER } from '../config/objectStorageAssets'
 import { useUploadRuntimeStore } from '../domain/upload-runtime/store/uploadRuntimeStore'
 import type { StoryboardStructuredData } from '../storyboard/storyboardStructure'
 import { fetchEditableImageBlob } from '../utils/editableImageSource'
@@ -6897,6 +6898,8 @@ export function buildAssetUploadRequestKey(file: File, name?: string, meta?: Upl
 const SERVER_UPLOAD_LIMIT_BYTES = 30 * 1024 * 1024
 const DIRECT_UPLOAD_THRESHOLD_BYTES = 25 * 1024 * 1024
 function shouldUseDirectUpload(file: File, taskKind?: string | null): boolean {
+  // local 构建没有对象存储，presign 必然 500，视频/音频统一走服务端流式上传。
+  if (OBJECT_STORAGE_PROVIDER === 'local') return false
   const ct = (file?.type || '').toLowerCase()
   if (taskKind === 'composeVideo' && ct.startsWith('video/') && file.size <= SERVER_UPLOAD_LIMIT_BYTES) return false
   if (ct.startsWith('video/')) return true
@@ -6915,18 +6918,19 @@ type PresignResp = {
   kind: 'image' | 'video' | 'audio'
 }
 
+/** 返回 null 表示后端不接受直传（典型：未配置对象存储时固定 500），由调用方回退服务端流式上传。 */
 async function presignAssetUpload(input: {
   contentType: string
   size: number
   fileName?: string
   kind?: 'image' | 'video' | 'audio'
-}): Promise<PresignResp> {
+}): Promise<PresignResp | null> {
   const r = await apiFetch(`${API_BASE}/assets/upload/presign`, withAuth({
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
   }))
-  if (!r.ok) await throwApiError(r, 'presign upload failed')
+  if (!r.ok) return null
   return await r.json() as PresignResp
 }
 
@@ -6991,6 +6995,8 @@ async function uploadServerAssetFileDirect(
     size: file.size,
     fileName: typeof file.name === 'string' ? file.name : undefined,
   })
+  // presign 非 2xx（典型：后端未配置对象存储返回 500）→ 回退服务端流式上传，不再直接抛 500。
+  if (!presign) return await uploadServerAssetFileViaServer(file, name, meta)
   await putFileWithProgress(presign.uploadUrl, file, presign.requiredHeaders, (loaded, total) => {
     if (onProgress && total > 0) onProgress(Math.min(1, loaded / total))
   })
@@ -7012,7 +7018,67 @@ async function uploadServerAssetFileDirect(
   })
 }
 
-// onProgress 仅直传路径（视频/音频/大文件）会上报 0–1 进度；多部分表单路径没有可靠的浏览器进度事件。
+// 服务端中转上传 /assets/upload（本地盘与对象存储后端都支持）：有元数据走 multipart，
+// 否则原始流式直发。浏览器对这两种 body 都没有可靠进度事件。
+async function uploadServerAssetFileViaServer(
+  file: File,
+  name?: string,
+  meta?: UploadServerAssetMeta | undefined,
+): Promise<ServerAssetDto> {
+  const trimmedPrompt = typeof meta?.prompt === 'string' && meta.prompt.trim() ? meta.prompt.trim() : ''
+  const trimmedVendor = typeof meta?.vendor === 'string' && meta.vendor.trim() ? meta.vendor.trim() : ''
+  const trimmedModelKey = typeof meta?.modelKey === 'string' && meta.modelKey.trim() ? meta.modelKey.trim() : ''
+  const trimmedTaskKind = typeof meta?.taskKind === 'string' && String(meta.taskKind).trim() ? String(meta.taskKind).trim() : ''
+  const trimmedProjectId = typeof meta?.projectId === 'string' && meta.projectId.trim() ? meta.projectId.trim() : ''
+
+  const hasMeta = Boolean(trimmedPrompt || trimmedVendor || trimmedModelKey || trimmedTaskKind || trimmedProjectId)
+  if (hasMeta) {
+    const form = new FormData()
+    form.set('file', file)
+    if (typeof name === 'string' && name.trim()) {
+      form.set('name', name.trim())
+    }
+    if (trimmedPrompt) form.set('prompt', trimmedPrompt)
+    if (trimmedVendor) form.set('vendor', trimmedVendor)
+    if (trimmedModelKey) form.set('modelKey', trimmedModelKey)
+    if (trimmedTaskKind) form.set('taskKind', trimmedTaskKind)
+    if (trimmedProjectId) form.set('projectId', trimmedProjectId)
+
+    const r = await apiFetch(`${API_BASE}/assets/upload`, withAuth({
+      method: 'POST',
+      headers: { 'x-tap-no-retry': '1' },
+      body: form,
+    }))
+    if (!r.ok) throw new Error(`upload asset failed: ${r.status}`)
+    return r.json()
+  }
+
+  const qs = new URLSearchParams()
+  if (typeof name === 'string' && name.trim()) {
+    qs.set('name', name.trim())
+  }
+  const url = qs.toString() ? `${API_BASE}/assets/upload?${qs.toString()}` : `${API_BASE}/assets/upload`
+  const contentType = (file?.type || '').split(';')[0].trim() || 'application/octet-stream'
+  const headers: Record<string, string> = {
+    'Content-Type': contentType,
+    'x-tap-no-retry': '1',
+  }
+  if (typeof file.name === 'string' && file.name.trim()) {
+    const fileName = file.name.trim()
+    if (isIso88591HeaderValue(fileName)) {
+      headers['X-File-Name'] = fileName
+    }
+  }
+  if (typeof file.size === 'number' && Number.isFinite(file.size)) {
+    headers['X-File-Size'] = String(file.size)
+  }
+  const body: RequestInit['body'] = file
+  const r = await apiFetch(url, withAuth({ method: 'POST', headers, body }))
+  if (!r.ok) throw new Error(`upload asset failed: ${r.status}`)
+  return r.json()
+}
+
+// onProgress 仅直传路径（视频/音频/大文件）会上报 0–1 进度；服务端中转路径没有可靠的浏览器进度事件。
 export async function uploadServerAssetFile(
   file: File,
   name?: string,
@@ -7049,59 +7115,7 @@ export async function uploadServerAssetFile(
     if (shouldUseDirectUpload(file, meta?.taskKind)) {
       return await uploadServerAssetFileDirect(file, name, meta, onProgress)
     }
-    const trimmedPrompt = typeof meta?.prompt === 'string' && meta.prompt.trim() ? meta.prompt.trim() : ''
-    const trimmedVendor = typeof meta?.vendor === 'string' && meta.vendor.trim() ? meta.vendor.trim() : ''
-    const trimmedModelKey = typeof meta?.modelKey === 'string' && meta.modelKey.trim() ? meta.modelKey.trim() : ''
-    const trimmedTaskKind = typeof meta?.taskKind === 'string' && String(meta.taskKind).trim() ? String(meta.taskKind).trim() : ''
-
-    const hasMeta = Boolean(trimmedPrompt || trimmedVendor || trimmedModelKey || trimmedTaskKind || trimmedProjectId)
-    if (hasMeta) {
-      const form = new FormData()
-      form.set('file', file)
-      if (typeof name === 'string' && name.trim()) {
-        form.set('name', name.trim())
-      }
-      if (trimmedPrompt) form.set('prompt', trimmedPrompt)
-      if (trimmedVendor) form.set('vendor', trimmedVendor)
-      if (trimmedModelKey) form.set('modelKey', trimmedModelKey)
-      if (trimmedTaskKind) form.set('taskKind', trimmedTaskKind)
-      if (trimmedProjectId) form.set('projectId', trimmedProjectId)
-
-      const r = await apiFetch(`${API_BASE}/assets/upload`, withAuth({
-        method: 'POST',
-        headers: { 'x-tap-no-retry': '1' },
-        body: form,
-      }))
-      if (!r.ok) throw new Error(`upload asset failed: ${r.status}`)
-      return r.json()
-    }
-
-    const qs = new URLSearchParams()
-    if (typeof name === 'string' && name.trim()) {
-      qs.set('name', name.trim())
-    }
-    if (trimmedProjectId) {
-      qs.set('projectId', trimmedProjectId)
-    }
-    const url = qs.toString() ? `${API_BASE}/assets/upload?${qs.toString()}` : `${API_BASE}/assets/upload`
-    const contentType = (file?.type || '').split(';')[0].trim() || 'application/octet-stream'
-    const headers: Record<string, string> = {
-      'Content-Type': contentType,
-      'x-tap-no-retry': '1',
-    }
-    if (typeof file.name === 'string' && file.name.trim()) {
-      const fileName = file.name.trim()
-      if (isIso88591HeaderValue(fileName)) {
-        headers['X-File-Name'] = fileName
-      }
-    }
-    if (typeof file.size === 'number' && Number.isFinite(file.size)) {
-      headers['X-File-Size'] = String(file.size)
-    }
-    const body: RequestInit['body'] = file
-    const r = await apiFetch(url, withAuth({ method: 'POST', headers, body }))
-    if (!r.ok) throw new Error(`upload asset failed: ${r.status}`)
-    return r.json()
+    return await uploadServerAssetFileViaServer(file, name, meta)
   })()
 
   inflightAssetUploadRequests.set(requestKey, uploadPromise)

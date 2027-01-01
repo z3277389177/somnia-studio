@@ -31,6 +31,16 @@ describe('homeComposerModel', () => {
     expect(extractUploadedAssetUrl({ url: 'data:image/jpeg;base64,/9j/4AAQ' })).toBeNull()
   })
 
+  it('accepts root-relative local asset paths and resolves them against the current site', () => {
+    const origin = window.location.origin
+    expect(isHttpAssetUrl('/assets/muse/2a/poster.png')).toBe(true)
+    expect(isHttpAssetUrl('ref.png')).toBe(false)
+    expect(extractUploadedAssetUrl({ url: ' /assets/local/gen/images/a.webp ' })).toBe(`${origin}/assets/local/gen/images/a.webp`)
+    expect(sanitizeReferenceImageUrls(['/assets/muse/2a/poster.png', `${origin}/assets/muse/2a/poster.png`]))
+      .toEqual([`${origin}/assets/muse/2a/poster.png`])
+    expect(() => sanitizeReferenceImageUrls(['ref.png'])).toThrow(/参考图地址无效/)
+  })
+
   it('throws when Base64 data URIs are passed as reference images', () => {
     expect(() => sanitizeReferenceImageUrls(['data:image/png;base64,AAAA'])).toThrow(/Base64/)
     expect(sanitizeReferenceImageUrls([

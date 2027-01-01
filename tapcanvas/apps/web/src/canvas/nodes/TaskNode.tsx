@@ -6133,6 +6133,32 @@ function TaskNodeInner({ id, data, selected, dragging }: NodeProps<TaskNodeType>
 
   const composedVideoUrl = isVideoComposeNode ? ((data as any)?.videoUrl as string | undefined) || null : null
 
+  const persistComposedVideo = React.useCallback(async (blob: Blob, blobUrl: string, uploadToken: string) => {
+    const projectId = String(currentProject?.id || '').trim()
+    const file = new File([blob], `compose-${Date.now()}.mp4`, { type: 'video/mp4' })
+    const asset = await uploadServerAssetFile(file, `成片-${id}`, {
+      projectId: projectId || undefined,
+      taskKind: 'composeVideo',
+    })
+    // 注意:上传结果的真实 URL 在 asset.data.url(与全站其它调用一致),不是 asset.url。
+    // 原回归代码误用 asset.url(undefined),上传成功反而把 videoUrl 写成空 → 加不到画布。
+    const durableUrl =
+      typeof (asset as any)?.data?.url === 'string' ? String((asset as any).data.url).trim() : ''
+    if (!durableUrl) throw new Error('上传结果缺少成片地址')
+    const fresh = useRFStore.getState().nodes.find((n) => n.id === id)
+    const patch = buildComposeUrlSwapPatch(fresh?.data, blobUrl, durableUrl, uploadToken)
+    if (patch) updateNodeData(id, patch)
+  }, [currentProject?.id, id, updateNodeData])
+
+  // 成片 blob: 已写回画布但后台持久化失败时保留现场，节点内常驻「未持久化 + 重试」入口；仅本会话有效。
+  const [composePersistFailure, setComposePersistFailure] = React.useState<{
+    blob: Blob
+    blobUrl: string
+    uploadToken: string
+    message: string
+  } | null>(null)
+  const [composeRetrying, setComposeRetrying] = React.useState(false)
+
   const handleComposeDone = React.useCallback(async (blob: Blob) => {
     if (isOrchestratedVideoClip) {
       requestVideoClipAgentAction({
@@ -6143,33 +6169,45 @@ function TaskNodeInner({ id, data, selected, dragging }: NodeProps<TaskNodeType>
       })
       return
     }
+    setComposePersistFailure(null)
     // 1) 立即用 blob: URL 写回画布——合成即可见,不被上传阻塞(修复 bfeb2ada8 回归:
     //    旧实现先 await 上传 TOS 再写回,上传慢/卡住时「合成后加不到画布」)。
     const blobUrl = URL.createObjectURL(blob)
     const uploadToken = crypto.randomUUID()
     updateNodeData(id, buildComposeInitialPatch((data as any)?.videoResults, blobUrl, uploadToken))
 
-    // 2) 后台把成片转存 TOS,成功后把临时 blob: URL 换成持久 URL;失败则保留 blob:(本会话仍可播)。
+    // 2) 后台把成片转存 TOS,成功后把临时 blob: URL 换成持久 URL;失败则保留 blob:(本会话仍可播),
+    //    并在节点内常驻「未持久化 + 重试」入口,而不是只闪一条 toast 后刷新即丢。
     try {
-      const projectId = String(currentProject?.id || '').trim()
-      const file = new File([blob], `compose-${Date.now()}.mp4`, { type: 'video/mp4' })
-      const asset = await uploadServerAssetFile(file, `成片-${id}`, {
-        projectId: projectId || undefined,
-        taskKind: 'composeVideo',
-      })
-      // 注意:上传结果的真实 URL 在 asset.data.url(与全站其它调用一致),不是 asset.url。
-      // 原回归代码误用 asset.url(undefined),上传成功反而把 videoUrl 写成空 → 加不到画布。
-      const durableUrl =
-        typeof (asset as any)?.data?.url === 'string' ? String((asset as any).data.url).trim() : ''
-      if (durableUrl) {
-        const fresh = useRFStore.getState().nodes.find((n) => n.id === id)
-        const patch = buildComposeUrlSwapPatch(fresh?.data, blobUrl, durableUrl, uploadToken)
-        if (patch) updateNodeData(id, patch)
-      }
+      await persistComposedVideo(blob, blobUrl, uploadToken)
     } catch (error: unknown) {
-      toast(`成片已在当前会话生成，但持久化上传失败：${error instanceof Error ? error.message : String(error)}`, 'error')
+      setComposePersistFailure({
+        blob,
+        blobUrl,
+        uploadToken,
+        message: error instanceof Error ? error.message : String(error),
+      })
     }
-  }, [currentProject?.id, data, id, isOrchestratedVideoClip, updateNodeData])
+  }, [data, id, isOrchestratedVideoClip, persistComposedVideo, updateNodeData])
+
+  const retryPersistComposedVideo = React.useCallback(async () => {
+    if (!composePersistFailure || composeRetrying) return
+    setComposeRetrying(true)
+    try {
+      await persistComposedVideo(
+        composePersistFailure.blob,
+        composePersistFailure.blobUrl,
+        composePersistFailure.uploadToken,
+      )
+      setComposePersistFailure(null)
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error)
+      setComposePersistFailure({ ...composePersistFailure, message })
+      toast(`成片持久化重试失败：${message}`, 'error')
+    } finally {
+      setComposeRetrying(false)
+    }
+  }, [composePersistFailure, composeRetrying, persistComposedVideo])
 
   // 2026-07-17 用户拍板：clips_ready 不再自动触发浏览器合成——合成是用户分步操控的动作，
   // 由用户在成片节点手动点「合成视频」发起（clips_ready 语义不变＝段齐+连线完成，等用户合成）。
@@ -6204,9 +6242,16 @@ function TaskNodeInner({ id, data, selected, dragging }: NodeProps<TaskNodeType>
             onOpenEditor: () => setComposeEditorOpen(true),
             onDownload: handleDownloadComposed,
             downloading: composeDownloading,
+            persistFailure: composePersistFailure
+              ? {
+                  message: composePersistFailure.message,
+                  retrying: composeRetrying,
+                  onRetry: retryPersistComposedVideo,
+                }
+              : undefined,
           }
         : undefined,
-    [isOrchestratedVideoClip, isVideoComposeNode, upstreamVideos, composedVideoUrl, videoSurface, mediaFallbackText, nodeHeight, handleDownloadComposed, composeDownloading, data, id, updateNodeData, openCanvasReferencePicker],
+    [isOrchestratedVideoClip, isVideoComposeNode, upstreamVideos, composedVideoUrl, videoSurface, mediaFallbackText, nodeHeight, handleDownloadComposed, composeDownloading, composePersistFailure, composeRetrying, retryPersistComposedVideo, data, id, updateNodeData, openCanvasReferencePicker],
   )
 
   const audioModelOptions = React.useMemo(
@@ -7465,7 +7510,7 @@ const rewritePromptWithCharacters = React.useCallback(
       toast(`${draft.label}缺少可执行的真实源图片`, 'error')
       return null
     }
-    const editableModel = resolveImageEditModelForAction('gpt-image-2')
+    const editableModel = resolveImageEditModelForAction()
     if (!editableModel) return null
     const imageOperationSpec = createImageOperationForSource({
       kind: draft.operationKind,
@@ -7536,7 +7581,7 @@ const rewritePromptWithCharacters = React.useCallback(
       toast('当前节点没有可用于人像调节的真实图片资产', 'error')
       return
     }
-    const editableModel = resolveImageEditModelForAction('gpt-image-2')
+    const editableModel = resolveImageEditModelForAction()
     if (!editableModel) return
     const beforeIds = new Set(useRFStore.getState().nodes.map((node) => node.id))
     addNode('taskNode', '人像质感调节', {
@@ -8583,7 +8628,7 @@ const rewritePromptWithCharacters = React.useCallback(
   }, [cancelNodeExecution, id, setNodeStatus])
 
   const handleCharacterFissionExecute = React.useCallback((draft: CharacterFissionDraft) => {
-    const editableModel = resolveImageEditModelForAction('gpt-image-2')
+    const editableModel = resolveImageEditModelForAction()
     if (!editableModel) return
     let nodeDraft: ReturnType<typeof buildCharacterFissionNodeDraft>
     try {
@@ -8890,7 +8935,7 @@ const rewritePromptWithCharacters = React.useCallback(
     const rows = gridSplitRows
     const cols = gridSplitCols
     const orderedCells = sortGridSplitCells(cells)
-    const editableModel = resolveImageEditModelForAction('gpt-image-2')
+    const editableModel = resolveImageEditModelForAction()
     if (!editableModel) return
     const sourceNode = useRFStore.getState().nodes.find((node) => node.id === id)
     const sx = (sourceNode?.position?.x ?? 0) + nodeWidth + 60
@@ -9101,7 +9146,7 @@ const rewritePromptWithCharacters = React.useCallback(
       toast('当前节点没有可编辑的真实图片资产', 'error')
       return
     }
-    const editableModel = resolveImageEditModelForAction('gpt-image-2')
+    const editableModel = resolveImageEditModelForAction()
     if (!editableModel) return
     setMaskMode(null)
     const operationKind: ImageOperationKind = maskMode === 'erase' ? 'erase' : 'inpaint'
@@ -9180,7 +9225,7 @@ const rewritePromptWithCharacters = React.useCallback(
 
   const handleElementEditConfirm = React.useCallback(async (submit: ElementEditSubmit) => {
     if (!primaryImageUrl) throw new Error('当前节点没有可编辑的真实图片资产')
-    const editableModel = resolveImageEditModelForAction('gpt-image-2')
+    const editableModel = resolveImageEditModelForAction()
     if (!editableModel) throw new Error('当前没有可用的图片编辑模型')
 
     const sourcePng = await createMaskEditSourcePng(primaryImageUrl)
@@ -9289,7 +9334,7 @@ const rewritePromptWithCharacters = React.useCallback(
       toast('当前节点没有可高清增强的真实图片资产', 'error')
       return
     }
-    const editableModel = resolveImageEditModelForAction('gpt-image-2')
+    const editableModel = resolveImageEditModelForAction()
     if (!editableModel) return
     setHdLoading(true)
     setHdPanelOpen(false)
@@ -9347,7 +9392,7 @@ const rewritePromptWithCharacters = React.useCallback(
     if (!sourceImageUrl) throw new Error('当前节点没有可用于情绪调节的真实图片资产')
     if (!emotionSelection) throw new Error('请先选择要调节情绪的人物')
     if (emotionLoading) return
-    const editableModel = resolveImageEditModelForAction('gpt-image-2')
+    const editableModel = resolveImageEditModelForAction()
     if (!editableModel) return
     setEmotionLoading(true)
     setEmotionError(null)
@@ -9481,7 +9526,7 @@ const rewritePromptWithCharacters = React.useCallback(
       toast('当前节点没有可扩图的真实图片资产', 'error')
       return
     }
-    const editableModel = resolveImageEditModelForAction('gpt-image-2')
+    const editableModel = resolveImageEditModelForAction()
     if (!editableModel) return
     setExpandLoading(true)
     setExpandPanelOpen(false)

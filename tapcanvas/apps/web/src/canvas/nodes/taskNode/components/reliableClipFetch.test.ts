@@ -24,6 +24,10 @@ describe('objectStorageStreamUrl', () => {
     expect(objectStorageStreamUrl('blob:http://x/123')).toBeNull()
     expect(objectStorageStreamUrl('data:video/mp4;base64,AAAA')).toBeNull()
   })
+
+  it.each(['storage', 'local', 'muse'])('skips the S3 proxy for API-served /assets/%s/ clips', prefix => {
+    expect(objectStorageStreamUrl(`http://localhost:41000/assets/${prefix}/clip.mp4`)).toBeNull()
+  })
 })
 
 describe('fetchClip', () => {
@@ -74,6 +78,17 @@ describe('fetchClip', () => {
       .mockResolvedValueOnce(videoResponse())
     const res = await fetchClip('https://provider.example.com/x.mp4', { sleep: fastSleep })
     expect(res.ok).toBe(true)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(String(fetchMock.mock.calls[1][0])).toBe('https://provider.example.com/x.mp4')
+  })
+
+  it('falls through to the direct url immediately when the proxy has no object storage (500)', async () => {
+    fetchMock
+      .mockResolvedValueOnce(new Response('{"error":"Object storage is not configured"}', { status: 500 }))
+      .mockResolvedValueOnce(videoResponse())
+    const res = await fetchClip('https://provider.example.com/x.mp4', { attempts: 3, sleep: fastSleep })
+    expect(res.ok).toBe(true)
+    // 代理 500 是确定性失败：不在代理候选上重试，直接换原始地址
     expect(fetchMock).toHaveBeenCalledTimes(2)
     expect(String(fetchMock.mock.calls[1][0])).toBe('https://provider.example.com/x.mp4')
   })

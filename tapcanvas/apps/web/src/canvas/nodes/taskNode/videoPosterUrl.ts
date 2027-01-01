@@ -11,11 +11,12 @@ export type VideoPosterSource = {
   thumbnailUrl?: string | null
 } | null | undefined
 
+// 免对象存储时封面以站内根路径 /assets/(local|muse)/* 返回，同样可直接作为 poster。
 function readDisplayableImageUrl(value: unknown): string | null {
   if (typeof value !== 'string') return null
   const trimmed = value.trim()
   if (!trimmed) return null
-  return /^(https?:\/\/|data:image\/)/i.test(trimmed) ? trimmed : null
+  return /^(?:https?:\/\/|data:image\/|\/)/i.test(trimmed) ? trimmed : null
 }
 
 export function resolveVideoInputPosterUrl(data: unknown): string | null {

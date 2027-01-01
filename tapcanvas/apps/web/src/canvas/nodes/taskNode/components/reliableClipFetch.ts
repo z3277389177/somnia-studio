@@ -5,6 +5,8 @@
  * 使用原始地址。网络瞬态错误按有限次数重试，并拒绝伪装成媒体的 HTML 响应。
  */
 
+import { OBJECT_STORAGE_PROVIDER } from '../../../../config/objectStorageAssets'
+
 const viteEnv = ((import.meta as any).env || {}) as Record<string, any>
 // 与 api/server.ts 的 API_BASE 解析保持一致,但不 import 那个重模块。
 const API_BASE: string =
@@ -32,14 +34,16 @@ export type FetchClipOptions = {
  * 非 http(s)(blob:/data: 等本地地址)返回 null —— 直接 fetch 原地址即可。
  */
 export function objectStorageStreamUrl(clipUrl: string): string | null {
+  // local 模式没有对象存储,代理对任何地址都只会 500,直接读原地址。
+  if (OBJECT_STORAGE_PROVIDER === 'local') return null
   if (!/^https?:\/\//i.test(clipUrl)) return null
-  // Muse 与本地媒体已经是服务端代理地址，未配置对象存储时再走 S3 会反复返回 500。
+  // 本地盘 / 号池媒体 / 云存储读代理已经是服务端同源地址,再走 S3 只会反复返回 500。
   if (isCanvasMediaUrl(clipUrl)) return null
   return `${API_BASE}/assets/storage-stream?url=${encodeURIComponent(clipUrl)}`
 }
 
 function isCanvasMediaUrl(url: string): boolean {
-  return /^https?:\/\/[^/]+\/assets\/(?:muse|local)\//i.test(url)
+  return /^https?:\/\/[^/]+\/assets\/(?:storage|local|muse)\//i.test(url)
 }
 
 // 同一开发机的并行画布共享媒体服务。Web Worker 直接跨端口 fetch 会被来源校验拒绝。
@@ -104,8 +108,9 @@ export async function fetchClip(clipUrl: string, options?: FetchClipOptions): Pr
       } catch (err) {
         lastErr = err
         const fe = err as FetchError
-        // 代理回 400 = 此 URL 非当前对象存储资产，改用原始第三方地址。
-        if (candidate.isProxy && fe?.status === 400) break
+        // 代理回 400 = 此 URL 非当前对象存储资产;回 500 = 对象存储未配置/不可用。
+        // 两者重试也不会变,直接换下个候选(原始第三方地址)。
+        if (candidate.isProxy && (fe?.status === 400 || fe?.status === 500)) break
         // 永久错误(如 403 过期签名)→ 不在本候选上继续重试,换下个候选。
         if (fe?.status != null && !TRANSIENT_STATUS.has(fe.status)) break
         if (a < attempts - 1) await sleep(baseDelayMs * 2 ** a)

@@ -826,3 +826,19 @@
 - [x] 音色库与死入口能力门禁：`/public/audio/doubao-voices` 返回 `capability.ttsEnabled`，无 speech 模型合成返回 `503 tts_unavailable`，豆包语音单价修正为 2 积分/秒；音色库提示并禁用配音按钮，`AddNodePanel` 隐藏音频/视频分析死入口，`VideoComposeEditorModal` 隐藏无模型智能字幕入口。
 - [x] 验证：`web` `tsc --noEmit` 0 错误、`vite build` 通过及相关单测通过；`hono-api` 身份/音频单测通过、类型检查无新增；`muse2api` 线程缓存与 Anthropic 单测通过。
 - [x] 同步 `spec.md` / `roadmap.md` / `README.md`；和平合入本地 `dev`（未 `git push`），主仓 `git status` 干净。
+
+---
+
+## 前端 P0 踩空修复：图片编辑模型硬编码、上传回退与构建去上游域名（CESH-156）
+
+规格见 `spec.md`「前端 P0 踩空修复：图片编辑模型硬编码、上传回退与构建去上游域名（CESH-156）」。仅改动 `TaskNode.tsx`、`hostedUploadUrl.ts`、`reliableClipFetch.ts`、`VideoComposeContent.tsx`、`api/server.ts` 上传段、`config/objectStorageAssets.ts`、`config/generationPrefs.ts`、`vite.config.ts`、`imageUrlTransform.ts`、`homeComposerModel.ts`、`serialization.ts`、`videoPosterUrl.ts`、`hono-api` `generation-prefs.ts`、`web/.env.example` 与根文档。
+
+- [x] `TaskNode.tsx` 9 处 `gpt-image-2` 硬编码改为无参 `resolveImageEditModelForAction()`，按节点当前模型 / 动态目录取可用图片模型。
+- [x] 新账号默认偏好两端改为 `muse-image` / `muse-video` / `720p`。
+- [x] `api/server.ts`：local 构建跳过 presign；presign 非 2xx 自动回退 `/assets/upload`（multipart / 原始流式），不再直接抛 500。
+- [x] 成片持久化失败节点内常驻「未持久化 + 重试」，重试成功后清除。
+- [x] `reliableClipFetch.ts`：local 跳过 storage-stream 代理，`/assets/(storage|local|muse)/` 直读，代理 400 / 500 立即切换原始地址。
+- [x] `hostedUploadUrl.ts` 识别 `/assets/(storage|local|muse)/` 与当前站点 origin；`homeComposerModel.ts` / `serialization.ts` / `videoPosterUrl.ts` 兼容站内根路径。
+- [x] `VITE_OBJECT_STORAGE_PROVIDER` 新增 `local`，local 零域名可构建且不注册对象存储 SW 缓存规则；`web/.env.example` 默认 `local`。
+- [x] 验证：`web` `tsc --noEmit` 0 错误；27 个相关测试文件 147 项通过；`hono-api` `generation-prefs` 13 项通过；local 零域名生产构建通过、tos 回归构建通过。
+- [x] 同步 `spec.md` / `roadmap.md` / `README.md`；和平合入本地 `dev`（未 `git push`）。

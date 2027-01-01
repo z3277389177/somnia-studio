@@ -16,6 +16,15 @@ describe('videoPosterUrl', () => {
     })).toBe('https://assets.example/keyframe.png')
   })
 
+  it('accepts root-relative local asset posters served by the API', () => {
+    expect(resolveVideoInputPosterUrl({
+      firstFrameUrl: '/assets/local/gen/images/thumb.jpg',
+    })).toBe('/assets/local/gen/images/thumb.jpg')
+    expect(resolveVideoInputPosterUrl({
+      referenceImages: ['/assets/muse/2a/keyframe.png'],
+    })).toBe('/assets/muse/2a/keyframe.png')
+  })
+
   it('rejects non-image and non-http placeholder values', () => {
     expect(resolveVideoInputPosterUrl({
       referenceImages: ['blob:temporary', 'not-a-url'],
