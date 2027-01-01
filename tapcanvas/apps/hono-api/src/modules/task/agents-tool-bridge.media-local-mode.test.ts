@@ -62,6 +62,7 @@ function ctx(env: Record<string, unknown> = {}): AppContext {
 describe("媒体工具本地降级（无对象存储全部落本地盘）", () => {
 	let repoRoot = "";
 	let assetRoot = "";
+	let savedLocalPublicBase: string | undefined;
 
 	beforeEach(async () => {
 		vi.clearAllMocks();
@@ -71,9 +72,15 @@ describe("媒体工具本地降级（无对象存储全部落本地盘）", () =
 		hoisted.createAssetRow.mockResolvedValue({ id: "asset-1" });
 		await fs.mkdir(path.join(assetRoot, "gen", "videos"), { recursive: true });
 		await fs.writeFile(path.join(assetRoot, "gen", "videos", "clip.mp4"), "local-video");
+		// 主仓 vitest 会加载真实 .env 的 LOCAL_ASSET_PUBLIC_BASE_URL；这里显式清掉，
+		// 让「未配置公开前缀 → 相对 /assets/local」的断言在任何环境都成立。
+		savedLocalPublicBase = process.env.LOCAL_ASSET_PUBLIC_BASE_URL;
+		delete process.env.LOCAL_ASSET_PUBLIC_BASE_URL;
 	});
 
 	afterEach(async () => {
+		if (savedLocalPublicBase === undefined) delete process.env.LOCAL_ASSET_PUBLIC_BASE_URL;
+		else process.env.LOCAL_ASSET_PUBLIC_BASE_URL = savedLocalPublicBase;
 		await fs.rm(repoRoot, { recursive: true, force: true });
 	});
 
