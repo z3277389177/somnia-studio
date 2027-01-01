@@ -1196,3 +1196,17 @@ Stage 5 在最终本地 `dev` 的完整托管栈（用户端 `:41010`、API `:41
 - [x] 后端补齐 500 响应顶层 `requestId`；`hono-api` / `web` / `admin-web` 类型检查与构建通过，相关单测通过。
 - [x] 唯一托管全栈（`multica env start stack`，41000-41009，保留健康账号 `ce3cebdd52d7`）重启后完成 CESH-138 / 140 / 142 / 143+141 真实联合验收并附实机截图。
 - [x] 同步 `spec.md` / `roadmap.md` / `README.md`，和平合入本地 `dev`（未 `git push`），主仓 `git status` 干净。
+
+## 增量发布：安全体检、文档收口、合入并推送 origin/main（CESH-149）
+
+负责人授权的增量发布：把已联合验收的本地 `dev`（`25d4585`，领先 `origin/main@023c03a` 7 个提交，覆盖 CESH-138 / 140 / 142 / 143 / 141）收口后推送公开仓库 `main`。推送只动 `origin/main`：不强推、不推 `dev` / `agent/*` 与本地备份标签，不触碰 `origin/backup/muse2api-cdp`（`3a0969c`）与 `v1.0-cdp-headless`（`e367648`）；在线托管全栈（`:41000–41006`）全程不重启。各批次内容见根目录 `CHANGELOG.md`，逐项勾选见 `roadmap.md`。
+
+- **推前核查**：GitHub 开放 PR 为 0；`origin/main` 仍为 `023c03a` 且是 `dev` 的祖先（无远端冲突提交）；远端无 `dev` / `agent/*` 分支；主仓 `git status --short` 干净。
+- **安全体检范围**：`origin/main..dev` 的全部 103 个新 blob（不只是净 diff），避免「先加后删」的文件随中间提交公开。模式覆盖私钥、常见厂商 API Key、JWT、Cookie / 会话 ID、Bearer / Basic、URL 内嵌凭证、硬编码凭据赋值、环境变量赋值、中文凭证短语、高熵随机串与邮箱 / 手机号；文件名层面核对 `.env*`、数据库、密钥、截图、日志与构建产物。
+- **合并方式**：本地打保护标签 `backup/pre-main-release-<shortsha>`（不推送）；`dev` 以 `--no-ff` 合并到 `main`（合并提交不触碰任何工作区文件），仅执行 `git push origin main`；推送后 `dev` 与 `main` 拉齐到最新已推送 SHA。
+
+### 验收标准
+- [x] 无开放 PR、无远端冲突提交、主仓干净。
+- [x] 103 个新 blob 扫描：高危模式 0 命中；全部为 ts / tsx / vue / css / md 文本、无二进制；无 `.env` / 密钥 / 数据库 / 截图 / 临时产物；低危命中均为设置项标签文案、存储键名、模型名与测试占位值。
+- [x] `CHANGELOG.md` 新增 2027-01-01 发布条目；`roadmap.md` 勾选 CESH-138 / 140 / 142 / 143 / 141「发布到公开仓库」并新增发布记录；`README.md` 补记本批次已发布。
+- [x] `git push origin main` 成功，`git ls-remote` 核验 `refs/heads/main` 前进到发布合并提交，`backup/muse2api-cdp`（`3a0969c`）与 `v1.0-cdp-headless`（`e367648`）不变；主仓 `dev` = `main` = `origin/main`，`git status` 干净。

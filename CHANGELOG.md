@@ -3,6 +3,28 @@
 记录 Somnia Studio 公开仓库 [`z3277389177/somnia-studio`](https://github.com/z3277389177/somnia-studio) `main` 分支各发布批次的内容，按时间倒序排列。每条改动标注对应的 Multica 工单（`CESH-*`）；功能边界与规格见 [`spec.md`](spec.md)，逐项进度见 [`roadmap.md`](roadmap.md)。用户端自 CESH-72 起不再内置更新日志入口，本文件是唯一的版本变更记录。
 
 
+## 2027-01-01 · 增量发布：流水线参数联动、批量生图交付校验、管理端精简与全链路追踪（CESH-149）
+
+`origin/main` 从 `023c03a` 前进到本次发布提交：合入本地 `dev` 自 `023c03a` 以来的 7 个提交（99 个文件，+5,152 / −2,229 行，以 `dev@25d4585` 计），另含本次文档收口提交。发布前已确认 GitHub 无开放 PR、`origin/main` 仍为 `023c03a`，`origin/main..dev` 全部 103 个新 blob（含只在中间提交出现、净 diff 不可见的文件）通过敏感信息扫描：无私钥 / API Key / Cookie / JWT / 数据库文件 / 实机截图 / 临时脚本残留，全部为 ts / tsx / vue / css / md 文本、无二进制，低危命中均为设置项标签文案、存储键名、模型名与测试占位值；`origin/backup/muse2api-cdp` 与 `v1.0-cdp-headless` 未变动。本地保护标签 `backup/pre-main-release-023c03a`（不推送）；在线托管全栈未重启。
+
+### 画布创作链路
+
+- **批量生图交付校验根治（CESH-140）**：`report_delivery` 识别 `generate_advanced` 的 `batch: true + results[]` 多节点异步回执并按节点拆分 `async_submission` 证据（兼容 `source:N` 与兜底路径）；媒体终态证据接受 `reconcile` 成功明细、素材同步真实 `assetId` 回执与持久 `/assets/...` / HTTP(S) 定位符，不再因缺少公网绝对 URL 而假失败；未真实生成、假成功与媒体类型错配仍被拦截。补充 `agents-cli` 与 `hono-api` 传输合同回归单测。
+- **流水线生成参数目录联动与 3 处 UI 修复（CESH-138）**：五步流水线「生成参数」弹窗按 `/muse-models` 所选模型能力动态派生分辨率 / 比例（号池图片模型仅 `1K`，不再硬编码 `2K` / `4K`），提交与 UI 选择一致的可执行模型键与规格；右侧 AI 对话标题解析 muse reply JSON 包装并净化历史存储，不再泄露原始 JSON；弹窗统一中性科技灰亮白主 CTA 与下拉 / 边框 / 取消按钮视觉；三栏同屏时顶部五步进度条改用容器查询横向平滑滚动，避免单字省略。
+
+### 管理端 admin-web
+
+- **20 页收敛为 3 组 8 页（CESH-142）**：侧边栏与路由收敛为经营与用户 / 内容与算力 / 系统与排障 3 组 8 页；合并页通过 `TabbedPage` 支持 `?tab=` 同步与首次切换懒加载，复用现有视图；下线作品审核 / 对账与差异 / 服务接入入口，16 条旧路由兼容重定向，后端接口 100% 保留；系统设置沿用 G02 / G04 统一设置字段。
+
+### 全链路唯一 ID 追踪
+
+- **后端核心（CESH-143）**：`api_request_logs` 落库条件扩展为中止 / 慢 / 4xx / 5xx / 关键业务写（登录注册、下单支付退款、生图生视频成片、小T对话），普通 200 读不落库；`error.ts` 把脱敏后的 errorCode / errorMessage / 精简栈写入 trace 快照；新增 `AsyncLocalStorage` 请求上下文（`trace-context.ts`），`db.ts` 记录 `db:slow` / `db:error` 脱敏 SQL 模板，`outbound-trace.ts` 接入 agents-bridge / muse2api / ZPAY / Resend 并透传 `X-Request-Id`；新增 `GET /admin/request-logs/lookup` 多维聚合查询（requestId / turnId / taskId），保留旧路由兼容。
+- **前端一键复制与管理端全景还原（CESH-141）**：用户端通用 API 报错 Toast 自动识别追踪码并附复制按钮（复制完整 ID 后提示「追踪码已复制」），登录 / 注册 / 找回密码与支付弹窗行内错误改用统一 `TraceErrorText` 组件，画布小T失败卡片底部常显追踪码与回合 ID；登录失败统一「账号或密码错误」文案并保留追踪码；`hono-api` 500 响应体补顶层 `requestId`；管理端「日志与排障 → 请求追踪」改接 `GET /admin/request-logs/lookup`，分块还原请求概况与异常、阶段 / SQL / 外调时间线、小T工具调用与判决、关联生成任务状态，移除旧 grep 提示。
+
+### 文档
+
+- 本文件新增本次发布条目；`roadmap.md` 为 CESH-138 / 140 / 142 / 143 / 141 补勾「发布到公开仓库」并新增 CESH-149 发布记录；`spec.md` 新增 CESH-149 发布规格；`README.md` 补记本批次已随 CESH-149 发布。
+
 ## 2026-12-31 · 大版本收口发布（CESH-137）
 
 `origin/main` 从 `354fd80` 前进到本次发布提交：合入本地 `dev` 自 `354fd80` 以来的 92 个提交（399 个文件，+35,941 / −1,948 行，以 `dev@9206a87` 计），另含本次文档收口提交。发布前已确认 GitHub 无开放 PR、无远端冲突提交，`origin/main..dev` 全部 595 个新 blob（含只在中间提交出现、净 diff 不可见的文件）通过敏感信息扫描：无私钥 / API Key / Cookie / JWT / 数据库文件 / 实机截图 / 临时脚本残留，13 个二进制均为 `public/theme-assets/` 主题素材；`origin/backup/muse2api-cdp` 与 `v1.0-cdp-headless` 未变动。本地保护标签 `backup/pre-main-release-354fd80`（不推送）；在线托管全栈未重启。

@@ -702,6 +702,7 @@
 - [x] 核对 Hono `public-chat-delivery-verifier.ts` 传输合同并补批量回执 + reconcile 信封回归单测（生产代码无需放宽）。
 - [x] 验证：`agents-cli` 构建 + 相关 35 条单测 + 全量 96/97（既有 `skill-preload` 基线失败）；`hono-api` 传输校验 13 条通过。
 - [x] 同步 `spec.md` / `roadmap.md`；和平合入本地 `dev`（未 `git push`），主仓 `git status` 干净。
+- [x] 发布到公开仓库（随 CESH-149 推送 `origin/main`）
 
 
 ---
@@ -716,13 +717,14 @@
 - [x] 三栏同屏展开时顶部 5 步横向进度条改容器查询横向平滑滚动，阶段名称与计数保持完整可读，不再出现单字省略。
 - [x] 验证：`web` `tsc --noEmit` 0 错误、`vite build --mode production` 通过；新增 / 相关单测 28 文件 198 项通过（新增 `IntentConfigModal.test.tsx` 4、`intentImageOptions.test.ts` 5、`chatSessionTitle` 5，更新 `IntentActionGroup.test.tsx`）。
 - [x] 同步 `spec.md` / `roadmap.md`；和平合入本地 `dev`（未 `git push`），主仓 `git status` 干净。
+- [x] 发布到公开仓库（随 CESH-149 推送 `origin/main`）
 
 
 ---
 
 ## 管理端 admin-web 20 页收敛为 3 组 8 页（CESH-142）
 
-规格见 `spec.md`「管理端 admin-web 20 页收敛为 3 组 8 页（CESH-142）」。仅改动 `admin-web/` 与文档，后端接口 100% 保留，未 `git push`。
+规格见 `spec.md`「管理端 admin-web 20 页收敛为 3 组 8 页（CESH-142）」。仅改动 `admin-web/` 与文档，后端接口 100% 保留，已随 CESH-149 推送 `origin/main`。
 
 - [x] 导航收敛：3 组 8 页（经营与用户 / 内容与算力 / 系统与排障）与全部多 Tab 合并页（用户与增长、商品与订单、内容与门面、号池管理、日志与排障）。
 - [x] 多 Tab 合并页支持 `?tab=` URL 同步与首次切换懒加载，复用现有视图组件，移除嵌套重复页头并压缩内层页签留白。
@@ -730,6 +732,7 @@
 - [x] 系统设置保留会话有效期、最大活跃设备数、开放会员购买字段与既有统一设置保存生效链路；签到与邀请裂变面板保留原能力。
 - [x] 验证：`admin-web` `vue-tsc --noEmit` 0 错误、`vite build` 通过；Playwright 59/59 项实测通过（侧边栏、全部页签、URL 同步、懒加载、旧路由重定向、门面实时预览快照、RequestLogsView、G02/G04 字段），0 控制台错误，附关键截图。
 - [x] 同步 `admin-web/README.md`、`spec.md`、`roadmap.md`；和平合入本地 `dev`（未 `git push`），主仓 `git status` 干净。
+- [x] 发布到公开仓库（随 CESH-149 推送 `origin/main`）
 
 ---
 
@@ -743,13 +746,14 @@
 - [x] 管理端多维聚合 API `GET /admin/request-logs/lookup`（requestId / public-chat-turn:* / taskId → request + executionTraces + tasks + matchedBy），保留旧 `GET /admin/request-logs/:requestId` 兼容。
 - [x] 新增 4 个单测文件；`hono-api` 类型检查无新增、构建通过、新增与相关单测通过。
 - [x] 和平合入本地 `dev`（未 `git push`），主仓 `git status` 干净。
+- [x] 发布到公开仓库（随 CESH-149 推送 `origin/main`）
 
 
 ---
 
 ## 全链路追踪前端 / 管理端对接与联合验收（CESH-141）
 
-规格见 `spec.md`「全链路追踪前端 / 管理端对接与联合验收（CESH-141）」。仅改动 `tapcanvas/apps/web`、`admin-web`、`hono-api` 少量响应补齐与根文档，未 `git push`。
+规格见 `spec.md`「全链路追踪前端 / 管理端对接与联合验收（CESH-141）」。仅改动 `tapcanvas/apps/web`、`admin-web`、`hono-api` 少量响应补齐与根文档，已随 CESH-149 推送 `origin/main`。
 
 - [x] 用户端追踪码统一：`utils/traceCode.ts` + fetch 拦截器记录 `X-Trace-ID`；认证 / 账户 / 计费 / `throwApiError` 统一附加完整追踪码；`toast()` 自动遮蔽展示 + 复制按钮 + 「追踪码已复制」；登录/注册/找回密码与支付弹窗改用 `TraceErrorText`。
 - [x] 画布小T「本轮执行失败」卡片底部常显追踪码与回合 ID（复制完整 ID）；`AiChatDialog` / `homeGenerationStore` 落完整 `trace.requestId` / `turnId`；首页失败气泡展示追踪码并可复制。
@@ -757,3 +761,16 @@
 - [x] `hono-api` 500 响应体补顶层 `requestId`；相关单测（`error.test.ts`、`request-logs.*`、`traceCode`、`TraceErrorText`、`chatFailureModel`、`authForm`、计费与首页对话）通过；三端类型检查与构建通过。
 - [x] 重启唯一托管全栈（`multica env start stack`，端口 41000-41009，保留账号 `ce3cebdd52d7`）并完成 CESH-138 / 140 / 142 / 143+141 真实联合验收：生成参数弹窗仅 1K 与亮白 CTA、三栏五步条可读；真实批量生图 3 张成功且回合 `tool_delivery_verified`；管理端 3 组 8 页与旧路由重定向、3 Tab 正常；401 表单追踪码一键复制 + AppError 400 异常快照 + 真实小T回合（外调/判决/任务）管理端全景还原，附实机截图。
 - [x] 同步 `spec.md` / `roadmap.md` / `README.md`；和平合入本地 `dev`（未 `git push`），主仓 `git status` 干净。
+- [x] 发布到公开仓库（随 CESH-149 推送 `origin/main`）
+
+---
+
+## 增量发布：安全体检、CHANGELOG 与文档收口、合入并推送 origin/main（CESH-149）
+
+负责人授权的增量发布：把已联合验收的本地 `dev`（`25d4585`，领先 `origin/main@023c03a` 7 个提交，覆盖 CESH-138 / 140 / 142 / 143 / 141）收口后推送公开仓库 `main`；在线托管全栈 `41000–41006` 全程不重启。推送后的 `origin/main` SHA 与核验输出见 CESH-149 评论，不在此重复。
+
+- [x] 复核远端与 PR：开放 PR 为 0；`origin/main` 仍为 `023c03a` 且为 `dev` 祖先（无远端冲突提交）；远端无 `dev` / `agent/*` 分支；主仓 `git status --short` 干净。
+- [x] 安全体检：`origin/main..dev` 全部 103 个新 blob（含只在中间提交出现的文件）做敏感信息模式扫描，私钥 / 常见厂商 API Key / JWT / Cookie·会话 ID / Bearer·Basic / URL 内嵌凭证 / 高熵随机串 / 邮箱·手机号均 0 命中，无二进制、无 `.env` / 密钥 / 数据库 / 实机截图 / 临时产物；低危命中均为设置项标签文案、存储键名、模型名与测试占位值，无需清理。
+- [x] `CHANGELOG.md`：新增 2027-01-01 发布条目并按画布创作链路 / 管理端 / 全链路追踪 / 文档分节。
+- [x] 勾选 CESH-138 / 140 / 142 / 143 / 141 各单「发布到公开仓库」；`spec.md` 新增 CESH-149 发布规格；`README.md` 补记本批次已随 CESH-149 发布。
+- [x] 本地打保护标签 `backup/pre-main-release-023c03a`（不推送）；`dev` 以 `--no-ff` 合并到 `main`，仅执行 `git push origin main`（未强推、未推 `dev` / `agent/*` 与标签）；推送后 `dev` 与 `main` 拉齐到最新已推送 SHA，主仓工作区干净；`origin/backup/muse2api-cdp`（`3a0969c`）与 `v1.0-cdp-headless`（`e367648`）未变动。
