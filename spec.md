@@ -1248,7 +1248,7 @@ Stage 5 在最终本地 `dev` 的完整托管栈（用户端 `:41010`、API `:41
   - `tapcanvas/apps/web/nginx.conf`：补 `/canvas-presence/` 与 `/yjs/` WebSocket 反代（Upgrade/Connection + 3600s 超时）；`$host` 全部改 `$http_host`；`server_tokens off` 与安全响应头；`/assets/local/` 优先从只读共享卷 `/var/www/assets/local` 静态直出（`try_files` 未命中回退 API）；compose 给 `web` 挂载 `assets-public`。
 - **生产安全基线收口**：
   - 消除默认弱口令：`start.sh` 自动生成随机高强度 `TAPCANVAS_ADMIN_PASSWORD` 写回本机 `.env`（不打印明文，仅首次打印一次读取指引）；`bootstrap-admin.ts` 在 `NODE_ENV=production` 下拒绝空值、`123456`、`change-me-*` 及不足 8 位口令；`hono-api/.env.example`、`docs/QUICKSTART.md`、`docs/docker-deploy.md` 同步改为随机口令流程与查看命令。
-  - `logRedaction.ts` 新增脱敏 `code`、`otp`、`verificationCode`、`inviteCode`。
+  - `logRedaction.ts` 新增脱敏 `otp`、`verificationCode`、`inviteCode`（原含裸 `code`，CESH-160 收窄为仅入站请求体遮盖，错误码保留明文）。
   - `app.ts`：HSTS 仅在 `X-Forwarded-Proto=https` 时下发且移除 `includeSubDomains`；生产默认关闭无鉴权 `/`、`/docs`、`/docs.md`、`/openapi.json`、`/openapi.public.json`（可用 `PUBLIC_API_DOCS_ENABLED=1` 显式开启）；`httpDebugLog.ts` 生产未显式配置时默认关闭。
   - `http-security.ts` 与 `auth.cookies.ts`：仅在直连 Host 缺失/内网服务名时才信任 `X-Forwarded-Host`，本地开发来源放行与 Cookie `secure:false` 需同时满足非生产、回环 Host、无跨回环转发 Host、非 HTTPS，防止伪造 `Host: localhost` / `X-Forwarded-Proto` 绕过。
   - `prepare-container-start.mjs`：检测到 schema/migration 变更时在迁移前真实执行 `pnpm db:pg:backup`（保留最近 `PG_BACKUP_KEEP_LATEST` 份）。
@@ -1374,3 +1374,17 @@ Stage 5 在最终本地 `dev` 的完整托管栈（用户端 `:41010`、API `:41
 - [x] `requestTrace` 白名单新增路由 200 落库、管理端 GET 不落库；`stream-download` 裸路径 `copyFile` 与 `storage=null` 回退 HTTP 流；`video-canvas-poster` 本地读盘抽帧与无存储诊断；`execution.video-runner` 无 TTS 跳过配音轨不触发音频生成。
 - [x] `hono-api` `pnpm build` 通过（ReferenceError 族 0，存量类型错误 142 ≤ 基线 143）；相关模块回归 2143 项通过，11 项失败均为主仓 `dev@3be63ee` 基线存量（`billing.service` / `muse-pricing` / `execution.history-focus` / `requestTrace` 脱敏 `code`），与本单无关。
 - [x] 同步 `spec.md` / `roadmap.md` / `README.md`；和平合入本地 `dev`（未 `git push`），主仓 `git status` 干净。
+
+## 联合验收：重建重启唯一在线全栈与端到端真实联合验收（CESH-160）
+
+双模型盲审修复 Stage 3（S3-1）：Stage 1（CESH-154~158）与 Stage 2（CESH-159 / 161）全部合入本地 `dev` 后，重建并重启唯一在线托管全栈，并对核心高危修复做无 Mock 的真实端到端联合验收。仅改动 `hono-api` 日志脱敏与 HTTP 调试日志及根文档，其余为验收。
+
+- **重建前修复 `logRedaction` 误脱敏错误码**（CESH-158 遗留）：`logRedaction.ts` 的裸 `code` 移出全局凭据字段集，改为 `otp` / `verificationCode` / `inviteCode` / `smsCode` / `emailCode` / `authCode`。裸 `code` 同时是 `AppError` 与上游响应的错误码，全局脱敏会让 `requestTrace` 的 `request:error` 事件与管理端「请求追踪」只剩 `***`。邮箱验证码 / OAuth 授权码这类入站请求体的 `code` 仍需遮盖：`httpDebugLog.ts` 的 `readBodySnippetForLog` / `safeJsonForLog` 增加 `redactCode` 开关，仅 `httpDebugLogger` 入站路径开启；`fetchWithHttpDebugLog` 的上游请求 / 响应保留 `code` 明文便于排障。
+- **重启纪律**：停止旧托管环境后等待 ≥30s 待 Redis `workflow-runtime-worker` lease 释放再 `multica env start stack`，全机仅保留 1 套在线托管全栈；严禁按进程名 kill `multica` daemon；全程不 `git push`。
+- **验收范围**（全部真实链路、附实机截图）：带 3 张角色 / 场景锚点图的分镜设计板生图（本地模式）、服务端多段视频拼接、视频 / 音频上传 presign 回退、首页多轮对话身份与 `openCanvas` 收敛、音色库 / 死入口能力门禁与 `muse-image`、管理端 G06 本地读写探活与 `/assets/upload`、`/admin/*` 写操作的追踪码还原；补充门户无「音色库」入口与 `/voices` 回退、4xx 请求追踪错误 `code` 明文可见。
+
+### 验收标准
+- [x] `logRedaction.test.ts` / `requestTrace.test.ts` / `httpDebugLog.test.ts` / `trace.test.ts` 100% 通过；`hono-api` 类型检查无新增错误。
+- [ ] `hono-api` / `agents-cli` / `web`（`VITE_OBJECT_STORAGE_PROVIDER=local`）/ `admin-web` 全部构建通过，0 新增类型错误。
+- [ ] 全机仅 1 套在线托管全栈就绪且健康号池账号在线；5 大验证场景与 2 项补充验收全部通过并附实机截图。
+- [ ] 同步 `spec.md` / `roadmap.md` / `README.md`；和平合入本地 `dev`（未 `git push`），主仓 `git status` 干净。

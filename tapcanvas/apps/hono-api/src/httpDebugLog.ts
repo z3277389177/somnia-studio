@@ -97,7 +97,7 @@ function safeUrlForLog(c: AppContext | null, input: string): string {
 	}
 }
 
-function safeJsonForLog(c: AppContext | null, value: unknown): unknown {
+function safeJsonForLog(c: AppContext | null, value: unknown, redactCode = false): unknown {
 	if (!c || isHttpDebugLogUnsafeEnabled(c)) return value;
 	const seen = new WeakSet<object>();
 	const walk = (v: any): any => {
@@ -107,7 +107,8 @@ function safeJsonForLog(c: AppContext | null, value: unknown): unknown {
 		if (Array.isArray(v)) return v.map(walk);
 		const out: Record<string, any> = {};
 		for (const [key, val] of Object.entries(v)) {
-			if (isCredentialField(key) || SENSITIVE_JSON_KEYS.has(key.toLowerCase())) {
+			const lower = key.toLowerCase();
+			if (isCredentialField(key) || SENSITIVE_JSON_KEYS.has(lower) || (redactCode && lower === "code")) {
 				out[key] = "***";
 				continue;
 			}
@@ -202,6 +203,8 @@ export async function readBodySnippetForLog(
 	c: AppContext | null,
 	message: Request | Response,
 	limitBytes: number,
+	// 入站请求体里的 `code` 是邮箱验证码 / OAuth 授权码，需要遮盖；上游响应的同名字段是错误码，保留。
+	redactCode = false,
 ): Promise<
 	| { body: unknown; truncated: boolean; contentType: string | null }
 	| null
@@ -230,7 +233,7 @@ export async function readBodySnippetForLog(
 		try {
 			const parsed = JSON.parse(text);
 			return {
-				body: safeJsonForLog(c, parsed),
+				body: safeJsonForLog(c, parsed, redactCode),
 				truncated: snippet.truncated,
 				contentType: ct,
 			};
@@ -240,7 +243,7 @@ export async function readBodySnippetForLog(
 	}
 
 	return {
-		body: !c || isHttpDebugLogUnsafeEnabled(c) ? text : safeJsonForLog(c, text),
+		body: !c || isHttpDebugLogUnsafeEnabled(c) ? text : safeJsonForLog(c, text, redactCode),
 		truncated: snippet.truncated,
 		contentType: ct,
 	};

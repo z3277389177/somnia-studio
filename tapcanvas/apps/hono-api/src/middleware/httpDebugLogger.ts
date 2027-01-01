@@ -32,7 +32,7 @@ export async function httpDebugLoggerMiddleware(c: AppContext, next: Next) {
 			contentLength <= 0 ||
 			contentLength <= limit;
 		if (shouldRead) {
-			requestBody = await readBodySnippetForLog(c, reqClone, limit).catch(() => null);
+			requestBody = await readBodySnippetForLog(c, reqClone, limit, true).catch(() => null);
 			if (!requestBody) {
 				requestBody = { body: null, truncated: false, contentType: ct };
 			}

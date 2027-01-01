@@ -54,6 +54,19 @@ describe("HTTP debug log credential redaction", () => {
 		});
 	});
 
+	it("入站请求体遮盖验证码 code，上游响应保留错误码 code", async () => {
+		const inbound = new Request("https://example.invalid/auth/email-codes/verify", {
+			method: "POST",
+			body: JSON.stringify({ code: "123456", emailCode: "654321", inviteCode: "private" }),
+		});
+		const inboundResult = await readBodySnippetForLog({ env: {} } as AppContext, inbound, 16_384, true);
+		expect(inboundResult?.body).toEqual({ code: "***", emailCode: "***", inviteCode: "***" });
+
+		const upstream = new Response(JSON.stringify({ error: { code: "no_healthy_account", otp: "private" } }));
+		const upstreamResult = await readBodySnippetForLog({ env: {} } as AppContext, upstream, 16_384);
+		expect(upstreamResult?.body).toEqual({ error: { code: "no_healthy_account", otp: "***" } });
+	});
+
 	it("redacts public and service-to-service credentials through one header policy", () => {
 		const headers = new Headers({
 			Authorization: "Bearer public-secret",
