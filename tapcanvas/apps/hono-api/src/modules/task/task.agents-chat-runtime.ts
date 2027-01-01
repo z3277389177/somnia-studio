@@ -5,6 +5,7 @@ import { projectAtomicAuthorSelfCheckMetadata, type AtomicAuthorSelfCheckReceipt
 import type { StructuredOutputReviewProjectionIssueV1, StructuredOutputReviewV1 } from "@tapcanvas/agent-observability";
 import { normalizeStructuredOutputReviewProjectionIssue, projectStructuredOutputReview } from "./structured-output-review";
 import { AppError } from "../../middleware/error";
+import { tracedFetch } from "../../outbound-trace";
 import type { AppContext } from "../../types";
 import {
 	maybeStartAgentsBridgeOnDemand,
@@ -745,7 +746,7 @@ async function postRuntimeJson(
 	}, options.timeoutMs);
 
 	try {
-		const response = await fetch(`${runtime.baseUrl}${path}`, {
+		const response = await tracedFetch("agents-bridge", `${runtime.baseUrl}${path}`, {
 			method: "POST",
 			headers: {
 				"Content-Type": "application/json",

@@ -1,6 +1,58 @@
 import type { PrismaClient } from "../types";
+import { getRequestTraceContext, recordTraceEvent } from "../trace-context";
+import { redactTraceText, summarizeErrorForTrace } from "../trace";
 
 export type SqlClient = Pick<PrismaClient, "$queryRawUnsafe" | "$executeRawUnsafe">;
+
+const MAX_SQL_TEMPLATE_CHARS = 800;
+
+// 只落脱敏 SQL 模板：折叠空白、字符串字面量替换为 '?'，绝不记录绑定参数。
+export function redactSqlTemplate(sql: string): string {
+	const compact = String(sql || "").replace(/\s+/g, " ").trim();
+	const template = compact.replace(/'(?:[^']|'')*'/g, "'?'");
+	return template.length > MAX_SQL_TEMPLATE_CHARS
+		? `${template.slice(0, MAX_SQL_TEMPLATE_CHARS)}…(truncated,len=${template.length})`
+		: template;
+}
+
+function summarizeDbError(error: unknown): string {
+	const summary = summarizeErrorForTrace(error);
+	if (!summary) return "db_error";
+	const code =
+		error && typeof error === "object" && "code" in error && typeof (error as { code?: unknown }).code === "string"
+			? (error as { code: string }).code.slice(0, 64)
+			: "";
+	return redactTraceText(code && !summary.includes(code) ? `${code}: ${summary}` : summary, 300);
+}
+
+async function tracedDbCall<T>(pgSql: string, run: () => Promise<T>): Promise<T> {
+	const ctx = getRequestTraceContext();
+	if (!ctx) return run();
+	const startedAt = Date.now();
+	try {
+		const result = await run();
+		const durationMs = Math.max(0, Date.now() - startedAt);
+		if (durationMs >= ctx.dbSlowThresholdMs) {
+			recordTraceEvent("db:slow", {
+				sql: redactSqlTemplate(pgSql),
+				durationMs,
+				thresholdMs: ctx.dbSlowThresholdMs,
+			});
+		}
+		return result;
+	} catch (error: unknown) {
+		recordTraceEvent("db:error", {
+			sql: redactSqlTemplate(pgSql),
+			durationMs: Math.max(0, Date.now() - startedAt),
+			error: summarizeDbError(error),
+		});
+		throw error;
+	}
+}
+
+function tracedQueryRaw<T>(db: SqlClient, pgSql: string, params: unknown[]): Promise<T> {
+	return tracedDbCall(pgSql, () => db.$queryRawUnsafe<T>(pgSql, ...params));
+}
 
 export type DbClient = {
 	db: PrismaClient;
@@ -141,17 +193,19 @@ export async function queryAll<T = unknown>(
 ): Promise<T[]> {
 	if (isTableExistsSql(sql)) {
 		const table = String(bindings[0] ?? "");
-		const rows = await db.$queryRawUnsafe<Array<{ name: string }>>(
+		const rows = await tracedQueryRaw<Array<{ name: string }>>(
+			db,
 			`SELECT table_name AS name
        FROM information_schema.tables
        WHERE table_schema = 'public' AND table_name = $1`,
-			table,
+			[table],
 		);
 		return (rows as T[]) ?? [];
 	}
 	if (isPragmaTableInfoSql(sql)) {
 		const table = parsePragmaTableName(sql);
-		const rows = await db.$queryRawUnsafe<TableInfoRow[]>(
+		const rows = await tracedQueryRaw<TableInfoRow[]>(
+			db,
 			`SELECT
          ordinal_position - 1 AS cid,
          column_name AS name,
@@ -162,11 +216,11 @@ export async function queryAll<T = unknown>(
        FROM information_schema.columns
        WHERE table_schema = 'public' AND table_name = $1
        ORDER BY ordinal_position ASC`,
-			table,
+			[table],
 		);
 		return (rows as T[]) ?? [];
 	}
-	const rows = await db.$queryRawUnsafe<unknown[]>(toPgSql(sql), ...bindings);
+	const rows = await tracedQueryRaw<unknown[]>(db, toPgSql(sql), bindings);
 	if (!Array.isArray(rows)) return [];
 	return rows.map((row) => normalizeBigIntValue(row) as T);
 }
@@ -185,7 +239,8 @@ export async function execute(
 	sql: string,
 	bindings: unknown[] = [],
 ): Promise<void> {
-	await db.$executeRawUnsafe(toPgSql(sql), ...bindings);
+	const pgSql = toPgSql(sql);
+	await tracedDbCall(pgSql, () => db.$executeRawUnsafe(pgSql, ...bindings));
 }
 
 export async function executeWithChanges(
@@ -193,6 +248,7 @@ export async function executeWithChanges(
 	sql: string,
 	bindings: unknown[] = [],
 ): Promise<number> {
-	const changes = await db.$executeRawUnsafe(toPgSql(sql), ...bindings);
+	const pgSql = toPgSql(sql);
+	const changes = await tracedDbCall(pgSql, () => db.$executeRawUnsafe(pgSql, ...bindings));
 	return Number(changes || 0);
 }

@@ -5,8 +5,11 @@ import {
   buildSessionTitleLlmRequest,
   isSessionTitleEligibleAssistantMessage,
   readChatSessionLanguageModel,
+  readChatSessionTitle,
   reconcileChatSessionTitleGenerationState,
+  sanitizeSessionTitle,
   shouldBindChatSessionLanguageModel,
+  writeChatSessionTitle,
 } from './chatSessionTitle'
 
 describe('chat session title model inheritance', () => {
@@ -102,5 +105,43 @@ describe('chat session title model inheritance', () => {
       key: 'project:p1:flow:f1:conversation:c2:lane:general:skill:default',
       state: 'idle',
     })
+  })
+})
+
+describe('chat session title structured output sanitizing', () => {
+  beforeEach(() => {
+    window.localStorage.clear()
+  })
+
+  it('extracts readable Chinese text from muse reply JSON envelopes', () => {
+    expect(sanitizeSessionTitle('{"mode":"reply","text":"雨夜旧书店对话"}')).toBe('雨夜旧书店对话')
+    expect(sanitizeSessionTitle('```json\n{"mode":"reply","title":"角色卡批量生成"}\n```')).toBe('角色卡批量生成')
+    expect(sanitizeSessionTitle('  {"mode":"reply","text":"\\u89d2\\u8272\\u5361"}  ')).toBe('角色卡')
+  })
+
+  it('falls back to nothing instead of leaking raw JSON or truncated wrappers', () => {
+    expect(sanitizeSessionTitle('{"mode":"reply","t…')).toBe('')
+    expect(sanitizeSessionTitle('{"mode":"reply","text":')).toBe('')
+    expect(sanitizeSessionTitle('{"mode":"reply"}')).toBe('')
+  })
+
+  it('keeps plain titles readable and strips generated prefixes', () => {
+    expect(sanitizeSessionTitle('标题：分镜设计讨论')).toBe('分镜设计讨论')
+    expect(sanitizeSessionTitle('「清晨咖啡馆」')).toBe('清晨咖啡馆')
+  })
+
+  it('sanitizes legacy raw JSON titles already stored in localStorage', () => {
+    window.localStorage.setItem('tc-chat-session-titles-v1', JSON.stringify({
+      'project:p1:flow:f1': '{"mode":"reply","text":"旧会话标题"}',
+      'project:p1:flow:f2': '{"mode":"reply","t…',
+    }))
+
+    expect(readChatSessionTitle('project:p1:flow:f1')).toBe('旧会话标题')
+    expect(readChatSessionTitle('project:p1:flow:f2')).toBe('')
+  })
+
+  it('never persists raw structured JSON as a title', () => {
+    writeChatSessionTitle('session-x', '{"mode":"reply","text":"新标题"}')
+    expect(readChatSessionTitle('session-x')).toBe('新标题')
   })
 })

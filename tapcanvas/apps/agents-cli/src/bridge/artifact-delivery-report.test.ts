@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { deliveryEvidenceCatalog, inspectArtifactDeliveryReport } from './artifact-delivery-report.js';
+import { deliveryEvidenceCatalog, inspectArtifactDeliveryReport, verifiedAsyncMediaSubmissionDelivery } from './artifact-delivery-report.js';
 import type { RemoteToolExecution } from './mcp-gateway.js';
 const receipt = { protocolVersion: 'tapcanvas.workflow-execution-receipt/v1', terminal: true, status: 'success', acceptedAsync: false,
   executionId: 'exec', workflowOutputs: [{ ports: { output: { video: ['https://assets.example/movie.mp4'] } } }] };
@@ -197,5 +197,339 @@ test('failed mutation execution and state-change evidence cannot satisfy media d
     },
     frozenContract: mediaContract,
     executions: [patchExecution],
+  }).delivery, null);
+});
+
+const batchImageContract = {
+  version: 2,
+  contractHash: 'sha256:batch-image',
+  delivery: { mode: 'async_artifact', mediaType: 'image', kind: 'scene_and_character_references', output: '批量生成三张参考图并落到画布' },
+  must: [
+    { id: 'scene', statement: '生成场景参考图并落到画布' },
+    { id: 'dekan', statement: '生成德坎参考图并落到画布' },
+    { id: 'theresia', statement: '生成特蕾西娅参考图并落到画布' },
+  ],
+};
+
+const batchImageExecution: RemoteToolExecution = {
+  name: 'tapcanvas_image_generate_to_canvas', args: {}, status: 'succeeded', startedAt: '', finishedAt: '', durationMs: 900,
+  outputText: '{"ok":true,"batch":true,"count":3,"succeeded":3,"completionBoundary":"submission"}',
+  structuredOutput: {
+    ok: true,
+    content: '{"ok":true,"batch":true,"count":3,"succeeded":3,"completionBoundary":"submission"}',
+    data: {
+      ok: true, batch: true, flowId: 'flow-1', updatedAt: '2026-12-31T14:53:18.504Z', count: 3, succeeded: 3,
+      completionBoundary: 'submission',
+      results: [
+        { index: 0, ok: true, nodeId: 'node-1', taskId: 'task-1', imageUrl: '', status: 'running' },
+        { index: 1, ok: true, nodeId: 'node-2', taskId: 'task-2', imageUrl: '', status: 'running' },
+        { index: 2, ok: true, nodeId: 'node-3', taskId: 'task-3', imageUrl: '', status: 'running' },
+      ],
+    },
+  },
+};
+
+test('generate_advanced batch receipts expose one async_submission per node and pass media self-check', () => {
+  const entries = deliveryEvidenceCatalog([batchImageExecution]);
+  assert.deepEqual(entries.map((entry) => entry.evidenceId), ['async-submission:0:0', 'async-submission:0:1', 'async-submission:0:2']);
+  assert.deepEqual(entries.map((entry) => entry.nodeId), ['node-1', 'node-2', 'node-3']);
+  assert.ok(entries.every((entry) => entry.kind === 'async_submission' && entry.mediaType === 'image'
+    && entry.completionBoundary === 'submission' && entry.sourceRef === 'tool:0'));
+  const inspected = inspectArtifactDeliveryReport({
+    args: {
+      expectedDelivery: batchImageContract,
+      criteria: [
+        { requirementId: 'scene', evidenceIds: [entries[0]!.evidenceId], rationale: '场景参考图已受理并落到画布节点。' },
+        { requirementId: 'dekan', evidenceIds: [entries[1]!.evidenceId], rationale: '德坎参考图已受理并落到画布节点。' },
+        { requirementId: 'theresia', evidenceIds: [entries[2]!.evidenceId], rationale: '特蕾西娅参考图已受理并落到画布节点。' },
+      ],
+      rationale: '批量生图三张均已受理并持久化节点与任务回执。',
+    },
+    frozenContract: batchImageContract,
+    executions: [batchImageExecution],
+  });
+  assert.ok(inspected.delivery);
+  const evidence = inspected.delivery?.deliveryEvidence as Array<Record<string, unknown>>;
+  assert.equal(evidence.length, 3);
+  const attributes = evidence.map((item) => item.attributes as Record<string, unknown>);
+  assert.deepEqual(attributes.map((item) => item.nodeId), ['node-1', 'node-2', 'node-3']);
+  assert.deepEqual(attributes.map((item) => item.taskId), ['task-1', 'task-2', 'task-3']);
+  assert.ok(attributes.every((item) => item.mediaType === 'image' && item.completionBoundary === 'submission'));
+  assert.ok(evidence.every((item) => item.kind === 'tool_call' && (item.requirementIds as string[]).length > 0));
+  // source:N 也可指向批量回执所在执行，复写后保持 criteria 与 deliveryEvidence 一致。
+  const sourceInspected = inspectArtifactDeliveryReport({
+    args: {
+      expectedDelivery: batchImageContract,
+      criteria: [
+        { requirementId: 'scene', evidenceIds: ['source:0'], rationale: '批量提交已受理。' },
+        { requirementId: 'dekan', evidenceIds: ['source:0'], rationale: '批量提交已受理。' },
+        { requirementId: 'theresia', evidenceIds: ['source:0'], rationale: '批量提交已受理。' },
+      ],
+      rationale: '批量生图三张均已受理。',
+    },
+    frozenContract: batchImageContract,
+    executions: [batchImageExecution],
+  });
+  assert.ok(sourceInspected.delivery);
+  const sourceCriteria = (sourceInspected.delivery?.deliveryVerification as Record<string, unknown>).criteria as Array<Record<string, unknown>>;
+  assert.ok(sourceCriteria.every((criterion) => (criterion.evidenceIds as string[]).every((id) => id === 'async-submission:0:0')));
+  // 无 report_delivery 时的兜底路径同样识别批量回执。
+  assert.ok(verifiedAsyncMediaSubmissionDelivery({ contract: batchImageContract, executions: [batchImageExecution] }));
+});
+
+test('batch media submission without real task/node receipts cannot satisfy media delivery', () => {
+  const partial: RemoteToolExecution = {
+    ...batchImageExecution,
+    structuredOutput: {
+      ok: true, content: '...',
+      data: {
+        ok: true, batch: true, completionBoundary: 'submission', count: 3, succeeded: 1,
+        results: [
+          { index: 0, ok: true, nodeId: 'node-1', taskId: '', imageUrl: '', status: 'running' },
+          { index: 1, ok: false, error: 'upstream rejected' },
+          { index: 2, ok: true, nodeId: 'node-3', status: 'running' },
+        ],
+      },
+    },
+  };
+  assert.deepEqual(deliveryEvidenceCatalog([partial]), []);
+  assert.equal(verifiedAsyncMediaSubmissionDelivery({ contract: batchImageContract, executions: [partial] }), null);
+  const failed: RemoteToolExecution = { ...batchImageExecution, status: 'failed' };
+  assert.deepEqual(deliveryEvidenceCatalog([failed]), []);
+  const rejected: RemoteToolExecution = {
+    ...batchImageExecution,
+    structuredOutput: { ok: true, content: '...', data: { ok: false, batch: true, completionBoundary: 'submission', results: [{ index: 0, ok: true, nodeId: 'node-1', taskId: 'task-1', status: 'running' }] } },
+  };
+  assert.deepEqual(deliveryEvidenceCatalog([rejected]), []);
+});
+
+const reconcileImageExecution: RemoteToolExecution = {
+  name: 'tapcanvas_image_reconcile', args: {}, status: 'succeeded', startedAt: '', finishedAt: '', durationMs: 320,
+  outputText: '{"ok":true,"reconciled":1,"failed":0,"stillRunning":0,"details":[{"nodeId":"node-1","taskId":"task-1","status":"success"}]}',
+  structuredOutput: {
+    ok: true,
+    content: '{"ok":true,"reconciled":1,"failed":0,"stillRunning":0,"details":[{"nodeId":"node-1","taskId":"task-1","status":"success"}]}',
+    data: { ok: true, reconciled: 1, failed: 0, stillRunning: 0, details: [{ nodeId: 'node-1', taskId: 'task-1', status: 'success' }] },
+  },
+};
+
+const materialSyncExecution: RemoteToolExecution = {
+  name: 'tapcanvas_material_assets_sync', args: {}, status: 'succeeded', startedAt: '', finishedAt: '', durationMs: 180,
+  outputText: '{"ok":true,"syncedCount":1,"failedCount":0}',
+  structuredOutput: {
+    ok: true,
+    content: '{"ok":true,"syncedCount":1,"failedCount":0,"results":[{"nodeId":"node-1","kind":"scene","name":"边境杂货店","status":"synced","assetId":"asset-1","reason":"existing_canonical"}]}',
+    data: {
+      ok: true, projectId: 'project-1', flowId: 'flow-1', syncedCount: 1, canvasAuthoritativeCount: 0, failedCount: 0,
+      results: [{ nodeId: 'node-1', kind: 'scene', name: '边境杂货店', status: 'synced', assetId: 'asset-1', reason: 'existing_canonical' }],
+    },
+  },
+};
+
+const imageReconcileContract = {
+  version: 2,
+  contractHash: 'sha256:image-reconcile',
+  delivery: { mode: 'async_artifact', mediaType: 'image', kind: 'scene_and_character_references', output: '生成场景参考图并落到画布' },
+  must: [{ id: 'scene', statement: '生成场景参考图并落到画布' }],
+};
+
+const reconcileEntriesFor = (execution: RemoteToolExecution) => deliveryEvidenceCatalog([execution]);
+const findStateChangeEntry = (entries: ReturnType<typeof deliveryEvidenceCatalog>, path: string) =>
+  entries.find((entry) => JSON.stringify(entry.path) === path)!;
+
+test('successful reconcile and material sync receipts satisfy media delivery without absolute HTTP(S) URL', () => {
+  const entries = reconcileEntriesFor(reconcileImageExecution);
+  const nodeIdEntry = findStateChangeEntry(entries, '["data","details",0,"nodeId"]');
+  const statusEntry = findStateChangeEntry(entries, '["data","details",0,"status"]');
+  const nodeIdEvidenceId = String(nodeIdEntry.evidenceId);
+  const statusEvidenceId = String(statusEntry.evidenceId);
+  assert.ok(nodeIdEvidenceId.startsWith('state-change:0:') && statusEvidenceId.startsWith('state-change:0:'));
+  const inspected = inspectArtifactDeliveryReport({
+    args: {
+      expectedDelivery: imageReconcileContract,
+      criteria: [{ requirementId: 'scene', evidenceIds: [nodeIdEvidenceId, statusEvidenceId], rationale: 'reconcile 确认节点 node-1 已生成成功。' }],
+      rationale: '场景参考图已真实生成并落库。',
+    },
+    frozenContract: imageReconcileContract,
+    executions: [reconcileImageExecution],
+  });
+  assert.ok(inspected.delivery);
+  assert.ok(verifiedAsyncMediaSubmissionDelivery({ contract: imageReconcileContract, executions: [reconcileImageExecution] }));
+  const transport = inspected.delivery?.deliveryEvidence as Array<Record<string, unknown>>;
+  assert.ok(transport.length > 0);
+  for (const item of transport) {
+    assert.equal(item.kind, 'tool_call');
+    for (const value of Object.values(item.attributes as Record<string, unknown>)) {
+      assert.ok(value === null || ['string', 'number', 'boolean'].includes(typeof value));
+    }
+  }
+  // 同一轮 trace：reconcile 成功回执 + 素材同步 assetId 回执。
+  const syncEntries = deliveryEvidenceCatalog([reconcileImageExecution, materialSyncExecution]);
+  const syncContent = syncEntries.find((entry) => entry.evidenceId === 'state-change:1:["content"]')!;
+  const traceInspected = inspectArtifactDeliveryReport({
+    args: {
+      expectedDelivery: imageReconcileContract,
+      criteria: [{ requirementId: 'scene', evidenceIds: [nodeIdEvidenceId, statusEvidenceId, String(syncContent.evidenceId)], rationale: 'reconcile 成功且素材已同步为 asset-1。' }],
+      rationale: '场景参考图已真实生成并落库、同步素材。',
+    },
+    frozenContract: imageReconcileContract,
+    executions: [reconcileImageExecution, materialSyncExecution],
+  });
+  assert.ok(traceInspected.delivery);
+  // 仅引用素材同步的 synced + assetId 回执同样成立。
+  const syncOnlyEntries = deliveryEvidenceCatalog([materialSyncExecution]);
+  const syncAssetEntry = findStateChangeEntry(syncOnlyEntries, '["data","results",0,"assetId"]');
+  const syncOnly = inspectArtifactDeliveryReport({
+    args: {
+      expectedDelivery: imageReconcileContract,
+      criteria: [{ requirementId: 'scene', evidenceIds: [String(syncAssetEntry.evidenceId)], rationale: '素材同步返回真实 assetId。' }],
+      rationale: '场景参考图已同步为真实素材资产。',
+    },
+    frozenContract: imageReconcileContract,
+    executions: [materialSyncExecution],
+  });
+  assert.ok(syncOnly.delivery);
+});
+
+test('terminal media receipts accept durable local /assets locators and video reconcile success', () => {
+  const localReconcile: RemoteToolExecution = {
+    ...reconcileImageExecution,
+    structuredOutput: {
+      ok: true, content: '...',
+      data: { ok: true, reconciled: 1, failed: 0, stillRunning: 0, details: [{ nodeId: 'node-local', status: 'success', imageUrl: '/assets/local/generated-1.png' }] },
+    },
+  };
+  const localEntry = reconcileEntriesFor(localReconcile).find((entry) => JSON.stringify(entry.path) === '["data","details",0,"imageUrl"]')!;
+  assert.ok(inspectArtifactDeliveryReport({
+    args: {
+      expectedDelivery: imageReconcileContract,
+      criteria: [{ requirementId: 'scene', evidenceIds: [String(localEntry.evidenceId)], rationale: 'reconcile 返回持久本地 /assets 路径。' }],
+      rationale: '场景参考图已生成到本地持久资产目录。',
+    },
+    frozenContract: imageReconcileContract,
+    executions: [localReconcile],
+  }).delivery);
+  const localWorkflow: RemoteToolExecution = {
+    ...executions[0]!,
+    structuredOutput: { ...receipt, workflowOutputs: [{ ports: { output: { image: ['/assets/local/generated-2.png'] } } }] },
+  };
+  const workflowEntry = deliveryEvidenceCatalog([localWorkflow])[0]!;
+  assert.ok(inspectArtifactDeliveryReport({
+    args: {
+      expectedDelivery: imageReconcileContract,
+      criteria: [{ requirementId: 'scene', evidenceIds: [String(workflowEntry.evidenceId)], rationale: '终态工作流输出持久本地 /assets 路径。' }],
+      rationale: '场景参考图已由终态工作流生成。',
+    },
+    frozenContract: imageReconcileContract,
+    executions: [localWorkflow],
+  }).delivery);
+  const videoContract = {
+    version: 2,
+    contractHash: 'sha256:video-reconcile',
+    delivery: { mode: 'async_artifact', mediaType: 'video', kind: 'shot_clip', output: '生成镜头视频并落到画布' },
+    must: [{ id: 'clip', statement: '生成镜头视频并落到画布' }],
+  };
+  const videoReconcile: RemoteToolExecution = {
+    ...reconcileImageExecution,
+    name: 'tapcanvas_video_reconcile',
+    structuredOutput: {
+      ok: true, content: '...',
+      data: { ok: true, reconciled: 1, failed: 0, stillRunning: 0, details: [{ nodeId: 'node-v', taskId: 'task-v', status: 'success' }] },
+    },
+  };
+  const videoEntries = deliveryEvidenceCatalog([videoReconcile]);
+  const videoStatus = findStateChangeEntry(videoEntries, '["data","details",0,"status"]');
+  assert.ok(inspectArtifactDeliveryReport({
+    args: {
+      expectedDelivery: videoContract,
+      criteria: [{ requirementId: 'clip', evidenceIds: [String(videoStatus.evidenceId)], rationale: '视频 reconcile 确认节点成功。' }],
+      rationale: '镜头视频已真实生成并落库。',
+    },
+    frozenContract: videoContract,
+    executions: [videoReconcile],
+  }).delivery);
+  // 视频 reconcile 不能冒充图片交付。
+  assert.equal(inspectArtifactDeliveryReport({
+    args: {
+      expectedDelivery: imageReconcileContract,
+      criteria: [{ requirementId: 'scene', evidenceIds: [String(videoStatus.evidenceId)], rationale: '用视频回执冒充图片。' }],
+      rationale: '错误媒体类型。',
+    },
+    frozenContract: imageReconcileContract,
+    executions: [videoReconcile],
+  }).delivery, null);
+});
+
+test('unconfirmed or fake-success media state receipts stay rejected', () => {
+  for (const detail of [
+    { nodeId: 'node-1', taskId: 'task-1', status: 'running' },
+    { nodeId: 'node-1', taskId: 'task-1', status: 'failed' },
+    { nodeId: 'node-1', taskId: 'task-1', status: 'lookup_failed' },
+    { taskId: 'task-1', status: 'success' },
+    { nodeId: 'node-1', status: 'success' },
+  ]) {
+    const execution: RemoteToolExecution = {
+      ...reconcileImageExecution,
+      structuredOutput: { ok: true, content: '...', data: { ok: true, reconciled: 0, failed: 0, stillRunning: 0, details: [detail] } },
+    };
+    const entries = reconcileEntriesFor(execution);
+    const id = entries[0]?.evidenceId ?? 'state-change:0:["ok"]';
+    assert.equal(inspectArtifactDeliveryReport({
+      args: {
+        expectedDelivery: imageReconcileContract,
+        criteria: [{ requirementId: 'scene', evidenceIds: [id], rationale: '未确认成功。' }],
+        rationale: '未确认真实生成成功。',
+      },
+      frozenContract: imageReconcileContract,
+      executions: [execution],
+    }).delivery, null, JSON.stringify(detail));
+    assert.equal(verifiedAsyncMediaSubmissionDelivery({ contract: imageReconcileContract, executions: [execution] }), null, JSON.stringify(detail));
+  }
+  for (const result of [
+    { nodeId: 'node-1', kind: 'scene', name: '边境杂货店', status: 'failed', reason: 'canvas_node_has_no_real_image' },
+    { nodeId: 'node-1', kind: 'scene', name: '边境杂货店', status: 'synced' },
+  ]) {
+    const execution: RemoteToolExecution = {
+      ...materialSyncExecution,
+      structuredOutput: { ok: true, content: '...', data: { ok: true, syncedCount: 0, failedCount: 1, results: [result] } },
+    };
+    const entries = reconcileEntriesFor(execution);
+    const id = entries.find((entry) => JSON.stringify(entry.path) === '["data","results",0,"status"]')!.evidenceId;
+    assert.equal(inspectArtifactDeliveryReport({
+      args: {
+        expectedDelivery: imageReconcileContract,
+        criteria: [{ requirementId: 'scene', evidenceIds: [id], rationale: '素材同步未成功或缺少 assetId。' }],
+        rationale: '未确认真实素材落库。',
+      },
+      frozenContract: imageReconcileContract,
+      executions: [execution],
+    }).delivery, null, JSON.stringify(result));
+    assert.equal(verifiedAsyncMediaSubmissionDelivery({ contract: imageReconcileContract, executions: [execution] }), null, JSON.stringify(result));
+  }
+  // 未真实生图时仅引用无关画布变更仍必须被拦截。
+  const unrelated = reconcileEntriesFor(patchExecution);
+  assert.equal(inspectArtifactDeliveryReport({
+    args: {
+      expectedDelivery: imageReconcileContract,
+      criteria: [{ requirementId: 'scene', evidenceIds: [String(unrelated[0]!.evidenceId)], rationale: '仅建了空节点。' }],
+      rationale: '没有真实图片资产。',
+    },
+    frozenContract: imageReconcileContract,
+    executions: [patchExecution],
+  }).delivery, null);
+  // 生图工具返回 ok:true 但 status=success 且没有真实图片地址/资产时仍不能通过。
+  const emptySuccess: RemoteToolExecution = {
+    ...reconcileImageExecution,
+    name: 'tapcanvas_image_generate_to_canvas',
+    structuredOutput: { ok: true, content: '...', data: { ok: true, nodeId: 'node-1', status: 'success', imageUrl: '' } },
+  };
+  assert.equal(inspectArtifactDeliveryReport({
+    args: {
+      expectedDelivery: imageReconcileContract,
+      criteria: [{ requirementId: 'scene', evidenceIds: ['source:0'], rationale: '声称成功但没有真实资产。' }],
+      rationale: '假成功空承诺。',
+    },
+    frozenContract: imageReconcileContract,
+    executions: [emptySuccess],
   }).delivery, null);
 });

@@ -1,7 +1,55 @@
 import React from 'react'
 import { IconAlertTriangle, IconCheck, IconChevronDown, IconCopy, IconRefresh } from '@tabler/icons-react'
+import { TRACE_CODE_LABEL } from '../../utils/traceCode'
 import { toast } from '../toast'
 import type { ChatFailureCardModel } from './chatFailureModel'
+
+function TraceRow({
+  label,
+  display,
+  copyValue,
+}: {
+  label: string
+  display: string
+  copyValue: string
+}): JSX.Element {
+  const [copied, setCopied] = React.useState(false)
+  const timerRef = React.useRef<number | null>(null)
+
+  React.useEffect(() => () => {
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current)
+  }, [])
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(copyValue)
+      setCopied(true)
+      toast(`${TRACE_CODE_LABEL}已复制`, 'success')
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current)
+      timerRef.current = window.setTimeout(() => setCopied(false), 1500)
+    } catch {
+      toast('复制失败', 'error')
+    }
+  }
+
+  return (
+    <div className="tc-ai-chat-failure__detail-row">
+      <span className="tc-ai-chat-failure__detail-label">{label}</span>
+      <code className="tc-ai-chat-failure__detail-value">{display}</code>
+      <button
+        type="button"
+        className="tc-ai-chat-failure__copy"
+        aria-label={copied ? `${label}已复制` : `复制${label}`}
+        title={copied ? '已复制' : `复制${label}`}
+        onClick={() => void copy()}
+      >
+        {copied
+          ? <IconCheck size={12} stroke={2.2} aria-hidden="true" />
+          : <IconCopy size={12} stroke={1.9} aria-hidden="true" />}
+      </button>
+    </div>
+  )
+}
 
 export function ChatFailureCard({
   model,
@@ -13,25 +61,8 @@ export function ChatFailureCard({
   retryDisabled?: boolean
 }): JSX.Element {
   const [detailOpen, setDetailOpen] = React.useState(false)
-  const [copied, setCopied] = React.useState(false)
-  const copyTimerRef = React.useRef<number | null>(null)
-  const hasDetail = Boolean(model.requestId || model.detail)
-
-  React.useEffect(() => () => {
-    if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current)
-  }, [])
-
-  async function copyRequestId() {
-    if (!model.requestId) return
-    try {
-      await navigator.clipboard.writeText(model.requestId)
-      setCopied(true)
-      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current)
-      copyTimerRef.current = window.setTimeout(() => setCopied(false), 1500)
-    } catch {
-      toast('复制失败', 'error')
-    }
-  }
+  const hasTrace = Boolean(model.requestId || model.turnId)
+  const hasActionRow = Boolean(onRetry || model.detail)
 
   return (
     <div className={`tc-ai-chat-failure tc-ai-chat-failure--${model.tone}`} role="alert">
@@ -42,7 +73,7 @@ export function ChatFailureCard({
           <div className="tc-ai-chat-failure__reason">{model.reason}</div>
         </div>
       </div>
-      {(onRetry || hasDetail) ? (
+      {hasActionRow ? (
         <div className="tc-ai-chat-failure__actions">
           {onRetry ? (
             <button
@@ -55,7 +86,7 @@ export function ChatFailureCard({
               <span>重新生成</span>
             </button>
           ) : null}
-          {hasDetail ? (
+          {model.detail ? (
             <button
               type="button"
               className="tc-ai-chat-failure__btn"
@@ -73,30 +104,25 @@ export function ChatFailureCard({
           ) : null}
         </div>
       ) : null}
-      {detailOpen ? (
+      {detailOpen && model.detail ? (
         <div className="tc-ai-chat-failure__detail">
+          <div className="tc-ai-chat-failure__detail-row">
+            <span className="tc-ai-chat-failure__detail-label">技术详情</span>
+            <span className="tc-ai-chat-failure__detail-plain">{model.detail}</span>
+          </div>
+        </div>
+      ) : null}
+      {hasTrace ? (
+        <div className="tc-ai-chat-failure__detail tc-ai-chat-failure__trace">
           {model.requestId ? (
-            <div className="tc-ai-chat-failure__detail-row">
-              <span className="tc-ai-chat-failure__detail-label">请求 ID</span>
-              <code className="tc-ai-chat-failure__detail-value">{model.requestId}</code>
-              <button
-                type="button"
-                className="tc-ai-chat-failure__copy"
-                aria-label={copied ? '请求 ID 已复制' : '复制请求 ID'}
-                title={copied ? '已复制' : '复制请求 ID'}
-                onClick={() => void copyRequestId()}
-              >
-                {copied
-                  ? <IconCheck size={12} stroke={2.2} aria-hidden="true" />
-                  : <IconCopy size={12} stroke={1.9} aria-hidden="true" />}
-              </button>
-            </div>
+            <TraceRow
+              label={TRACE_CODE_LABEL}
+              display={model.requestId}
+              copyValue={model.rawRequestId || model.requestId}
+            />
           ) : null}
-          {model.detail ? (
-            <div className="tc-ai-chat-failure__detail-row">
-              <span className="tc-ai-chat-failure__detail-label">技术详情</span>
-              <span className="tc-ai-chat-failure__detail-plain">{model.detail}</span>
-            </div>
+          {model.turnId ? (
+            <TraceRow label="回合 ID" display={model.turnId} copyValue={model.rawTurnId || model.turnId} />
           ) : null}
         </div>
       ) : null}

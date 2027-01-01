@@ -11225,11 +11225,11 @@ const rewritePromptWithCharacters = React.useCallback(
         <LazyIntentConfigModal
           opened
           onCancel={() => setPendingIntentConfig(null)}
-          onConfirm={({ imageModel, imageSize }) => {
+          onConfirm={({ imageModel, imageSize, imageAspect }) => {
             if (!pendingIntentConfig) return
             void dispatchIntent(pendingIntentConfig.intent, id, {
               chapterContext: pendingIntentConfig.chapterContext,
-              generationConfig: { imageModel, imageSize },
+              generationConfig: { imageModel, imageSize, imageAspect },
             })
             setPendingIntentConfig(null)
           }}

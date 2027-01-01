@@ -120,22 +120,40 @@ export function installAuth401Interceptor() {
     let [input, init] = args
 
     // Inject X-Trace-ID for all internal API requests so every log line carries the same ID
+    let traceId = ''
     if (isInternalApiRequest(input)) {
-      const traceId = generateTraceId()
+      traceId = generateTraceId()
       if (input instanceof Request) {
         const headers = new Headers(input.headers)
-        if (!headers.has('x-trace-id')) {
+        const existing = headers.get('x-trace-id')
+        if (existing && existing.trim()) {
+          traceId = existing.trim()
+        } else {
           headers.set('X-Trace-ID', traceId)
           input = new Request(input, { ...(init || {}), headers })
           init = undefined
         }
       } else {
         const headers = new Headers((init?.headers || {}) as HeadersInit)
-        if (!headers.has('x-trace-id')) {
+        const existing = headers.get('x-trace-id')
+        if (existing && existing.trim()) {
+          traceId = existing.trim()
+        } else {
           headers.set('X-Trace-ID', traceId)
           init = { ...(init || {}), headers }
         }
       }
+    }
+    const tagResponse = (res: Response): Response => {
+      if (!traceId) return res
+      try {
+        // 后端返回的 X-Trace-ID 优先（例如小T对话会重写为 public-chat-turn:*）
+        const effective = (res.headers.get('x-trace-id') || '').trim() || traceId
+        Object.defineProperty(res, '__tapTraceId', { value: effective, configurable: true })
+      } catch {
+        // 只读/冻结的 Response 上挂载失败时忽略，调用方仍可读响应头
+      }
+      return res
     }
 
     let retryInput: RequestInfo | URL = input as RequestInfo | URL
@@ -149,7 +167,7 @@ export function installAuth401Interceptor() {
       }
     }
 
-    const response = await originalFetch(input as RequestInfo | URL, init)
+    const response = tagResponse(await originalFetch(input as RequestInfo | URL, init))
     // /public/* may fail with upstream vendor auth (not user session expiry).
     // Do not clear current canvas login for those errors.
     if (
@@ -163,7 +181,7 @@ export function installAuth401Interceptor() {
       const refreshResult = await requestSessionRefresh(originalFetch)
       if (refreshResult === 'refreshed') {
         try {
-          const retried = await originalFetch(retryInput, retryInit)
+          const retried = tagResponse(await originalFetch(retryInput, retryInit))
           if (retried.status === 401) handleUnauthorized()
           return retried
         } catch (error: unknown) {

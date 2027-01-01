@@ -2,6 +2,7 @@
 import type { AppContext } from "../../types";
 import { getConfig, type AppConfig } from "../../config";
 import { fetchWithHttpDebugLog } from "../../httpDebugLog";
+import { tracedFetch } from "../../outbound-trace";
 import { isAliyunEmailConfigured, sendAliyunEmail } from "./aliyun-email";
 import { plainTextToHtml } from "./email-templates";
 import { parseMailbox, sendSmtpMail } from "./smtp-email";
@@ -55,7 +56,8 @@ export async function sendAuthEmail(
 		return;
 	}
 	if (channel === "resend") {
-		const response = await fetch(
+		const response = await tracedFetch(
+			"resend",
 			"https://api.resend.com/emails",
 			{
 				method: "POST",
@@ -73,6 +75,7 @@ export async function sendAuthEmail(
 					html,
 				}),
 			},
+			{ fetchImpl: (target, requestInit) => fetchWithHttpDebugLog(c, target, requestInit, { tag: "resend:email" }) },
 		);
 		if (!response.ok) throw new Error(`Resend 邮件发送失败（HTTP ${response.status}）`);
 		return;

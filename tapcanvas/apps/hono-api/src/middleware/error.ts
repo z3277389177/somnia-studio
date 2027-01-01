@@ -1,7 +1,7 @@
 import type { Next } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { AppContext } from "../types";
-import { ensureRequestId } from "../trace";
+import { ensureRequestId, recordTraceError } from "../trace";
 
 export class AppError extends Error {
 	status: number;
@@ -162,6 +162,12 @@ export function honoErrorHandler(err: unknown, c: AppContext) {
 			severity,
 			errorRecord,
 		});
+		recordTraceError(c, {
+			code,
+			message,
+			status,
+			stack: errorRecord.stack,
+		});
 
 		return c.json(
 			{
@@ -184,6 +190,16 @@ export function honoErrorHandler(err: unknown, c: AppContext) {
 	const requestId = c.get("requestId")?.trim() || null;
 	// EXP-84 P0-1：把 requestId 放进同一行，使 500 的 stack 日志行本身可按 ID 关联。
 	console.error("Unhandled error", { requestId, err });
+	const errRecord = isRecord(err) ? err : null;
+	recordTraceError(c, {
+		code: typeof errRecord?.code === "string" && errRecord.code.trim() ? errRecord.code : "internal_error",
+		message:
+			typeof errRecord?.message === "string" && errRecord.message.trim()
+				? errRecord.message
+				: "Unhandled error",
+		status: 500,
+		stack: errRecord?.stack ?? (err instanceof Error ? err.stack : undefined),
+	});
 	const message = "服务内部错误";
 
 	return c.json(
@@ -192,6 +208,7 @@ export function honoErrorHandler(err: unknown, c: AppContext) {
 			message,
 			error: message,
 			code: "internal_error",
+			requestId,
 			details: requestId ? { requestId } : undefined,
 			terminal: false,
 		},

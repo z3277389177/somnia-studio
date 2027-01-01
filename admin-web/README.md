@@ -32,17 +32,31 @@ pnpm preview    # 预览构建产物（127.0.0.1:4176）
 
 ## 导航结构
 
-单管理员后台，左侧导航固定 5 组 20 个入口，均挂在 `AdminLayout` 下（`src/router/index.ts`）：
+单管理员后台，左侧导航固定 3 组 8 个入口，均挂在 `AdminLayout` 下（`src/router/index.ts`）。多 Tab 合并页统一使用 `TabbedPage` + `useQueryTab`：`?tab=<name>` 与当前页签双向同步，页签内容在首次切换时按需异步加载。
 
-| 分组 | 入口 |
-| --- | --- |
-| 经营与交易 | 经营总览 `/overview` · 商品与权益 `/products` · 订单与退款 `/billing` · 对账与差异 `/reconciliation` · 积分总账 `/ledger` |
-| 用户与增长 | 用户与团队 `/users` · 会员与奖励 `/growth` |
-| 内容与运营 | 门面与模板 `/showcase` · 技能管理 `/skills` · 提示词库 `/prompts` · 作品审核 `/moderation` · 公告与站内通知 `/announcements` |
-| 算力与模型 | 模型与定价 `/models` · 号池与告警 `/pool-health` · 号池账号维护 `/muse-pool` · 服务接入 / Key 管理 `/service-access` · 任务排查 `/queue` |
-| 系统 | 系统设置与渠道配置 `/settings` · 会话与操作日志 `/audit` · 请求追踪 `/request-logs` |
+| 分组 | 入口 | Tab（`?tab=`） |
+| --- | --- | --- |
+| 经营与用户 | 经营总览 `/overview` | — |
+| 经营与用户 | 用户与增长 `/users` | 用户与团队 `users` · 签到奖励 `checkin` · 邀请裂变 `referral` |
+| 经营与用户 | 商品与订单 `/commerce` | 商品与权益 `products` · 订单与退款 `orders` · 积分总账 `ledger` |
+| 内容与算力 | 内容与门面 `/content` | 门面与模板 `showcase` · 提示词库 `prompts` · 技能管理 `skills` · 公告与通知 `announcements` |
+| 内容与算力 | 模型与定价 `/models` | —（页内保留号池模型 / 积分定价矩阵） |
+| 内容与算力 | 号池管理 `/pool` | 账号维护 `accounts` · 健康与实时队列 `health` |
+| 系统与排障 | 系统设置 `/settings` | —（G01–G10 配置组，含会话有效期、最大活跃设备数、开放会员购买） |
+| 系统与排障 | 日志与排障 `/diagnostics` | 请求追踪 `request-logs` · 平台调用日志 `platform-logs` · 操作与会话审计 `audit` |
 
 `/login` 为公开路由；`/`、`/dashboard` 与未匹配路径统一重定向到 `/overview`。
+
+### 旧路由兼容重定向
+
+| 旧路由 | 新位置 |
+| --- | --- |
+| `/products` · `/billing` · `/ledger` | `/commerce?tab=products` · `/commerce?tab=orders` · `/commerce?tab=ledger` |
+| `/growth` | `/users?tab=checkin` |
+| `/showcase` · `/prompts` · `/skills` · `/announcements` | `/content?tab=showcase` · `/content?tab=prompts` · `/content?tab=skills` · `/content?tab=announcements` |
+| `/muse-pool` · `/pool-health` | `/pool?tab=accounts` · `/pool?tab=health` |
+| `/request-logs` · `/queue` · `/audit` | `/diagnostics?tab=request-logs` · `/diagnostics?tab=platform-logs` · `/diagnostics?tab=audit` |
+| `/moderation` · `/reconciliation` · `/service-access` | `/overview`（入口下线，后端接口保留） |
 
 ## 接口与代理口径
 
@@ -63,12 +77,14 @@ pnpm preview    # 预览构建产物（127.0.0.1:4176）
 admin-web/
 ├── src/
 │   ├── api/          # 接口封装，按领域拆分（commercial / phaseB / growth / musePool / models / system / users / auth）
+│   ├── components/   # TabbedPage.vue：多 Tab 合并页容器（URL 同步 + 懒加载）
+│   ├── composables/  # useQueryTab.ts：?tab= 查询参数同步与已加载页签记录
 │   ├── layouts/      # AdminLayout.vue：侧边导航 + 顶栏
-│   ├── router/       # 路由与登录守卫
+│   ├── router/       # 路由、旧路由重定向与登录守卫
 │   ├── stores/       # Pinia：auth 会话态
 │   ├── styles/       # theme.css：Element Plus 主题与公共样式变量
-│   ├── utils/        # format.ts 格式化；serviceAccess.ts Key 管理视图模型
-│   ├── views/        # 20 个页面视图 + LoginView
+│   ├── utils/        # format.ts 格式化
+│   ├── views/        # 8 个一级页面容器 + 合并页签面板 + LoginView
 │   ├── App.vue
 │   ├── env.d.ts
 │   └── main.ts

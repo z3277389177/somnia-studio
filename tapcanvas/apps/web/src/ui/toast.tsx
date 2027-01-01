@@ -1,6 +1,8 @@
 import React from 'react'
 import { create } from 'zustand'
 import { notifications } from '@mantine/notifications'
+import { IconCopy } from '@tabler/icons-react'
+import { maskTraceCode, splitTraceCode } from '../utils/traceCode'
 
 type ToastType = 'info' | 'success' | 'error' | 'warning'
 type ToastAction = { label: string; onClick: () => void }
@@ -42,9 +44,18 @@ export const useToastStore = create<ToastState>((set, get) => ({
   remove: (id) => set((s) => ({ items: s.items.filter(i => i.id !== id) })),
 }))
 
+function copyTraceCode(traceCode: string): void {
+  void navigator.clipboard.writeText(traceCode).then(
+    () => toast('追踪码已复制', 'success'),
+    () => toast('复制失败', 'error'),
+  )
+}
+
 export function toast(message: string, type?: ToastType, action?: ToastAction) {
   if (isDuplicateToast(message)) return
   const color = type === 'error' ? 'red' : type === 'success' ? 'teal' : type === 'warning' ? 'yellow' : 'gray'
+  const { text, code } = splitTraceCode(message)
+  const displayMessage = code ? `${text}（追踪码：${maskTraceCode(code)}）` : message
   try {
     if (action) {
       const notificationId = `toast-${Math.random().toString(36).slice(2, 8)}`
@@ -53,7 +64,7 @@ export function toast(message: string, type?: ToastType, action?: ToastAction) {
         message: React.createElement(
           'span',
           { className: 'tc-toast-with-action' },
-          message,
+          displayMessage,
           React.createElement(
             'button',
             {
@@ -86,10 +97,45 @@ export function toast(message: string, type?: ToastType, action?: ToastAction) {
       })
       return
     }
+    if (code) {
+      notifications.show({
+        message: React.createElement(
+          'span',
+          { className: 'tc-toast-with-trace' },
+          displayMessage,
+          React.createElement(
+            'button',
+            {
+              type: 'button',
+              className: 'tc-toast-trace-copy',
+              'aria-label': '复制追踪码',
+              title: '复制追踪码',
+              onClick: () => copyTraceCode(code),
+              style: {
+                marginLeft: 8,
+                padding: '2px 6px',
+                borderRadius: 4,
+                border: '1px solid currentColor',
+                background: 'transparent',
+                color: 'inherit',
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                verticalAlign: 'middle',
+              },
+            },
+            React.createElement(IconCopy, { size: 12, stroke: 1.9, 'aria-hidden': true }),
+          ),
+        ),
+        color,
+        autoClose: ACTION_TOAST_TTL_MS,
+      })
+      return
+    }
     notifications.show({ message, color, autoClose: DEFAULT_TOAST_TTL_MS })
   } catch {
     // fallback to local store host (no action support — drop button)
-    useToastStore.getState().push({ message: action ? `${message} (${action.label})` : message, type })
+    useToastStore.getState().push({ message: action ? `${displayMessage} (${action.label})` : displayMessage, type })
   }
 }
 

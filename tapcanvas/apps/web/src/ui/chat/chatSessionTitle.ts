@@ -77,11 +77,13 @@ function writeStringStoreValue(
 
 export function readChatSessionTitle(key: string): string {
   const normalizedKey = key.trim()
-  return normalizedKey ? readStringStore(CHAT_SESSION_TITLE_STORE_KEY)[normalizedKey] || '' : ''
+  if (!normalizedKey) return ''
+  const stored = readStringStore(CHAT_SESSION_TITLE_STORE_KEY)[normalizedKey] || ''
+  return stored ? sanitizeSessionTitle(stored) : ''
 }
 
 export function writeChatSessionTitle(key: string, title: string): void {
-  writeStringStoreValue(CHAT_SESSION_TITLE_STORE_KEY, key, title, true)
+  writeStringStoreValue(CHAT_SESSION_TITLE_STORE_KEY, key, sanitizeSessionTitle(title), true)
 }
 
 export function readChatSessionLanguageModel(key: string): string {
@@ -124,14 +126,96 @@ export function reconcileChatSessionTitleGenerationState(
   return { key: normalizedNextKey, state: current.state }
 }
 
+const STRUCTURED_TITLE_FIELDS = ['title', 'text', 'reply', 'content', 'message', 'answer', 'output'] as const
+const MAX_STRUCTURED_TITLE_DEPTH = 3
+
+function stripTitleCodeFence(raw: string): string {
+  const trimmed = raw.trim()
+  const fenced = trimmed.match(/^```(?:json|JSON)?\s*([\s\S]*?)\s*```$/)
+  return (fenced ? fenced[1] : trimmed).trim()
+}
+
+function looksLikeStructuredJson(text: string): boolean {
+  return text.startsWith('{') || text.startsWith('[')
+}
+
+function parseStructuredTitleValue(raw: string): unknown {
+  const candidate = stripTitleCodeFence(raw)
+  if (!candidate || !looksLikeStructuredJson(candidate)) return null
+  try {
+    return JSON.parse(candidate)
+  } catch {
+    const start = candidate.indexOf('{')
+    const end = candidate.lastIndexOf('}')
+    if (start !== -1 && end > start) {
+      try {
+        return JSON.parse(candidate.slice(start, end + 1))
+      } catch {
+        // fall through to loose string-field extraction
+      }
+    }
+    const fieldMatch = /"(?:title|text|reply|content|message|answer|output)"\s*:\s*"((?:\\.|[^"\\])*)"/.exec(candidate)
+    if (fieldMatch) {
+      try {
+        return { text: JSON.parse(`"${fieldMatch[1]}"`) }
+      } catch {
+        return null
+      }
+    }
+    return null
+  }
+}
+
+function extractStructuredTitleText(value: unknown, depth = 0): string {
+  if (depth > MAX_STRUCTURED_TITLE_DEPTH || value == null) return ''
+  if (typeof value === 'string') {
+    const text = stripTitleCodeFence(value)
+    if (!text) return ''
+    if (looksLikeStructuredJson(text)) {
+      const parsed = parseStructuredTitleValue(text)
+      return parsed !== null ? extractStructuredTitleText(parsed, depth + 1) : ''
+    }
+    return text
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const text = extractStructuredTitleText(item, depth + 1)
+      if (text) return text
+    }
+    return ''
+  }
+  if (typeof value === 'object') {
+    const record = value as Record<string, unknown>
+    for (const field of STRUCTURED_TITLE_FIELDS) {
+      if (!(field in record)) continue
+      const text = extractStructuredTitleText(record[field], depth + 1)
+      if (text) return text
+    }
+  }
+  return ''
+}
+
+function resolveSessionTitleText(raw: string): string {
+  const text = stripTitleCodeFence(raw)
+  if (!text) return ''
+  if (!looksLikeStructuredJson(text)) return text
+  const parsed = parseStructuredTitleValue(text)
+  return parsed !== null ? extractStructuredTitleText(parsed) : ''
+}
+
 export function sanitizeSessionTitle(raw: string): string {
-  const cleaned = raw
-    .replace(/[\r\n]+/g, ' ')
+  const source = resolveSessionTitleText(raw)
+  const cleaned = source
+    .replace(/[\r\n\t]+/g, ' ')
     .replace(/^(标题|title)\s*[:：]\s*/i, '')
+    .replace(/^[`*_~#>]+/, '')
+    .replace(/[`*_~#>]+$/, '')
     .replace(/^["'「『《【\[(（\s]+/, '')
     .replace(/["'」』》】\])）\s]+$/, '')
+    .replace(/\s+/g, ' ')
     .trim()
   if (!cleaned) return ''
+  if (looksLikeStructuredJson(cleaned) || /"mode"\s*:\s*"reply"/.test(cleaned)) return ''
   return cleaned.length > 18 ? `${cleaned.slice(0, 18)}…` : cleaned
 }
 

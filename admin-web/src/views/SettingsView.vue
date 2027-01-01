@@ -38,7 +38,7 @@ const fieldDefs: Record<string, FieldDef[]> = {
     { key: 'registrationEnabled', label: '开放注册', type: 'switch' }, { key: 'passwordRegistrationEnabled', label: '密码注册', type: 'switch' },
     { key: 'passwordLoginEnabled', label: '密码登录', type: 'switch' }, { key: 'emailLoginEnabled', label: '验证码登录', type: 'switch' },
     { key: 'passwordResetEnabled', label: '找回密码', type: 'switch' }, { key: 'welcomeCredits', label: '注册赠分', type: 'number' },
-    { key: 'sessionTtlDays', label: '会话天数', type: 'number' }, { key: 'maxActiveSessions', label: '并发设备上限', type: 'number' },
+    { key: 'sessionTtlDays', label: '会话有效期（天）', type: 'number' }, { key: 'maxActiveSessions', label: '最大活跃设备数', type: 'number' },
     { key: 'emailCodeTtlSeconds', label: '验证码有效期（秒）', type: 'number' }, { key: 'emailCodeCooldownSeconds', label: '发码冷却（秒）', type: 'number' },
     { key: 'emailCodeMaxAttempts', label: '错误上限', type: 'number' }, { key: 'emailCodeHourlyLimit', label: '每小时上限', type: 'number' },
     { key: 'emailCodeDailyLimit', label: '每日上限', type: 'number' },
@@ -48,7 +48,7 @@ const fieldDefs: Record<string, FieldDef[]> = {
   rewards: [
     { key: 'checkInEnabled', label: '每日签到', type: 'switch' }, { key: 'checkInCredits', label: '签到积分', type: 'number' },
     { key: 'checkInTimezone', label: '签到时区', type: 'text' },
-    { key: 'membershipEnabled', label: '会员中心展示', type: 'switch' }, { key: 'membershipShowPlans', label: '展示可售套餐', type: 'switch' },
+    { key: 'membershipEnabled', label: '开放会员购买', type: 'switch' }, { key: 'membershipShowPlans', label: '展示可售套餐', type: 'switch' },
     { key: 'referralEnabled', label: '邀请活动开关', type: 'switch' }, { key: 'referralStartAt', label: '开始时间（ISO）', type: 'text' },
     { key: 'referralEndAt', label: '结束时间（ISO）', type: 'text' }, { key: 'referralTitle', label: '活动标题', type: 'text' },
     { key: 'referralBody', label: '活动正文', type: 'text' }, { key: 'referralCtaText', label: '按钮文案', type: 'text' },

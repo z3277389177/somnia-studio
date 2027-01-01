@@ -1,4 +1,5 @@
 import { API_BASE, type CommerceProductDto } from '../api/server'
+import { appendTraceCode, readResponseTraceId } from '../utils/traceCode'
 
 export type AccountProfile = {
   id: string
@@ -305,7 +306,7 @@ async function readErrorMessage(response: Response): Promise<string> {
   const message = body && typeof body === 'object'
     ? String((body as Record<string, unknown>).error || (body as Record<string, unknown>).message || '')
     : ''
-  return message || `请求失败 (${response.status})`
+  return appendTraceCode(message || `请求失败 (${response.status})`, readResponseTraceId(response, body))
 }
 
 async function accountRequest<T>(path: string, init?: RequestInit): Promise<T> {

@@ -1,3 +1,4 @@
+import { TraceErrorText } from '../ui/TraceErrorText'
 import React from 'react'
 import { Button, PasswordInput, Stack, TextInput } from '@mantine/core'
 import { resetPasswordWithEmailCode } from '../api/server'
@@ -85,7 +86,7 @@ export function ForgotPasswordForm({ onReset }: ForgotPasswordFormProps): JSX.El
           autoComplete="new-password"
           onChange={(event) => setConfirmation(event.currentTarget.value)}
         />
-        {formError ? <p className="tc-login__error" role="alert">{formError}</p> : null}
+        {formError ? <TraceErrorText className="tc-login__error" message={formError} /> : null}
         <Button className="tc-login-form__submit" type="submit" fullWidth loading={loading} disabled={loading}>
           重置密码
         </Button>

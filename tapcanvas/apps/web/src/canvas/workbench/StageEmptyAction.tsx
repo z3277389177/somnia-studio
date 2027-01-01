@@ -107,13 +107,13 @@ export function StageEmptyAction({ stage, items, chapterId, onGoStage }: {
       {action.label}
     </Button>
     <IntentConfigModal opened={config !== null} intent={config?.intent} onCancel={() => setConfig(null)}
-      onConfirm={({ imageModel, imageSize, rebuildSceneReferences, userHints, lineArtMode, shotDuration }) => {
+      onConfirm={({ imageModel, imageSize, imageAspect, rebuildSceneReferences, userHints, lineArtMode, shotDuration }) => {
         if (!config) return
         const variantParams = config.intent === 'generate_scene_references' && rebuildSceneReferences ? { rebuildSceneReferences: true } : undefined
         const shotParams = config.intent === 'generate_shot_placeholders'
           ? { ...(lineArtMode ? { lineArt: true } : {}), ...(shotDuration ? { shotDuration } : {}) } : undefined
         dispatchIntent(config.intent, config.sourceId, { chapterContext: config.chapterContext,
-          variantParams: { ...variantParams, ...shotParams }, generationConfig: { imageModel, imageSize }, userHints })
+          variantParams: { ...variantParams, ...shotParams }, generationConfig: { imageModel, imageSize, imageAspect }, userHints })
         setConfig(null)
       }} />
   </>

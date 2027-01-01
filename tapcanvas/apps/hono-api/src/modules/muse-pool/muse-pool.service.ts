@@ -1,5 +1,6 @@
 import { muse2apiFetch, muse2apiHeader } from "../../muse2apiRequest"; // EXP-84 P0-3.4
 import { AppError } from "../../middleware/error";
+import { tracedFetch } from "../../outbound-trace";
 import type { WorkerEnv } from "../../types";
 
 export type MusePoolRelay = { baseUrl: string; token: string };
@@ -311,7 +312,7 @@ export async function requestMusePool(
 
 	let response: Response;
 	try {
-		response = await fetch(url, {
+		response = await tracedFetch("muse2api", url, {
 			method: request.method,
 			headers: {
 				"Accept": "application/json",
@@ -325,7 +326,7 @@ export async function requestMusePool(
 			body: request.body === undefined ? undefined : JSON.stringify(request.body),
 			redirect: "manual",
 			signal,
-		});
+		}, { requestId: options?.requestId });
 	} catch {
 		throw transportError(timeout);
 	}

@@ -1,5 +1,6 @@
 import type { AppContext } from "./types";
 import { fetchWithHttpDebugLog, getOrCreateRequestId } from "./httpDebugLog";
+import { tracedFetch } from "./outbound-trace";
 
 // ---------------------------------------------------------------------------
 // EXP-84 P0-3.4（H-01）：muse2api 出站统一收口。
@@ -45,7 +46,9 @@ export function muse2apiFetch(
 			}
 		}
 	}
-	return fetchWithHttpDebugLog(c, input, { ...init, headers }, meta);
+	return tracedFetch("muse2api", input, { ...init, headers }, {
+		fetchImpl: (target, requestInit) => fetchWithHttpDebugLog(c, target, requestInit, meta),
+	});
 }
 
 export function muse2apiHeader(requestId?: string | null): Record<string, string> {

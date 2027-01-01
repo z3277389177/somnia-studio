@@ -1108,3 +1108,105 @@ Stage 5 在最终本地 `dev` 的完整托管栈（用户端 `:41010`、API `:41
 - [x] 595 个新 blob 扫描：高危模式 0 命中；13 个二进制均为 `public/theme-assets/` webp 主题素材；树内仅 `.env.example` 模板，无数据库 / 实机截图 / 临时产物；低危命中均为测试占位值与文档描述。
 - [x] `CHANGELOG.md` 合并为 2026-12-31 发布条目（补录 CESH-120 / 133，CESH-135 / 136 归位）；`README.md` / `roadmap.md` 去除「待发布」描述并勾选各单「发布到公开仓库」。
 - [x] `git push origin main` 成功，`git ls-remote` 核验 `refs/heads/main` 前进到发布合并提交，`backup/muse2api-cdp`（`3a0969c`）与 `v1.0-cdp-headless`（`e367648`）不变；主仓 `dev` = `main` = `origin/main`，`git status` 干净。
+
+## 批量生图（generate_advanced + reconcile）交付校验假失败修复（CESH-140）
+
+真实 Trace `public-chat-turn:e423086843bd59967689ba293012e0544f2318bb88156ab4e82827bdd952726c` 中，画布流水线第 2 步 `tapcanvas_image_generate_to_canvas`（`generate_advanced`，3 张批量参考图）已全部真实生成并落库，`tapcanvas_image_reconcile` 与 `tapcanvas_material_assets_sync` 也返回成功，但末尾 `report_delivery` 连续两次报 `Media delivery requires a real persistent HTTP(S) asset locator from terminal workflow output or an accepted async submission receipt.`。
+
+- **批量异步回执识别**：`artifact-delivery-report.ts` 的 `asyncMediaSubmissionEvidences`（兼容导出单数 `asyncMediaSubmissionEvidence`）与 `deliveryEvidenceCatalog` 现识别 `generate_advanced` 的 `batch: true + results[]` 多节点回执，按节点拆分为 `async-submission:<执行序号>:<结果序号>` 的 `async_submission` 证据，保留 `nodeId`/`taskId`/`status`/`completionBoundary`/`mediaType`；空 `taskId`/`nodeId`、失败项与被拒绝批次（`ok: false`）不产出证据。`response-source-evidence.ts` 的 `evidenceExecutionIndex` 同步解析批量证据 ID，`source:N` 与 `verifiedAsyncMediaSubmissionDelivery` 兜底均可落到批量执行。
+- **媒体终态证据识别**：`report_delivery` 的媒体校验不再硬性要求公网绝对 HTTP(S) URL。终态工作流输出接受持久本地 `/assets/...` 定位符；引用成功的 `tapcanvas_image_reconcile` / `tapcanvas_video_reconcile` 成功明细（`status: "success"` + 真实 `nodeId`，以及 `taskId` 或 `assetId` 或持久定位符之一）或 `tapcanvas_material_assets_sync` 的 `synced` / `canvas_authoritative` + `assetId` 真实落库回执、终态媒体生成成功回执，均可满足媒体交付。`running` / `failed` / `lookup_failed` / 缺少 `nodeId` / 没有任何真实任务或资产凭据的假成功、以及媒体类型错配（例如视频回执冒充图片）仍被严格拦截。`verifiedAsyncMediaSubmissionDelivery` 兜底路径在无异步回执时同样接受上述终态媒体回执，并保持异步提交证据优先。
+- **Hono 传输合同**：核对 `hono-api` 侧 `public-chat-delivery-verifier.ts`，批量异步回执、reconcile 与素材同步证据投影后的 `tool_call` 信封（`sourceRef`、`requirementIds`、标量 `attributes` 与 criteria 回写）均满足现有结构校验，生产代码无需放宽；新增回归单测锁定该契约，避免 `agents_bridge_terminal_delivery_protocol_invalid`。
+
+### 验收标准
+- [x] `agents-cli` `tsc` 构建通过；`artifact-delivery-report` / `response-source-evidence` / `delivery-contract` / `tool-delivery-evidence` 共 35 条单测通过；全量 `scripts/run-tests.mjs` 96/97 通过（仅既有 `skill-preload` 基线失败）。
+- [x] `hono-api` `public-chat-delivery-verifier.test.ts` 13 条通过（含批量回执与 reconcile 证据信封）。
+- [x] 新增单测覆盖：`generate_advanced` 批量多节点提交与回执拆分、reconcile 本地资产成功回执、素材同步 `assetId` 回执、视频 reconcile、终态本地 `/assets/...` 定位符，以及未真实生图 / 假成功 / 媒体类型不匹配负例。
+- [x] 和平合入本地 `dev`（未 `git push`），主仓 `git status` 干净。
+
+
+## 五步流水线生成参数联动与小T对话 UI 修复（CESH-138）
+
+章节五步流水线（`/projects/:projectId/chapters/:chapterId/canvas`）第 2 步「角色与场景」等复用 `IntentConfigModal` 的生成参数弹窗与右侧 AI 对话面板体验修复：
+
+- **生成参数与 `/muse-models` 实时能力联动**：新增 `intentImageOptions.ts`，按当前选中图片模型的 `meta.imageOptions` 实时派生可选分辨率与比例（`imageSizeOptions` 优先，缺失时回退 `resolutionOptions`；默认值取模型声明的默认规格，如号池图片模型仅发布 `1K`）；不支持的分辨率不再显示，模型未声明能力时下拉明确禁用且不提交未声明规格；`modelCatalogMeta.ts` 解析 `defaultResolution` 作为默认分辨率回退。弹窗按可执行请求模型键提交 `generationConfig`（`imageModel` / `imageSize` / `imageAspect`），模型显示名与请求键不一致时同时展示请求键，确保 UI 所选与实际提交给小T的入口参数一致。
+- **AI 对话标题过滤结构化 JSON**：`chatSessionTitle.ts` 解析 `{"mode":"reply","text":"…"}` 等结构化包装（含 Markdown 代码块与字段兜底），无法解析或被截断的 JSON 包装回退为空并由面板显示默认「AI 对话」；读取 / 写入 / 展示标题均经 `sanitizeSessionTitle`，旧版本地存储的原始 JSON 标题不再泄露。
+- **生成参数弹窗视觉统一**：新增 `IntentConfigModal.css`，将亮蓝主按钮改为中性科技灰主题的亮白主操作按钮（`--tc-cta-fill` / `--tc-color-on-cta`），同步统一弹窗底色、边框、下拉框与下拉面板、取消按钮、复选框、开关与分段控件。
+- **三栏同屏顶部 5 步进度条响应式**：`workbench.css` 对 `.tc-pipeline-main` 启用容器查询；主区宽度 ≤ 720px（左侧目录 + 中间流水线 + 右侧 AI 对话同屏）时阶段条横向平滑滚动，各阶段保持完整名称与计数、不再被压成单字省略。
+
+### 验收标准
+- [x] 仅修改 `tapcanvas/apps/web` 前端代码与测试，不触碰 `agents-cli`。
+- [x] 新增 / 更新单测：`IntentConfigModal.test.tsx` 4 项（仅展示模型支持分辨率、切换模型联动、无能力元数据禁用且省略规格、分镜 16:9 默认）、`intentImageOptions.test.ts` 5 项、`chatSessionTitle.test.ts` 新增 5 项、`IntentActionGroup.test.tsx` 更新为目录驱动参数；相关 28 个测试文件 198 项全部通过。
+- [x] `web` `tsc --noEmit` 0 错误、`vite build --mode production` 通过。
+- [x] 同步 `spec.md` / `roadmap.md`；和平合入本地 `dev`（未 `git push`），主仓 `git status` 干净。
+
+## 管理端 admin-web 20 页收敛为 3 组 8 页（CESH-142）
+
+按负责人批准的导航精简方案重构 `admin-web/`（仅前端与文档，不改动 `tapcanvas/apps/web`、`agents-cli`、后端接口与 `muse2api/`），把原 5 组 20 个入口收敛为 3 组 8 页，并保留旧路由兼容重定向与全部既有业务能力。
+
+- **导航与路由**：经营与用户（`/overview` 经营总览、`/users` 用户与增长、`/commerce` 商品与订单）、内容与算力（`/content` 内容与门面、`/models` 模型与定价、`/pool` 号池管理）、系统与排障（`/settings` 系统设置、`/diagnostics` 日志与排障）。合并页通过 `TabbedPage` + `useQueryTab` 实现 `?tab=<name>` 双向同步与首次切换懒加载（`defineAsyncComponent`），复用原成熟视图组件；移除嵌入页签内与一级页签重复的卡片标题，并压缩内层页签的页头尺寸。
+- **页签合并**：`/users`（用户与团队 / 签到奖励 / 邀请裂变）、`/commerce`（商品与权益 / 订单与退款 / 积分总账）、`/content`（门面与模板 / 提示词库 / 技能管理 / 公告与通知）、`/pool`（账号维护 / 健康与实时队列，合并号池健康与 Muse 生成队列）、`/diagnostics`（请求追踪 / 平台调用日志 / 操作与会话审计）。`RequestLogsView.vue` 保持独立组件不变，供后续 CESH-141 在其内升级全景聚合追踪。
+- **系统设置**：原 `GrowthOpsView` 的会话有效期、最大活跃设备数、开放会员购买分别落在 `SettingsView` 既有 G02（注册登录与会话）与 G04（签到、邀请与会员）配置组，沿用原有统一设置校验 / 草稿 / 发布接口与完整保存生效链路，仅对齐字段标签；`CheckinRewardsPanel` 仅保留每日签到与周期会员订阅管理，`ReferralRewardsPanel` 合并原邀请配置与拉新数据总览。
+- **下线入口与旧路由兼容**：移除作品审核（`/moderation`）、对账与差异（`/reconciliation`）、服务接入 / Key 管理（`/service-access`）一级入口与对应视图文件，后端接口保留；为全部旧路由配置重定向（`/products`→`/commerce?tab=products`、`/billing`→`/commerce?tab=orders`、`/ledger`→`/commerce?tab=ledger`、`/growth`→`/users?tab=checkin`、`/showcase`→`/content?tab=showcase`、`/prompts`→`/content?tab=prompts`、`/skills`→`/content?tab=skills`、`/announcements`→`/content?tab=announcements`、`/muse-pool`→`/pool?tab=accounts`、`/pool-health`→`/pool?tab=health`、`/request-logs`→`/diagnostics?tab=request-logs`、`/queue`→`/diagnostics?tab=platform-logs`、`/audit`→`/diagnostics?tab=audit`，以及上述 3 个下线入口回 `/overview`）。经营总览移除指向已下线对账页的入口链接。
+- **验证**：`admin-web` `vue-tsc --noEmit` 0 错误、`vite build` 通过；Playwright 在本地真实后端与临时用户端预览实例上完成 59 项检查全过（3 组 8 页侧边栏、全部合并页签切换与 `?tab=` 同步、按需加载的懒加载验证、16 条旧路由重定向、`RequestLogsView` 渲染、首页装修实时预览 iframe 快照同步、G02/G04 字段展示），浏览器控制台 0 错误。
+
+### 验收标准
+- [x] 侧边栏与路由收敛为 3 组 8 页，多 Tab 合并页支持 `?tab=` URL 同步与切换懒加载，无功能回退。
+- [x] 旧路由全部配置重定向，3 个多余一级入口下线且后端接口未删除；`RequestLogsView.vue` 保持独立清晰。
+- [x] 系统设置保留会话有效期、最大活跃设备数、开放会员购买字段与原有保存生效链路。
+- [x] `admin-web` `vue-tsc --noEmit` 0 错误、`vite build` 通过；Playwright 实测 59/59 通过并附关键截图。
+- [x] 同步 `admin-web/README.md`、`spec.md`、`roadmap.md`；和平合入本地 `dev`（未 `git push`），主仓 `git status` 干净。
+
+## 全链路唯一 ID 追踪后端核心（CESH-143）
+
+`hono-api` 侧全链路追踪改造：异常与关键写必落库、`AsyncLocalStorage` 贯通 DB 与外调、管理端多维全景聚合查询。与 `CESH-138`（`web`）/ `CESH-140`（`agents-cli`）/ `CESH-142`（`admin-web`）并行，只改 `tapcanvas/apps/hono-api/` 与本文档。
+
+- **落库策略**：`api_request_logs` 从「仅慢（默认 ≥30s，`REQUEST_TRACE_SLOW_MS` 可配）或中止」扩展为 `aborted || isSlow || status >= 400 || isCriticalWriteRoute(method, path)`。关键业务写白名单覆盖登录注册 `/auth/*`、下单支付/退款（`/billing/orders*`、`/billing/subscriptions*`、`/payments*`、含 `refund` 的写路由）、生图/生视频/成片 `/tasks` 与 `/chapters/*/film*`、小T对话 `/public/agents/chat*`；反代误留 `/api` 前缀先剥离再匹配。普通 200 读请求仍不落库以控制表体积。
+- **异常快照**：`middleware/error.ts` 在 4xx `AppError` 与 500 未捕获异常分支，把脱敏后的 `code` / `message` / 精简异常栈（≤8 行）写入当前请求 trace 快照（`trace_json.error` 并追加 `request:error` 事件）。凭据键值对、`Authorization` / `Cookie`、`Bearer` / `Basic` 与 URL 查询参数中的凭据字段统一脱敏。
+- **请求上下文**：新增 `src/trace-context.ts`，基于 `AsyncLocalStorage`；`requestTraceMiddleware` 在入口用 `runWithRequestTrace(...)` 包裹 `next()`，业务函数签名不变。`src/db/db.ts` 统一包装 `$queryRawUnsafe` / `$executeRawUnsafe`，在上下文内记录失败 SQL（`db:error`）与慢 SQL（`db:slow`，默认阈值 500ms，`DB_TRACE_SLOW_MS` 可配）的脱敏 SQL 模板（字符串字面量替换为 `'?'`）、耗时与错误摘要，不记录绑定参数。`src/outbound-trace.ts` 的 `tracedFetch` 接入 agents-bridge、muse2api（含管理面、LLM 代理与任务出站）、ZPAY、Resend：自动透传 `X-Request-Id`（已有头不覆盖），记录脱敏目标（origin + pathname，不含 query / URL 内嵌凭证）、方法、状态码、耗时、错误摘要与下游 `taskId` / `turnId`（成功 `outbound:call`、HTTP ≥400 / 网络异常 `outbound:error`）。`/public/agents/chat` 额外写入 `public:chat:turn_identity`（turnId）事件，任务执行写入 `task:vendor:result`（taskId）事件。
+- **管理端多维聚合查询**：新增 `GET /admin/request-logs/lookup?q=<requestId | public-chat-turn:* | taskId>`（也接受 `requestId` / `turnId` / `taskId` / `id` 参数；缺参或超 256 字符返回 400，全未命中 404）。返回结构：
+  - `matchedBy`: `"requestId" | "turnId" | "taskId"`；
+  - `request`: `api_request_logs` 原字段 + `trace`（解析后的 `trace_json`，含 `events` / `error`）+ `timeline`（事件数组），无请求记录时为 `null`；
+  - `executionTraces: { traces, turnRuns }`：`traces` 为关联 `execution_traces`（含解析后的 `toolCalls` / `decisionLog` / `meta`、`error_code` / `error_detail`）；`turnRuns` 为关联 `public_chat_turn_runs`（含 `turn_verdict` / `run_outcome` 与解析后的 `turnVerdictReasons` / `toolStatusSummary` 等）；
+  - `tasks`: 命中的 `task_statuses` 与 `task_results` 摘要（`source` 标明来源）。
+  - 聚合时从 `request.trace` 与执行 trace 内继续提取 `taskId` / `turnId` 展开关联；原有 `GET /admin/request-logs/:requestId` 响应结构保持不变。
+
+### 验收标准
+- [x] 单测覆盖：4xx / 5xx / 关键写必落库、普通 200 读不落库与慢请求兜底；异常快照脱敏；`AsyncLocalStorage` 下 DB 慢/错 SQL 与外调事件挂入同一 `requestId` 时间线且脱敏；按 `requestId` / `turnId` / `taskId` 聚合查询与旧路由兼容。
+- [x] `hono-api` 类型检查无新增错误、构建通过；新增与受影响模块单测通过（`email-channel`、`public-agents-chat.billing` 两条为既有基线失败，主仓对照同样失败）。
+- [x] 和平合入本地 `dev`（未 `git push`），主仓 `git status` 干净。
+
+
+## 全链路追踪前端 / 管理端对接与联合验收（CESH-141）
+
+在 CESH-143 后端聚合查询、CESH-142 新版管理端与 CESH-138 / 140 修复合入 `dev` 后，完成第 3–4 步前端接入并在重建重启后的唯一托管全栈上做四单联合验收（与 `tapcanvas/apps/web`、`admin-web`、`hono-api` 的少量错误响应补齐及根文档；未改 `muse2api/` 与 `agents-cli/` 业务代码）。
+
+- **用户端统一追踪码（第 3 步）**：
+  - 新增 `tapcanvas/apps/web/src/utils/traceCode.ts`：统一完整追踪码规范化、展示遮蔽（`fe_12345…abcdef` / `public-chat-turn:14da1fd2…7d0952`）、`（追踪码：<完整 ID>）` 追加与拆分，以及从响应 JSON / `details.requestId` / CORS 暴露的 `X-Trace-ID` / fetch 拦截器标记读取完整 ID；复制始终使用完整 ID（保证能在管理端检索还原）。
+  - `auth/fetch401Interceptor.ts` 继续为所有内部 API 注入 `X-Trace-ID`，并在 `Response` 上记录生效追踪 ID（小T对话优先响应头重写后的 `public-chat-turn:*`）。
+  - `api/server.ts` 的 `throwApiError`、认证（登录 / 验证码 / 注册 / 重置密码 / 微信会话）、账户（`portal/accountApi.ts`）与计费（`billing/billingApi.ts`）请求错误统一附加追踪码并携带 `requestId`；登录失败仍显示「账号或密码错误」统一文案，仅追加追踪码不泄露校验细节。
+  - `ui/toast.tsx` 自动识别消息中的追踪码：展示遮蔽形式并附复制图标按钮，点击复制完整 ID 后轻提示「追踪码已复制」；表单行内错误逐处改用 `ui/TraceErrorText.tsx`（登录 / 注册 / 找回密码 / 支付收银台），同样展示遮蔽追踪码与一键复制，并支持附带 `回合 ID`。
+  - 画布小T「本轮执行失败」卡片底部常显「追踪码 + 回合 ID」行（不再藏在折叠详情里），分别复制完整 ID；`AiChatDialog` / `homeGenerationStore` 把响应 `trace.requestId`（完整）与 `turnId` 写入失败消息，首页失败气泡复用 `TraceErrorText`。
+  - `hono-api` 500 未捕获异常响应体补顶层 `requestId`（与 4xx `AppError` 一致），并补单测。
+- **管理端全景还原（第 4 步）**：`admin-web/src/api/observability.ts` 新增 `lookupTraceAggregate` 与聚合类型；`RequestLogsView.vue` 改为调用 `GET /admin/request-logs/lookup?q=<requestId | public-chat-turn:* | taskId>`，分四块展示：请求概况与异常（`trace.error` code/message/status/stack 或 `request:error` 事件）→ 阶段 / SQL / 第三方外调时间线（`db:*` / `outbound:*` / `request:error` 分类计数与临时色标签）→ 小T 工具调用与判决详情（`turnRuns` 判决/原因/诊断标记/工具状态摘要/Agent 判决 + `traces` 工具调用表/决策日志/meta/错误）→ 关联生成任务状态（`task_statuses` / `task_results` 可展开 data/result）。移除「普通报错查不到请翻 stdout grep」旧提示与空态文案，404 展示后端固定提示。
+- **验证**：`admin-web` `vue-tsc --noEmit` 0 错误、`vite build` 通过；`web` `tsc --noEmit` 0 错误、`vite build --mode production` 通过；`hono-api` 构建通过、`error.test.ts` / `request-logs.*.test.ts` 27 项通过；web 相关单测（`traceCode`、`TraceErrorText`、`chatFailureModel`、`authForm`、`toast`、登录/注册/找回、计费、首页对话等）通过。Playwright 在 `multica env start stack` 托管的唯一全栈（端口 41000-41009，保留号池账号 `ce3cebdd52d7`）完成四单联合实测并附截图：CESH-138 生成参数弹窗仅 `1K`、亮白主 CTA（`rgb(244,245,247)` / 深色字）、字符无原始 JSON、960px 三栏视图顶部五步条完整可读；CESH-140 真实跑通章节画布「生成角色卡」批量生图（`muse-image · 1K · 1:1`，3 张异步任务全部 `succeeded`，18/18 工具调用成功，回合 `satisfied` / `promote` / `tool_delivery_verified`，324s）；CESH-142 三组八页、8 条路由、旧路由重定向与诊断 3 Tab 正常；CESH-143+141 登录 401 表单行内错误展示并一键复制完整 `fe_*` 追踪码（「追踪码已复制」），`POST /tasks` 缺模型 `AppError 400 model_not_configured` 在管理端还原出请求概况 / 异常 code/message/stack / 时间线，登录 200 关键写与真实小T回合（`/public/agents/chat`，含 `outbound:call`、回合运行 `satisfied` 与执行 trace，批量生图回合含 3 个成功任务）可按 `requestId` / `public-chat-turn:*` 一键还原。
+
+### 验收标准
+- [x] 用户端通用 API 报错 Toast、表单 / 支付弹窗错误、画布小T失败卡片统一展示可读追踪码与一键复制（复制完整 ID，复制后提示「追踪码已复制」），小T失败卡片同时展示 / 关联 turnId。
+- [x] 管理端「日志与排障 → 请求追踪」对接 `GET /admin/request-logs/lookup`，支持 requestId / turnId / taskId 检索并分块展示请求概况与异常、阶段 / SQL / 外调时间线、小T工具调用与判决、关联生成任务状态；旧 grep 提示已移除。
+- [x] 后端补齐 500 响应顶层 `requestId`；`hono-api` / `web` / `admin-web` 类型检查与构建通过，相关单测通过。
+- [x] 唯一托管全栈（`multica env start stack`，41000-41009，保留健康账号 `ce3cebdd52d7`）重启后完成 CESH-138 / 140 / 142 / 143+141 真实联合验收并附实机截图。
+- [x] 同步 `spec.md` / `roadmap.md` / `README.md`，和平合入本地 `dev`（未 `git push`），主仓 `git status` 干净。
+
+## 增量发布：安全体检、文档收口、合入并推送 origin/main（CESH-149）
+
+负责人授权的增量发布：把已联合验收的本地 `dev`（`25d4585`，领先 `origin/main@023c03a` 7 个提交，覆盖 CESH-138 / 140 / 142 / 143 / 141）收口后推送公开仓库 `main`。推送只动 `origin/main`：不强推、不推 `dev` / `agent/*` 与本地备份标签，不触碰 `origin/backup/muse2api-cdp`（`3a0969c`）与 `v1.0-cdp-headless`（`e367648`）；在线托管全栈（`:41000–41006`）全程不重启。各批次内容见根目录 `CHANGELOG.md`，逐项勾选见 `roadmap.md`。
+
+- **推前核查**：GitHub 开放 PR 为 0；`origin/main` 仍为 `023c03a` 且是 `dev` 的祖先（无远端冲突提交）；远端无 `dev` / `agent/*` 分支；主仓 `git status --short` 干净。
+- **安全体检范围**：`origin/main..dev` 的全部 103 个新 blob（不只是净 diff），避免「先加后删」的文件随中间提交公开。模式覆盖私钥、常见厂商 API Key、JWT、Cookie / 会话 ID、Bearer / Basic、URL 内嵌凭证、硬编码凭据赋值、环境变量赋值、中文凭证短语、高熵随机串与邮箱 / 手机号；文件名层面核对 `.env*`、数据库、密钥、截图、日志与构建产物。
+- **合并方式**：本地打保护标签 `backup/pre-main-release-<shortsha>`（不推送）；`dev` 以 `--no-ff` 合并到 `main`（合并提交不触碰任何工作区文件），仅执行 `git push origin main`；推送后 `dev` 与 `main` 拉齐到最新已推送 SHA。
+
+### 验收标准
+- [x] 无开放 PR、无远端冲突提交、主仓干净。
+- [x] 103 个新 blob 扫描：高危模式 0 命中；全部为 ts / tsx / vue / css / md 文本、无二进制；无 `.env` / 密钥 / 数据库 / 截图 / 临时产物；低危命中均为设置项标签文案、存储键名、模型名与测试占位值。
+- [x] `CHANGELOG.md` 新增 2027-01-01 发布条目；`roadmap.md` 勾选 CESH-138 / 140 / 142 / 143 / 141「发布到公开仓库」并新增发布记录；`README.md` 补记本批次已发布。
+- [x] `git push origin main` 成功，`git ls-remote` 核验 `refs/heads/main` 前进到发布合并提交，`backup/muse2api-cdp`（`3a0969c`）与 `v1.0-cdp-headless`（`e367648`）不变；主仓 `dev` = `main` = `origin/main`，`git status` 干净。

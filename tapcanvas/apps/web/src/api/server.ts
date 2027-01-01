@@ -28,6 +28,7 @@ import { sanitizeFlowValueForPersistence } from '../canvas/utils/persistenceSani
 import { useUploadRuntimeStore } from '../domain/upload-runtime/store/uploadRuntimeStore'
 import type { StoryboardStructuredData } from '../storyboard/storyboardStructure'
 import { fetchEditableImageBlob } from '../utils/editableImageSource'
+import { appendTraceCode, readResponseTraceId } from '../utils/traceCode'
 import { createSseEventParser } from './sse'
 import {
   parseAgentsChatTurnInterruptReceiptDto,
@@ -192,6 +193,8 @@ type ApiRequestError = Error & {
   details?: unknown
   progress?: unknown
   retryAfterSeconds?: number
+  requestId?: string
+  traceId?: string
 }
 
 export async function throwApiError(r: Response, fallbackMessage: string): Promise<never> {
@@ -208,8 +211,14 @@ export async function throwApiError(r: Response, fallbackMessage: string): Promi
   } catch {
     // ignore body parse error
   }
+  const traceId = readResponseTraceId(r, body)
+  msg = appendTraceCode(msg, traceId)
   const err: ApiRequestError = new Error(msg)
   err.status = r.status
+  if (traceId) {
+    err.requestId = traceId
+    err.traceId = traceId
+  }
   const retryAfterMs = readRetryAfterMilliseconds(r.headers.get('Retry-After'))
   if (retryAfterMs !== null) err.retryAfterMs = retryAfterMs
   if (body && typeof body === 'object') {
@@ -218,6 +227,16 @@ export async function throwApiError(r: Response, fallbackMessage: string): Promi
     err.progress = 'progress' in body ? body.progress : undefined
   }
   throw err
+}
+
+function attachTraceId<T extends ApiRequestError>(error: T, r: Response, body: unknown): T {
+  const traceId = readResponseTraceId(r, body)
+  if (traceId) {
+    error.requestId = traceId
+    error.traceId = traceId
+    error.message = appendTraceCode(error.message, traceId)
+  }
+  return error
 }
 
 export async function fetchProxiedImageBlob(rawImageUrl: string): Promise<Blob> {
@@ -3732,7 +3751,7 @@ export async function requestEmailCode(input: { email: string; purpose: EmailCod
     error.status = r.status
     error.code = body?.code
     error.retryAfterSeconds = typeof body?.retryAfterSeconds === 'number' ? body.retryAfterSeconds : undefined
-    throw error
+    throw attachTraceId(error, r, body)
   }
   return {
     expiresInSeconds: typeof body?.expiresInSeconds === 'number' ? body.expiresInSeconds : 600,
@@ -3748,7 +3767,12 @@ export async function loginWithEmailCode(input: { email: string; code: string })
     body: JSON.stringify(input),
   })
   const body = await parseAuthErrorBody(r)
-  if (!r.ok) throw new Error((body && (body.error || body.message)) || `邮箱验证码登录失败（${r.status}）`)
+  if (!r.ok) {
+    const error = new Error((body && (body.error || body.message)) || `邮箱验证码登录失败（${r.status}）`) as ApiRequestError
+    error.status = r.status
+    error.code = body?.code
+    throw attachTraceId(error, r, body)
+  }
   return body as AuthResponseDto
 }
 
@@ -3859,7 +3883,9 @@ export async function consumeWechatLoginSession(sessionId: string): Promise<Auth
   })
   const body = await parseAuthErrorBody(r)
   if (!r.ok) {
-    throw new Error((body && (body.error || body.message)) || `consume wechat session failed: ${r.status}`)
+    const error = new Error((body && (body.error || body.message)) || `consume wechat session failed: ${r.status}`) as ApiRequestError
+    error.status = r.status
+    throw attachTraceId(error, r, body)
   }
   return body as AuthResponseDto
 }
@@ -3876,7 +3902,7 @@ export async function loginWithCredentials(username: string, password: string): 
 		const error = new Error((body && (body.error || body.message)) || `credential login failed: ${r.status}`) as ApiRequestError
     error.status = r.status
     error.code = body?.code
-    throw error
+    throw attachTraceId(error, r, body)
   }
   return body as AuthResponseDto
 }

@@ -85,7 +85,7 @@ body:has(.tc-canvas-workspace[data-view="workbench"]) [data-tour="floating-nav"]
 .tc-pipeline-rail__stop { justify-self: start; }
 
 /* Board: the five stages across the top of the content area; the rail stays as the vertical navigator. */
-.tc-pipeline-main { display: flex; flex-direction: column; gap: 16px; min-width: 0; min-height: 0; }
+.tc-pipeline-main { display: flex; flex-direction: column; gap: 16px; min-width: 0; min-height: 0; container-type: inline-size; container-name: tc-pipeline-main; }
 .tc-board { display: flex; align-items: center; gap: 6px; flex-shrink: 0; padding: 10px 12px; background: var(--tc-color-surface); border-radius: 10px; }
 .tc-board__stage { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--tc-color-text-secondary); font: inherit; text-align: left; cursor: pointer; transition: background 160ms, color 160ms; }
 .tc-board__stage:hover { background: var(--tc-color-surface-subtle); color: var(--tc-color-text-primary); }
@@ -98,6 +98,16 @@ body:has(.tc-canvas-workspace[data-view="workbench"]) [data-tour="floating-nav"]
 /* Connector between stages; filled once the stage to its left is done. */
 .tc-board__link { flex: 0 1 36px; min-width: 12px; height: 2px; border-radius: 1px; background: var(--tc-color-border-subtle); }
 .tc-board__link[data-done="true"] { background: var(--tc-color-text-secondary); opacity: .55; }
+
+/* 三栏同屏（目录 + 流水线 + AI 对话）会压缩中间主区：阶段条改为可横向平滑滚动，
+   每个阶段保持完整名称与计数，不再被挤成单字省略。 */
+@container tc-pipeline-main (max-width: 720px) {
+  .tc-board { overflow-x: auto; overscroll-behavior-x: contain; scroll-behavior: smooth; scrollbar-width: none; scroll-snap-type: x proximity; gap: 4px; padding: 8px 10px; }
+  .tc-board::-webkit-scrollbar { display: none; }
+  .tc-board__stage { flex: 0 0 auto; min-width: max-content; padding: 6px 10px; scroll-snap-align: start; }
+  .tc-board__name { overflow: visible; text-overflow: clip; }
+  .tc-board__link { flex: 0 0 16px; min-width: 16px; }
+}
 
 /* Stage: only the outputs of the selected step. */
 .tc-pipeline-stage { flex: 1; display: flex; flex-direction: column; gap: 16px; min-width: 0; min-height: 0; padding: 22px 24px 0; background: var(--tc-color-surface); border: 0; border-radius: 10px; animation: tc-stage-in 260ms ease-out; }

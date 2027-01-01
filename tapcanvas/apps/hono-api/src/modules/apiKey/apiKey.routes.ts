@@ -2,6 +2,7 @@ import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
 import { Hono } from "hono";
 import { randomUUID } from "node:crypto";
 import { AppError, errorMiddleware } from "../../middleware/error";
+import { tracedFetch } from "../../outbound-trace";
 import type { AppContext, AppEnv } from "../../types";
 import { authMiddleware } from "../../middleware/auth";
 import { apiKeyAuthMiddleware, apiKeyScopeMiddleware } from "./apiKey.middleware";
@@ -893,7 +894,7 @@ publicApiRouter.post("/v1/agent-memory", async (c) => {
 			400,
 		);
 	}
-	const upstream = await fetch(`${baseUrl}/agent-memory/write`, {
+	const upstream = await tracedFetch("agents-bridge", `${baseUrl}/agent-memory/write`, {
 		method: "POST",
 		headers: {
 			"Content-Type": "application/json",

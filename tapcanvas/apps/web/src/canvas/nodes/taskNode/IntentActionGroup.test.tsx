@@ -23,7 +23,18 @@ vi.mock('./intentChapterContext', () => ({
   }),
 }))
 vi.mock('../../../config/useModelOptions', () => ({
-  useModelOptions: () => [{ value: 'catalog-image-model', label: 'Catalog Image Model' }],
+  useModelOptions: () => [{
+    value: 'catalog-image-model',
+    label: 'Catalog Image Model',
+    meta: {
+      imageOptions: {
+        defaultResolution: '1K',
+        resolutionOptions: [{ value: '1K', label: '原图直出 · 约 250 万像素' }],
+        aspectRatioOptions: ['1:1', '16:9'],
+        defaultAspectRatio: '1:1',
+      },
+    },
+  }],
 }))
 vi.mock('./ChapterFilmSpecModal', () => ({ ChapterFilmSpecModal: () => null }))
 vi.mock('../../../api/server', () => ({ API_BASE: '/api' }))
@@ -78,7 +89,8 @@ describe('chapter toolbar to main AI conversation', () => {
     expect(command?.queuedChapterId).toBe('chapter-1')
     expect(command?.text).toContain(`"intent":"${intent}"`)
     expect(command?.text).toContain('"imageModel":"catalog-image-model"')
-    expect(command?.text).toContain('"imageSize":"2K"')
+    expect(command?.text).toContain('"imageSize":"1K"')
+    expect(command?.text).toContain(`"imageAspect":"${intent === 'generate_shot_placeholders' ? '16:9' : '1:1'}"`)
     expect(command?.text).toContain('本章真实正文')
     expect(command?.text).toContain('雨夜庭院')
     if (intent === 'generate_shot_placeholders') {

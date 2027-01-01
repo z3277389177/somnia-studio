@@ -1,4 +1,5 @@
 import { API_BASE } from '../api/server'
+import { appendTraceCode, readResponseTraceId } from '../utils/traceCode'
 
 export type ProductKind = 'PACK' | 'MEMBER'
 export type ProductBenefits = {
@@ -47,14 +48,19 @@ export async function billingRequest<T>(path: string, body?: unknown, key: strin
     headers['Content-Type'] = 'application/json'
   }
   const response = await fetch(`${API_BASE}/billing${path}`, { credentials: 'include', cache: 'no-store', method: body === undefined ? 'GET' : 'POST', headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
-  const data = await response.json() as T & { message?: string }
-  if (!response.ok) throw new Error(data.message || '订单请求失败')
-  return data
+  const data = await response.json().catch(() => null) as (T & { message?: string; error?: string }) | null
+  if (!response.ok) {
+    const message = data?.message || data?.error || '订单请求失败'
+    throw new Error(appendTraceCode(message, readResponseTraceId(response, data)))
+  }
+  return data as T
 }
 export async function fetchSitePlans(): Promise<SitePlans> {
   const response = await fetch(`${API_BASE}/site/plans`, { cache: 'no-store' })
   const data = await response.json() as Partial<SitePlans> & { message?: string; error?: string }
-  if (!response.ok) throw new Error(data.message || data.error || '加载在售方案失败')
+  if (!response.ok) {
+    throw new Error(appendTraceCode(data.message || data.error || '加载在售方案失败', readResponseTraceId(response, data)))
+  }
   return {
     products: Array.isArray(data.products) ? data.products : [],
     methods: Array.isArray(data.methods) ? data.methods : [],

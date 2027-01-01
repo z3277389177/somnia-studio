@@ -664,7 +664,12 @@ export function parseImageModelCatalogConfig(meta: unknown): ImageModelCatalogCo
     root.defaultAspectRatio ?? root.defaultAspect ?? root.aspectRatio,
   )
   const defaultImageSize = normalizeCompactString(
-    root.defaultImageSize ?? root.defaultSize ?? root.imageSize ?? root.image_size,
+    root.defaultImageSize
+      ?? root.defaultSize
+      ?? root.imageSize
+      ?? root.image_size
+      ?? root.defaultResolution
+      ?? root.imageResolution,
   )
   const defaultQuality = normalizeCompactString(root.defaultQuality ?? root.quality)
   const controls = parseImageControlConfigs(root)

@@ -347,6 +347,94 @@ describe("public-chat-delivery-verifier", () => {
 		});
 	});
 
+	it("accepts tool_call evidence projected from batch async submissions and reconcile state receipts", () => {
+		const terminalDelivery = normalizePublicChatDurableTerminalDelivery({
+			version: 1,
+			requestTerminal: {
+				version: 1,
+				terminal: true,
+				status: "succeeded",
+				reason: "tool_delivery_verified",
+			},
+			expectedDelivery: {
+				version: 2,
+				contractHash: "sha256:batch-image",
+				delivery: {
+					mode: "async_artifact",
+					mediaType: "image",
+					kind: "scene_and_character_references",
+					output: "批量生成三张参考图并落到画布",
+				},
+				must: [
+					{ id: "scene", statement: "生成场景参考图并落到画布" },
+					{ id: "dekan", statement: "生成德坎参考图并落到画布" },
+				],
+			},
+			deliveryEvidence: [
+				{
+					evidenceId: "async-submission:0:0",
+					kind: "tool_call",
+					sourceRef: "tool:0",
+					requirementIds: ["scene", "dekan"],
+					attributes: {
+						toolName: "tapcanvas_image_generate_to_canvas",
+						sourceKind: "async_submission",
+						path: "[]",
+						value: null,
+						taskId: "task-1",
+						nodeId: "node-1",
+						status: "running",
+						completionBoundary: "submission",
+						mediaType: "image",
+					},
+				},
+				{
+					evidenceId: "state-change:1:[\"data\",\"details\",0,\"status\"]",
+					kind: "tool_call",
+					sourceRef: "tool:1",
+					requirementIds: ["scene"],
+					attributes: {
+						toolName: "tapcanvas_image_reconcile",
+						sourceKind: "state_change_output",
+						path: "[\"data\",\"details\",0,\"status\"]",
+						value: "success",
+					},
+				},
+			],
+			deliveryVerification: {
+				version: 2,
+				contractHash: "sha256:batch-image",
+				status: "satisfied",
+				criteria: [
+					{
+						requirementId: "scene",
+						status: "satisfied",
+						evidenceIds: ["async-submission:0:0", "state-change:1:[\"data\",\"details\",0,\"status\"]"],
+						reason: "批量提交已受理，reconcile 确认节点成功。",
+					},
+					{
+						requirementId: "dekan",
+						status: "satisfied",
+						evidenceIds: ["async-submission:0:0"],
+						reason: "批量提交已受理并持久化节点与任务回执。",
+					},
+				],
+				verifiedAt: "2027-01-01T00:00:00.000Z",
+			},
+		});
+
+		expect(terminalDelivery).not.toBeNull();
+		expect(terminalDelivery?.deliveryEvidence[0]).toMatchObject({
+			kind: "tool_call",
+			evidenceId: "async-submission:0:0",
+		});
+		expect(terminalDelivery?.deliveryEvidence[1]).toMatchObject({
+			kind: "tool_call",
+			evidenceId: "state-change:1:[\"data\",\"details\",0,\"status\"]",
+		});
+		expect(terminalDelivery?.deliveryVerification.status).toBe("satisfied");
+	});
+
 	it("reports an inactive projection when agents-cli has no task summary", () => {
 		expect(buildPublicChatExpectedDeliverySummary({
 			taskSummary: null,

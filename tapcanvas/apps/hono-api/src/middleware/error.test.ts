@@ -193,13 +193,17 @@ describe("EXP-84 P0-1 app_error 日志与响应体 requestId", () => {
 		expect(typeof line.stack).toBe("string");
 	});
 
-	it("500 分支（非 AppError）：日志行同一输出内携带 requestId", () => {
-		const { context } = makeErrorContext("fe_req5");
-		honoErrorHandler(new Error("boom"), context);
+	it("500 分支（非 AppError）：日志行同一输出内携带 requestId", async () => {
+		const { json, context } = makeErrorContext("fe_req5");
+		const response = honoErrorHandler(new Error("boom"), context);
 		expect(errorSpy).toHaveBeenCalledTimes(1);
 		const args = errorSpy.mock.calls[0] as unknown[];
 		expect(args[0]).toBe("Unhandled error");
 		const payload = args[1] as { requestId?: string };
 		expect(payload.requestId).toBe("fe_req5");
+		// 响应体顶层 requestId 与 AppError 分支一致，前端可直接一键复制追踪码
+		expect(json).toHaveBeenCalledTimes(1);
+		const body = await (response as unknown as Response).json();
+		expect(body).toMatchObject({ code: "internal_error", requestId: "fe_req5", details: { requestId: "fe_req5" } });
 	});
 });

@@ -12,6 +12,7 @@ import {
   productKind,
 } from './presentation'
 import { METHOD_LABEL, type CheckoutController } from './useCheckout'
+import { TraceErrorText } from '../ui/TraceErrorText'
 
 type CheckoutDialogProps = {
   controller: CheckoutController
@@ -139,7 +140,7 @@ export function CheckoutDialog({
               ))}
             </div>
             {product.terms ? <p className="pricing-checkout__terms">{product.terms}</p> : null}
-            {error ? <p className="pricing-checkout__error" role="alert">{error}</p> : null}
+            {error ? <TraceErrorText className="pricing-checkout__error" message={error} /> : null}
             {notice ? <p className="pricing-checkout__notice" role="status">{notice}</p> : null}
             <button
               type="button"
@@ -193,7 +194,7 @@ export function CheckoutDialog({
               </a>
             ) : null}
             {order ? <p className="pricing-checkout__order-no">{order.orderNo}</p> : null}
-            {error ? <p className="pricing-checkout__error" role="alert">{error}</p> : null}
+            {error ? <TraceErrorText className="pricing-checkout__error" message={error} /> : null}
             {notice ? <p className="pricing-checkout__notice" role="status">{notice}</p> : null}
             {payableOrder && !expired ? (
               <>
@@ -231,7 +232,7 @@ export function CheckoutDialog({
             <h3>暂未确认付款结果</h3>
             <p className="pricing-checkout__desc">请勿重复支付，稍后核实订单状态。</p>
             {order ? <p className="pricing-checkout__order-no">{order.orderNo}</p> : null}
-            {error ? <p className="pricing-checkout__error" role="alert">{error}</p> : null}
+            {error ? <TraceErrorText className="pricing-checkout__error" message={error} /> : null}
             {notice ? <p className="pricing-checkout__notice" role="status">{notice}</p> : null}
             <button
               type="button"

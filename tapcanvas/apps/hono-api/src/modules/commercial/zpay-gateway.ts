@@ -2,6 +2,8 @@ import https from "node:https";
 import { lookup } from "node:dns/promises";
 import { randomBytes } from "node:crypto";
 import type { Fields } from "./zpay-protocol";
+import { currentTraceRequestId } from "../../trace-context";
+import { recordOutboundResult } from "../../outbound-trace";
 
 export type GatewayResult = { outcome: "RESPONSE"; data: Record<string, unknown> } | { outcome: "UNKNOWN"; safeCode: "NETWORK" | "INVALID_RESPONSE" | "HTTP_ERROR" };
 export interface PaymentGateway { mapi(fields: Fields): Promise<GatewayResult>; query(pid: string, key: string, id: { out_trade_no?: string; trade_no?: string }): Promise<GatewayResult>; refund(pid: string, key: string, tradeNo: string, money: string): Promise<GatewayResult>; }
@@ -12,26 +14,50 @@ export function publicV4(address: string): boolean {
 /** 专用客户端不进入 HTTP debug、APM 属性装配或通用异常包装器；部署侧仍须关闭出口 query 采集。 */
 export class ZpayGateway implements PaymentGateway {
 	private async request(path: string, method: "GET" | "POST", body?: string, contentType?: string): Promise<GatewayResult> {
+		const startedAt = Date.now();
+		const tracePath = path.split("?")[0] || "/";
+		const requestId = currentTraceRequestId();
+		let recorded = false;
+		const finish = (status: number | null, error?: string) => {
+			if (recorded) return;
+			recorded = true;
+			recordOutboundResult({
+				service: "zpay",
+				method,
+				path: tracePath,
+				status,
+				durationMs: Date.now() - startedAt,
+				error: error ?? null,
+			});
+		};
+		const done = (result: GatewayResult, status: number | null, error?: string): GatewayResult => {
+			finish(status, error);
+			return result;
+		};
 		try {
 			const addresses = await lookup("zpayz.cn", { family: 4, all: true });
-			if (!addresses.length || addresses.some(a => !publicV4(a.address))) return { outcome: "UNKNOWN", safeCode: "NETWORK" };
+			if (!addresses.length || addresses.some(a => !publicV4(a.address))) return done({ outcome: "UNKNOWN", safeCode: "NETWORK" }, null, "dns_blocked");
 			return await new Promise<GatewayResult>(resolve => {
-				const req = https.request({ hostname: addresses[0].address, servername: "zpayz.cn", port: 443, method, path, agent: false, headers: { Host: "zpayz.cn", "User-Agent": "SomniaStudio/1.0", Accept: "application/json", ...(body ? { "Content-Type": contentType!, "Content-Length": Buffer.byteLength(body) } : {}) } }, res => {
-					if (res.statusCode !== 200) { res.resume(); resolve({ outcome: "UNKNOWN", safeCode: "HTTP_ERROR" }); return; }
+				const req = https.request({ hostname: addresses[0].address, servername: "zpayz.cn", port: 443, method, path, agent: false, headers: { Host: "zpayz.cn", "User-Agent": "SomniaStudio/1.0", Accept: "application/json", ...(requestId ? { "X-Request-ID": requestId } : {}), ...(body ? { "Content-Type": contentType!, "Content-Length": Buffer.byteLength(body) } : {}) } }, res => {
+					if (res.statusCode !== 200) { res.resume(); resolve(done({ outcome: "UNKNOWN", safeCode: "HTTP_ERROR" }, res.statusCode ?? null, `HTTP_${res.statusCode}`)); return; }
 					let text = "";
 					res.setEncoding("utf8");
 					res.on("data", (chunk: string) => { text += chunk; if (text.length > 65536) req.destroy(); });
-					res.on("error", () => resolve({ outcome: "UNKNOWN", safeCode: "NETWORK" }));
+					res.on("error", () => resolve(done({ outcome: "UNKNOWN", safeCode: "NETWORK" }, null, "network")));
 					res.on("end", () => {
-						try { const data: unknown = JSON.parse(text); resolve(data && typeof data === "object" && !Array.isArray(data) ? { outcome: "RESPONSE", data: data as Record<string, unknown> } : { outcome: "UNKNOWN", safeCode: "INVALID_RESPONSE" }); } catch { resolve({ outcome: "UNKNOWN", safeCode: "INVALID_RESPONSE" }); }
+						try {
+							const data: unknown = JSON.parse(text);
+							if (data && typeof data === "object" && !Array.isArray(data)) resolve(done({ outcome: "RESPONSE", data: data as Record<string, unknown> }, 200));
+							else resolve(done({ outcome: "UNKNOWN", safeCode: "INVALID_RESPONSE" }, 200, "invalid_response"));
+						} catch { resolve(done({ outcome: "UNKNOWN", safeCode: "INVALID_RESPONSE" }, 200, "invalid_response")); }
 					});
 				});
 				const deadline = setTimeout(() => req.destroy(), 5000);
 				req.on("close", () => clearTimeout(deadline));
-				req.on("error", () => resolve({ outcome: "UNKNOWN", safeCode: "NETWORK" }));
+				req.on("error", () => resolve(done({ outcome: "UNKNOWN", safeCode: "NETWORK" }, null, "network")));
 				req.end(body);
 			});
-		} catch { return { outcome: "UNKNOWN", safeCode: "NETWORK" }; }
+		} catch { return done({ outcome: "UNKNOWN", safeCode: "NETWORK" }, null, "network"); }
 	}
 	mapi(fields: Fields) {
 		const boundary = `somnia${randomBytes(16).toString("hex")}`;

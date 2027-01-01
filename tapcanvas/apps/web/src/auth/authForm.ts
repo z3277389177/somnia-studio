@@ -1,4 +1,5 @@
 import React from 'react'
+import { appendTraceCode, traceIdFromError } from '../utils/traceCode'
 
 export const PASSWORD_MIN_LENGTH = 6
 export const PASSWORD_MAX_LENGTH = 128
@@ -23,7 +24,9 @@ export const LOGIN_CREDENTIALS_REQUIRED_MESSAGE = '请输入账号和密码'
 export function getLoginErrorMessage(error: unknown): string {
   const { status, code } = (error ?? {}) as { status?: unknown; code?: unknown }
   const credentialRejected = (status === 400 || status === 401) && !code
-  return credentialRejected ? '账号或密码错误' : getErrorMessage(error, '登录失败，请稍后再试')
+  if (!credentialRejected) return getErrorMessage(error, '登录失败，请稍后再试')
+  // 保留统一文案的同时附上追踪码，便于用户在管理端一键还原本次登录失败
+  return appendTraceCode('账号或密码错误', traceIdFromError(error))
 }
 
 /** 与服务端一致的密码长度约束；合法时返回空串。 */

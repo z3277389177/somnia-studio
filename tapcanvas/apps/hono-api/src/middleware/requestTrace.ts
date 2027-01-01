@@ -1,10 +1,13 @@
 import type { Next } from "hono";
 import type { AppContext } from "../types";
 import { appendTraceEvent, ensureRequestId, getTraceSnapshot, initTrace } from "../trace";
+import { runWithRequestTrace } from "../trace-context";
 import { insertApiRequestLog, stringifyTraceJson } from "../modules/observability/request-logs.repo";
 
 const DEFAULT_SLOW_MS = 30_000;
+const DEFAULT_DB_SLOW_MS = 500;
 const DEFAULT_HEARTBEATS_MS = [30_000, 120_000, 600_000, 1_800_000];
+const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 function parseNumberEnv(raw: unknown): number | null {
 	const n = typeof raw === "number" ? raw : Number(raw);
@@ -16,6 +19,40 @@ function getSlowThresholdMs(c: AppContext): number {
 	const raw = parseNumberEnv((c.env as any).REQUEST_TRACE_SLOW_MS);
 	if (typeof raw === "number" && raw > 0) return raw;
 	return DEFAULT_SLOW_MS;
+}
+
+export function getDbSlowThresholdMs(c: AppContext): number {
+	const envValue = (c.env as any)?.DB_TRACE_SLOW_MS;
+	const processValue =
+		typeof process !== "undefined" && process.env ? process.env.DB_TRACE_SLOW_MS : undefined;
+	const raw = parseNumberEnv(envValue ?? processValue);
+	if (typeof raw === "number" && raw > 0) return raw;
+	return DEFAULT_DB_SLOW_MS;
+}
+
+// 关键业务写白名单：即使 200 也落 api_request_logs（登录注册、下单支付/退款、
+// 生图/生视频/成片、小T对话）。反代误留 /api 前缀时先剥离再匹配。
+export function isCriticalWriteRoute(method: string, path: string): boolean {
+	const m = String(method || "").toUpperCase();
+	if (!WRITE_METHODS.has(m)) return false;
+	const rawPath = String(path || "").trim() || "/";
+	const p = rawPath.startsWith("/api/") ? rawPath.slice(4) : rawPath;
+	if (p === "/auth" || p.startsWith("/auth/")) return true;
+	if (
+		p.startsWith("/billing/orders") ||
+		p.startsWith("/billing/subscriptions") ||
+		p.startsWith("/payments") ||
+		p.startsWith("/admin/orders") ||
+		p.startsWith("/admin/refunds") ||
+		p.startsWith("/admin/reconciliation") ||
+		p.includes("/refund")
+	) {
+		return true;
+	}
+	if (p === "/tasks" || p.startsWith("/tasks/")) return true;
+	if (/^\/chapters\/[^/]+\/film(?:[/-]|$)/i.test(p)) return true;
+	if (p === "/public/agents/chat" || p.startsWith("/public/agents/chat/")) return true;
+	return false;
 }
 
 function getHeartbeatThresholdsMs(c: AppContext): number[] {
@@ -114,7 +151,15 @@ export async function requestTraceMiddleware(c: AppContext, next: Next) {
 	scheduleHeartbeat(0);
 
 	try {
-		await next();
+		await runWithRequestTrace(
+			{
+				requestId,
+				startedAtMs,
+				dbSlowThresholdMs: getDbSlowThresholdMs(c),
+				appendEvent: (stage, meta) => appendTraceEvent(c, stage, meta),
+			},
+			() => next(),
+		);
 	} finally {
 		finished = true;
 		if (heartbeatTimer) {
@@ -135,6 +180,8 @@ export async function requestTraceMiddleware(c: AppContext, next: Next) {
 		const aborted = abortedAtMs !== null;
 		const isSlow = durationMs >= slowMs;
 		const status = typeof c.res?.status === "number" ? c.res.status : null;
+		const isErrorStatus = typeof status === "number" && status >= 400;
+		const isCriticalWrite = isCriticalWriteRoute(method, path);
 
 		const snap = getTraceSnapshot(c);
 		const userId = c.get("userId");
@@ -153,17 +200,21 @@ export async function requestTraceMiddleware(c: AppContext, next: Next) {
 			aborted,
 			durationMs,
 			slow: isSlow,
+			errorStatus: isErrorStatus,
+			criticalWrite: isCriticalWrite,
 			stage: snap.stage,
 			userId: typeof userId === "string" ? userId : null,
 			apiKeyId: typeof apiKeyId === "string" ? apiKeyId : null,
 		});
 
-		// Persist detailed trace to DB only for slow or aborted requests (write budget)
-		if (aborted || isSlow) {
+		// Persist detailed trace to DB for slow / aborted / error / critical-write requests;
+		// ordinary 200 reads stay out of api_request_logs to keep the table small.
+		if (aborted || isSlow || isErrorStatus || isCriticalWrite) {
 			const traceJson = stringifyTraceJson({
 				...(abortedAtMs ? { abortedAtMs: Math.max(0, abortedAtMs - startedAtMs) } : {}),
 				stage: snap.stage,
 				events: snap.events,
+				...(snap.error ? { error: snap.error } : {}),
 			});
 
 			try {
