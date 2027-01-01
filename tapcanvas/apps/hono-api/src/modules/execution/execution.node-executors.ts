@@ -3988,7 +3988,10 @@ async function executeRegisteredWorkflowNodeOnce(
 				generationContract: context.node.data.workflowVideoGenerationContract,
 				assetBindings: firstInput(context.inputs, "asset-bindings"),
 				voiceManifest,
-				referenceAudioPolicy: configuredReferenceAudioPolicy ?? "required",
+				// 配音轨因无 TTS 被跳过时，成片按「无参考音频」继续，而不是卡在缺少说话人。
+				referenceAudioPolicy: voiceManifest.skippedReason === "tts_unavailable"
+					? "optional"
+					: configuredReferenceAudioPolicy ?? "required",
 			});
 			return output({
 				node: context.node,

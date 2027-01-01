@@ -4,16 +4,13 @@ import { join } from "node:path";
 
 import type { AppContext } from "../../types";
 import { AppError } from "../../middleware/error";
-import {
-  createObjectStorageClientFromConfig,
-  resolveObjectStorageConfig,
-  type ObjectStorageConfig,
-} from "../asset/rustfs.client";
+import { createObjectStorageClientFromConfig } from "../asset/rustfs.client";
 import { streamDownloadToFile } from "../asset/stream-download";
 import { FFMPEG_EXEC_OPTS } from "./subprocess-limits";
 import { mapFlowRowToDto, type FlowRow } from "../flow/flow.repo";
 import { sanitizeFlowDataForStorage } from "../flow/flow.service";
-import { putFileToStorage } from "../asset/asset.hosting.stream-upload";
+import { putAssetFile, requireAssetIo } from "../asset/asset.store";
+import { resolveReadableAssetUrl } from "../asset/asset.io";
 import { createTaskWorkspace } from "../../platform/node/task-workspace";
 
 function readTrimmedString(value: unknown): string {
@@ -161,25 +158,19 @@ export async function extractFramesAtForAgent(input: {
     });
   }
 
-  const storageConfig = resolveObjectStorageConfig(input.c.env);
-  if (!storageConfig) {
-    throw new AppError("Object storage is not configured", {
-      status: 500,
-      code: "agents_tool_extract_frames_storage_unconfigured",
-    });
-  }
-  const client = createObjectStorageClientFromConfig(storageConfig);
+  const io = requireAssetIo(input.c);
+  const storageConfig = io.kind === "object" ? io.config : null;
+  const client = storageConfig ? createObjectStorageClientFromConfig(storageConfig) : null;
 
   const workspace = await createTaskWorkspace("extract-frames");
   const workDir = workspace.path;
   try {
     const inFile = join(workDir, "in.mp4");
-    await streamDownloadToFile(videoUrl, inFile, storageConfig, client);
+    await streamDownloadToFile(resolveReadableAssetUrl(input.c, videoUrl), inFile, storageConfig, client);
 
     const { width, height } = await probeDimensions(inFile);
 
     const datePrefix = new Date().toISOString().slice(0, 10).replace(/-/g, "");
-    const publicBase = storageConfig.publicBase.trim().replace(/\/+$/, "");
 
     const frames: ExtractedFrame[] = [];
     for (const [idx, timeSeconds] of times.entries()) {
@@ -200,15 +191,13 @@ export async function extractFramesAtForAgent(input: {
       ]);
 
       const key = `gen/images/framesat/${datePrefix}/${randomUUID()}_t${idx}.webp`;
-      await putFileToStorage({
-        client,
-        bucket: storageConfig.bucket,
+      const { url } = await putAssetFile({
+        io,
         key,
         filePath: outFile,
         contentType: "image/webp",
       });
 
-      const url = publicBase ? `${publicBase}/${key}` : `/${key}`;
       frames.push({ time: timeSeconds, url, ...(width ? { width } : {}), ...(height ? { height } : {}) });
     }
 

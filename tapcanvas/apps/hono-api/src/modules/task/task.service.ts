@@ -255,8 +255,19 @@ async function releaseReservationOnThrow(
 				modelKey: reservation.modelKey ?? null,
 				specKey: reservation.specKey ?? null,
 			});
-		} catch {
-			// ignore
+		} catch (releaseError) {
+			// 释放失败意味着用户积分可能卡在冻结：必须留下可检索的结构化告警，交给 sweep 兜底。
+			console.error(JSON.stringify({
+				event: "billing_reserve_release_failed",
+				userId,
+				taskId: reservation.reservationTaskId,
+				taskKind: reservation.taskKind,
+				vendor: reservation.vendor,
+				modelKey: reservation.modelKey ?? null,
+				amount: reservation.amount,
+				stage: "release_on_throw",
+				reason: releaseError instanceof Error ? releaseError.message : String(releaseError),
+			}));
 		}
 	}
 	throw err;
@@ -277,8 +288,16 @@ async function bindReservationToTaskId(
 			reservationTaskId: reservation.reservationTaskId,
 			taskId: toTaskId,
 		});
-	} catch {
-		// ignore
+	} catch (bindError) {
+		// 绑定失败不阻断任务，但 reserve 仍挂在 reservationTaskId 上；留痕便于对账与 sweep。
+		console.warn(JSON.stringify({
+			event: "billing_reserve_bind_failed",
+			userId,
+			reservationTaskId: reservation.reservationTaskId,
+			taskId: toTaskId,
+			taskKind: reservation.taskKind,
+			reason: bindError instanceof Error ? bindError.message : String(bindError),
+		}));
 	}
 }
 

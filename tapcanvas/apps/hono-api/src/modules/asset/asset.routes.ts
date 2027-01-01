@@ -52,6 +52,7 @@ import { resolveLocalDevRole } from "../auth/local-admin";
 import { runAgentsBridgeChatTask } from "../task/task.agents-bridge";
 import { STORYBOARD_GOVERNANCE_MODEL_KEY } from "../agents/agents.model-keys";
 import { resolveAssetIo } from "./asset.io";
+import { deleteAssetBackingFiles } from "./asset.gc";
 import { resolvePublicAssetBaseUrl } from "./asset.publicBase";
 import {
 	createObjectStorageClient,
@@ -7949,8 +7950,25 @@ assetRouter.put("/:id", authMiddleware, async (c) => {
 assetRouter.delete("/:id", authMiddleware, async (c) => {
 	const userId = c.get("userId");
 	if (!userId) return c.json({ error: "Unauthorized" }, 401);
-	const id = c.req.param("id");
+	const id = c.req.param("id") ?? "";
+	// 行删除前先取出 data，行删掉后同步清理后端文件（仅 gen/ 生成物且无其他资产/画布共享）。
+	const row = await getAssetByIdForUser(c.env.DB, id, userId);
 	await deleteAssetRow(c.env.DB, userId, id);
+	if (row) {
+		void deleteAssetBackingFiles({
+			db: c.env.DB,
+			row,
+			storage: resolveObjectStorageConfig(c.env),
+		}).then((result) => {
+			if (result.deleted.length + result.skipped.length > 0) {
+				console.info("[asset-gc] asset backing files cleaned", {
+					assetId: id,
+					deleted: result.deleted.length,
+					skippedShared: result.skipped.length,
+				});
+			}
+		}).catch(() => {});
+	}
 	return c.body(null, 204);
 });
 

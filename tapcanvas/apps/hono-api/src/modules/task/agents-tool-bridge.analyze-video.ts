@@ -1,3 +1,8 @@
+import { execFile } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { join } from "node:path";
+import { promisify } from "node:util";
+
 import type { AppContext } from "../../types";
 import { projectCanvasMembership } from "@tapcanvas/workflow-kernel-protocol";
 import { AppError } from "../../middleware/error";
@@ -20,9 +25,107 @@ import {
 } from "./agents-tool-bridge.video-split-io";
 import { VIDEO_UNDERSTANDING_MODEL_KEY } from "./media-understanding-model";
 import { buildVideoAnalysisSegmentPrompt } from "./video-analysis-scope";
+import { analyzeImageForAgent } from "./agents-tool-bridge.analyze-image";
+import { resolveAssetIo, resolveInternalAssetUrl, resolveReadableAssetFilePath } from "../asset/asset.io";
+import { putAssetFile, requireAssetIo } from "../asset/asset.store";
+import { streamDownloadToFile } from "../asset/stream-download";
+import { createTaskWorkspace } from "../../platform/node/task-workspace";
+import { FFMPEG_EXEC_OPTS } from "./subprocess-limits";
+
+const execFileAsync = promisify(execFile);
+
+/** 本地模式没有可供上游拉取的公网地址：改为抽关键帧交给视觉模型，帧数上限防止刷爆上下文。 */
+const LOCAL_KEYFRAME_MAX = 16;
+const LOCAL_KEYFRAME_MODEL = "local-keyframes-vision";
 
 function readTrimmedString(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
+}
+
+/** 无对象存储（或源片已落本地盘）时，视频理解走本地关键帧路径。 */
+export function shouldAnalyzeVideoByLocalKeyframes(c: AppContext, videoUrl: string): boolean {
+  if (resolveReadableAssetFilePath(c, videoUrl)) return true;
+  return resolveAssetIo(c)?.kind === "local";
+}
+
+/**
+ * 本地模式视频理解：读盘（或先下载）→ ffprobe 时长 → 均匀抽 ≤16 帧 → 逐帧视觉打标 → 按时间合并。
+ * 不再把本地 URL 交给上游 input_video（上游拉不到 127.0.0.1/相对路径）。
+ */
+export async function analyzeLocalVideoByKeyframes(input: {
+  c: AppContext;
+  requestUserId: string;
+  row: FlowRow | null;
+  videoUrl: string;
+  prompt: string;
+  fps: number;
+}): Promise<string> {
+  const io = requireAssetIo(input.c);
+  const storageConfig = io.kind === "object" ? io.config : null;
+  const workspace = await createTaskWorkspace("analyze-video");
+  const workDir = workspace.path;
+  try {
+    const localSource = resolveReadableAssetFilePath(input.c, input.videoUrl);
+    const inFile = localSource ?? join(workDir, "in.mp4");
+    if (!localSource) {
+      await streamDownloadToFile(input.videoUrl, inFile, storageConfig, null);
+    }
+    const durationSec = await probeVideoDurationSec(inFile);
+    const frameCount = Math.max(
+      1,
+      Math.min(LOCAL_KEYFRAME_MAX, durationSec > 0 ? Math.round(durationSec * input.fps) || 1 : 1),
+    );
+    const datePrefix = new Date().toISOString().slice(0, 10).replace(/-/g, "");
+    const parts: string[] = [];
+    for (let index = 0; index < frameCount; index += 1) {
+      const frameSec = durationSec > 0
+        ? Math.min(durationSec, ((index + 0.5) * durationSec) / frameCount)
+        : 0;
+      const frameFile = join(workDir, `kf_${index}.jpg`);
+      await execFileAsync(
+        "ffmpeg",
+        [
+          "-y",
+          "-ss",
+          String(frameSec),
+          "-i",
+          inFile,
+          "-frames:v",
+          "1",
+          "-vf",
+          "scale='min(1280,iw)':-2",
+          "-q:v",
+          "3",
+          frameFile,
+        ],
+        FFMPEG_EXEC_OPTS,
+      );
+      const { url } = await putAssetFile({
+        io,
+        key: `gen/images/videokf/${datePrefix}/${randomUUID()}_${index}.jpg`,
+        filePath: frameFile,
+        contentType: "image/jpeg",
+      });
+      const analyzed = await analyzeImageForAgent({
+        c: input.c,
+        requestUserId: input.requestUserId,
+        row: input.row,
+        bodyArgs: {
+          prompt: `${input.prompt}\n\n【当前是第 ${index + 1}/${frameCount} 帧，约第 ${frameSec.toFixed(1)} 秒】`,
+        },
+        internalImageUrl: resolveInternalAssetUrl(input.c, url),
+      });
+      parts.push(`【约 ${frameSec.toFixed(1)}s】\n${analyzed.text}`);
+    }
+    return `本地模式：已均匀抽取 ${frameCount} 个关键帧逐帧观察（整片约 ${Math.round(durationSec)}s），以下为逐帧观察，未共同观察的帧间运动仍待验证：\n\n${parts.join("\n\n---\n\n")}`;
+  } finally {
+    await workspace.cleanup().catch((error: unknown) => {
+      console.error("[analyze-video] temporary workspace cleanup failed", {
+        workDir,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    });
+  }
 }
 
 const DEFAULT_QA_PROMPT =
@@ -159,6 +262,7 @@ export async function analyzeVideoForAgent(input: {
   c: AppContext;
   row: FlowRow | null;
   bodyArgs: unknown;
+  requestUserId?: string;
 }): Promise<AnalyzeVideoResult> {
   const args =
     input.bodyArgs && typeof input.bodyArgs === "object" && !Array.isArray(input.bodyArgs)
@@ -197,6 +301,34 @@ export async function analyzeVideoForAgent(input: {
     ? `${prompt}\n\n【本次 writer 冻结的逐镜戏剧承载事实】${JSON.stringify(dramaticCoverage)}\n` +
       "请逐 clip、逐义务对照真实成片，仅报告视频中实际可见或可听的证据、缺失与影响；不得以合同文字本身当作成片证据。"
     : prompt;
+
+  // 本地模式：上游拉不到本机地址，改走读盘抽关键帧 → 视觉模型逐帧观察。
+  if (shouldAnalyzeVideoByLocalKeyframes(input.c, videoUrl)) {
+    const requestUserId = readTrimmedString(input.requestUserId) || readTrimmedString(input.c.get("userId"));
+    if (!requestUserId) {
+      throw new AppError("缺少请求用户身份，无法按本地关键帧模式分析视频", {
+        status: 401,
+        code: "agents_tool_analyze_video_missing_user",
+      });
+    }
+    const text = await analyzeLocalVideoByKeyframes({
+      c: input.c,
+      requestUserId,
+      row: input.row,
+      videoUrl,
+      prompt: analysisPrompt,
+      fps,
+    });
+    return buildAnalyzeVideoResult({
+      text,
+      videoUrl,
+      model: `${model}+${LOCAL_KEYFRAME_MODEL}`,
+      fps,
+      prompt: analysisPrompt,
+      segmentCount: 1,
+      ...(dramaticCoverage ? { dramaticCoverage } : {}),
+    });
+  }
 
 	// A：视频理解模型单段 ≤15s。先 ffprobe 探时长 → >15s 则物理切 ≤15s 段、逐段理解、按时间段合并文本；
 	// ≤15s/未知时长走原单段路径（零额外 IO）。

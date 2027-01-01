@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import fs, { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -91,5 +91,31 @@ describe("streamDownloadToFile", () => {
         {} as S3Client,
       ),
     ).rejects.toThrow(/download failed \(503\)/);
+  });
+
+  it("copies a bare local file path straight from disk (local-mode asset) without any network", async () => {
+    const source = join(dir, "local-asset.mp4");
+    await fs.writeFile(source, "local-asset-bytes");
+    global.fetch = vi.fn(() => {
+      throw new Error("must not fetch a local-mode asset over HTTP");
+    }) as unknown as typeof fetch;
+
+    const dest = join(dir, "copied.mp4");
+    await streamDownloadToFile(source, dest, null, null);
+
+    expect(new Uint8Array(await readFile(dest))).toEqual(new TextEncoder().encode("local-asset-bytes"));
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  it("accepts null storage/s3 in local mode and falls back to a plain HTTP stream", async () => {
+    const payload = new TextEncoder().encode("public-clip");
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      body: webStreamFrom(payload),
+    }) as unknown as typeof fetch;
+    const dest = join(dir, "no-storage.bin");
+    await streamDownloadToFile("https://cdn.example/clip.mp4", dest, null, null);
+    expect(new Uint8Array(await readFile(dest))).toEqual(payload);
   });
 });

@@ -134,20 +134,26 @@ async function bootstrap() {
 
 	// 悬挂冻结清理：AI 对话计费的 reserve 若因异常未结算/解冻，会把用户积分卡在冻结。每小时扫一次，
 	// 释放超过 30 分钟仍无 deduct/release 的 agents_chat 冻结(30min 远超 10min 的回合上限)；启动后
-	// 先延迟 60s 扫一次，清掉重启前的残留。
+	// 先延迟 60s 扫一次，清掉重启前的残留。生图/生视频/音频等其余 reserve 类型用 6h 宽限一并覆盖
+	// (6h 远超 executeTimeoutSeconds 上限 1h)，避免在途长任务被误释放。
 	if (process.env.NODE_ENV !== "test") {
 		const { sweepDanglingChatReservations } = await import(
 			"./modules/billing/chat-billing"
 		);
+		const ALL_RESERVE_MIN_AGE_MS = 6 * 3_600_000;
 		const sweepDangling = () =>
-			void sweepDanglingChatReservations(env.DB)
-				.then((r) => {
-					if (r.released > 0) {
-						// eslint-disable-next-line no-console
-						console.log(`[chat-billing-sweep] released ${r.released}/${r.scanned} dangling agents_chat reservations`);
-					}
-				})
-				.catch((e) => console.error("[chat-billing-sweep] failed", e));
+			void (async () => {
+				const chat = await sweepDanglingChatReservations(env.DB);
+				if (chat.released > 0) {
+					// eslint-disable-next-line no-console
+					console.log(`[chat-billing-sweep] released ${chat.released}/${chat.scanned} dangling agents_chat reservations`);
+				}
+				const all = await sweepDanglingChatReservations(env.DB, { minAgeMs: ALL_RESERVE_MIN_AGE_MS, taskKinds: null });
+				if (all.released > 0) {
+					// eslint-disable-next-line no-console
+					console.log(`[billing-sweep] released ${all.released}/${all.scanned} dangling reservations (all task kinds, >6h)`);
+				}
+			})().catch((e) => console.error("[billing-sweep] failed", e));
 		const sweepTimer = setInterval(sweepDangling, 3_600_000);
 		sweepTimer.unref?.();
 		const initialSweep = setTimeout(sweepDangling, 60_000);
@@ -156,6 +162,19 @@ async function bootstrap() {
 			clearInterval(sweepTimer);
 			clearTimeout(initialSweep);
 		});
+	}
+
+	// 资产孤儿 GC：本地 gen/ 下 >24h 且无资产/画布引用的文件、中转产物，以及临时根下 >1h 的残留任务目录。
+	if (process.env.NODE_ENV !== "test") {
+		const { startAssetGcScheduler } = await import("./modules/asset/asset.gc");
+		shutdownCleanups.push(startAssetGcScheduler(env.DB));
+	}
+
+	// 号池定时探活 + Cookie 临期告警：按 muse.probeIntervalSeconds 巡检，OPEN/ISOLATED 事件与
+	// Cookie 剩余 <12h 的账号按 quietWindowSeconds 防抖推送（结构化日志 + alertChannels 含 email 时邮件）。
+	if (process.env.NODE_ENV !== "test") {
+		const { startPoolMonitorScheduler } = await import("./modules/commercial/pool-health.monitor");
+		shutdownCleanups.push(startPoolMonitorScheduler(env));
 	}
 
 	let shutdownStarted = false;

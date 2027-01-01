@@ -1,6 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { PutObjectCommand } from "@aws-sdk/client-s3";
 import { createCanvas, GlobalFonts, loadImage, type Image } from "@napi-rs/canvas";
 
 import type { AppContext } from "../../types";
@@ -12,7 +11,7 @@ import {
   runRemoteMediaFetch,
 } from "../../platform/remote-media-fetch";
 import { parseBlockingBackground } from "./blocking-background-contract";
-import { resolveObjectStorageConfig, createObjectStorageClientFromConfig } from "../asset/rustfs.client";
+import { putAssetBytes, requireAssetIo } from "../asset/asset.store";
 import {
   parseKeyframeCompositionContract,
   renderKeyframeCompositionFacts,
@@ -697,10 +696,7 @@ export async function renderBlockingDiagramToCanvas(input: {
     });
   }
 
-  const storageConfig = resolveObjectStorageConfig(input.c.env);
-  if (!storageConfig) {
-    throw new AppError("对象存储未配置", { status: 500, code: "object_storage_unconfigured" });
-  }
+  const io = requireAssetIo(input.c);
 
   // 显式底图属于场景几何事实。获取失败时必须在绘制前终止，不能退回抽象纸底。
   // 但「一次瞬时传输失败」不能等价于「底图不存在」：同一 URL 的抓取是幂等的，按统一
@@ -775,21 +771,15 @@ export async function renderBlockingDiagramToCanvas(input: {
   }
   try {
     const out = renderBlockingDiagram(plan, bgImage);
-    const client = createObjectStorageClientFromConfig(storageConfig);
     const safeUser = input.requestUserId.replace(/[^a-zA-Z0-9_-]/g, "_");
     const datePrefix = new Date().toISOString().slice(0, 10).replace(/-/g, "");
     const key = `gen/images/${safeUser}/${datePrefix}/${plan.compositionContractHash}-${randomUUID()}.png`;
-    await client.send(
-      new PutObjectCommand({
-        Bucket: storageConfig.bucket,
-        Key: key,
-        Body: out,
-        ContentType: "image/png",
-        CacheControl: "public, max-age=31536000, immutable",
-      }),
-    );
-    const publicBase = storageConfig.publicBase.trim().replace(/\/+$/, "");
-    const imageUrl = publicBase ? `${publicBase}/${key}` : `/${key}`;
+    const { url: imageUrl } = await putAssetBytes({
+      io,
+      key,
+      bytes: out,
+      contentType: "image/png",
+    });
     return {
       ok: true,
       imageUrl,
@@ -816,24 +806,16 @@ export async function storeBlockingDiagram(input: {
   plan: BlockingDiagram;
   contentHash: string;
 }): Promise<{ imageUrl: string; key: string }> {
-  const storageConfig = resolveObjectStorageConfig(input.c.env);
-  if (!storageConfig) {
-    throw new AppError("对象存储未配置", { status: 500, code: "object_storage_unconfigured" });
-  }
+  const io = requireAssetIo(input.c);
   const out = renderBlockingDiagram(input.plan);
-  const client = createObjectStorageClientFromConfig(storageConfig);
   const safeUser = input.requestUserId.replace(/[^a-zA-Z0-9_-]/g, "_");
   const datePrefix = new Date().toISOString().slice(0, 10).replace(/-/g, "");
   const key = `gen/images/${safeUser}/${datePrefix}/staging-${input.contentHash}.png`;
-  await client.send(
-    new PutObjectCommand({
-      Bucket: storageConfig.bucket,
-      Key: key,
-      Body: out,
-      ContentType: "image/png",
-      CacheControl: "public, max-age=31536000, immutable",
-    }),
-  );
-  const publicBase = storageConfig.publicBase.trim().replace(/\/+$/, "");
-  return { imageUrl: publicBase ? `${publicBase}/${key}` : `/${key}`, key };
+  const { url: imageUrl } = await putAssetBytes({
+    io,
+    key,
+    bytes: out,
+    contentType: "image/png",
+  });
+  return { imageUrl, key };
 }

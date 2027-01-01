@@ -1,15 +1,12 @@
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
-
-import { PutObjectCommand } from "@aws-sdk/client-s3";
 
 import type { AppContext } from "../../types";
 import { AppError } from "../../middleware/error";
-import { createObjectStorageClientFromConfig, resolveObjectStorageConfig } from "../asset/rustfs.client";
+import { putAssetFile, requireAssetIo } from "../asset/asset.store";
 import type { FlowRow } from "../flow/flow.repo";
+import { createTaskWorkspace } from "../../platform/node/task-workspace";
 import {
   downloadDouyinVideoToFile,
   isDouyinPageUrl,
@@ -139,20 +136,14 @@ export async function fetchVideoFromUrlForAgent(input: {
     });
   }
 
-  const storageConfig = resolveObjectStorageConfig(input.c.env);
-  if (!storageConfig) {
-    throw new AppError("Object storage is not configured", {
-      status: 500,
-      code: "agents_tool_fetch_video_storage_unconfigured",
-    });
-  }
-  const client = createObjectStorageClientFromConfig(storageConfig);
+  const io = requireAssetIo(input.c);
 
   // yt-dlp can be slow on big files; allow up to 5 min, metadata probe much less.
   const downloadTimeoutMs = 5 * 60 * 1000;
   const metaTimeoutMs = 45 * 1000;
 
-  const workDir = await mkdtemp(join(tmpdir(), "fetchvid-"));
+  const workspace = await createTaskWorkspace("fetch-video");
+  const workDir = workspace.path;
   try {
     const outFile = join(workDir, "v.mp4");
     let meta: { title?: string; durationSec?: number };
@@ -197,22 +188,15 @@ export async function fetchVideoFromUrlForAgent(input: {
       meta = await probeMetadata(pageUrl, metaTimeoutMs);
     }
 
-    const bytes = await readFile(outFile);
-
     const datePrefix = new Date().toISOString().slice(0, 10).replace(/-/g, "");
     const key = `gen/videos/fetched/${datePrefix}/${randomUUID()}.mp4`;
-    await client.send(
-      new PutObjectCommand({
-        Bucket: storageConfig.bucket,
-        Key: key,
-        Body: bytes,
-        ContentType: "video/mp4",
-        CacheControl: "public, max-age=31536000, immutable",
-      }),
-    );
-
-    const publicBase = storageConfig.publicBase.trim().replace(/\/+$/, "");
-    const videoUrl = publicBase ? `${publicBase}/${key}` : `/${key}`;
+    // Stream the fetched clip from disk — never readFile the whole file into heap.
+    const { url: videoUrl } = await putAssetFile({
+      io,
+      key,
+      filePath: outFile,
+      contentType: "video/mp4",
+    });
 
     return {
       ok: true,
@@ -229,7 +213,7 @@ export async function fetchVideoFromUrlForAgent(input: {
       details: { message: err instanceof Error ? err.message : String(err) },
     });
   } finally {
-    await rm(workDir, { recursive: true, force: true }).catch((error: unknown) => {
+    await workspace.cleanup().catch((error: unknown) => {
       console.warn("[fetch-video] temporary_directory_cleanup_failed", {
         errorName: error instanceof Error ? error.name : "UnknownError",
       });

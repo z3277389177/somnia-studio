@@ -571,7 +571,7 @@ export async function handleAgentsLlmVideoUnderstand(
 	let transport: VideoUnderstandingTransport;
 	let modelInputUrl: string;
 	try {
-		const { proxy, mediaProbe } = await prepareVideoUnderstandingProxy({ videoUrl });
+		const { proxy, mediaProbe } = await prepareVideoUnderstandingProxy({ c, videoUrl });
 		const durationSeconds = Number(mediaProbe?.durationSeconds ?? 0);
 		if (!mediaProbe || !Number.isFinite(durationSeconds) || durationSeconds <= 0) {
 			throw new Error("未获得可用于前置计价校验的有效视频时长");

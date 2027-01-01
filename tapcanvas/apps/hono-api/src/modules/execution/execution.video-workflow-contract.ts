@@ -370,11 +370,16 @@ export type WorkflowVoiceManifest = Readonly<{
 		audioUrl: string;
 		audioDurationSec: number;
 	}>[];
+	/** 配音轨被跳过的唯一合法原因：号池没有可执行的 TTS 模型，下游按「无参考音频」降级而不是中断成片。 */
+	skippedReason?: "tts_unavailable";
 }>;
 
 export function parseWorkflowVoiceManifest(value: unknown): WorkflowVoiceManifest {
 	if (!isRecord(value) || value.protocolVersion !== "tapcanvas.voice-manifest/v1" || !Array.isArray(value.entries)) {
 		throw new Error("voiceManifest must use tapcanvas.voice-manifest/v1 with an entries array");
+	}
+	if (value.skippedReason !== undefined && (value.skippedReason !== "tts_unavailable" || value.entries.length > 0)) {
+		throw new Error("voiceManifest skippedReason must be tts_unavailable with empty entries");
 	}
 	const entries = value.entries.map((rawEntry, index) => {
 		if (!isRecord(rawEntry)) throw new Error(`voiceManifest.entries[${index}] must be an object`);
@@ -392,7 +397,11 @@ export function parseWorkflowVoiceManifest(value: unknown): WorkflowVoiceManifes
 	if (new Set(entries.map((entry) => entry.speakerName)).size !== entries.length) {
 		throw new Error("voiceManifest speaker names must be unique");
 	}
-	return { protocolVersion: "tapcanvas.voice-manifest/v1", entries };
+	return {
+		protocolVersion: "tapcanvas.voice-manifest/v1",
+		entries,
+		...(value.skippedReason === "tts_unavailable" ? { skippedReason: "tts_unavailable" as const } : {}),
+	};
 }
 
 export type WorkflowVoicePlan = Readonly<{

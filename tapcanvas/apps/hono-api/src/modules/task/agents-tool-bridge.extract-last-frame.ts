@@ -5,16 +5,14 @@ import { promisify } from "node:util";
 
 import type { AppContext } from "../../types";
 import { AppError } from "../../middleware/error";
-import {
-  createObjectStorageClientFromConfig,
-  resolveObjectStorageConfig,
-  type ObjectStorageConfig,
-} from "../asset/rustfs.client";
+import { createObjectStorageClientFromConfig } from "../asset/rustfs.client";
 import { streamDownloadToFile } from "../asset/stream-download";
 import { FFMPEG_EXEC_OPTS } from "./subprocess-limits";
 import { mapFlowRowToDto, type FlowRow } from "../flow/flow.repo";
 import { sanitizeFlowDataForStorage } from "../flow/flow.service";
-import { putFileToStorage } from "../asset/asset.hosting.stream-upload";
+import { putAssetFile, requireAssetIo } from "../asset/asset.store";
+import { resolveReadableAssetUrl } from "../asset/asset.io";
+import { LOCAL_ASSET_ROUTE_PREFIX } from "../asset/local-asset-storage";
 import { createAssetRow } from "../asset/asset.repo";
 import { createTaskWorkspace } from "../../platform/node/task-workspace";
 import type { AgentVisibleImageReference } from "./agents-tool-bridge.image-reference-ids";
@@ -61,7 +59,9 @@ export type PublicAgentsExtractLastFrameResult = {
   referenceAssetIds: [string];
 };
 
-function isHttpUrl(value: string): boolean {
+/** 公开可读地址：http(s) 绝对地址，或本地模式的 `/assets/local/<key>` 同源路由。 */
+function isPublicAssetUrl(value: string): boolean {
+  if (value.startsWith(LOCAL_ASSET_ROUTE_PREFIX)) return true;
   try {
     const parsed = new URL(value);
     return parsed.protocol === "http:" || parsed.protocol === "https:";
@@ -77,8 +77,8 @@ async function persistExtractedFrameAsset(input: {
   sourceNodeId: string;
   frameUrl: string;
 }): Promise<PublicAgentsExtractLastFrameResult> {
-  if (!isHttpUrl(input.frameUrl)) {
-    throw new AppError("尾帧已抽取，但对象存储没有返回可解析的公开 URL", {
+  if (!isPublicAssetUrl(input.frameUrl)) {
+    throw new AppError("尾帧已抽取，但资产存储没有返回可解析的公开 URL", {
       status: 502,
       code: "agents_tool_extract_frame_public_url_unavailable",
       details: {
@@ -177,21 +177,16 @@ export async function extractLastFrameToImage(input: {
     });
   }
 
-  const storageConfig = resolveObjectStorageConfig(input.c.env);
-  if (!storageConfig) {
-    throw new AppError("Object storage is not configured", {
-      status: 500,
-      code: "agents_tool_extract_frame_storage_unconfigured",
-    });
-  }
-  const client = createObjectStorageClientFromConfig(storageConfig);
+  const io = requireAssetIo(input.c);
+  const storageConfig = io.kind === "object" ? io.config : null;
+  const client = storageConfig ? createObjectStorageClientFromConfig(storageConfig) : null;
 
   const workspace = await createTaskWorkspace("extract-last-frame");
   const workDir = workspace.path;
   try {
     const inFile = join(workDir, "in.mp4");
     const outFile = join(workDir, "last.png");
-    await streamDownloadToFile(videoUrl, inFile, storageConfig, client);
+    await streamDownloadToFile(resolveReadableAssetUrl(input.c, videoUrl), inFile, storageConfig, client);
     await run("ffmpeg", [
       "-y",
       "-sseof",
@@ -207,16 +202,12 @@ export async function extractLastFrameToImage(input: {
 
     const datePrefix = new Date().toISOString().slice(0, 10).replace(/-/g, "");
     const key = `gen/images/lastframe/${datePrefix}/${randomUUID()}.png`;
-    await putFileToStorage({
-      client,
-      bucket: storageConfig.bucket,
+    const { url: frameUrl } = await putAssetFile({
+      io,
       key,
       filePath: outFile,
       contentType: "image/png",
     });
-
-    const publicBase = storageConfig.publicBase.trim().replace(/\/+$/, "");
-    const frameUrl = publicBase ? `${publicBase}/${key}` : `/${key}`;
     return await persistExtractedFrameAsset({
       c: input.c,
       ownerId: input.ownerId,

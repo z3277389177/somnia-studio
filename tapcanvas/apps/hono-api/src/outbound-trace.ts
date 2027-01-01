@@ -2,7 +2,7 @@ import { currentTraceRequestId, getRequestTraceContext, recordTraceEvent } from 
 import { redactTraceText, summarizeErrorForTrace } from "./trace";
 
 // ---------------------------------------------------------------------------
-// 出站 HTTP 调用追踪：agents-bridge / muse2api / ZPAY / Resend 共用。
+// 出站 HTTP 调用追踪：agents-bridge / muse2api / ZPAY / Resend / 资产存储共用。
 // - 自动透传 X-Request-Id（已有头不覆盖；无请求上下文且无显式 requestId 时原样放行）
 // - 把脱敏后的目标服务 / 路径（不含 query 与用户信息）/ 方法 / 状态码 / 耗时 /
 //   错误摘要 / 下游 taskId、turnId 挂进当前请求的 trace events：
@@ -10,7 +10,7 @@ import { redactTraceText, summarizeErrorForTrace } from "./trace";
 // 未处于请求追踪上下文（后台 worker 等）时只保留透传头，不产生事件。
 // ---------------------------------------------------------------------------
 
-export type OutboundService = "agents-bridge" | "muse2api" | "zpay" | "resend";
+export type OutboundService = "agents-bridge" | "muse2api" | "zpay" | "resend" | "asset-storage";
 
 export type OutboundIds = {
 	taskId?: string | null;

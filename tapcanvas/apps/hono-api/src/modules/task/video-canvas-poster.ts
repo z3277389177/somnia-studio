@@ -1,8 +1,22 @@
+import { createWriteStream } from "node:fs";
+import { Readable } from "node:stream";
+import { pipeline as streamPipeline } from "node:stream/promises";
+
+import { GetObjectCommand } from "@aws-sdk/client-s3";
+
 import type { AppContext } from "../../types";
+import { resolveReadableAssetFilePath } from "../asset/asset.io";
 import {
+  createObjectStorageClientFromConfig,
   extractObjectStorageObjectKey,
   resolveObjectStorageConfig,
 } from "../asset/rustfs.client";
+import {
+  extractVideoPosterToLocalStorage,
+  extractVideoPosterToStorage,
+} from "../asset/asset.video-poster";
+import { LOCAL_ASSET_ROUTE_PREFIX, resolveLocalAssetStorageConfig } from "../asset/local-asset-storage";
+import { createTaskWorkspace } from "../../platform/node/task-workspace";
 
 type ObjectStorageConfig = NonNullable<ReturnType<typeof resolveObjectStorageConfig>>;
 
@@ -10,17 +24,47 @@ type VideoPosterDependencies = {
   resolveStorageConfig: (env: AppContext["env"]) => ObjectStorageConfig | null;
   extractObjectKey: (config: ObjectStorageConfig, rawUrl: string) => string | null;
   extractPoster: (input: {
+    c: AppContext;
+    storage: ObjectStorageConfig;
     videoR2Key: string;
     userId: string;
     timeoutMs: number;
   }) => Promise<{ posterKey: string; posterUrl: string } | null>;
 };
 
-// 已托管视频按 key 抽帧的执行器已随 media-worker 下线（CESH-98），当前没有本地实现，默认恒返回 null。
+/** 已托管在对象存储里的视频：GetObject 落临时文件 → ffmpeg 抽首帧 → 上传到 gen/thumbnails。 */
 const DEFAULT_DEPENDENCIES: VideoPosterDependencies = {
   resolveStorageConfig: resolveObjectStorageConfig,
   extractObjectKey: extractObjectStorageObjectKey,
-  extractPoster: async () => null,
+  extractPoster: async (input) => {
+    const client = createObjectStorageClientFromConfig(input.storage);
+    const publicBase = input.storage.publicBase.replace(/\/+$/, "");
+    const workspace = await createTaskWorkspace("video-poster");
+    try {
+      const videoFile = `${workspace.path}/video.bin`;
+      const object = await client.send(
+        new GetObjectCommand({ Bucket: input.storage.bucket, Key: input.videoR2Key }),
+      );
+      await streamPipeline(
+        (object.Body as { transformToWebStream(): ReadableStream }).transformToWebStream(),
+        createWriteStream(videoFile),
+      );
+      const extracted = await extractVideoPosterToStorage({
+        client,
+        bucket: input.storage.bucket,
+        publicBase,
+        userId: input.userId,
+        videoFilePath: videoFile,
+      });
+      if (!extracted) return null;
+      return {
+        posterKey: extractObjectStorageObjectKey(input.storage, extracted.url) ?? "",
+        posterUrl: extracted.url,
+      };
+    } finally {
+      await workspace.cleanup().catch(() => {});
+    }
+  },
 };
 
 export type CanvasVideoPosterResolution = {
@@ -125,6 +169,43 @@ export async function resolveCanvasVideoPoster(
     };
   }
 
+  // 本机资产（无对象存储 / 本地降级）：直接读盘抽帧，封面同样落本地盘。
+  const localVideoPath = resolveReadableAssetFilePath(input.c, input.videoUrl);
+  const localConfig = localVideoPath ? resolveLocalAssetStorageConfig() : null;
+  if (localVideoPath && localConfig) {
+    const c = input.c;
+    const publicBase = readLocalAssetPublicBase(c);
+    try {
+      const extracted = await extractVideoPosterToLocalStorage({
+        config: localConfig,
+        publicBase,
+        userId: input.userId,
+        videoFilePath: localVideoPath,
+      });
+      if (!extracted) {
+        return {
+          thumbnailUrl: null,
+          posterInline: null,
+          source: "unavailable",
+          errorMessage: "video_poster_extractor_returned_empty",
+        };
+      }
+      return {
+        thumbnailUrl: extracted.url,
+        posterInline: extracted.inline,
+        source: "generated_first_frame",
+        errorMessage: null,
+      };
+    } catch (error) {
+      return {
+        thumbnailUrl: null,
+        posterInline: null,
+        source: "unavailable",
+        errorMessage: error instanceof Error ? error.message : String(error),
+      };
+    }
+  }
+
   const config = dependencies.resolveStorageConfig(input.c.env);
   if (!config) {
     return {
@@ -146,6 +227,8 @@ export async function resolveCanvasVideoPoster(
 
   try {
     const extracted = await dependencies.extractPoster({
+      c: input.c,
+      storage: config,
       videoR2Key: objectKey,
       userId: input.userId,
       timeoutMs: 30_000,
@@ -173,4 +256,9 @@ export async function resolveCanvasVideoPoster(
       errorMessage: error instanceof Error ? error.message : String(error),
     };
   }
+}
+
+function readLocalAssetPublicBase(c: AppContext): string {
+  const configured = String(c.env.LOCAL_ASSET_PUBLIC_BASE_URL || "").trim().replace(/\/+$/, "");
+  return configured || LOCAL_ASSET_ROUTE_PREFIX;
 }

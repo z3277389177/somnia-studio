@@ -1272,7 +1272,12 @@ export async function tryReleaseTeamCreditsOnce(
 
 export async function findDanglingChatReservations(
 	db: PrismaClient,
-	input: { olderThanIso: string; limit: number },
+	input: {
+		olderThanIso: string;
+		limit: number;
+		/** 缺省只扫对话冻结；传 null 扫全部 task_kind，传数组则限定到给定类型。 */
+		taskKinds?: readonly string[] | null;
+	},
 ): Promise<Array<{
 	teamId: string;
 	taskId: string;
@@ -1282,6 +1287,10 @@ export async function findDanglingChatReservations(
 }>> {
 	await ensureTeamSchema(db);
 	const limit = Math.max(1, Math.floor(input.limit));
+	// 类型列表来自代码常量而非用户输入，直接拼成字面量，保持 SQL 可被日志/测试直读。
+	const taskKindFilter = input.taskKinds === null
+		? ""
+		: `AND r.task_kind IN (${(input.taskKinds ?? ["agents_chat", "chat"]).map((kind) => `'${kind.replace(/'/g, "''")}'`).join(", ")})`;
 	const rows = await queryAll<{
 		team_id: string;
 		task_id: string;
@@ -1316,7 +1325,7 @@ export async function findDanglingChatReservations(
               r.created_at
        FROM team_credit_ledger r
        WHERE r.entry_type = 'reserve'
-         AND r.task_kind IN ('agents_chat', 'chat')
+         ${taskKindFilter}
          AND r.created_at < ?
      ) dangling
      WHERE dangling.pending_amount > 0

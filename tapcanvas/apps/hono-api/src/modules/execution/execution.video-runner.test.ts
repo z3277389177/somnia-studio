@@ -16,7 +16,23 @@ const mocks = vi.hoisted(() => ({
 	generateAudioToCanvas: vi.fn(),
 	resolveVideoModelReferenceAudioPolicy: vi.fn(),
 	resolveExecutionImageReferences: vi.fn(),
+	listMuseModels: vi.fn(),
 }));
+
+const DOUBAO_SPEECH_MODEL = {
+	modelName: "doubao-seed-audio-1-0",
+	requestModelKey: "doubao-seed-audio-1-0",
+	routingAliases: [],
+	displayLabel: "豆包语音",
+	description: null,
+	tags: ["tapcanvas:audio-type=speech", "tapcanvas:audio-engine=doubao"],
+	endpoints: [],
+	runtimeEndpoints: [],
+	kind: "audio",
+	enabled: true,
+	meta: null,
+	pricing: { cost: 1, enabled: true, specCosts: [] },
+};
 
 vi.mock("../task/canvas-video-retry", async () => ({
   ...await vi.importActual<typeof import("../task/canvas-video-retry")>("../task/canvas-video-retry"),
@@ -55,9 +71,15 @@ vi.mock("../task/video-orchestrator.generation-contract", () => ({
 	resolveVideoModelReferenceAudioPolicy: mocks.resolveVideoModelReferenceAudioPolicy,
 }));
 
+vi.mock("../muse-pool/muse-models.service", async () => ({
+	...await vi.importActual<typeof import("../muse-pool/muse-models.service")>("../muse-pool/muse-models.service"),
+	listMuseModels: mocks.listMuseModels,
+}));
+
 import {
 	buildBudgetedVoiceCalibrationText,
 	assertWorkflowVoiceManifestAudioPolicy,
+	hasWorkflowVoiceCardTtsModel,
 	inspectPersistedWorkflowVideoNode,
 	inspectPersistedWorkflowVideoAttempt,
 	prepareWorkflowVideoProductionAssets,
@@ -126,6 +148,8 @@ describe("workflow video runner durable effects", () => {
 		mocks.generateAudioToCanvas.mockReset();
 		mocks.resolveVideoModelReferenceAudioPolicy.mockReset();
 		mocks.resolveExecutionImageReferences.mockReset();
+		mocks.listMuseModels.mockReset();
+		mocks.listMuseModels.mockResolvedValue([DOUBAO_SPEECH_MODEL]);
 		mocks.freshReadFlowRow.mockImplementation(async () => mocks.getFlowForOwner());
 	});
 	it("persists a manually generatable node, reads it back and replays without provider submission", async () => {
@@ -320,6 +344,49 @@ describe("workflow video runner durable effects", () => {
 		});
 		expect(Array.from(text)).toHaveLength(24);
 		expect(text).toBe("山河清朗，风过竹林，灯火照归途，今日心绪沉静，言");
+	});
+
+	it("skips the voice track instead of failing the film when no real TTS model is executable", async () => {
+		mocks.listMuseModels.mockResolvedValue([
+			{ ...DOUBAO_SPEECH_MODEL, pricing: { cost: 1, enabled: false, specCosts: [] } },
+		]);
+		const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+		try {
+			const manifest = await prepareWorkflowVideoProductionAssets({} as never, {
+				executionId: "execution-no-tts",
+				executionFamilyId: "family-no-tts",
+				runtimeNodeId: "voice-materialize",
+				ownerId: "owner-1",
+				flowId: "flow-1",
+				projectId: null,
+				speakerNames: ["甲", "乙"],
+				modelKey: "doubao-seedance-2.0",
+				voiceCatalog: {
+					protocolVersion: "tapcanvas.voice-catalog/v1",
+					speakers: ["甲", "乙"],
+					existingBindings: [],
+					catalog: [],
+				},
+				voicePlan: {
+					protocolVersion: "tapcanvas.voice-plan/v1",
+					entries: [
+						{ speakerName: "甲", voiceId: "voice-1", rationale: "冻结音色" },
+						{ speakerName: "乙", voiceId: "voice-2", rationale: "冻结音色" },
+					],
+				},
+			});
+			expect(manifest).toEqual({
+				protocolVersion: "tapcanvas.voice-manifest/v1",
+				entries: [],
+				skippedReason: "tts_unavailable",
+			});
+			expect(mocks.generateAudioToCanvas).not.toHaveBeenCalled();
+			expect(mocks.resolveVideoModelReferenceAudioPolicy).not.toHaveBeenCalled();
+			expect(warnSpy.mock.calls.some(([line]) => String(line).includes("workflow_voice_manifest_skipped"))).toBe(true);
+			expect(await hasWorkflowVoiceCardTtsModel({ env: {} } as never)).toBe(false);
+		} finally {
+			warnSpy.mockRestore();
+		}
 	});
 
 	it("appends budgeted voice-card samples when the existing manifest exceeds an explicit total limit", async () => {

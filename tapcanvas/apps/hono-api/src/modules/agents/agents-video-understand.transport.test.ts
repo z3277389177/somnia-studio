@@ -4,11 +4,19 @@ import type { WorkerEnv } from "../../types";
 import { createVideoUnderstandingModelInputUrl } from "./agents-video-understand.transport";
 
 describe("video understanding model transport", () => {
-	it("fails explicitly when object storage is not configured", async () => {
+	it("fails explicitly when neither object storage nor a reachable local public base is configured", async () => {
 		await expect(createVideoUnderstandingModelInputUrl({
 			env: {} as WorkerEnv,
 			objectKey: "gen/videos/proxies/example.mp4",
-		})).rejects.toThrow("对象存储未配置");
+		})).rejects.toThrow("LOCAL_ASSET_PUBLIC_BASE_URL");
+	});
+
+	it("returns the local public asset url in local mode without signing", async () => {
+		const url = await createVideoUnderstandingModelInputUrl({
+			env: { LOCAL_ASSET_PUBLIC_BASE_URL: "https://static.example.com/assets/local/" } as WorkerEnv,
+			objectKey: "gen/videos/proxies/20260801/proxy.mp4",
+		});
+		expect(url).toBe("https://static.example.com/assets/local/gen/videos/proxies/20260801/proxy.mp4");
 	});
 
 	it("signs the exact proxy key on the configured S3 data plane", async () => {
