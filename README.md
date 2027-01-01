@@ -1,6 +1,6 @@
 # Somnia Studio（织梦工坊）
 
-> **第一次上手？** 先读 [上手手册（docs/QUICKSTART.md）](docs/QUICKSTART.md)：环境准备、端口一览、默认管理员 `admin / 123456` 与改密、管理端零代码填 Key（Resend/SMTP、Muse 号池、ZPAY）、建库迁移启动与常见报错排查。
+> **第一次上手？** 先读 [上手手册（docs/QUICKSTART.md）](docs/QUICKSTART.md)：环境准备、端口一览、管理员随机强口令的生成与查看、管理端零代码填 Key（Resend/SMTP、Muse 号池、ZPAY）、建库迁移启动与常见报错排查。
 
 AI 无限画布、对话、生图与生视频创作中转平台。本仓库为当前 Git 版本目录，采用 worktree 并发开发模式。`tapcanvas/` 源自开源项目 TapCanvas 的 fork，`muse2api/` 源自 HadesDev99/muse2api，两者均为 MIT 许可并保留原作者版权声明（见「许可证」）；本项目在其上做了品牌收口、直连号池、商业化与清理改造。
 
@@ -52,7 +52,7 @@ Agents Bridge 自身的兜底模型网关由 `AGENTS_API_BASE_URL` / `AGENTS_API
 
 仓库同时提供两条部署路线：Docker 统一栈（根目录 `docker-compose.yml` + `scripts/docker-deploy.sh`，环境变量模板为根目录 `.env.example`）与宿主机直跑（根目录 `start.sh` / `status.sh` / `stop.sh` 或 `.multica/environments.toml`，环境变量模板为 `tapcanvas/apps/hono-api/.env.example`）。`tapcanvas/` 下的 `pnpm dev`、`compose:*`、`deploy` 脚本已移除（CESH-30）；根级统一栈所需的 Dockerfile 与 HAProxy/nginx 配置于 CESH-94 恢复。
 
-`apps/hono-api/.env.example` 与 `apps/web/.env.example` 只给占位值：`TAPCANVAS_ADMIN_PASSWORD` 默认 `123456`（首次登录后请立即改密）；`JWT_SECRET` 与 `SETTINGS_ENCRYPTION_KEY` 留空或保持占位值时，`start.sh` 首次启动会自动生成强随机值写回本机未追踪 `.env`（`chmod 600`，不打印原文）。对象存储与第三方登录当前版本暂未启用，无需配置。管理端「系统设置与渠道配置」保存并发布后立即生效（未发布的配置组回退 `.env`）。
+`apps/hono-api/.env.example` 与 `apps/web/.env.example` 只给占位值：`TAPCANVAS_ADMIN_PASSWORD` 留空或为弱口令时，`start.sh` 首次启动会自动生成随机强口令写回本机 `.env`（`chmod 600`，不打印原文，用 `grep '^TAPCANVAS_ADMIN_PASSWORD=' tapcanvas/apps/hono-api/.env` 查看），`NODE_ENV=production` 下 API 会拒绝默认/弱口令启动；`JWT_SECRET` 与 `SETTINGS_ENCRYPTION_KEY` 留空或保持占位值时同样自动生成强随机值写回（`chmod 600`，不打印原文）。对象存储默认本地盘模式，可在管理端「G06 存储与媒体」切换通用 S3/MinIO/OSS；第三方登录当前版本暂未启用。管理端「系统设置与渠道配置」保存并发布后立即生效（未发布的配置组回退 `.env`）。
 
 ### muse2api 双 Key 管理面
 
@@ -126,7 +126,7 @@ Hono 默认关闭自助注册。在管理端「系统设置与渠道配置 → G
 
 ### 本机调试账号
 
-本机管理员为 `admin` / `123456`（`TAPCANVAS_ADMIN_USERNAME` / `TAPCANVAS_ADMIN_PASSWORD` 只在空库首次启动时建号，已有库需另行重置密码），可同时登录用户端与管理端。
+本机管理员登录名为 `TAPCANVAS_ADMIN_USERNAME`（默认 `admin`），密码为 `TAPCANVAS_ADMIN_PASSWORD`——首次启动若为空或弱口令会自动生成随机强口令写回 `.env`（查看：`grep '^TAPCANVAS_ADMIN_PASSWORD=' tapcanvas/apps/hono-api/.env`），只传 `TAPCANVAS_ADMIN_*` 不会重置已有账号；已有库改密用 `scripts/reset-admin-password.mjs`（见上手手册）。该账号可同时登录用户端与管理端。
 
 ### 已下线的上游遗留模块
 
@@ -254,3 +254,6 @@ Hono 默认关闭自助注册。在管理端「系统设置与渠道配置 → G
 ## 产品瘦身：彻底下线用户端音色库与豆包选音/克隆 UI（CESH-161）
 
 当前平台走 `muse2api`（对话 / 生图 / 生视频），未接入语音合成引擎，按负责人决策彻底删除用户端「音色库」：门户侧栏「音色库」导航与 `/voices` 页面、音色目录浏览器、声音克隆选择器、画布音频节点的豆包音色 / 语速 / 音调 / 响度芯片与「浏览音色库」「克隆我的声音」入口一并移除，`/public/audio/doubao-voices` 前端封装随之下线；历史书签访问 `/voices` 回退门户首页并把地址栏落到 `/home`，不再落入 404。音频节点的模型芯片、音频上传与参考音频收集链路保持不变，历史画布 JSON 中的 `doubaoVoiceId` / `speechRate` 等字段原样保留、打开与反序列化不受影响；`hono-api` 侧 `/public/audio/speech` 的 `503 tts_unavailable` 门禁与 `/public/audio/doubao-voices` 端点未改动。详见 [规格说明](spec.md)「产品瘦身：彻底下线用户端音色库与豆包选音/克隆 UI（CESH-161）」。
+## 媒体工具本地降级、资产 GC、号池临期告警与追踪补盲（CESH-159）
+
+小T 的运镜标注、俯视站位图、视频拆解、按时间戳 / 尾帧抽帧、从链接抓取视频、长视频切段、邀请海报与视频封面在免对象存储部署下全部直接落本地盘并返回 `/assets/local` 可读地址，源片命中本机资产时直接读盘；视频理解在本地模式下改为读盘抽关键帧交视觉模型，一键成片在号池没有可用 TTS 时自动跳过配音轨继续出片。服务端新增资产删盘（删除资产同步清理 `gen/` 后端文件，无共享引用才删）、每小时孤儿 GC（默认 24h 宽限的中转产物与无引用本地文件、启动清扫超 1h 的残留任务目录）、按 `probeIntervalSeconds` 的号池定时探活与 Cookie 临期（<12h）/ `OPEN` / `ISOLATED` 事件告警（`quietWindowSeconds` 防抖，`alertChannels` 含 `email` 且配置 `ADMIN_ALERT_EMAIL` 时发信）。请求追踪白名单补齐资产上传、服务端拼接 / 混音与全部管理端写操作，资产存储与号池探活出站调用统一进 trace；计费预占释放失败不再静默，悬挂冻结 sweep 扩展到全部 reserve 类型（>6h）。详见 [规格说明](spec.md)「媒体工具本地降级、资产 GC、号池临期告警与追踪补盲（CESH-159）」。

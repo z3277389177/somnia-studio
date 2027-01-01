@@ -32,7 +32,7 @@ pnpm dev
 社区版能力边界：
 
 - 默认管理员首次创建时，在同一事务中建立个人积分账户并通过统一积分批次/账本发放 100000 积分；已有账号启动时不重复赠送、不重置余额。
-- 默认管理员仅在新数据库首次初始化时创建，账号为 `admin`，密码为 `123456`；部署到共享网络或公网前必须通过环境变量修改密码。
+- 默认管理员仅在新数据库首次初始化时创建，登录名为 `TAPCANVAS_ADMIN_USERNAME`（默认 `admin`），密码为 `TAPCANVAS_ADMIN_PASSWORD`：留空或为弱口令时 `start.sh` 会自动生成随机强口令写回本机 `.env`（不打印明文），`NODE_ENV=production` 下拒绝默认/弱口令启动；已有库改密用 `scripts/reset-admin-password.mjs`。
 - 认证不提供短信链路：短信发送、短信验证码登录和手机号绑定路由已删除；当前启用账号密码与邮箱验证码（注册 / 登录 / 找回密码，通道为阿里云 DirectMail / SMTP / Resend），第三方登录（GitHub / 微信）暂未开启，`GET /auth/providers` 对应能力位为 `false`。
 - 在线支付、订单、支付回调、周期会员与对账由商业化 Phase A/B 提供（ZPAY，公众收款默认关闭并由管理端 G08 渠道开关控制，规格与接口契约见仓库根 `spec.md` 与 `docs/admin-api-contract.md`）；未启用卡密 / 兑换码。
 - 原多渠道模型网关（Go 服务，AGPL-3.0）已整体移除：hono-api 直连 Muse 号池（muse2api），仓库不再包含 AGPL-3.0 组件。

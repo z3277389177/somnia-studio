@@ -855,3 +855,18 @@
 - [x] 清理：`api/server.ts` 删除豆包音色目录 API 封装，`canvasMutation.ts` 注释与 `cesh131-ui-screenshots.mjs` 去音色库残留。
 - [x] 验证：`web` `tsc --noEmit` 0 错误；相关单测 183 个文件 960 项通过（含新增 3 项单测）；`VITE_OBJECT_STORAGE_PROVIDER=local` `vite build --mode production` 通过，源码与产物无音色库入口。
 - [x] 同步 `spec.md` / `roadmap.md` / `README.md`；和平合入本地 `dev`（未 `git push`）。
+## 媒体工具本地降级、资产 GC、号池临期告警与追踪补盲（CESH-159）
+
+规格见 `spec.md`「媒体工具本地降级、资产 GC、号池临期告警与追踪补盲（CESH-159）」。双模型盲审修复 Stage 2（S2-1），仅改动 `hono-api` 媒体工具、资产存储 / GC、号池监控、追踪中间件、计费释放与根文档。
+
+- [x] 新增 `asset/asset.store.ts`（`requireAssetIo` / `putAssetBytes` / `putAssetFile`）；`streamDownloadToFile` 允许 `storage` / `s3` 为 `null` 并对裸磁盘路径直接 `copyFile`。
+- [x] `annotate-shot` / `blocking-diagram` / `decompose-video` / `extract-frames-at` / `extract-last-frame` / `fetch-video-from-url` / `video-split-io` / `referral.service` / `video-canvas-poster` 全部切换双模写入器，无对象存储时落本地盘并返回 `/assets/local` 可读 URL；`fetch-video-from-url` 改流式上传；`decompose-video` / `fetch-video-from-url` 临时目录统一走 `createTaskWorkspace`。
+- [x] `agents-video-understand.transport.ts` 移除恒抛 stub，本机 ffmpeg 代理片 + ffprobe 时长；`analyze-video.ts` 本地模式读盘抽 ≤16 帧交视觉模型；`image-understanding-content.ts` 本机图片读盘内联。
+- [x] `execution.video-runner.ts` `hasWorkflowVoiceCardTtsModel`：无 TTS 跳过配音卡，manifest 带 `skippedReason: "tts_unavailable"`，`video.production.handoff` 降级为 `optional`，成片不中断。
+- [x] 新增 `asset/asset.gc.ts`：`DELETE /assets/:id` 同步删 `gen/` 后端文件（无共享引用才删）；`main.ts` 注册每小时孤儿 GC（默认 24h 宽限，`gen/reference-transport/`、`staging-*`、无引用本地文件）与启动清扫 >1h 残留临时目录。
+- [x] 新增 `commercial/pool-health.monitor.ts`：`main.ts` 按 `muse.probeIntervalSeconds` 定时 CONNECTION 探活，汇总 `OPEN` / `ISOLATED` 事件、号池不可达与 Cookie 剩余 <12h 账号，按 `quietWindowSeconds` 防抖，`alertChannels` 含 `email` 且配置 `ADMIN_ALERT_EMAIL` 时经 `sendAuthEmail` 发信，始终输出 `pool_alert` 结构化日志。
+- [x] `requestTrace.ts` 白名单补 `/assets/upload*`、`/public/video/concat`、`/public/video/mux-audio`、`/admin/*` 写操作；`stream-download` / `pool-health` OUTPUT 探活 / `annotate-shot` / `video-split-io` HEAD 收口 `tracedFetch`（新增 `asset-storage` 服务）。
+- [x] `task.service.ts` 预占释放 / 绑定失败输出结构化告警；`findDanglingChatReservations` 支持 `taskKinds: null`，`main.ts` sweep 增加「全部 reserve 类型、>6h」一轮。
+- [x] 根 `README.md` 与 `hono-api/README.md` 的 `admin / 123456` 旧口令描述改为随机强口令指引。
+- [x] 验证：`hono-api` `pnpm build` 通过（存量类型错误 142 ≤ 基线 143）；新增 / 相关单测与回归 2143 项通过，11 项失败为主仓基线存量且与本单无关。
+- [x] 同步 `spec.md` / `roadmap.md` / `README.md`；和平合入本地 `dev`（未 `git push`），主仓 `git status` 干净。

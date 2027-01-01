@@ -1353,3 +1353,24 @@ Stage 5 在最终本地 `dev` 的完整托管栈（用户端 `:41010`、API `:41
 - [x] `web` `tsc --noEmit` 0 错误；相关单测 183 个文件 960 项通过（含新增 3 项：`PortalRouter.test` `/voices` 解析为首页、`RouteEntrypoint.test` 书签落地 `/home` 不出 404、`PortalSidebar.test` 导航无音色库）。
 - [x] `VITE_OBJECT_STORAGE_PROVIDER=local` `vite build --mode production` 通过（工作树无 `apps/web/.env` 时需显式声明 `VITE_GITHUB_CLIENT_ID` / `VITE_GITHUB_REDIRECT_URI`，留空即关闭 GitHub 登录）。
 - [x] 同步 `spec.md` / `roadmap.md` / `README.md`，和平合入本地 `dev`（未 `git push`）。
+## 媒体工具本地降级、资产 GC、号池临期告警与追踪补盲（CESH-159）
+
+双模型盲审修复 Stage 2（S2-1），直接复用 Stage 1 的 `resolveAssetIo` / `resolveReadableAssetUrl` 双模抽象，不引入新依赖：
+
+- **共享双模写入器**：新增 `src/modules/asset/asset.store.ts`，提供 `requireAssetIo(c)`（有对象存储走 S3，否则落 `assets/public`，两者皆不可用才抛 `asset_storage_unconfigured`）、`putAssetBytes` 与 `putAssetFile`（磁盘文件流式写入，不整段读入堆），统一返回 `{ key, url }`；`streamDownloadToFile` 的 `storage` / `s3` 参数允许为 `null`，裸磁盘路径（`resolveReadableAssetUrl` 对本机资产的映射结果）直接 `copyFile`，不再要求对象存储。
+- **智能体媒体工具全面本地降级**：`annotate-shot`、`blocking-diagram`（含 `storeBlockingDiagram` staging）、`decompose-video`、`extract-frames-at`、`extract-last-frame`、`fetch-video-from-url`、`video-split-io`（切段与理解代理片）、`referral.service.ts` 邀请海报、`video-canvas-poster.ts` 视频封面全部切换至 `requireAssetIo` + `putAsset*`；源片 / 底图命中本机资产时直接读盘（不再抛 `object_storage_unconfigured` / `object_storage_not_configured`）。`fetch-video-from-url` 改为流式上传（原 `readFile` 整段入堆），`decompose-video` 与 `fetch-video-from-url` 的临时目录统一走 `createTaskWorkspace`（落在受管临时根下，可被 GC 清扫）。`extract-last-frame` 资产行接受 `/assets/local/<key>` 同源地址；`image-understanding-content.ts` 对本机图片直接读盘内联，`decompose-video` 把关键帧补成绝对地址再交视觉模型。
+- **视频理解本地模式**：`agents-video-understand.transport.ts` 移除恒抛「media-worker 已下线」的 stub，`prepareVideoUnderstandingProxy` 改用本地 ffmpeg 代理转码 + ffprobe 实测时长；`createVideoUnderstandingModelInputUrl` 对象存储仍签短期 URL，本地模式直接给本机资产公开地址（需 `LOCAL_ASSET_PUBLIC_BASE_URL` 对上游可达）。`analyze-video.ts` 在本地模式（无对象存储或源片已落本机盘）下走「读盘 → ffprobe → 均匀抽 ≤16 帧 → 逐帧视觉打标 → 按时间合并」，不再把本地 URL 交给上游 `input_video`。
+- **一键成片无 TTS 优雅降级**：`execution.video-runner.ts` 新增 `hasWorkflowVoiceCardTtsModel(c)`（号池需存在已启用且已定价的豆包 speech 模型）；`prepareWorkflowVideoProductionAssets` 在无 TTS 时跳过配音卡物化，返回空 manifest 并带 `skippedReason: "tts_unavailable"`；`WorkflowVoiceManifest` 类型与解析器接受该字段，`video.production.handoff` 据此把参考音频策略降级为 `optional`，成片按「无参考音频」继续而不中断。
+- **资产删盘 + 定时孤儿 GC**：新增 `src/modules/asset/asset.gc.ts`。`DELETE /assets/:id` 在行删除后同步清理后端文件（仅 `gen/` 生成物，且确认没有其他资产行 / 画布共享同一 key；本地删盘、对象存储删对象；失败只记日志不影响 204）。`startAssetGcScheduler` 启动 10s 后首扫、之后每小时：本地 `gen/**` 下超过宽限期（默认 24h）且无任何资产 / 画布引用的文件（含 `gen/reference-transport/` 与 `staging-*` 中转产物），以及 `TAPCANVAS_TEMP_ROOT` 下超过 1h 的残留任务目录；单次最多删 500 个文件。
+- **号池定时探活 + Cookie 临期告警**：新增 `src/modules/commercial/pool-health.monitor.ts`。`startPoolMonitorScheduler` 按 `muse.probeIntervalSeconds` 周期调用 `runPoolProbe(kind=CONNECTION)`，汇总未静默的 `OPEN` / `ISOLATED` 号池事件、连接探活失败（`pool_unreachable`）与 `/admin/accounts` 中 Cookie 剩余有效期 `< 12h` 的启用账号；同一指纹按 `muse.quietWindowSeconds` 防抖（进程内 `lastSentAt`），按 `muse.alertChannels`（`log` 缺省 / 含 `email` 时发信）推送：始终输出结构化 `pool_alert` 日志，`email` 渠道且配置 `ADMIN_ALERT_EMAIL`（逗号 / 空格分隔）时经 `sendAuthEmail`（Resend / SMTP / DirectMail）发送。
+- **全链路追踪补盲**：`isCriticalWriteRoute` 白名单新增 `/assets/upload*`、`/public/video/concat`、`/public/video/mux-audio` 与全部 `/admin/*` 写操作（GET 不落库）；`OutboundService` 新增 `asset-storage`，`stream-download.ts`、`pool-health.service.ts` OUTPUT 探活、`annotate-shot` 底图拉取、`video-split-io` HEAD 探体积全部收口到 `tracedFetch`（`email-channel.ts` 原已收口）。
+- **计费解冻补盲**：`task.service.ts` 的 `releaseReservationOnThrow` / `bindReservationToTaskId` 不再静默吞错，分别输出 `billing_reserve_release_failed` / `billing_reserve_bind_failed` 结构化告警；`findDanglingChatReservations` 新增 `taskKinds`（`null` 为全部类型），`main.ts` 悬挂冻结 sweep 在对话 30min 之外增加「全部 reserve 类型、超过 6h」一轮（6h 远超 `executeTimeoutSeconds` 上限 1h，不误释放在途长任务）。
+- **文档顺手清理**：根 `README.md` 与 `tapcanvas/apps/hono-api/README.md` 中 `admin / 123456` 旧口令描述改为随机强口令生成与查看指引（对齐 CESH-158），并补充对象存储默认本地盘、管理端 G06 可切换 S3 的说明。
+
+### 验收标准
+- [x] 无对象存储下 `extract-last-frame` / `split-video` / `understanding-proxy` / `blocking-diagram staging` 真实落本地盘并返回 `/assets/local` 可读 URL（真实临时目录，不构造 S3 客户端）；`asset.store` 双模写入器本地 / S3 两条路径均有单测。
+- [x] `asset.gc`：key 收集只认 `gen/`、共享引用拒绝删盘、损坏 data 静默、GC 只删超期且无引用的 `gen/` 文件（保留被引用 / 未过期 / 非 `gen`）、临时根超 1h 目录被清扫，均有单测。
+- [x] `pool-health.monitor`：Cookie 临期识别（秒 / 毫秒时间戳、禁用 / 无过期 / 估算标记）、冷却防抖、渠道与收件人解析、一次巡检的告警合并与 email 发送 / 防抖、探活抛错不中断，均有单测。
+- [x] `requestTrace` 白名单新增路由 200 落库、管理端 GET 不落库；`stream-download` 裸路径 `copyFile` 与 `storage=null` 回退 HTTP 流；`video-canvas-poster` 本地读盘抽帧与无存储诊断；`execution.video-runner` 无 TTS 跳过配音轨不触发音频生成。
+- [x] `hono-api` `pnpm build` 通过（ReferenceError 族 0，存量类型错误 142 ≤ 基线 143）；相关模块回归 2143 项通过，11 项失败均为主仓 `dev@3be63ee` 基线存量（`billing.service` / `muse-pricing` / `execution.history-focus` / `requestTrace` 脱敏 `code`），与本单无关。
+- [x] 同步 `spec.md` / `roadmap.md` / `README.md`；和平合入本地 `dev`（未 `git push`），主仓 `git status` 干净。
