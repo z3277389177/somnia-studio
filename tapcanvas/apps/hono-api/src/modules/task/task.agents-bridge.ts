@@ -14,6 +14,7 @@ import { AppError } from "../../middleware/error";
 import { normalizeRetrievalContextV1 } from "../execution/execution.retrieval-context";
 import type { AppContext } from "../../types";
 import { appendTraceEvent } from "../../trace";
+import { tracedFetch } from "../../outbound-trace";
 import type {
 	AgentCanonicalPersistenceHealthV1,
 	AgentCompletionTraceV1,
@@ -7834,7 +7835,7 @@ async function reconcileAgentsBridgeAdmission(input: Readonly<{
 	const controller = new AbortController();
 	const timeoutHandle = setTimeout(() => controller.abort(), 10_000);
 	try {
-		const response = await fetch(`${input.baseUrl}/chat/status`, {
+		const response = await tracedFetch("agents-bridge", `${input.baseUrl}/chat/status`, {
 			method: "POST",
 			headers: {
 				"Content-Type": "application/json",
@@ -8042,7 +8043,7 @@ export async function enqueueAgentsBridgeMessage(
 		});
 	}
 	const token = readAgentsBridgeToken(c);
-	const response = await fetch(`${baseUrl}/chat`, {
+	const response = await tracedFetch("agents-bridge", `${baseUrl}/chat`, {
 		method: "POST",
 		headers: {
 			"Content-Type": "application/json",
@@ -9646,7 +9647,7 @@ export async function runAgentsBridgeChatTask(
 			);
 		if (isNodeRuntime()) {
 			try {
-				return await fetch(targetUrl, init);
+				return await tracedFetch("agents-bridge", targetUrl, init);
 			} catch (err) {
 				// /chat is non-idempotent (it may trigger tool side effects).
 				// Never replay on header-timeout; otherwise one user request can
@@ -9659,7 +9660,7 @@ export async function runAgentsBridgeChatTask(
 				throw err;
 			}
 		}
-		return await fetch(targetUrl, init);
+		return await tracedFetch("agents-bridge", targetUrl, init);
 	};
 
 	try {

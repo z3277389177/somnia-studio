@@ -3,6 +3,7 @@ import type { AppContext, PrismaClient } from "../../types";
 import { getConfig } from "../../config";
 import { signJwtHS256, verifyJwtHS256 } from "../../jwt";
 import { AppError } from "../../middleware/error";
+import { tracedFetch } from "../../outbound-trace";
 import { mergeWorkflowRouteDecisions } from "./capability-route-update";
 import {
 	getProjectAccessSummary,
@@ -416,7 +417,7 @@ async function analyzeSemanticConflicts(c: AppContext, input: {
 	const token = stringValue(c.env.AGENTS_BRIDGE_TOKEN) || (typeof process !== "undefined" ? stringValue(process.env.AGENTS_BRIDGE_TOKEN) : "");
 	let response: Response;
 	try {
-		response = await fetch(`${baseUrl}/capabilities/conflicts/analyze`, {
+		response = await tracedFetch("agents-bridge", `${baseUrl}/capabilities/conflicts/analyze`, {
 			method: "POST",
 			headers: {
 				"content-type": "application/json",
@@ -468,7 +469,7 @@ export async function generateWorkflowCapabilityDescription(
 		|| (typeof process !== "undefined" ? stringValue(process.env.AGENTS_BRIDGE_TOKEN) : "");
 	let response: Response;
 	try {
-		response = await fetch(`${baseUrl}/capabilities/descriptions/generate`, {
+		response = await tracedFetch("agents-bridge", `${baseUrl}/capabilities/descriptions/generate`, {
 			method: "POST",
 			headers: {
 				"content-type": "application/json",

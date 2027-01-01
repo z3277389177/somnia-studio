@@ -730,3 +730,16 @@
 - [x] 系统设置保留会话有效期、最大活跃设备数、开放会员购买字段与既有统一设置保存生效链路；签到与邀请裂变面板保留原能力。
 - [x] 验证：`admin-web` `vue-tsc --noEmit` 0 错误、`vite build` 通过；Playwright 59/59 项实测通过（侧边栏、全部页签、URL 同步、懒加载、旧路由重定向、门面实时预览快照、RequestLogsView、G02/G04 字段），0 控制台错误，附关键截图。
 - [x] 同步 `admin-web/README.md`、`spec.md`、`roadmap.md`；和平合入本地 `dev`（未 `git push`），主仓 `git status` 干净。
+
+---
+
+## 全链路追踪后端核心（CESH-143）
+
+规格见 `spec.md`「全链路唯一 ID 追踪后端核心（CESH-143）」。
+
+- [x] 入库策略：`api_request_logs` 落库条件扩展为中止 / 慢 / 4xx / 5xx / 关键业务写（登录注册、下单支付退款、生图生视频成片、小T对话），普通 200 读不落库。
+- [x] 异常根因快照：`error.ts` 把脱敏后的 errorCode / errorMessage / 精简栈片段写入 trace 快照（`trace_json.error` + `request:error` 事件）。
+- [x] `AsyncLocalStorage` 请求上下文贯通 DB 层（`db:slow` / `db:error`，慢阈值默认 500ms 可配）与出站调用（agents-bridge / muse2api / ZPAY / Resend 透传 `X-Request-Id`，记录 `outbound:call` / `outbound:error` 与下游 taskId / turnId）。
+- [x] 管理端多维聚合 API `GET /admin/request-logs/lookup`（requestId / public-chat-turn:* / taskId → request + executionTraces + tasks + matchedBy），保留旧 `GET /admin/request-logs/:requestId` 兼容。
+- [x] 新增 4 个单测文件；`hono-api` 类型检查无新增、构建通过、新增与相关单测通过。
+- [x] 和平合入本地 `dev`（未 `git push`），主仓 `git status` 干净。

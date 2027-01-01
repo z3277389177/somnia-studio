@@ -5,6 +5,7 @@ import {
 	type WorkflowKnowledgeCardV1,
 } from "@tapcanvas/workflow-kernel-protocol";
 import type { WorkerEnv } from "../../types";
+import { tracedFetch } from "../../outbound-trace";
 
 export type WorkflowKnowledgeSearchRequest = Readonly<{
 	ownerId: string;
@@ -35,7 +36,7 @@ function bridgeTimeoutMs(env: WorkerEnv): number {
 async function requestWorkflowKnowledge(env: WorkerEnv, pathname: string, body: unknown): Promise<unknown> {
 	let response: Response;
 	try {
-		response = await fetch(`${bridgeBaseUrl(env)}${pathname}`, {
+		response = await tracedFetch("agents-bridge", `${bridgeBaseUrl(env)}${pathname}`, {
 			method: "POST",
 			headers: {
 				"Content-Type": "application/json",

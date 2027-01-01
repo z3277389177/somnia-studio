@@ -1155,3 +1155,22 @@ Stage 5 在最终本地 `dev` 的完整托管栈（用户端 `:41010`、API `:41
 - [x] 系统设置保留会话有效期、最大活跃设备数、开放会员购买字段与原有保存生效链路。
 - [x] `admin-web` `vue-tsc --noEmit` 0 错误、`vite build` 通过；Playwright 实测 59/59 通过并附关键截图。
 - [x] 同步 `admin-web/README.md`、`spec.md`、`roadmap.md`；和平合入本地 `dev`（未 `git push`），主仓 `git status` 干净。
+
+## 全链路唯一 ID 追踪后端核心（CESH-143）
+
+`hono-api` 侧全链路追踪改造：异常与关键写必落库、`AsyncLocalStorage` 贯通 DB 与外调、管理端多维全景聚合查询。与 `CESH-138`（`web`）/ `CESH-140`（`agents-cli`）/ `CESH-142`（`admin-web`）并行，只改 `tapcanvas/apps/hono-api/` 与本文档。
+
+- **落库策略**：`api_request_logs` 从「仅慢（默认 ≥30s，`REQUEST_TRACE_SLOW_MS` 可配）或中止」扩展为 `aborted || isSlow || status >= 400 || isCriticalWriteRoute(method, path)`。关键业务写白名单覆盖登录注册 `/auth/*`、下单支付/退款（`/billing/orders*`、`/billing/subscriptions*`、`/payments*`、含 `refund` 的写路由）、生图/生视频/成片 `/tasks` 与 `/chapters/*/film*`、小T对话 `/public/agents/chat*`；反代误留 `/api` 前缀先剥离再匹配。普通 200 读请求仍不落库以控制表体积。
+- **异常快照**：`middleware/error.ts` 在 4xx `AppError` 与 500 未捕获异常分支，把脱敏后的 `code` / `message` / 精简异常栈（≤8 行）写入当前请求 trace 快照（`trace_json.error` 并追加 `request:error` 事件）。凭据键值对、`Authorization` / `Cookie`、`Bearer` / `Basic` 与 URL 查询参数中的凭据字段统一脱敏。
+- **请求上下文**：新增 `src/trace-context.ts`，基于 `AsyncLocalStorage`；`requestTraceMiddleware` 在入口用 `runWithRequestTrace(...)` 包裹 `next()`，业务函数签名不变。`src/db/db.ts` 统一包装 `$queryRawUnsafe` / `$executeRawUnsafe`，在上下文内记录失败 SQL（`db:error`）与慢 SQL（`db:slow`，默认阈值 500ms，`DB_TRACE_SLOW_MS` 可配）的脱敏 SQL 模板（字符串字面量替换为 `'?'`）、耗时与错误摘要，不记录绑定参数。`src/outbound-trace.ts` 的 `tracedFetch` 接入 agents-bridge、muse2api（含管理面、LLM 代理与任务出站）、ZPAY、Resend：自动透传 `X-Request-Id`（已有头不覆盖），记录脱敏目标（origin + pathname，不含 query / URL 内嵌凭证）、方法、状态码、耗时、错误摘要与下游 `taskId` / `turnId`（成功 `outbound:call`、HTTP ≥400 / 网络异常 `outbound:error`）。`/public/agents/chat` 额外写入 `public:chat:turn_identity`（turnId）事件，任务执行写入 `task:vendor:result`（taskId）事件。
+- **管理端多维聚合查询**：新增 `GET /admin/request-logs/lookup?q=<requestId | public-chat-turn:* | taskId>`（也接受 `requestId` / `turnId` / `taskId` / `id` 参数；缺参或超 256 字符返回 400，全未命中 404）。返回结构：
+  - `matchedBy`: `"requestId" | "turnId" | "taskId"`；
+  - `request`: `api_request_logs` 原字段 + `trace`（解析后的 `trace_json`，含 `events` / `error`）+ `timeline`（事件数组），无请求记录时为 `null`；
+  - `executionTraces: { traces, turnRuns }`：`traces` 为关联 `execution_traces`（含解析后的 `toolCalls` / `decisionLog` / `meta`、`error_code` / `error_detail`）；`turnRuns` 为关联 `public_chat_turn_runs`（含 `turn_verdict` / `run_outcome` 与解析后的 `turnVerdictReasons` / `toolStatusSummary` 等）；
+  - `tasks`: 命中的 `task_statuses` 与 `task_results` 摘要（`source` 标明来源）。
+  - 聚合时从 `request.trace` 与执行 trace 内继续提取 `taskId` / `turnId` 展开关联；原有 `GET /admin/request-logs/:requestId` 响应结构保持不变。
+
+### 验收标准
+- [x] 单测覆盖：4xx / 5xx / 关键写必落库、普通 200 读不落库与慢请求兜底；异常快照脱敏；`AsyncLocalStorage` 下 DB 慢/错 SQL 与外调事件挂入同一 `requestId` 时间线且脱敏；按 `requestId` / `turnId` / `taskId` 聚合查询与旧路由兼容。
+- [x] `hono-api` 类型检查无新增错误、构建通过；新增与受影响模块单测通过（`email-channel`、`public-agents-chat.billing` 两条为既有基线失败，主仓对照同样失败）。
+- [x] 和平合入本地 `dev`（未 `git push`），主仓 `git status` 干净。

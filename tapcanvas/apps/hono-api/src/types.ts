@@ -168,6 +168,7 @@ export type AppEnv = {
 		traceStartedAtMs?: number;
 		traceStage?: string;
 		traceEvents?: unknown;
+		traceError?: unknown;
 		publicApi?: boolean;
 		devPublicBypass?: boolean;
 		// Public API routing hints (set by /public endpoints)

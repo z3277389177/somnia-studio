@@ -3,6 +3,7 @@ import { formatPublicChatFailureMessage, normalizePublicChatTerminalTurnSummary 
 import { createHash, randomUUID } from "node:crypto";
 import { streamSSE } from "hono/streaming";
 import { AppError } from "../../middleware/error";
+import { appendTraceEvent } from "../../trace";
 import { normalizeRetrievalContextV1 } from "../execution/execution.retrieval-context";
 import type { AppContext } from "../../types";
 import { cancelWorkflowExecutionsOwnedByChatTurn } from "../execution/execution.cancel-service";
@@ -3113,6 +3114,7 @@ export async function handlePublicAgentsChatRoute(c: AppContext): Promise<Respon
 		clientPendingId,
 	});
 	(taskRequest.extras as Record<string, unknown>).publicTurnId = stablePublicTurnId;
+	appendTraceEvent(c, "public:chat:turn_identity", { turnId: stablePublicTurnId });
 
 	// 计费门槛校验 + 冻结在进入 SSE 流之前完成，余额不足直接抛 402(客户端拿到正常错误，
 	// 而非流内错误)。结算/解冻在回合结束时执行。

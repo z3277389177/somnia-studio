@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { AppContext } from "../../types";
 import { AppError } from "../../middleware/error";
+import { tracedFetch } from "../../outbound-trace";
 import { muse2apiFetch, muse2apiHeader } from "../../muse2apiRequest";
 import {
 	requireSufficientTeamCredits,
@@ -224,7 +225,7 @@ export async function relayCriticChat(
 					: {}),
 				...(opts.maxTokens ? { max_tokens: opts.maxTokens } : {}),
 			};
-	const res = await fetch(url, {
+	const res = await tracedFetch("muse2api", url, {
 		method: "POST",
 		headers: {
 			"Content-Type": "application/json",

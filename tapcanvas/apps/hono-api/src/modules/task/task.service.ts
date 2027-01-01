@@ -55,7 +55,7 @@ import {
 } from "../team/team.service";
 import { resolveTeamCreditsCostForTask } from "../billing/billing.service";
 import { assertCapabilityEnabled, capabilityForTaskKind, isCapabilityBillingEnabled } from "../billing/capability-switches";
-import { setTraceStage } from "../../trace";
+import { appendTraceEvent, setTraceStage } from "../../trace";
 import { upsertVendorTaskRefWithWarn } from "./task.stored-task-utils";
 import {
 	recordVendorCallForTaskResult,
@@ -2693,6 +2693,11 @@ export async function runGenericTaskForVendor(
 			await runTaskViaMusePool(c, userId, req, options),
 			generationContext,
 		);
+		appendTraceEvent(c, "task:vendor:result", {
+			vendor: MUSE_POOL_VENDOR,
+			taskKind: req.kind,
+			taskId: typeof result?.id === "string" ? result.id : null,
+		});
 
 		const apiVendor = pickApiVendorForTask(result, v);
 		const persistAssets =
@@ -2914,6 +2919,7 @@ export async function runGenericTaskForVendor(
 		setTraceStage(c, "task:run:error", {
 			vendor: failedVendor,
 			taskKind: req.kind,
+			taskId: failedTaskId,
 			message: String(message || "").slice(0, 300),
 		});
 		emitProgress(userId, progressCtx, {
