@@ -1,11 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Hono } from "hono";
+import http from "node:http";
+import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import type { AppEnv, WorkerEnv } from "../../types";
+import { resolveObjectStorageConfig } from "../asset/rustfs.client";
+import { schemas } from "./settings-schema";
 
 const state = vi.hoisted(() => ({
 	settings: {} as Record<string, { version: number; values: Record<string, unknown>; refs: Record<string, string> }>,
 	effectiveMany: vi.fn(),
-	secret: vi.fn(async () => "published-secret"),
+	secret: vi.fn(async (..._args: unknown[]) => "published-secret"),
 }));
 
 vi.mock("./settings.service", async (importOriginal) => {
@@ -22,7 +28,7 @@ vi.mock("../auth/auth.service", async (importOriginal) => {
 });
 
 import { authRouter } from "../auth/auth.routes";
-import { applyRuntimeSettings, createWorkerSettingsRefresher, resolveRuntimeSettingsEnv } from "./settings-runtime";
+import { applyRuntimeSettings, createWorkerSettingsRefresher, probeStorageChannel, resolveRuntimeSettingsEnv } from "./settings-runtime";
 
 function defaultSettings() {
 	const scopes = ["auth", "billing", "muse", "mail", "rewards", "site", "storage", "content", "runtime"] as const;
@@ -137,6 +143,107 @@ describe("运行期设置快照", () => {
 		expect(env.TAP_WORKFLOW_BILLING_ENABLED).toBe("false");
 	});
 
+	it("发布后的 storage 通用 s3 配置完整注入运行时环境并清掉其他 provider 残留", async () => {
+		state.secret.mockImplementation(async (...args: unknown[]) => `secret:${String(args[4] ?? "")}`);
+		state.settings.storage = {
+			version: 2,
+			values: {
+				provider: "s3",
+				localPublicBaseUrl: "",
+				s3: {
+					endpoint: "http://127.0.0.1:9000",
+					region: "",
+					bucket: "somnia-assets",
+					publicBaseUrl: "",
+					forcePathStyle: true,
+				},
+			},
+			refs: { "s3.accessKeyId": "ref-ak", "s3.secretAccessKey": "ref-sk" },
+		};
+		const resolved = await resolveRuntimeSettingsEnv(baseEnv({
+			TOS_ACCESS_KEY_ID: "stale-tos-ak",
+			TOS_SECRET_ACCESS_KEY: "stale-tos-sk",
+			TOS_ENDPOINT_URL: "https://stale.example.com",
+			TOS_REGION: "stale",
+			TOS_BUCKET: "stale",
+			TOS_PUBLIC_BASE_URL: "https://stale.example.com",
+			LOCAL_ASSET_PUBLIC_BASE_URL: "http://127.0.0.1:8788/assets/local",
+		}));
+
+		expect(resolved.OBJECT_STORAGE_PROVIDER).toBe("s3");
+		expect(resolved.S3_ACCESS_KEY_ID).toBe("secret:s3.accessKeyId");
+		expect(resolved.S3_SECRET_ACCESS_KEY).toBe("secret:s3.secretAccessKey");
+		expect(resolved.S3_ENDPOINT_URL).toBe("http://127.0.0.1:9000");
+		expect(resolved.S3_BUCKET).toBe("somnia-assets");
+		expect(resolved.OBJECT_STORAGE_FORCE_PATH_STYLE).toBe("true");
+		expect(resolved.TOS_ACCESS_KEY_ID).toBe("");
+		expect(resolved.TOS_ENDPOINT_URL).toBe("");
+		expect(resolved.LOCAL_ASSET_PUBLIC_BASE_URL).toBe("");
+		const config = resolveObjectStorageConfig(resolved);
+		expect(config).toMatchObject({
+			provider: "s3",
+			accessKeyId: "secret:s3.accessKeyId",
+			endpoint: "http://127.0.0.1:9000",
+			region: "us-east-1",
+			bucket: "somnia-assets",
+			publicBase: "http://127.0.0.1:9000/somnia-assets",
+			forcePathStyle: true,
+		});
+	});
+
+	it("发布后的 storage local 配置屏蔽残留 TOS/R2 变量，不再抛 OBJECT_STORAGE_PROVIDER is required", async () => {
+		state.settings.storage = {
+			version: 3,
+			values: { provider: "local", localPublicBaseUrl: "http://127.0.0.1:8788/assets/local" },
+			refs: {},
+		};
+		const resolved = await resolveRuntimeSettingsEnv(baseEnv({
+			OBJECT_STORAGE_PROVIDER: "tos",
+			TOS_ACCESS_KEY_ID: "stale-tos-ak",
+			TOS_SECRET_ACCESS_KEY: "stale-tos-sk",
+			TOS_ENDPOINT_URL: "https://stale.example.com",
+			TOS_REGION: "stale",
+			TOS_BUCKET: "stale",
+			TOS_PUBLIC_BASE_URL: "https://stale.example.com",
+			R2_ACCESS_KEY_ID: "stale-r2-ak",
+		}));
+
+		expect(resolved.OBJECT_STORAGE_PROVIDER).toBe("local");
+		expect(resolved.TOS_ACCESS_KEY_ID).toBe("");
+		expect(resolved.TOS_ENDPOINT_URL).toBe("");
+		expect(resolved.R2_ACCESS_KEY_ID).toBe("");
+		expect(resolved.LOCAL_ASSET_PUBLIC_BASE_URL).toBe("http://127.0.0.1:8788/assets/local");
+		expect(() => resolveObjectStorageConfig(resolved)).not.toThrow();
+		expect(resolveObjectStorageConfig(resolved)).toBeNull();
+	});
+
+	it("发布后的 storage tos 配置同步区域、前缀与路径风格", async () => {
+		state.settings.storage = {
+			version: 1,
+			values: {
+				provider: "tos",
+				tos: {
+					endpoint: "https://s3-compatible.internal.example.com",
+					region: "cn-guangzhou",
+					bucket: "tanvas-ai",
+					publicBaseUrl: "https://file.internal.example.com",
+					forcePathStyle: false,
+				},
+			},
+			refs: { "tos.accessKeyId": "ref-ak", "tos.secretAccessKey": "ref-sk" },
+		};
+		const resolved = await resolveRuntimeSettingsEnv(baseEnv());
+		expect(resolved.OBJECT_STORAGE_PROVIDER).toBe("tos");
+		expect(resolved.TOS_REGION).toBe("cn-guangzhou");
+		expect(resolved.TOS_PUBLIC_BASE_URL).toBe("https://file.internal.example.com");
+		expect(resolved.OBJECT_STORAGE_FORCE_PATH_STYLE).toBe("false");
+		expect(resolveObjectStorageConfig(resolved)).toMatchObject({
+			provider: "tos",
+			endpoint: "https://s3-compatible.internal.example.com",
+			forcePathStyle: false,
+		});
+	});
+
 	it("worker 设置刷新在 TTL 内复用快照，过期后原地更新", async () => {
 		const env = baseEnv();
 		const refresh = createWorkerSettingsRefresher(env, { ttlMs: 30 });
@@ -149,4 +256,109 @@ describe("运行期设置快照", () => {
 		await refresh();
 		expect(state.effectiveMany).toHaveBeenCalledTimes(2);
 		expect(env.AUTH_EMAIL_CODE_COOLDOWN_SECONDS).toBe("20");	});
+});
+
+describe("存储通道真实探测", () => {
+	it("本地模式真实写入并读回探测文件后清理", async () => {
+		const root = await mkdtemp(path.join(os.tmpdir(), "somnia-storage-probe-"));
+		try {
+			const values = schemas.storage.parse({ provider: "local", localPublicBaseUrl: "http://127.0.0.1:8788/assets/local" });
+			const result = await probeStorageChannel({
+				env: baseEnv(),
+				values,
+				refs: {},
+				readSecret: async () => "",
+				localRootDirectory: root,
+			});
+			expect(result.outcome).toBe("CONNECTED");
+			expect(result.stage).toBe("local_directory");
+			expect(await readdir(root)).toEqual([]);
+		} finally {
+			await rm(root, { recursive: true, force: true });
+		}
+	});
+
+	it("本地目录不可写时返回 UNREACHABLE", async () => {
+		const root = await mkdtemp(path.join(os.tmpdir(), "somnia-storage-probe-bad-"));
+		try {
+			const blockingFile = path.join(root, "not-a-directory");
+			await writeFile(blockingFile, "x");
+			const values = schemas.storage.parse({ provider: "local" });
+			const result = await probeStorageChannel({
+				env: baseEnv(),
+				values,
+				refs: {},
+				readSecret: async () => "",
+				localRootDirectory: path.join(blockingFile, "child"),
+			});
+			expect(result.outcome).toBe("UNREACHABLE");
+			expect(result.stage).toBe("local_directory");
+		} finally {
+			await rm(root, { recursive: true, force: true });
+		}
+	});
+
+	it("通用 s3 对真实 HTTP 端点发 HeadBucket 并按状态分区结果", async () => {
+		const requests: Array<{ method?: string; url?: string }> = [];
+		const server = http.createServer((req, res) => {
+			requests.push({ method: req.method, url: req.url });
+			if (req.url?.startsWith("/missing-bucket")) {
+				res.statusCode = 404;
+				res.setHeader("content-type", "application/xml");
+				res.end("<Error><Code>NoSuchBucket</Code><Message>missing</Message></Error>");
+				return;
+			}
+			res.statusCode = 200;
+			res.end();
+		});
+		await new Promise<void>(resolve => server.listen(0, "127.0.0.1", () => resolve()));
+		const address = server.address();
+		const port = typeof address === "object" && address ? address.port : 0;
+		try {
+			const okValues = schemas.storage.parse({
+				provider: "s3",
+				s3: { endpoint: `http://127.0.0.1:${port}`, bucket: "ok-bucket", publicBaseUrl: "", forcePathStyle: true },
+			});
+			const okResult = await probeStorageChannel({
+				env: baseEnv(),
+				values: okValues,
+				refs: { "s3.accessKeyId": "ak-ref", "s3.secretAccessKey": "sk-ref" },
+				readSecret: async field => (field.endsWith("accessKeyId") ? "probe-ak" : "probe-sk"),
+			});
+			expect(okResult.outcome).toBe("CONNECTED");
+			expect(okResult.stage).toBe("head_bucket");
+			expect(requests.some(r => r.method === "HEAD" && r.url?.startsWith("/ok-bucket"))).toBe(true);
+
+			const missingValues = schemas.storage.parse({
+				provider: "s3",
+				s3: { endpoint: `http://127.0.0.1:${port}`, bucket: "missing-bucket", publicBaseUrl: "", forcePathStyle: true },
+			});
+			const missingResult = await probeStorageChannel({
+				env: baseEnv(),
+				values: missingValues,
+				refs: { "s3.accessKeyId": "ak-ref", "s3.secretAccessKey": "sk-ref" },
+				readSecret: async () => "probe-secret",
+			});
+			expect(missingResult.outcome).toBe("UNREACHABLE");
+			expect(missingResult.stage).toBe("bucket_not_found");
+			expect(missingResult.httpStatus).toBe(404);
+		} finally {
+			await new Promise<void>(resolve => server.close(() => resolve()));
+		}
+	});
+
+	it("凭据缺失时不发起网络探测并返回 CONFIG_INVALID", async () => {
+		const values = schemas.storage.parse({
+			provider: "s3",
+			s3: { endpoint: "http://127.0.0.1:1", bucket: "assets", publicBaseUrl: "", forcePathStyle: true },
+		});
+		const result = await probeStorageChannel({
+			env: baseEnv(),
+			values,
+			refs: {},
+			readSecret: async () => "",
+		});
+		expect(result.outcome).toBe("CONFIG_INVALID");
+		expect(result.stage).toBe("credentials");
+	});
 });

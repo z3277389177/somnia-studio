@@ -405,7 +405,7 @@
 ### 遗留与部署注意
 
 - 新增迁移 `202612270001_commercial_phase_b` 需在部署/测试库执行；`schema.sql` 已同步幂等建表/加列，`schema.prisma` 已补充 `subscriptions` 与 `user_notifications` 新列。
-- 阿里云 OSS 适配器尚未接入，G06 保存 `oss` 会被 422 拒绝；隔离存储试写需在部署凭据可用后验证。
+- 阿里云 OSS 适配器尚未接入，G06 保存 `oss` 会被 422 拒绝；隔离存储试写需在部署凭据可用后验证（已由 CESH-155 收敛为通用 `s3` 并接入真实 `HeadBucket` 探测）。
 - G07 远端生成队列参数的“期望值/已应用值/回读失败提示”仍由既有 `/admin/muse-pool/generation-queue` 独立入口承担，尚未并入设置版本事务；G10 中部分仅环境投影项仍未接实际调度消费者。
 
 ---
@@ -434,7 +434,7 @@
 - **auth 开关**：注入 `AUTH_PASSWORD_LOGIN_ENABLED` / `AUTH_EMAIL_LOGIN_ENABLED` / `AUTH_PASSWORD_RESET_ENABLED`，控制 `/auth/login`、`/auth/email/code|request|verify`、`/auth/password/reset` 及 `/auth/providers` 能力位；`/auth/email/code` 的 register/login/reset_password 分别校验对应开关。
 - **billing 开关**：注入 `TAP_{CHAT,IMAGE,VIDEO,VISION,WORKFLOW}_ENABLED` 与 `TAP_*_BILLING_ENABLED`；`beginChatBilling` 与 `runTaskViaMusePool` 校验能力启用，计费关闭时跳过冻结与结算；`startWorkflowExecution` 校验工作流开关。
 - **独立 worker 快照**：新增 `createWorkerSettingsRefresher(env, { ttlMs=15000 })`，async-image / workflow-runtime / inprocess 三个 worker 在任务与 tick 前刷新（TTL 内复用，过期原地更新 env）；workflow-runtime 另设 15s 定时刷新覆盖调度扫描与节点协调器。
-- **admin-web 标注**：设置页顶部提示「配置保存并发布后立即生效，无需重启服务」；G02 标注第三方登录暂未启用并禁用 GitHub/公众号字段与密钥输入；G06 标注对象存储暂未启用、无需配置并隐藏对象存储凭据输入。
+- **admin-web 标注**：设置页顶部提示「配置保存并发布后立即生效，无需重启服务」；G02 标注第三方登录暂未启用并禁用 GitHub/公众号字段与密钥输入；G06 标注对象存储暂未启用、无需配置并隐藏对象存储凭据输入（G06 的存储配置与真实探测已由 CESH-155 重建）。
 
 ### Muse 媒体直链与下载提示
 
@@ -1210,3 +1210,29 @@ Stage 5 在最终本地 `dev` 的完整托管栈（用户端 `:41010`、API `:41
 - [x] 103 个新 blob 扫描：高危模式 0 命中；全部为 ts / tsx / vue / css / md 文本、无二进制；无 `.env` / 密钥 / 数据库 / 截图 / 临时产物；低危命中均为设置项标签文案、存储键名、模型名与测试占位值。
 - [x] `CHANGELOG.md` 新增 2027-01-01 发布条目；`roadmap.md` 勾选 CESH-138 / 140 / 142 / 143 / 141「发布到公开仓库」并新增发布记录；`README.md` 补记本批次已发布。
 - [x] `git push origin main` 成功，`git ls-remote` 核验 `refs/heads/main` 前进到发布合并提交，`backup/muse2api-cdp`（`3a0969c`）与 `v1.0-cdp-headless`（`e367648`）不变；主仓 `dev` = `main` = `origin/main`，`git status` 干净。
+
+
+---
+
+## 通用 S3/MinIO/OSS 适配与管理端 G06 存储设置真实接线（CESH-155）
+
+覆盖双模型盲审 C-18 / C-19 / A21 / B-17。仅改动 `rustfs.client.ts`、`settings-schema.ts`、`settings-runtime.ts`、`settings.routes.ts`（存储测试分支）、`node-env.ts`、`types.ts`、`admin-web/src` 与根文档；不改 `asset.hosting.ts` / `asset.routes.ts` / `tapcanvas/apps/web`。
+
+### 通用 S3 契约
+- `OBJECT_STORAGE_PROVIDER` 新增 `s3`（兼容 MinIO / RustFS / 阿里云 OSS / 任意 S3），保留 `tos` / `r2` 既有语义；`S3_*` 环境变量契约：`S3_ACCESS_KEY_ID`、`S3_SECRET_ACCESS_KEY`、`S3_SESSION_TOKEN`（可选）、`S3_ENDPOINT_URL`、`S3_REGION`（留空默认 `us-east-1`）、`S3_BUCKET`、`S3_PUBLIC_BASE_URL`（留空按端点与路径风格推导）。
+- 移除 `tos-s3-*` / `*.r2.cloudflarestorage.com` 域名白名单；通用 `s3` 允许内网 `http://` 端点，TOS / R2 仍要求 https。`OBJECT_STORAGE_FORCE_PATH_STYLE` 可覆盖路径风格（`true/false/1/0`），默认 `s3` 为 `true`、`tos`/`r2` 为 `false`，`S3Client` 与 `createObjectStorageClientFromConfig` 实际透传 `forcePathStyle`。
+- `OBJECT_STORAGE_PROVIDER=local` 显式视为对象存储关闭：即使部署环境残留 `TOS_*`/`R2_*`/`S3_*` 也不再抛 `OBJECT_STORAGE_PROVIDER is required`；env 快照中显式空串优先于进程环境变量，用于管理端发布 local 时硬屏蔽残留配置。
+
+### 管理端 G06 设置真实接线与探测
+- `settings-schema.ts` 的 storage 组收敛为 `provider: local | tos | r2 | s3`，移除 `oss` 半成品枚举与运行期零引用的死字段（直传开关、各类上限、MIME、临时保留小时、provider 的 `cdnUrl`/`prefix`/`signedUrlTtlSeconds`）；旧草稿里的 `oss` 与已移除字段在读回时自动归一丢弃，不破坏历史版本解析。provider 段落新增 `forcePathStyle`（`s3` 默认 `true`），`endpoint` / `publicBaseUrl` / `localPublicBaseUrl` 支持 `http(s)` 绝对地址。
+- `settings-runtime.ts` 将发布后的 `provider`、`endpoint`、`region`、`bucket`、`accessKeyId`、`secretAccessKey`、`sessionToken`、`publicBaseUrl`、`forcePathStyle`、`localPublicBaseUrl` 完整映射到 `TOS_*` / `R2_*` / `S3_*` / `OBJECT_STORAGE_FORCE_PATH_STYLE` / `LOCAL_ASSET_PUBLIC_BASE_URL`，并清空非当前 provider 的残留存储变量；`node-env.ts` 补齐 `S3_*` 与 `OBJECT_STORAGE_FORCE_PATH_STYLE` 投影。
+- `POST /settings/storage/test` 改为真实探测：本地模式在本地资产目录真实写入并读回探测文件后清理；TOS / R2 / S3 模式按草稿配置与已存凭据构造 S3 客户端（单次尝试、8s 超时）发送真实 `HeadBucket`，成功 `CONNECTED · head_bucket`，404 / 401|403 / 其他网络错误分别落到 `bucket_not_found` / `access_denied` / `network|timeout`，并回传 `httpStatus` / `errorCode`。
+- 管理端 G06 开放存储类型选择（`local/tos/r2/s3`），按当前 provider 渲染端点、区域、存储桶、公开前缀、路径风格与该 provider 的凭据输入；「测试连接」按钮直接走真实探测。
+
+### 管理端门户预览基址
+- 新增 `admin-web/src/utils/portalBase.ts`：优先 `VITE_PORTAL_BASE_URL`，开发态未配置回退 `http://localhost:5175`，生产态未配置回退当前站点 origin；`ShowcaseView.vue` 与 `PromptLibraryView.vue` 改用该工具并在未配置时给出明确提示，不再在公网构建里写死 localhost。
+
+### 验收标准
+- [x] `rustfs.client` 通用 s3 / 路径风格 / local 屏蔽 / 域名白名单移除单测通过；`settings-runtime` 存储映射与真实探测单测通过。
+- [x] `hono-api` 相关单测与构建通过（`rustfs.client` 25 项、`settings-runtime` 11 项、商业模块 66 项）；`admin-web` `vue-tsc --noEmit` 0 错误、`vite build` 通过。
+- [x] 同步 `spec.md` / `roadmap.md`；和平合入本地 `dev`（未 `git push`），主仓 `git status` 干净。

@@ -1,10 +1,174 @@
+import { readFile, rm, writeFile } from "node:fs/promises";
+import { HeadBucketCommand } from "@aws-sdk/client-s3";
+
 import type { AppContext, WorkerEnv } from "../../types";
+import {
+	createObjectStorageClientFromConfig,
+	extractObjectStorageErrorDetails,
+	resolveObjectStorageConfig,
+} from "../asset/rustfs.client";
+import {
+	ensureLocalAssetRoot,
+	resolveLocalAssetFilePath,
+	resolveLocalAssetStorageConfig,
+} from "../asset/local-asset-storage";
 import { effectiveMany, secret } from "./settings.service";
 import { schemas } from "./settings-schema";
 import { queryAll } from "../../db/db";
 
 const RUNTIME_SCOPES = ["auth", "billing", "muse", "mail", "rewards", "site", "storage", "content", "runtime"] as const;
 const MAIL_ENV_KEYS = ["RESEND_API_KEY", "RESEND_FROM", "SMTP_HOST", "SMTP_USER", "SMTP_PASS", "SMTP_FROM", "ALIYUN_EMAIL_ACCESS_KEY_ID", "ALIYUN_EMAIL_ACCESS_KEY_SECRET", "ALIYUN_EMAIL_FROM"];
+const OBJECT_STORAGE_ENV_KEYS = [
+	"TOS_ACCESS_KEY_ID", "TOS_SECRET_ACCESS_KEY", "TOS_SESSION_TOKEN", "TOS_ENDPOINT_URL", "TOS_REGION", "TOS_BUCKET", "TOS_PUBLIC_BASE_URL",
+	"R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_SESSION_TOKEN", "R2_ENDPOINT_URL", "R2_REGION", "R2_BUCKET", "R2_PUBLIC_BASE_URL",
+	"S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY", "S3_SESSION_TOKEN", "S3_ENDPOINT_URL", "S3_REGION", "S3_BUCKET", "S3_PUBLIC_BASE_URL",
+	"OBJECT_STORAGE_FORCE_PATH_STYLE",
+] as const;
+
+type StorageSettingValues = ReturnType<typeof schemas.storage.parse>;
+type StorageSecretReader = (field: string, ref: string) => Promise<string>;
+
+/**
+ * 把管理端发布的 G06 存储配置翻译成运行时环境变量补丁。
+ * 非当前 provider 的 TOS_/R2_/S3_ 变量显式置空，避免部署侧 `.env` 残留串味。
+ */
+export async function resolveStorageRuntimeEnvPatch(
+	values: StorageSettingValues,
+	refs: Record<string, string>,
+	readSecret: StorageSecretReader,
+): Promise<Record<string, string>> {
+	const patch: Record<string, string> = {};
+	for (const key of OBJECT_STORAGE_ENV_KEYS) patch[key] = "";
+	if (values.provider === "local") {
+		patch.OBJECT_STORAGE_PROVIDER = "local";
+		patch.LOCAL_ASSET_PUBLIC_BASE_URL = values.localPublicBaseUrl;
+		return patch;
+	}
+	const provider = values.provider;
+	const prefix = provider.toUpperCase();
+	const section = values[provider];
+	const read = async (field: "accessKeyId" | "secretAccessKey" | "sessionToken") => {
+		const ref = refs[`${provider}.${field}`];
+		return ref ? readSecret(`${provider}.${field}`, ref) : "";
+	};
+	patch.OBJECT_STORAGE_PROVIDER = provider;
+	patch[`${prefix}_ACCESS_KEY_ID`] = await read("accessKeyId");
+	patch[`${prefix}_SECRET_ACCESS_KEY`] = await read("secretAccessKey");
+	patch[`${prefix}_SESSION_TOKEN`] = await read("sessionToken");
+	patch[`${prefix}_ENDPOINT_URL`] = section.endpoint;
+	patch[`${prefix}_REGION`] = section.region;
+	patch[`${prefix}_BUCKET`] = section.bucket;
+	patch[`${prefix}_PUBLIC_BASE_URL`] = section.publicBaseUrl;
+	patch.OBJECT_STORAGE_FORCE_PATH_STYLE = section.forcePathStyle ? "true" : "false";
+	// 发布为云存储后，本地公开前缀不再参与解析；同步清空以免切回 local 时沿用旧 `.env`。
+	patch.LOCAL_ASSET_PUBLIC_BASE_URL = "";
+	return patch;
+}
+
+export type StorageProbeResult = {
+	outcome: "CONNECTED" | "UNREACHABLE" | "CONFIG_INVALID";
+	stage: string;
+	latencyMs: number;
+	httpStatus?: number;
+	errorCode?: string;
+};
+
+const STORAGE_PROBE_TIMEOUT_MS = 8_000;
+
+/** 真实探测存储通道：本地模式读写探测文件；TOS/R2/S3 发真实 HeadBucket。 */
+export async function probeStorageChannel(input: {
+	env: WorkerEnv;
+	values: StorageSettingValues;
+	refs: Record<string, string>;
+	readSecret: StorageSecretReader;
+	localRootDirectory?: string;
+}): Promise<StorageProbeResult> {
+	const started = Date.now();
+	const latency = () => Date.now() - started;
+
+	if (input.values.provider === "local") {
+		return probeLocalStorageDirectory(input.localRootDirectory, started);
+	}
+
+	const provider = input.values.provider;
+	const section = input.values[provider];
+	const complete = provider === "s3"
+		? Boolean(section.endpoint && section.bucket)
+		: Boolean(section.endpoint && section.region && section.bucket && section.publicBaseUrl);
+	if (!complete) {
+		return { outcome: "CONFIG_INVALID", stage: "validation", latencyMs: latency() };
+	}
+	if (!input.refs[`${provider}.accessKeyId`] || !input.refs[`${provider}.secretAccessKey`]) {
+		return { outcome: "CONFIG_INVALID", stage: "credentials", latencyMs: latency() };
+	}
+
+	let config: ReturnType<typeof resolveObjectStorageConfig>;
+	try {
+		const patch = await resolveStorageRuntimeEnvPatch(input.values, input.refs, input.readSecret);
+		config = resolveObjectStorageConfig({ ...input.env, ...patch } as WorkerEnv);
+	} catch (error) {
+		const details = extractObjectStorageErrorDetails(error);
+		return { outcome: "CONFIG_INVALID", stage: "validation", latencyMs: latency(), ...(details.code ? { errorCode: details.code } : {}) };
+	}
+	if (!config) {
+		return { outcome: "CONFIG_INVALID", stage: "validation", latencyMs: latency() };
+	}
+
+	const client = createObjectStorageClientFromConfig(config, { maxAttempts: 1 });
+	const controller = new AbortController();
+	const timer = setTimeout(() => controller.abort(), STORAGE_PROBE_TIMEOUT_MS);
+	try {
+		await client.send(new HeadBucketCommand({ Bucket: config.bucket }), { abortSignal: controller.signal });
+		return { outcome: "CONNECTED", stage: "head_bucket", latencyMs: latency() };
+	} catch (error) {
+		const details = extractObjectStorageErrorDetails(error);
+		const httpStatus = details.httpStatus;
+		let stage = "network";
+		if (controller.signal.aborted) stage = "timeout";
+		else if (httpStatus === 404) stage = "bucket_not_found";
+		else if (httpStatus === 401 || httpStatus === 403) stage = "access_denied";
+		else if (httpStatus) stage = "head_bucket";
+		return {
+			outcome: "UNREACHABLE",
+			stage,
+			latencyMs: latency(),
+			...(httpStatus ? { httpStatus } : {}),
+			...(details.code ? { errorCode: details.code } : {}),
+		};
+	} finally {
+		clearTimeout(timer);
+		client.destroy();
+	}
+}
+
+async function probeLocalStorageDirectory(
+	rootDirectory: string | undefined,
+	started: number,
+): Promise<StorageProbeResult> {
+	const config = rootDirectory
+		? { kind: "local" as const, rootDirectory }
+		: resolveLocalAssetStorageConfig();
+	if (!config) {
+		return { outcome: "UNREACHABLE", stage: "local_runtime_unavailable", latencyMs: Date.now() - started };
+	}
+	const probeKey = `storage-probe-${crypto.randomUUID()}.tmp`;
+	let probePath = "";
+	try {
+		await ensureLocalAssetRoot(config);
+		probePath = resolveLocalAssetFilePath(config, probeKey);
+		const payload = `somnia-storage-probe:${Date.now()}`;
+		await writeFile(probePath, payload, { flag: "wx" });
+		const readBack = await readFile(probePath, "utf8");
+		if (readBack !== payload) {
+			return { outcome: "UNREACHABLE", stage: "local_readback", latencyMs: Date.now() - started };
+		}
+		return { outcome: "CONNECTED", stage: "local_directory", latencyMs: Date.now() - started };
+	} catch {
+		return { outcome: "UNREACHABLE", stage: "local_directory", latencyMs: Date.now() - started };
+	} finally {
+		if (probePath) await rm(probePath, { force: true }).catch(() => undefined);
+	}
+}
 
 /**
  * 把数据库里已发布的设置快照合并进一份独立环境副本；请求与后台 worker 都走这里。
@@ -59,8 +223,8 @@ export async function resolveRuntimeSettingsEnv(input: WorkerEnv): Promise<Worke
 	const storage = settings.storage;
 	if (storage.version) {
 		const st = schemas.storage.parse(storage.values);
-		env.OBJECT_STORAGE_PROVIDER = st.provider === "r2" || st.provider === "tos" ? st.provider : undefined;
-		if (st.provider === "local" && st.localPublicBaseUrl) env.LOCAL_ASSET_PUBLIC_BASE_URL = st.localPublicBaseUrl;
+		const patch = await resolveStorageRuntimeEnvPatch(st, storage.refs, (field, ref) => secret(env.DB, ctx, ref, "storage", field));
+		Object.assign(env, patch);
 	}
 
 	const muse = settings.muse;

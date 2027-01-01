@@ -5,6 +5,15 @@ const integer = z.number().int().min(0).max(2_147_483_647);
 const text = z.string().max(500).refine(v => !/[\x00-\x1f\x7f]/.test(v), "不允许控制字符");
 const longText = z.string().max(4000).refine(v => !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(v), "不允许控制字符");
 const httpLink = text.refine(v => !v || v.startsWith("/") || /^https:\/\//.test(v), "链接须为站内路径或 HTTPS 地址");
+const storageUrl = text.refine(v => {
+	if (!v) return true;
+	try {
+		const url = new URL(v);
+		return url.protocol === "http:" || url.protocol === "https:";
+	} catch {
+		return false;
+	}
+}, "地址须为 http(s) URL");
 const mailbox = text.refine(v => !v || /^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(v), "发件地址无效");
 const timezone = text.refine(v => {
 	try { new Intl.DateTimeFormat("en-US", { timeZone: v }).format(); return true; } catch { return false; }
@@ -19,10 +28,33 @@ const mailChannel = z.object({
 	dailyLimit: integer.min(1).default(2000), failureThreshold: integer.min(1).default(5), cooldownSeconds: integer.default(300),
 }).strict();
 
-const storageProvider = z.object({
-	endpoint: httpLink.default(""), region: text.default(""), bucket: text.default(""), publicBaseUrl: httpLink.default(""),
-	cdnUrl: httpLink.default(""), prefix: text.default(""), signedUrlTtlSeconds: z.number().int().min(60).max(86400).default(900),
+const storageProvider = (defaultForcePathStyle: boolean) => z.object({
+	endpoint: storageUrl.default(""), region: text.default(""), bucket: text.default(""), publicBaseUrl: storageUrl.default(""),
+	forcePathStyle: z.boolean().default(defaultForcePathStyle),
 }).strict();
+
+const LEGACY_STORAGE_KEYS = ["oss", "directUploadEnabled", "imageMaxMb", "audioMaxMb", "videoMaxMb", "bookChunkMb", "allowedMime", "tempRetentionHours"] as const;
+const LEGACY_STORAGE_PROVIDER_KEYS = ["cdnUrl", "prefix", "signedUrlTtlSeconds"] as const;
+
+/** 旧草稿（含已被移除的死字段或 oss 半成品枚举）在读回时平滑归一到 local / tos / r2 / s3 契约。 */
+function normalizeStorageInput(raw: unknown): unknown {
+	if (!raw || typeof raw !== "object" || Array.isArray(raw)) return raw;
+	const next: Record<string, unknown> = { ...(raw as Record<string, unknown>) };
+	const oss = next.oss;
+	if (oss && typeof oss === "object" && !Array.isArray(oss)) {
+		if (next.provider === "oss") next.provider = "s3";
+		if (!next.s3 || typeof next.s3 !== "object" || Array.isArray(next.s3)) next.s3 = oss;
+	}
+	for (const key of LEGACY_STORAGE_KEYS) delete next[key];
+	for (const key of ["tos", "r2", "s3"] as const) {
+		const section = next[key];
+		if (!section || typeof section !== "object" || Array.isArray(section)) continue;
+		const copy = { ...(section as Record<string, unknown>) };
+		for (const legacy of LEGACY_STORAGE_PROVIDER_KEYS) delete copy[legacy];
+		next[key] = copy;
+	}
+	return next;
+}
 
 const channelOffline = z.object({ enabled: z.boolean().default(false), from: mailbox.default(""), alias: text.default("Somnia Studio"), region: z.enum(["cn-hangzhou", "ap-southeast-1"]).default("cn-hangzhou") }).strict();
 
@@ -83,14 +115,11 @@ export const schemas = {
 		verifyTimeoutSeconds: z.number().int().min(1).max(3600).default(300), maxRetries: z.number().int().min(0).max(10).default(2),
 		autoCompensationDailyCapCredits: integer.default(10000),
 	}).strict(),
-	storage: z.object({
-		provider: z.enum(["local", "tos", "r2", "oss"]).default("local"),
-		localPublicBaseUrl: httpLink.default(""), tos: storageProvider.default({}), r2: storageProvider.default({}), oss: storageProvider.default({}),
-		directUploadEnabled: z.boolean().default(false), imageMaxMb: z.number().int().min(1).max(2048).default(30),
-		audioMaxMb: z.number().int().min(1).max(10240).default(1024), videoMaxMb: z.number().int().min(1).max(20480).default(5120),
-		bookChunkMb: z.number().int().min(1).max(64).default(2), allowedMime: text.default("image/*,audio/*,video/*,application/pdf"),
-		tempRetentionHours: z.number().int().min(1).max(720).default(24),
-	}).strict(),
+	storage: z.preprocess(normalizeStorageInput, z.object({
+		provider: z.enum(["local", "tos", "r2", "s3"]).default("local"),
+		localPublicBaseUrl: storageUrl.default(""),
+		tos: storageProvider(false).default({}), r2: storageProvider(false).default({}), s3: storageProvider(true).default({}),
+	}).strict()),
 	muse: z.object({
 		baseUrl: text.default(""), requestTimeoutSeconds: z.number().int().min(1).max(1800).default(30),
 		browserTimeoutSeconds: z.number().int().min(1).max(3600).default(180), batchTimeoutSeconds: z.number().int().min(1).max(7200).default(900),
@@ -139,7 +168,7 @@ export const secretFields: Record<Scope, string[]> = {
 	site: [], auth: ["github.secret", "wechat.secret", "wechat.token"],
 	mail: ["resend.apiKey", "smtp.password", "aliyun.accessKeyId", "aliyun.accessKeySecret"],
 	rewards: [], billing: [],
-	storage: ["tos.accessKeyId", "tos.secretAccessKey", "tos.sessionToken", "r2.accessKeyId", "r2.secretAccessKey", "r2.sessionToken", "oss.accessKeyId", "oss.secretAccessKey", "oss.sessionToken"],
+	storage: ["tos.accessKeyId", "tos.secretAccessKey", "tos.sessionToken", "r2.accessKeyId", "r2.secretAccessKey", "r2.sessionToken", "s3.accessKeyId", "s3.secretAccessKey", "s3.sessionToken"],
 	muse: ["apiKey", "adminKey"],
 	"payment-zpay": ["key"], content: [], runtime: [],
 };
@@ -193,10 +222,13 @@ export function validateValues(scope: Scope, value: unknown, env: Record<string,
 	}
 	if (scope === "storage") {
 		const v = result.data as z.infer<typeof schemas.storage>;
-		if (v.provider === "oss") fail("STORAGE_PROVIDER_NOT_READY", "阿里云 OSS 适配器尚未上线，暂不可启用");
 		if (v.provider !== "local") {
 			const p = v[v.provider];
-			if (!p.endpoint || !p.bucket || !p.publicBaseUrl) fail("STORAGE_INCOMPLETE", "对象存储需填写端点、存储桶和公开访问前缀");
+			const complete = v.provider === "s3"
+				? Boolean(p.endpoint && p.bucket)
+				: Boolean(p.endpoint && p.region && p.bucket && p.publicBaseUrl);
+			if (!complete) fail("STORAGE_INCOMPLETE", v.provider === "s3" ? "通用 S3 需填写端点与存储桶" : "对象存储需填写端点、区域、存储桶和公开访问前缀");
+			if (v.provider === "r2" && p.region !== "auto") fail("STORAGE_INCOMPLETE", "Cloudflare R2 区域须为 auto");
 		}
 	}
 	return result.data;

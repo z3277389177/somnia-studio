@@ -774,3 +774,17 @@
 - [x] `CHANGELOG.md`：新增 2027-01-01 发布条目并按画布创作链路 / 管理端 / 全链路追踪 / 文档分节。
 - [x] 勾选 CESH-138 / 140 / 142 / 143 / 141 各单「发布到公开仓库」；`spec.md` 新增 CESH-149 发布规格；`README.md` 补记本批次已随 CESH-149 发布。
 - [x] 本地打保护标签 `backup/pre-main-release-023c03a`（不推送）；`dev` 以 `--no-ff` 合并到 `main`，仅执行 `git push origin main`（未强推、未推 `dev` / `agent/*` 与标签）；推送后 `dev` 与 `main` 拉齐到最新已推送 SHA，主仓工作区干净；`origin/backup/muse2api-cdp`（`3a0969c`）与 `v1.0-cdp-headless`（`e367648`）未变动。
+
+---
+
+## 通用 S3/MinIO/OSS 适配与管理端 G06 存储设置真实接线（CESH-155）
+
+规格见 `spec.md`「通用 S3/MinIO/OSS 适配与管理端 G06 存储设置真实接线（CESH-155）」。仅改动 `rustfs.client.ts`、`settings-schema.ts`、`settings-runtime.ts`、`settings.routes.ts` 存储测试分支、`node-env.ts`、`types.ts`、`admin-web/src` 与根文档。
+
+- [x] `rustfs.client.ts`：新增通用 `s3`（MinIO / RustFS / 阿里云 OSS / 任意 S3），移除 TOS/R2 域名白名单，`s3` 允许内网 http，`OBJECT_STORAGE_FORCE_PATH_STYLE` 可配（默认 s3 路径风格并实际透传 `S3Client`），`local` 显式关闭并忽略残留变量。
+- [x] `settings-schema.ts`：storage 收敛为 `local/tos/r2/s3`，新增 provider `forcePathStyle` 与 http(s) 地址校验，移除 `oss` 与死上限字段并兼容旧草稿归一。
+- [x] `settings-runtime.ts` + `node-env.ts`：管理端发布的存储配置完整同步到运行时环境，切 local 硬屏蔽残留 `TOS_*`/`R2_*`/`S3_*`，补齐 `S3_*` 投影。
+- [x] 存储「测试连接」真实探测：本地目录读写、TOS/R2/S3 真实 `HeadBucket` 与分区结果；管理端 G06 放开配置表单。
+- [x] `admin-web` 门户预览基址统一读取 `VITE_PORTAL_BASE_URL`，公网未配置回退当前站点 origin 并提示。
+- [x] 验证：`hono-api` 相关单测通过（`rustfs.client` 25 项、`settings-runtime` 11 项、商业模块 66 项）、构建通过；`admin-web` `vue-tsc --noEmit` 0 错误、`vite build` 通过。
+- [x] 同步 `spec.md` / `roadmap.md`；和平合入本地 `dev`（未 `git push`），主仓 `git status` 干净。

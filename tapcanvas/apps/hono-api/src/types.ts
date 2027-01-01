@@ -48,8 +48,10 @@ export type WorkerEnv = Record<string, unknown> & {
 	ALIYUN_EMAIL_FROM?: string;
 	ALIYUN_EMAIL_FROM_ALIAS?: string;
 	SORA_UNWATERMARK_ENDPOINT?: string;
-	// Object storage. Both provider contracts may be present; this switch selects one.
-	OBJECT_STORAGE_PROVIDER?: "tos" | "r2";
+	// Object storage. Provider contracts may coexist; this switch selects one.
+	OBJECT_STORAGE_PROVIDER?: "tos" | "r2" | "s3" | "local";
+	// S3 兼容路径风格开关；未设置时 s3 默认 true，tos/r2 默认 false。
+	OBJECT_STORAGE_FORCE_PATH_STYLE?: string;
 	VOLC_ARK_ACCESS_KEY?: string;
 	VOLC_ARK_SECRET_KEY?: string;
 	VOLC_ARK_REGION?: string;
@@ -69,6 +71,14 @@ export type WorkerEnv = Record<string, unknown> & {
 	R2_REGION?: string;
 	R2_BUCKET?: string;
 	R2_PUBLIC_BASE_URL?: string;
+	// 通用 S3 兼容契约（MinIO / RustFS / 阿里云 OSS / 任意 S3）。
+	S3_ACCESS_KEY_ID?: string;
+	S3_SECRET_ACCESS_KEY?: string;
+	S3_SESSION_TOKEN?: string;
+	S3_ENDPOINT_URL?: string;
+	S3_REGION?: string;
+	S3_BUCKET?: string;
+	S3_PUBLIC_BASE_URL?: string;
 	// Optional public media host when object storage is disabled (mutually exclusive with
 	// OBJECT_STORAGE_PROVIDER): TTS/music output and image reference transport.
 	// Browser-reachable backend proxy prefix used by background workers when

@@ -4,6 +4,7 @@ import type { WorkerEnv } from "../../types";
 
 type ObjectStorageEnv = {
 	OBJECT_STORAGE_PROVIDER?: string;
+	OBJECT_STORAGE_FORCE_PATH_STYLE?: string;
 	TOS_ACCESS_KEY_ID?: string;
 	TOS_SECRET_ACCESS_KEY?: string;
 	TOS_SESSION_TOKEN?: string;
@@ -18,40 +19,101 @@ type ObjectStorageEnv = {
 	R2_REGION?: string;
 	R2_BUCKET?: string;
 	R2_PUBLIC_BASE_URL?: string;
+	S3_ACCESS_KEY_ID?: string;
+	S3_SECRET_ACCESS_KEY?: string;
+	S3_SESSION_TOKEN?: string;
+	S3_ENDPOINT_URL?: string;
+	S3_REGION?: string;
+	S3_BUCKET?: string;
+	S3_PUBLIC_BASE_URL?: string;
 };
 
-export type ObjectStorageProvider = "tos" | "r2";
+export type ObjectStorageProvider = "tos" | "r2" | "s3";
 
-const REQUIRED_STORAGE_ENV_KEYS = {
-	tos: [
-		"TOS_ACCESS_KEY_ID",
-		"TOS_SECRET_ACCESS_KEY",
-		"TOS_ENDPOINT_URL",
-		"TOS_REGION",
-		"TOS_BUCKET",
-		"TOS_PUBLIC_BASE_URL",
-	],
-	r2: [
-		"R2_ACCESS_KEY_ID",
-		"R2_SECRET_ACCESS_KEY",
-		"R2_ENDPOINT_URL",
-		"R2_REGION",
-		"R2_BUCKET",
-		"R2_PUBLIC_BASE_URL",
-	],
-} as const satisfies Record<ObjectStorageProvider, ReadonlyArray<keyof ObjectStorageEnv>>;
+type StorageProviderEnvKeys = {
+	prefix: string;
+	required: ReadonlyArray<keyof ObjectStorageEnv>;
+	accessKeyId: keyof ObjectStorageEnv;
+	secretAccessKey: keyof ObjectStorageEnv;
+	sessionToken: keyof ObjectStorageEnv;
+	endpoint: keyof ObjectStorageEnv;
+	region: keyof ObjectStorageEnv;
+	bucket: keyof ObjectStorageEnv;
+	publicBase: keyof ObjectStorageEnv;
+};
+
+const STORAGE_PROVIDER_ENV_KEYS = {
+	tos: {
+		prefix: "TOS",
+		required: [
+			"TOS_ACCESS_KEY_ID",
+			"TOS_SECRET_ACCESS_KEY",
+			"TOS_ENDPOINT_URL",
+			"TOS_REGION",
+			"TOS_BUCKET",
+			"TOS_PUBLIC_BASE_URL",
+		],
+		accessKeyId: "TOS_ACCESS_KEY_ID",
+		secretAccessKey: "TOS_SECRET_ACCESS_KEY",
+		sessionToken: "TOS_SESSION_TOKEN",
+		endpoint: "TOS_ENDPOINT_URL",
+		region: "TOS_REGION",
+		bucket: "TOS_BUCKET",
+		publicBase: "TOS_PUBLIC_BASE_URL",
+	},
+	r2: {
+		prefix: "R2",
+		required: [
+			"R2_ACCESS_KEY_ID",
+			"R2_SECRET_ACCESS_KEY",
+			"R2_ENDPOINT_URL",
+			"R2_REGION",
+			"R2_BUCKET",
+			"R2_PUBLIC_BASE_URL",
+		],
+		accessKeyId: "R2_ACCESS_KEY_ID",
+		secretAccessKey: "R2_SECRET_ACCESS_KEY",
+		sessionToken: "R2_SESSION_TOKEN",
+		endpoint: "R2_ENDPOINT_URL",
+		region: "R2_REGION",
+		bucket: "R2_BUCKET",
+		publicBase: "R2_PUBLIC_BASE_URL",
+	},
+	// 通用 S3 兼容契约：MinIO / RustFS / 阿里云 OSS / 任意 S3。区域默认 us-east-1，
+	// 公开访问前缀留空时按端点与路径风格推导。
+	s3: {
+		prefix: "S3",
+		required: [
+			"S3_ACCESS_KEY_ID",
+			"S3_SECRET_ACCESS_KEY",
+			"S3_ENDPOINT_URL",
+			"S3_BUCKET",
+		],
+		accessKeyId: "S3_ACCESS_KEY_ID",
+		secretAccessKey: "S3_SECRET_ACCESS_KEY",
+		sessionToken: "S3_SESSION_TOKEN",
+		endpoint: "S3_ENDPOINT_URL",
+		region: "S3_REGION",
+		bucket: "S3_BUCKET",
+		publicBase: "S3_PUBLIC_BASE_URL",
+	},
+} as const satisfies Record<ObjectStorageProvider, StorageProviderEnvKeys>;
 
 const ALL_STORAGE_ENV_KEYS = [
-	...REQUIRED_STORAGE_ENV_KEYS.tos,
-	"TOS_SESSION_TOKEN",
-	...REQUIRED_STORAGE_ENV_KEYS.r2,
-	"R2_SESSION_TOKEN",
+	...STORAGE_PROVIDER_ENV_KEYS.tos.required,
+	STORAGE_PROVIDER_ENV_KEYS.tos.sessionToken,
+	...STORAGE_PROVIDER_ENV_KEYS.r2.required,
+	STORAGE_PROVIDER_ENV_KEYS.r2.sessionToken,
+	...STORAGE_PROVIDER_ENV_KEYS.s3.required,
+	STORAGE_PROVIDER_ENV_KEYS.s3.sessionToken,
 ] as const satisfies ReadonlyArray<keyof ObjectStorageEnv>;
 
 function readEnvValue(env: ObjectStorageEnv, key: keyof ObjectStorageEnv): string | undefined {
 	const direct = env[key];
-	if (typeof direct === "string" && direct.trim()) {
-		return direct.trim();
+	// 已显式给出字符串（包括空串）时以 env 快照为准：管理端发布 local 时用空串
+	// 屏蔽残留的进程环境变量，不能再回退读 process.env。
+	if (typeof direct === "string") {
+		return direct.trim() || undefined;
 	}
 	const processRef = globalThis as typeof globalThis & {
 		process?: { env?: Record<string, string | undefined> };
@@ -62,17 +124,43 @@ function readEnvValue(env: ObjectStorageEnv, key: keyof ObjectStorageEnv): strin
 		: undefined;
 }
 
-function requireAbsoluteHttpsUrl(value: string, envKey: string): string {
+function requireAbsoluteUrl(value: string, envKey: string, allowHttp: boolean): string {
 	let parsed: URL;
 	try {
 		parsed = new URL(value);
 	} catch {
 		throw new Error(`${envKey} must be an absolute URL`);
 	}
-	if (parsed.protocol !== "https:") {
-		throw new Error(`${envKey} must use https`);
+	if (parsed.username || parsed.password) {
+		throw new Error(`${envKey} must not contain credentials`);
+	}
+	if (parsed.protocol !== "https:" && !(allowHttp && parsed.protocol === "http:")) {
+		throw new Error(`${envKey} must use ${allowHttp ? "http or https" : "https"}`);
 	}
 	return parsed.toString().replace(/\/+$/, "");
+}
+
+function readForcePathStyle(env: ObjectStorageEnv, provider: ObjectStorageProvider): boolean {
+	const raw = readEnvValue(env, "OBJECT_STORAGE_FORCE_PATH_STYLE")?.toLowerCase();
+	if (raw === undefined) return provider === "s3";
+	if (["true", "1", "yes", "on"].includes(raw)) return true;
+	if (["false", "0", "no", "off"].includes(raw)) return false;
+	throw new Error("OBJECT_STORAGE_FORCE_PATH_STYLE must be true or false");
+}
+
+function derivePublicBase(
+	endpoint: string,
+	bucket: string,
+	forcePathStyle: boolean,
+): string {
+	const parsed = new URL(endpoint);
+	const basePath = parsed.pathname.replace(/\/+$/, "");
+	if (forcePathStyle) {
+		return `${parsed.origin}${basePath}/${bucket}`;
+	}
+	const hostname = `${bucket}.${parsed.hostname}`;
+	const port = parsed.port ? `:${parsed.port}` : "";
+	return `${parsed.protocol}//${hostname}${port}${basePath}`.replace(/\/+$/, "");
 }
 
 export type ObjectStorageConfig = {
@@ -84,7 +172,7 @@ export type ObjectStorageConfig = {
 	region: string;
 	bucket: string;
 	publicBase: string;
-	forcePathStyle: false;
+	forcePathStyle: boolean;
 };
 
 export type ObjectStorageConfigDiagnostics = {
@@ -167,13 +255,15 @@ export function extractObjectStorageErrorDetails(
 
 export function resolveObjectStorageConfig(env: WorkerEnv): ObjectStorageConfig | null {
 	const rawProvider = readEnvValue(env, "OBJECT_STORAGE_PROVIDER")?.toLowerCase();
+	// 显式 local：对象存储关闭，忽略部署侧残留的 TOS_/R2_/S3_ 变量。
+	if (rawProvider === "local") return null;
 	const hasStorageConfig = ALL_STORAGE_ENV_KEYS.some((key) => readEnvValue(env, key));
 	if (!rawProvider && !hasStorageConfig) return null;
 	if (!rawProvider) {
 		throw new Error("OBJECT_STORAGE_PROVIDER is required when object storage is configured");
 	}
-	if (rawProvider !== "tos" && rawProvider !== "r2") {
-		throw new Error("OBJECT_STORAGE_PROVIDER must be either tos or r2");
+	if (rawProvider !== "tos" && rawProvider !== "r2" && rawProvider !== "s3") {
+		throw new Error("OBJECT_STORAGE_PROVIDER must be tos, r2, or s3");
 	}
 	return resolveObjectStorageConfigForProvider(env, rawProvider);
 }
@@ -182,34 +272,26 @@ export function resolveObjectStorageConfigForProvider(
 	env: WorkerEnv,
 	provider: ObjectStorageProvider,
 ): ObjectStorageConfig {
-	const prefix = provider === "tos" ? "TOS" : "R2";
-	const requiredKeys = REQUIRED_STORAGE_ENV_KEYS[provider];
-	const missingKeys = requiredKeys.filter((key) => !readEnvValue(env, key));
+	const keys = STORAGE_PROVIDER_ENV_KEYS[provider];
+	const missingKeys = keys.required.filter((key) => !readEnvValue(env, key));
 	if (missingKeys.length > 0) {
-		throw new Error(`${prefix} object storage env is incomplete: missing ${missingKeys.join(", ")}`);
+		throw new Error(`${keys.prefix} object storage env is incomplete: missing ${missingKeys.join(", ")}`);
 	}
 
-	const accessKeyIdKey = provider === "tos" ? "TOS_ACCESS_KEY_ID" : "R2_ACCESS_KEY_ID";
-	const secretAccessKeyKey = provider === "tos" ? "TOS_SECRET_ACCESS_KEY" : "R2_SECRET_ACCESS_KEY";
-	const sessionTokenKey = provider === "tos" ? "TOS_SESSION_TOKEN" : "R2_SESSION_TOKEN";
-	const endpointKey = provider === "tos" ? "TOS_ENDPOINT_URL" : "R2_ENDPOINT_URL";
-	const publicBaseKey = provider === "tos" ? "TOS_PUBLIC_BASE_URL" : "R2_PUBLIC_BASE_URL";
-	const regionKey = provider === "tos" ? "TOS_REGION" : "R2_REGION";
-	const bucketKey = provider === "tos" ? "TOS_BUCKET" : "R2_BUCKET";
-	const accessKeyId = readEnvValue(env, accessKeyIdKey)!;
-	const secretAccessKey = readEnvValue(env, secretAccessKeyKey)!;
-	const sessionToken = readEnvValue(env, sessionTokenKey);
-	const endpoint = requireAbsoluteHttpsUrl(readEnvValue(env, endpointKey)!, endpointKey);
-	const publicBase = requireAbsoluteHttpsUrl(readEnvValue(env, publicBaseKey)!, publicBaseKey);
-	const region = readEnvValue(env, regionKey)!;
-	const bucket = readEnvValue(env, bucketKey)!;
+	// 通用 s3 允许内网 http endpoint（MinIO / RustFS / 私有网关）；TOS / R2 维持 https。
+	const allowHttp = provider === "s3";
+	const accessKeyId = readEnvValue(env, keys.accessKeyId)!;
+	const secretAccessKey = readEnvValue(env, keys.secretAccessKey)!;
+	const sessionToken = readEnvValue(env, keys.sessionToken);
+	const endpoint = requireAbsoluteUrl(readEnvValue(env, keys.endpoint)!, keys.endpoint, allowHttp);
+	const region = readEnvValue(env, keys.region) ?? (provider === "s3" ? "us-east-1" : "");
+	const bucket = readEnvValue(env, keys.bucket)!;
+	const forcePathStyle = readForcePathStyle(env, provider);
+	const configuredPublicBase = readEnvValue(env, keys.publicBase);
+	const publicBase = configuredPublicBase
+		? requireAbsoluteUrl(configuredPublicBase, keys.publicBase, allowHttp)
+		: derivePublicBase(endpoint, bucket, forcePathStyle);
 
-	if (provider === "tos" && !new URL(endpoint).hostname.startsWith("tos-s3-")) {
-		throw new Error("TOS_ENDPOINT_URL must use the TOS S3-compatible endpoint (tos-s3-...)");
-	}
-	if (provider === "r2" && !new URL(endpoint).hostname.endsWith(".r2.cloudflarestorage.com")) {
-		throw new Error("R2_ENDPOINT_URL must use a Cloudflare R2 S3 endpoint (*.r2.cloudflarestorage.com)");
-	}
 	if (provider === "r2" && region !== "auto") {
 		throw new Error("R2_REGION must be auto");
 	}
@@ -223,19 +305,25 @@ export function resolveObjectStorageConfigForProvider(
 		region,
 		bucket,
 		publicBase,
-		forcePathStyle: false,
+		forcePathStyle,
 	};
 }
 
-export function createObjectStorageClient(env: WorkerEnv): S3Client {
+export function createObjectStorageClient(
+	env: WorkerEnv,
+	options?: { maxAttempts?: number },
+): S3Client {
 	const config = resolveObjectStorageConfig(env);
 	if (!config) {
 		throw new Error("Object storage env is not configured");
 	}
-	return createObjectStorageClientFromConfig(config);
+	return createObjectStorageClientFromConfig(config, options);
 }
 
-export function createObjectStorageClientFromConfig(config: ObjectStorageConfig): S3Client {
+export function createObjectStorageClientFromConfig(
+	config: ObjectStorageConfig,
+	options?: { maxAttempts?: number },
+): S3Client {
 	return new S3Client({
 		region: config.region,
 		credentials: {
@@ -244,7 +332,8 @@ export function createObjectStorageClientFromConfig(config: ObjectStorageConfig)
 			...(config.sessionToken ? { sessionToken: config.sessionToken } : {}),
 		},
 		endpoint: config.endpoint,
-		forcePathStyle: false,
+		forcePathStyle: config.forcePathStyle,
+		...(options?.maxAttempts !== undefined ? { maxAttempts: options.maxAttempts } : {}),
 	});
 }
 
