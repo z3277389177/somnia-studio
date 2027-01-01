@@ -876,12 +876,13 @@
 规格见 `spec.md`「联合验收：重建重启唯一在线全栈与端到端真实联合验收（CESH-160）」。双模型盲审修复 Stage 3（S3-1），依赖 Stage 1（CESH-154~158）与 Stage 2（CESH-159 / 161）全部合入本地 `dev` 后执行；仅改动 `hono-api` 日志脱敏、HTTP 调试日志与根文档，其余为真实 E2E 验收。
 
 - [x] 重建前修复 `logRedaction` 误脱敏错误码：裸 `code` 移出全局凭据字段集，补 `smsCode` / `emailCode` / `authCode`；`httpDebugLog` 仅对入站请求体遮盖 `code`（邮箱验证码 / OAuth 授权码），上游响应与 trace 事件保留错误码明文。
-- [ ] `hono-api` / `agents-cli` / `web`（`VITE_OBJECT_STORAGE_PROVIDER=local`）/ `admin-web` 全部构建通过，0 新增类型错误。
-- [ ] 优雅停掉旧托管栈，等待 ≥30s 释放 `workflow-runtime-worker` 租约后 `multica env start stack`，全机仅 1 套在线托管全栈，健康号池账号在线。
-- [ ] 验证 1：本地模式带 3 张锚点参考图真实生成分镜设计板，不再报「图片参考资产传输需要对象存储配置」，生图成功落盘并展示在画布。
-- [ ] 验证 2：服务端多段视频拼接 `video-concat` 不再抛 `media_worker_video_concat_unavailable`，落盘 `/assets/local/*` 且 Range `206` 可播。
-- [ ] 验证 3：真实上传视频 / 音频，presign 回退 `/assets/upload` 流式落盘成功。
-- [ ] 验证 4：首页多轮对话 0 泄露 `Regina`、0 自称「我是 Muse」；`openCanvas` 首轮卡片收敛至完成态；音色库清晰提示未接入 TTS、死入口按能力位收敛、图片节点编辑动作用 `muse-image`。
-- [ ] 验证 5：管理端 G06 本地模式真实读写探活通过；`/assets/upload` 与 `/admin/*` 写操作可按追踪码在「日志与排障 → 请求追踪」一键还原。
-- [ ] 补充验收：门户左侧导航无「音色库」入口，`/voices` 自动回退 `/home` 且无 404；触发 4xx 请求后请求追踪错误 `code` 明文可见（非 `***`）。
-- [ ] 同步 `spec.md` / `roadmap.md` / `README.md`；和平合入本地 `dev`（未 `git push`），主仓 `git status` 干净。
+- [x] `hono-api` / `agents-cli` / `web`（`VITE_OBJECT_STORAGE_PROVIDER=local`）/ `admin-web` 全部构建通过，0 新增类型错误。
+- [x] 优雅停掉旧托管栈，等待 ≥30s 释放 `workflow-runtime-worker` 租约后 `multica env start stack`，全机仅 1 套在线托管全栈，健康号池账号在线。
+- [x] 验证 1：本地模式带 3 张锚点参考图真实生成分镜设计板，不再报「图片参考资产传输需要对象存储配置」，生图成功落盘并展示在画布。
+- [x] 验证 2：服务端多段视频拼接 `video-concat` 不再抛 `media_worker_video_concat_unavailable`，落盘 `/assets/local/*` 且 Range `206` 可播。
+- [x] 验证 3：真实上传视频 / 音频，presign 回退 `/assets/upload` 流式落盘成功。
+- [x] 验证 4：首页多轮对话 0 泄露 `Regina`、0 自称「我是 Muse」；`openCanvas` 首轮卡片收敛至完成态；音色库已随 CESH-161 下线（无入口，不再需要 TTS 提示）、死入口按能力位收敛、图片节点编辑动作用 `muse-image`。
+- [x] 验证 5：管理端 G06 本地模式真实读写探活通过；`/assets/upload` 与 `/admin/*` 写操作可按追踪码在「日志与排障 → 请求追踪」一键还原。
+- [x] 补充验收：门户左侧导航无「音色库」入口，`/voices` 自动回退 `/home` 且无 404；触发 4xx 请求后请求追踪错误 `code` 明文可见（非 `***`）。
+- [x] 验证：`logRedaction` / `requestTrace` / `httpDebugLog` / `trace` 单测 4 文件 30 项通过；`hono-api` `pnpm build` 存量类型错误 142 = 基线；旧栈 02:08:49 优雅停止、租约释放后等待 ≥30s 再 `multica env start stack`，唯一全栈落 `41000–41006`、号池 `ready`；验证 1（API `task_be390a68…` 21s `succeeded` 落盘 `gen/images`，UI 进画布附 3 图由小T 工具桥出「四格分镜设计板」）、验证 2（3 段拼接 `200` 0.7s，`gen/videos` 6.08s，Range `206`）、验证 3（presign 500 → `/assets/upload` 200，视频节点直接播放本地资产）、验证 4（三轮对话助手回复 Regina 0 / 自称 Muse 0，`openCanvas` 66s 收敛，`/voices` → `/home` 0×404，添加面板无死入口，图片编辑 `modelKey=muse-image-2.0`）、验证 5（G06 `CONNECTED · local_directory`，上传 / 拼接 / 管理端写 / 4xx 均可按 requestId 还原且错误码明文）全部通过，栈日志 0 次存储未配置错误。
+- [x] 同步 `spec.md` / `roadmap.md` / `README.md`；和平合入本地 `dev`（未 `git push`），主仓 `git status` 干净。

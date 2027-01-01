@@ -1385,6 +1385,6 @@ Stage 5 在最终本地 `dev` 的完整托管栈（用户端 `:41010`、API `:41
 
 ### 验收标准
 - [x] `logRedaction.test.ts` / `requestTrace.test.ts` / `httpDebugLog.test.ts` / `trace.test.ts` 100% 通过；`hono-api` 类型检查无新增错误。
-- [ ] `hono-api` / `agents-cli` / `web`（`VITE_OBJECT_STORAGE_PROVIDER=local`）/ `admin-web` 全部构建通过，0 新增类型错误。
-- [ ] 全机仅 1 套在线托管全栈就绪且健康号池账号在线；5 大验证场景与 2 项补充验收全部通过并附实机截图。
-- [ ] 同步 `spec.md` / `roadmap.md` / `README.md`；和平合入本地 `dev`（未 `git push`），主仓 `git status` 干净。
+- [x] `hono-api` / `agents-cli` / `web`（`VITE_OBJECT_STORAGE_PROVIDER=local`）/ `admin-web` 全部构建通过，0 新增类型错误。
+- [x] 全机仅 1 套在线托管全栈就绪且健康号池账号在线；5 大验证场景与 2 项补充验收全部通过并附实机截图。
+- [x] 同步 `spec.md` / `roadmap.md` / `README.md`；和平合入本地 `dev`（未 `git push`），主仓 `git status` 干净。
