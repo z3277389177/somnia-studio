@@ -1236,3 +1236,24 @@ Stage 5 在最终本地 `dev` 的完整托管栈（用户端 `:41010`、API `:41
 - [x] `rustfs.client` 通用 s3 / 路径风格 / local 屏蔽 / 域名白名单移除单测通过；`settings-runtime` 存储映射与真实探测单测通过。
 - [x] `hono-api` 相关单测与构建通过（`rustfs.client` 25 项、`settings-runtime` 11 项、商业模块 66 项）；`admin-web` `vue-tsc --noEmit` 0 错误、`vite build` 通过。
 - [x] 同步 `spec.md` / `roadmap.md`；和平合入本地 `dev`（未 `git push`），主仓 `git status` 干净。
+## 公网生产配置与安全基线加固（CESH-158）
+
+双模型盲审（CESH-150 / CESH-151）交叉对比后的 Stage 1 生产安全加固子单，仅改动部署配置、鉴权/安全中间件、启动脚本、容器前置脚本与文档。
+
+- **Docker 公网部署与配置修正**：
+  - `docker-compose.yml`：移除 `LOCAL_ASSET_PUBLIC_BASE_URL` 的 `127.0.0.1:5175` 写死默认值（改留空按请求 Origin 推导，生产在 `.env` 显式填写 `https://<域名>/assets/local`）；`web` 构建默认 `VITE_OBJECT_STORAGE_PROVIDER=local` 并去掉 TOS/R2 上游域名内置；移除死变量 `AUTH_PHONE_OTP_TRACE`、`CONSULT_AGENTS_DOCS_ROOT`；全部 11 个服务统一 json-file 日志轮转（`max-size: 50m`、`max-file: 5`）；生产默认 `NODE_ENV=production`、`DEBUG_HTTP_LOG=0`、`AGENTS_BRIDGE_DEBUG_LOG=0`、`WORKFLOW_LOCAL_JAVASCRIPT_ENABLED=false`；Redis 支持可选 `REDIS_PASSWORD`（自动 `--requirepass` 与 AUTH URL）；Node 服务加 `no-new-privileges`。
+  - `.env.example`：显式列出 `LOCAL_ASSET_PUBLIC_BASE_URL`、`VITE_PORTAL_BASE_URL`、`VITE_ADMIN_PREVIEW_ORIGIN`、`VITE_OBJECT_STORAGE_PROVIDER=local`、`REDIS_PASSWORD`；`TAPCANVAS_ADMIN_PASSWORD` 改为留空（由 `docker-deploy.sh init` / `start.sh` 自动生成随机强口令），移除 `change-me-admin-password` 占位弱口令。`admin-web/Dockerfile` 透传 `VITE_PORTAL_BASE_URL`，`web/Dockerfile` 透传 `VITE_ADMIN_PREVIEW_ORIGIN` 并默认 `local`。
+  - `tapcanvas/apps/web/nginx.conf`：补 `/canvas-presence/` 与 `/yjs/` WebSocket 反代（Upgrade/Connection + 3600s 超时）；`$host` 全部改 `$http_host`；`server_tokens off` 与安全响应头；`/assets/local/` 优先从只读共享卷 `/var/www/assets/local` 静态直出（`try_files` 未命中回退 API）；compose 给 `web` 挂载 `assets-public`。
+- **生产安全基线收口**：
+  - 消除默认弱口令：`start.sh` 自动生成随机高强度 `TAPCANVAS_ADMIN_PASSWORD` 写回本机 `.env`（不打印明文，仅首次打印一次读取指引）；`bootstrap-admin.ts` 在 `NODE_ENV=production` 下拒绝空值、`123456`、`change-me-*` 及不足 8 位口令；`hono-api/.env.example`、`docs/QUICKSTART.md`、`docs/docker-deploy.md` 同步改为随机口令流程与查看命令。
+  - `logRedaction.ts` 新增脱敏 `code`、`otp`、`verificationCode`、`inviteCode`。
+  - `app.ts`：HSTS 仅在 `X-Forwarded-Proto=https` 时下发且移除 `includeSubDomains`；生产默认关闭无鉴权 `/`、`/docs`、`/docs.md`、`/openapi.json`、`/openapi.public.json`（可用 `PUBLIC_API_DOCS_ENABLED=1` 显式开启）；`httpDebugLog.ts` 生产未显式配置时默认关闭。
+  - `http-security.ts` 与 `auth.cookies.ts`：仅在直连 Host 缺失/内网服务名时才信任 `X-Forwarded-Host`，本地开发来源放行与 Cookie `secure:false` 需同时满足非生产、回环 Host、无跨回环转发 Host、非 HTTPS，防止伪造 `Host: localhost` / `X-Forwarded-Proto` 绕过。
+  - `prepare-container-start.mjs`：检测到 schema/migration 变更时在迁移前真实执行 `pnpm db:pg:backup`（保留最近 `PG_BACKUP_KEEP_LATEST` 份）。
+  - `workflow-runtime-ownership.ts`：续约瞬断允许连续 3 次失败重试（成功后清零计数），连续 3 次才判定 `workflow_runtime_ownership_renewal_failed`；代次被替换仍立即失主。
+  - `recipes.json`：14 条 `https://file.beqlee.icu/...` 外部图床预览链接改为内联 SVG 空占位；`docs/docker-deploy.md` 新增公网 TLS 反代 + 登录限流 + 默认 server 444 模板。
+
+### 验收标准
+- [x] `bash -n start.sh` 通过；`docker compose --env-file .env config -q`（含 `REDIS_PASSWORD` 有/无值）校验通过。
+- [x] `hono-api` 相关安全 / Cookie / 日志脱敏 / ownership / bootstrap / app 生产加固 / 配方读取单测全部通过；`hono-api` 类型检查无新增错误、`pnpm build` 通过。
+- [x] 同步 `spec.md` / `roadmap.md`；和平合入本地 `dev`（未 `git push`），主仓 `git status` 干净。

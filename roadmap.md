@@ -788,3 +788,17 @@
 - [x] `admin-web` 门户预览基址统一读取 `VITE_PORTAL_BASE_URL`，公网未配置回退当前站点 origin 并提示。
 - [x] 验证：`hono-api` 相关单测通过（`rustfs.client` 25 项、`settings-runtime` 11 项、商业模块 66 项）、构建通过；`admin-web` `vue-tsc --noEmit` 0 错误、`vite build` 通过。
 - [x] 同步 `spec.md` / `roadmap.md`；和平合入本地 `dev`（未 `git push`），主仓 `git status` 干净。
+---
+
+## 公网生产配置与安全基线加固（CESH-158）
+
+规格见 `spec.md`「公网生产配置与安全基线加固（CESH-158）」。覆盖盲审 C-01 配置半 / B-05 / B-06 / B-08 / B-10~B-17 / B-22~B-27 / B-32 / B-33 / B24，仅改动部署配置、鉴权安全中间件、启动脚本与文档。
+
+- [x] `docker-compose.yml` / `.env.example`：去掉 `LOCAL_ASSET_PUBLIC_BASE_URL` 的 5175 写死与前端上游存储域名默认值（`VITE_OBJECT_STORAGE_PROVIDER=local`），显式透传 `LOCAL_ASSET_PUBLIC_BASE_URL` / `VITE_PORTAL_BASE_URL` / `VITE_ADMIN_PREVIEW_ORIGIN`，移除 `AUTH_PHONE_OTP_TRACE` / `CONSULT_AGENTS_DOCS_ROOT`。
+- [x] 全服务 `logging` json-file 轮转（50m × 5）；生产默认 `NODE_ENV=production`、`DEBUG_HTTP_LOG=0`、`AGENTS_BRIDGE_DEBUG_LOG=0`、`WORKFLOW_LOCAL_JAVASCRIPT_ENABLED=false`；Redis 支持 `REDIS_PASSWORD` 鉴权。
+- [x] `web/nginx.conf`：补 `/canvas-presence/`、`/yjs/` WebSocket 反代；`$host` 改 `$http_host`；`server_tokens off` 与安全头；`/assets/local/` 共享卷静态直出 + API 回退。
+- [x] 弱口令收口：`start.sh` 自动生成随机强管理员口令并仅首次打印读取指引；`bootstrap-admin.ts` 生产环境拒绝空值/`123456`/`change-me-*`/短口令；同步 `docs/QUICKSTART.md`、`docs/docker-deploy.md`。
+- [x] `logRedaction.ts` 脱敏 `code` / `otp` / `verificationCode` / `inviteCode`；`app.ts` HSTS 仅 `X-Forwarded-Proto=https` 且无 `includeSubDomains`，生产默认关闭无鉴权文档入口（可 `PUBLIC_API_DOCS_ENABLED=1` 开启）；`httpDebugLog.ts` 生产默认关闭。
+- [x] `http-security.ts` / `auth.cookies.ts` 收紧可信反代头与本地判定边界，阻止伪造 `Host: localhost` 绕过；`prepare-container-start.mjs` 迁移前真实执行 `pg_dump` 备份并保留 `PG_BACKUP_KEEP_LATEST` 份。
+- [x] `workflow-runtime-ownership.ts` 续约瞬断连续 3 次重试后再失主；`recipes.json` 14 条外部图床链接改内联占位；`docs/docker-deploy.md` 补公网 TLS 反代 + 登录限流模板。
+- [x] 验证：`bash -n start.sh`、`docker compose config -q`、`hono-api` 相关单测与 `pnpm build` 通过；同步 `spec.md` / `roadmap.md`，和平合入本地 `dev`（未 `git push`）。

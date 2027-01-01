@@ -67,4 +67,46 @@ describe("browserOriginGuard", () => {
 		}, env);
 		expect(response.status).toBe(200);
 	});
+
+	it("does not allow local development origins in production or via forged headers", async () => {
+		const production = await app().request("http://127.0.0.1:8788/write", {
+			method: "POST",
+			headers: { origin: "http://127.0.0.1:5175", cookie: "tap_token=secret" },
+		}, { ...env, NODE_ENV: "production" } as unknown as WorkerEnv);
+		expect(production.status).toBe(403);
+
+		const spoofedForwardedHost = await app().request("http://127.0.0.1:8788/write", {
+			method: "POST",
+			headers: {
+				origin: "http://127.0.0.1:5175",
+				cookie: "tap_token=secret",
+				"x-forwarded-host": "evil.example",
+			},
+		}, env);
+		expect(spoofedForwardedHost.status).toBe(403);
+
+		const forgedHost = await app().request("http://api.tapcanvas.com/write", {
+			method: "POST",
+			headers: {
+				origin: "http://127.0.0.1:5175",
+				cookie: "tap_token=secret",
+				"x-forwarded-host": "127.0.0.1:8788",
+				"x-forwarded-proto": "http",
+			},
+		}, env);
+		expect(forgedHost.status).toBe(403);
+	});
+
+	it("ignores a forged X-Forwarded-Host when the direct Host is a public domain", async () => {
+		const response = await app().request("https://api.tapcanvas.com/write", {
+			method: "POST",
+			headers: {
+				origin: "https://evil.example",
+				cookie: "tap_token=secret",
+				"x-forwarded-host": "evil.example",
+				"x-forwarded-proto": "https",
+			},
+		}, env);
+		expect(response.status).toBe(403);
+	});
 });

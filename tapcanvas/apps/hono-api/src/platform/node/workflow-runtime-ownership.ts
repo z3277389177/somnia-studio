@@ -28,6 +28,8 @@ export type WorkflowRuntimeOwnership = Readonly<{
 
 const DEFAULT_LEASE_MS = 30_000;
 const DEFAULT_RENEW_INTERVAL_MS = 10_000;
+// 允许连续 N 次续约瞬断（如 Redis 抖动/重启）再判定失主，避免调度器秒退。
+export const MAX_CONSECUTIVE_RENEWAL_FAILURES = 3;
 
 const RENEW_SCRIPT = `
 if redis.call('GET', KEYS[1]) == ARGV[1] then
@@ -110,22 +112,33 @@ export async function acquireWorkflowRuntimeOwnership(input: Readonly<{
 		resolveLost(loss);
 	};
 	let renewalInFlight = false;
+	let consecutiveRenewalFailures = 0;
 	const renewalTimer = setInterval(() => {
 		if (released || ownershipLoss || renewalInFlight) return;
 		renewalInFlight = true;
 		void redis.eval(RENEW_SCRIPT, 1, key, token, leaseMs)
 			.then((renewed) => {
-				if (Number(renewed) !== 1) {
-					markLost({
-						code: "workflow_runtime_ownership_replaced",
-						message: "Workflow runtime ownership generation no longer matches the active lease",
-					});
+				if (Number(renewed) === 1) {
+					consecutiveRenewalFailures = 0;
+					return;
 				}
+				markLost({
+					code: "workflow_runtime_ownership_replaced",
+					message: "Workflow runtime ownership generation no longer matches the active lease",
+				});
 			})
 			.catch((error: unknown) => {
+				consecutiveRenewalFailures += 1;
+				const message = error instanceof Error ? error.message : String(error);
+				if (consecutiveRenewalFailures < MAX_CONSECUTIVE_RENEWAL_FAILURES) {
+					console.warn(
+						`[workflow-runtime-ownership] renewal failed (${consecutiveRenewalFailures}/${MAX_CONSECUTIVE_RENEWAL_FAILURES}); retrying: ${message}`,
+					);
+					return;
+				}
 				markLost({
 					code: "workflow_runtime_ownership_renewal_failed",
-					message: error instanceof Error ? error.message : String(error),
+					message,
 				});
 			})
 			.finally(() => {

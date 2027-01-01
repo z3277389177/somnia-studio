@@ -17,8 +17,9 @@ export NO_PROXY="${NO_PROXY//[\[\]]/}"
 export no_proxy="${no_proxy:-}"
 export no_proxy="${no_proxy//[\[\]]/}"
 
-# 首次启动安全兜底：本机 .env 缺少 JWT_SECRET / SETTINGS_ENCRYPTION_KEY 时自动生成
-# 强随机值写回 .env（chmod 600，不打印密钥原文），避免管理端保存发信 Key 时因缺主密钥报 503。
+# 首次启动安全兜底：本机 .env 缺少 JWT_SECRET / SETTINGS_ENCRYPTION_KEY / 强管理员口令时自动生成
+# 强随机值写回 .env（chmod 600，不打印密钥原文），避免管理端保存发信 Key 时因缺主密钥报 503
+# 或沿用 123456 等默认弱口令。
 ENV_FILE="$ROOT/tapcanvas/apps/hono-api/.env"
 if [ ! -f "$ENV_FILE" ]; then
   echo "[start.sh] missing $ENV_FILE; copy tapcanvas/apps/hono-api/.env.example to .env and set DATABASE_URL first" >&2
@@ -31,6 +32,9 @@ env_path = sys.argv[1]
 placeholders = {
     "JWT_SECRET": {"", "replace-with-a-random-secret", "dev-secret"},
     "SETTINGS_ENCRYPTION_KEY": {"", "replace-with-a-strong-random-value", "replace-with-a-random-secret"},
+    "TAPCANVAS_ADMIN_PASSWORD": {
+        "", "123456", "change-me-admin-password", "change_me_admin_password", "admin", "password",
+    },
 }
 with open(env_path, "r", encoding="utf-8") as f:
     lines = f.read().splitlines()
@@ -46,13 +50,24 @@ for key, invalid in placeholders.items():
             current = match.group(1).strip().strip('"').strip("'")
             break
     if current is None or current in invalid:
-        generated = secrets.token_hex(32)
+        generated = (
+            secrets.token_urlsafe(18)
+            if key == "TAPCANVAS_ADMIN_PASSWORD"
+            else secrets.token_hex(32)
+        )
         if match_index is None:
             lines.append(f"{key}={generated}")
         else:
             lines[match_index] = f"{key}={generated}"
         changed = True
-        print(f"[start.sh] generated local {key} and wrote it to .env (value hidden)")
+        if key == "TAPCANVAS_ADMIN_PASSWORD":
+            print(
+                "[start.sh] generated local TAPCANVAS_ADMIN_PASSWORD and wrote it to .env (value hidden); "
+                "read it with: grep '^TAPCANVAS_ADMIN_PASSWORD=' tapcanvas/apps/hono-api/.env "
+                "(existing DB admins: sync via scripts/reset-admin-password.mjs, see docs/QUICKSTART.md)"
+            )
+        else:
+            print(f"[start.sh] generated local {key} and wrote it to .env (value hidden)")
 if changed:
     temp_path = env_path + ".tmp"
     with open(temp_path, "w", encoding="utf-8") as f:

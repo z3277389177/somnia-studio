@@ -65,6 +65,23 @@ import { promptLibraryAdminRouter } from "./modules/prompt-library/prompt-librar
 
 const API_BOOT_TIME_ISO = new Date().toISOString();
 
+function readRuntimeEnvValue(c: AppContext, key: string): string {
+	const env = (c.env as Record<string, unknown> | undefined)?.[key];
+	if (typeof env === "string" && env.trim()) return env.trim();
+	const fromProcess = (
+		globalThis as { process?: { env?: Record<string, string | undefined> } }
+	).process?.env?.[key];
+	return typeof fromProcess === "string" ? fromProcess.trim() : "";
+}
+
+// 无鉴权接口文档默认仅非生产环境开放；生产环境需显式 PUBLIC_API_DOCS_ENABLED=1。
+function isPublicApiDocsEnabled(c: AppContext): boolean {
+	const explicit = readRuntimeEnvValue(c, "PUBLIC_API_DOCS_ENABLED").toLowerCase();
+	if (["1", "true", "yes", "on"].includes(explicit)) return true;
+	if (["0", "false", "no", "off"].includes(explicit)) return false;
+	return readRuntimeEnvValue(c, "NODE_ENV").toLowerCase() !== "production";
+}
+
 function readRuntimeBuildVersionMeta(): {
 	version: string;
 	gitHash: string;
@@ -122,7 +139,7 @@ export async function createTapCanvasApp(): Promise<OpenAPIHono<AppEnv>> {
 
 	app.use("*", secureHeaders({
 		crossOriginResourcePolicy: "cross-origin",
-		strictTransportSecurity: "max-age=31536000; includeSubDomains",
+		strictTransportSecurity: false,
 		referrerPolicy: "strict-origin-when-cross-origin",
 		xFrameOptions: "DENY",
 		xContentTypeOptions: "nosniff",
@@ -132,6 +149,17 @@ export async function createTapCanvasApp(): Promise<OpenAPIHono<AppEnv>> {
 			microphone: ["self"],
 		},
 	}));
+	// HSTS 仅在 TLS 终止器明确告知 X-Forwarded-Proto=https 时下发，且不带 includeSubDomains。
+	app.use("*", async (c, next) => {
+		await next();
+		const forwardedProto = (c.req.header("x-forwarded-proto") || "")
+			.split(",")[0]
+			?.trim()
+			.toLowerCase();
+		if (forwardedProto === "https") {
+			c.header("Strict-Transport-Security", "max-age=31536000");
+		}
+	});
 	// 浏览器扩展导入接口（CESH-110）由 muse-pool 路由自带 CORS（放行 chrome-extension:// 与 loopback），
 	// 全局 Origin 守卫与 CORS 对该路径放行，否则扩展的 Origin 会被 403 拦截。
 	const skipExtensionImport = (handler: MiddlewareHandler<AppEnv>) => async (c: AppContext, next: Next) =>
@@ -181,8 +209,11 @@ export async function createTapCanvasApp(): Promise<OpenAPIHono<AppEnv>> {
 	app.onError(honoErrorHandler);
 
 	// Copyable Chinese API docs (Markdown)
-	app.get("/", (c) =>
-		c.html(
+	app.get("/", (c) => {
+		if (!isPublicApiDocsEnabled(c)) {
+			return c.json({ error: "Not Found", code: "not_found" }, 404);
+		}
+		return c.html(
 			renderCopyableDocsHtml({
 				title: "Somnia Studio 接口文档（可一键复制）",
 				markdown: API_DOCS_ZH_MD,
@@ -190,23 +221,29 @@ export async function createTapCanvasApp(): Promise<OpenAPIHono<AppEnv>> {
 				rawMarkdownUrl: "/docs.md",
 				endpointExplorerUrl: "/docs",
 			}),
-		),
-	);
-	app.get("/docs", (c) =>
-		c.html(
+		);
+	});
+	app.get("/docs", (c) => {
+		if (!isPublicApiDocsEnabled(c)) {
+			return c.json({ error: "Not Found", code: "not_found" }, 404);
+		}
+		return c.html(
 			renderEndpointExplorerHtml({
 				title: "单接口可视化",
 				openapiJsonUrl: "/openapi.json",
 				copyableDocsUrl: "/",
 				rawMarkdownUrl: "/docs.md",
 			}),
-		),
-	);
-	app.get("/docs.md", (c) =>
-		c.text(API_DOCS_ZH_MD, 200, {
+		);
+	});
+	app.get("/docs.md", (c) => {
+		if (!isPublicApiDocsEnabled(c)) {
+			return c.json({ error: "Not Found", code: "not_found" }, 404);
+		}
+		return c.text(API_DOCS_ZH_MD, 200, {
 			"Content-Type": "text/markdown; charset=utf-8",
-		}),
-	);
+		});
+	});
 	app.get("/health/version", (c) => {
 		const meta = readRuntimeBuildVersionMeta();
 		const now = Date.now();
@@ -239,6 +276,9 @@ export async function createTapCanvasApp(): Promise<OpenAPIHono<AppEnv>> {
 	// NOTE: `doc31()` only includes routes registered on this `app` instance via `app.openapi(...)`.
 	// We also expose Public API routes under `/public/*` via a sub-router, so we merge its OpenAPI doc here.
 	app.get("/openapi.json", (c) => {
+		if (!isPublicApiDocsEnabled(c)) {
+			return c.json({ error: "Not Found", code: "not_found" }, 404);
+		}
 		const config = {
 			openapi: "3.1.0",
 			info: {
@@ -311,6 +351,9 @@ export async function createTapCanvasApp(): Promise<OpenAPIHono<AppEnv>> {
 
 	// Public API only (handy for external consumers)
 	app.get("/openapi.public.json", (c) => {
+		if (!isPublicApiDocsEnabled(c)) {
+			return c.json({ error: "Not Found", code: "not_found" }, 404);
+		}
 		const config = {
 			openapi: "3.1.0",
 			info: {

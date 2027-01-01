@@ -38,22 +38,27 @@
 | Redis | `127.0.0.1:6379` | BullMQ 队列与缓存 |
 | Workflow Runtime 内部控制端口 | `127.0.0.1:8790` | workflow-runtime-worker 内部 RPC（一般无需直连） |
 
-> `LOCAL_ASSET_PUBLIC_BASE_URL` 默认设为 `http://127.0.0.1:8788/assets/local`，与用户端代理的 `/assets/local`、`/assets/muse` 同源。
+> `LOCAL_ASSET_PUBLIC_BASE_URL` 宿主机路线默认设为 `http://localhost:5175/assets/local`（与用户端页面同源，由 Vite 代理 `/assets/local` 到 8788）；公网部署改为 `https://<域名>/assets/local`。
 
 ---
 
-## 3. 默认管理员账号与登录后改密
+## 3. 管理员账号与首次登录口令
 
-- 空库首次启动 API 时自动创建管理员账号：**`admin` / `123456`**（登录名可由 `.env` 的 `TAPCANVAS_ADMIN_USERNAME` 覆盖，密码由 `TAPCANVAS_ADMIN_PASSWORD` 覆盖）。
-- 管理员自带 **100000 初始积分**（个人账户 `personal_tapcanvas_admin`），可同时登录用户端（`http://localhost:5175`）与管理端（`http://localhost:5176`）。
-- **登录后请立即改密**：
-  - 首次启动前（推荐）：把 `tapcanvas/apps/hono-api/.env` 中的 `TAPCANVAS_ADMIN_PASSWORD` 改成自己的强口令再启动。
-  - 已经使用默认口令启动过：当前版本没有页面内改密入口，执行下面的命令按新口令重设并下线旧会话（先停 `tapcanvas-api`，或在其后重启 API 使新口令生效）：
+- 空库首次启动 API 时会自动创建管理员账号（自带 **100000 初始积分**，个人账户 `personal_tapcanvas_admin`），可同时登录用户端（`http://localhost:5175`）与管理端（`http://localhost:5176`）。
+- 管理员登录名来自 `.env` 的 `TAPCANVAS_ADMIN_USERNAME`（默认 `admin`），密码来自 `TAPCANVAS_ADMIN_PASSWORD`。
+- **不再提供 `123456` 等默认弱口令**：
+  - 首次启动 `start.sh` 若发现 `.env` 中 `TAPCANVAS_ADMIN_PASSWORD` 为空或仍是 `123456` / `change-me-admin-password` 等弱口令，会自动生成随机强口令写回 `tapcanvas/apps/hono-api/.env`（权限 `600`，不打印明文，仅打印一次读取指引）。
+  - 查看已生成口令（请勿粘贴进公开渠道）：
     ```bash
-    cd tapcanvas/apps/hono-api
-    TAPCANVAS_ADMIN_USERNAME=admin corepack pnpm@10.8.1 exec node scripts/reset-admin-password.mjs '<你的新密码，至少 8 位>'
+    grep '^TAPCANVAS_ADMIN_PASSWORD=' tapcanvas/apps/hono-api/.env
     ```
-  - 已存在的账号不会被 `.env` 里的密码覆盖；默认口令只用于空库首次建号。
+  - 也可在首次启动前自行填入强口令（至少 8 位，避免 `123456`、`change-me-*`）。
+  - 非本地生产环境（`NODE_ENV=production`）下，API 启动会拒绝默认/弱口令并明确报错；Docker 路线由 `scripts/docker-deploy.sh init` 自动生成随机强口令，查看方式为 `grep '^TAPCANVAS_ADMIN_PASSWORD=' .env`。
+- 已经启动过的实例不会用 `.env` 覆盖库中已有密码；忘记密码时执行下面的命令按新口令重设并下线旧会话（先停 `tapcanvas-api`，或在其后重启 API 使新口令生效）：
+  ```bash
+  cd tapcanvas/apps/hono-api
+  TAPCANVAS_ADMIN_USERNAME=admin corepack pnpm@10.8.1 exec node scripts/reset-admin-password.mjs '<你的新密码，至少 8 位>'
+  ```
 
 ---
 
@@ -152,10 +157,10 @@ cd ../../..
 ```
 
 首次启动 `start.sh` 会：
-- 检查 `.env`，缺少 `JWT_SECRET` 或 `SETTINGS_ENCRYPTION_KEY` 时自动生成 32 字节随机值写回本机未追踪的 `.env`（权限 `600`，不打印密钥原文）；
+- 检查 `.env`，缺少 `JWT_SECRET` / `SETTINGS_ENCRYPTION_KEY` 或管理员密码为空/弱口令时，自动生成随机强值写回本机未追踪的 `.env`（权限 `600`，不打印密钥原文）；管理员口令用 `grep '^TAPCANVAS_ADMIN_PASSWORD=' tapcanvas/apps/hono-api/.env` 查看；
 - 启动后访问用户端 `http://localhost:5175`、管理端 `http://localhost:5176`（号池与接入 Key 在管理端「号池与告警」「服务接入 / Key 管理」维护，`muse2api` 的号池管理面由管理端转发）；`/readyz` 返回 `transport: "noise"`、`rust_worker: true`、`browser_running: false` 即为纯协议就绪。
 
-> 生产环境反向代理需要把 `/api`、`/public`、`/assets/local`、`/assets/muse` 同源转发到 8788，并保留 Host / 来源校验所需的头。
+> 生产环境反向代理需要把 `/api`、`/public`、`/assets/local`、`/assets/muse` 以及协作 WebSocket `/canvas-presence/`、`/yjs/` 同源转发到 8788（容器内由 `web/nginx.conf` 完成），并保留 `Host $http_host` / `X-Forwarded-Proto $scheme` 来源校验所需的头；完整 TLS 反代与登录限流模板见 `docs/docker-deploy.md` 第 9 节。
 
 ### 5.4 Multica 托管预览（跨回合保活）
 
@@ -199,9 +204,10 @@ multica env stop stack    # 停止整套托管环境
 | 生成请求报 `muse_pool_not_configured` / 号池鉴权失败 | 管理端 G07 或 `.env` 配置 `MUSE2API_BASE_URL` 与 `MUSE2API_API_KEY`，并确认 `:18610` 健康（`/healthz`） |
 | `muse2api` 没起来 / 纯协议引擎异常 | 看 `logs/muse2api.log` 是否有 `muse-noise-worker ready`；确认 `muse2api/.venv` 依赖与 `muse2api/rust-worker/target/release/muse-noise-worker` 已编译，`muse2api/.env` 为 `MUSE2API_TRANSPORT=noise` 且双 Key 不同值；`/readyz` 可看 `rust_worker` 与 `transport` |
 | 首页生图返回 `async_image_worker_unavailable` | `async-image-worker` 未运行：`./status.sh` 查看，必要时 `./start.sh` 补起并查 `logs/async-image-worker.log` |
-| 媒体图片/视频打不开、`/assets/muse/*` 404/502 | 确认 `muse2api` 在线；`LOCAL_ASSET_PUBLIC_BASE_URL` 指向浏览器可达的 API 源站（默认 `http://127.0.0.1:8788/assets/local`）；nginx 需转发 `/assets/muse`；媒体链接有时效，请尽快下载保存 |
+| 媒体图片/视频打不开、`/assets/muse/*` 404/502 | 确认 `muse2api` 在线；`LOCAL_ASSET_PUBLIC_BASE_URL` 指向浏览器可达的 API 源站（宿主机默认 `http://localhost:5175/assets/local`，公网改为 `https://<域名>/assets/local`）；nginx 需转发 `/assets/muse`；媒体链接有时效，请尽快下载保存 |
 | 端口撞车（5432/6379/8788/8799/18610/5175/5176 被占） | `lsof -nP -iTCP:<端口> -sTCP:LISTEN` 找到占用进程；停掉冲突进程或修改 `.env` 对应端口/启动参数 |
-| 管理员登录失败 / 忘记密码 | 确认使用 `admin` 与 `.env` 的 `TAPCANVAS_ADMIN_PASSWORD`；已改过密码按第 3 节脚本重置 |
+| 管理员登录失败 / 忘记密码 | 使用 `admin` 与 `.env` 的 `TAPCANVAS_ADMIN_PASSWORD`（`grep '^TAPCANVAS_ADMIN_PASSWORD=' tapcanvas/apps/hono-api/.env`）；已改过密码按第 3 节脚本重置 |
+| 启动报 `TAPCANVAS_ADMIN_PASSWORD must be a non-default password ...` | 生产环境拒绝默认弱口令：在 `.env` 填入至少 8 位强口令（或由 `start.sh` / `docker-deploy.sh init` 自动生成），重启 API |
 | 页面请求返回 403 `origin_required` / `origin_not_allowed` | 写请求必须来自已登记来源：本机用 `http://localhost:5175` / `http://127.0.0.1:5176`，其他域名需加到 `CORS_ALLOWED_ORIGINS` |
 | `logs/*.log` 出现 `SIGTERM received`、`server closed` | 先看进程是否被手动/系统停止；`./start.sh` 幂等，只补起缺失的服务 |
 | 需要按请求 ID 追查一次请求 | 请求头带 `X-Request-Id`（响应头 `X-Trace-ID` 回传同 ID），在 hono-api 与 muse2api 日志中按 `[ID]` grep；慢（默认 ≥30s，`REQUEST_TRACE_SLOW_MS` 可配）或客户端中止的请求会落库，可在管理端「系统 → 请求追踪」（`/request-logs`）按 ID 检索 |

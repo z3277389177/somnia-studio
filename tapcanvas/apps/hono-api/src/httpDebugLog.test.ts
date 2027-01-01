@@ -78,3 +78,29 @@ describe("HTTP debug log credential redaction", () => {
 		});
 	});
 });
+
+describe("HTTP debug log production default", () => {
+	it("stays off in production unless DEBUG_HTTP_LOG is explicitly enabled", async () => {
+		const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+		try {
+			const raw = new Request("https://example.invalid/test");
+			const production = {
+				env: { NODE_ENV: "production", DEBUG_HTTP_LOG: undefined },
+				req: { raw },
+				res: new Response(),
+			} as unknown as AppContext;
+			await logDownstreamHttpTransaction({ c: production, startedAt: Date.now() });
+			expect(log).not.toHaveBeenCalled();
+
+			const enabled = {
+				env: { NODE_ENV: "production", DEBUG_HTTP_LOG: "1" },
+				req: { raw },
+				res: new Response(),
+			} as unknown as AppContext;
+			await logDownstreamHttpTransaction({ c: enabled, startedAt: Date.now() });
+			expect(log).toHaveBeenCalledTimes(1);
+		} finally {
+			log.mockRestore();
+		}
+	});
+});

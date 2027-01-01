@@ -3,28 +3,61 @@ import { grantTeamCreditsInTransaction } from "../team/team-credit-batch.service
 import { createPasswordRecord } from "./password";
 
 export const DEFAULT_TAPCANVAS_ADMIN_USERNAME = "admin";
+// 仅限本地开发/测试环境的兜底口令；NODE_ENV=production 下会被拒绝。
 export const DEFAULT_TAPCANVAS_ADMIN_PASSWORD = "123456";
 export const DEFAULT_TAPCANVAS_ADMIN_CREDITS = 100_000;
 export const BOOTSTRAP_ADMIN_USER_ID = "tapcanvas_admin";
+
+const WEAK_ADMIN_PASSWORDS = new Set([
+	"123456",
+	"change-me-admin-password",
+	"change_me_admin_password",
+	"admin",
+	"password",
+]);
+const MIN_PRODUCTION_ADMIN_PASSWORD_LENGTH = 8;
 
 type BootstrapAdminCredentials = {
 	username: string;
 	password: string;
 };
 
+function isProductionEnvironment(env: NodeJS.ProcessEnv): boolean {
+	return String(env.NODE_ENV ?? "").trim().toLowerCase() === "production";
+}
+
 export function resolveBootstrapAdminCredentials(
 	env: NodeJS.ProcessEnv = process.env,
 ): BootstrapAdminCredentials {
+	const production = isProductionEnvironment(env);
 	const username = String(
 		env.TAPCANVAS_ADMIN_USERNAME ?? DEFAULT_TAPCANVAS_ADMIN_USERNAME,
 	).trim();
-	const password = String(
-		env.TAPCANVAS_ADMIN_PASSWORD ?? DEFAULT_TAPCANVAS_ADMIN_PASSWORD,
-	);
+	const rawPassword = env.TAPCANVAS_ADMIN_PASSWORD;
+	const password =
+		rawPassword === undefined
+			? production
+				? ""
+				: DEFAULT_TAPCANVAS_ADMIN_PASSWORD
+			: String(rawPassword);
 	if (!/^[A-Za-z0-9_.-]{1,64}$/.test(username)) {
 		throw new Error(
 			"TAPCANVAS_ADMIN_USERNAME must contain 1-64 letters, digits, dots, underscores, or hyphens",
 		);
+	}
+	if (production) {
+		const normalized = password.trim().toLowerCase();
+		if (
+			!normalized ||
+			WEAK_ADMIN_PASSWORDS.has(normalized) ||
+			normalized.startsWith("change-me") ||
+			normalized.startsWith("change_me") ||
+			password.length < MIN_PRODUCTION_ADMIN_PASSWORD_LENGTH
+		) {
+			throw new Error(
+				`TAPCANVAS_ADMIN_PASSWORD must be a non-default password of at least ${MIN_PRODUCTION_ADMIN_PASSWORD_LENGTH} characters when NODE_ENV=production`,
+			);
+		}
 	}
 	if (password.length < 6 || password.length > 128) {
 		throw new Error("TAPCANVAS_ADMIN_PASSWORD must contain 6-128 characters");

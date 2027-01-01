@@ -24,7 +24,11 @@ function isExplicitlyDisabled(val: unknown): boolean {
 
 function readDebugEnv(
 	c: AppContext | null | undefined,
-	key: "DEBUG_HTTP_LOG" | "DEBUG_HTTP_LOG_UNSAFE" | "DEBUG_HTTP_LOG_BODY_LIMIT",
+	key:
+		| "DEBUG_HTTP_LOG"
+		| "DEBUG_HTTP_LOG_UNSAFE"
+		| "DEBUG_HTTP_LOG_BODY_LIMIT"
+		| "NODE_ENV",
 ): unknown {
 	if (c && typeof c === "object" && "env" in c) {
 		const env = (c as { env?: Record<string, unknown> }).env;
@@ -48,9 +52,14 @@ function readDebugEnv(
 	return undefined;
 }
 
-// Enabled by default in all environments; set DEBUG_HTTP_LOG=0 to disable.
+// 显式 DEBUG_HTTP_LOG=0 关闭；未显式配置时生产环境默认关闭，其它环境默认开启。
 export function isHttpDebugLogEnabled(c: AppContext): boolean {
-	return !isExplicitlyDisabled(readDebugEnv(c, "DEBUG_HTTP_LOG"));
+	const raw = readDebugEnv(c, "DEBUG_HTTP_LOG");
+	if (raw !== undefined && String(raw).trim() !== "") {
+		return !isExplicitlyDisabled(raw);
+	}
+	const nodeEnv = String(readDebugEnv(c, "NODE_ENV") ?? "").trim().toLowerCase();
+	return nodeEnv !== "production";
 }
 
 // Unsafe mode (no redaction) must be explicitly opted in; never defaults on.
