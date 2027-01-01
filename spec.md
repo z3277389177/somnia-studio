@@ -1257,3 +1257,19 @@ Stage 5 在最终本地 `dev` 的完整托管栈（用户端 `:41010`、API `:41
 - [x] `bash -n start.sh` 通过；`docker compose --env-file .env config -q`（含 `REDIS_PASSWORD` 有/无值）校验通过。
 - [x] `hono-api` 相关安全 / Cookie / 日志脱敏 / ownership / bootstrap / app 生产加固 / 配方读取单测全部通过；`hono-api` 类型检查无新增错误、`pnpm build` 通过。
 - [x] 同步 `spec.md` / `roadmap.md`；和平合入本地 `dev`（未 `git push`），主仓 `git status` 干净。
+
+## 双模型盲审修复 Stage 1 · 本地/云端资产双模与成片链路打通（CESH-154）
+
+在不引入新依赖、不改 `rustfs.client.ts` 的前提下，收口 `hono-api` 在「无对象存储」本地模式下的资产生命周期与 ffmpeg/ffprobe 成片链路：
+
+- **统一 `AssetStore` 双模抽象**：新增 `src/modules/asset/asset.io.ts`，提供 `resolveAssetIo(c)`（有对象存储走 S3，无对象存储走 `assets/public` + `/assets/local/<key>`）与 `resolveReadableAssetUrl(c, url)` / `resolveReadableAssetFilePath(c, url)`（命中 `LOCAL_ASSET_PUBLIC_BASE_URL` 或 `/assets/local/` 前缀时直接映射本机文件路径，避免服务端 / ffmpeg / ffprobe 绕 `127.0.0.1:5175` 回环）；`resolveOwnAssetFetchUrl(c, url)` 让服务端主动取自家 `/assets/local*`、`/assets/muse*` 时优先走 API 内部源站。
+- **图片与视频参考图本地降级**：`image-reference-hosting.ts` 与 `video-reference-transport.ts` 保持云对象存储优先；未配置对象存储且处于本地模式时不再抛 `image_reference_transport_storage_unavailable` / 存储未配置错误——`/assets/local/*` 直接读盘校验、`/assets/muse/*` 经同源代理读取校验、外部图下载校验 MIME 与体积后落盘 `assets/public`，统一以 `data:` URI 内联转交 `muse2api`；参考图收集器同步接受本地路径与 `data:image/*`。
+- **解除多段视频拼接与混音死闸门**：移除 `concatVideosFromUrls` 的 `allowLocalMediaProcessing !== true` 恒拒检查（所有调用方统一显式传入），`concatVideosFromUrls` / `muxAudioOntoVideo` 输入支持本地磁盘直读、输出经 `AssetStore` 落本地 `assets/public`（`/assets/local/*`）或 S3，不再要求对象存储。
+- **商业后期技术核验**：`finishing-verification.ts` 新增本地 `ffprobe` 默认探测（`parseFfprobeJson` / `probeMediaWithLocalFfprobe`，本机资产走磁盘路径）；编排器在探测确实失败时降级为非阻塞告警并继续推进（源片提交前告警后继续、母版核验失败返回成功并附 `verificationWarning`），不再永久停在 `running`。
+- **号池 `/assets/muse/*` 产出持久化**：本地模式下任务托管把 `/assets/muse/*` 媒体转存进 `assets/public`（落本地 `/assets/local/*`），号池清理媒体后画布不再永久裂图；转存失败时保留原代理 URL 并告警，不阻断任务。
+- **下载代理与本地流式上传**：`GET /public/asset-download` 识别自家本地资产直接流式读盘返回（不再被 403 SSRF 误拦）；本地 `POST /assets/upload` 改为流式管道写盘，上限默认 200MB（`ASSET_UPLOAD_MAX_BYTES` 可配），先校验 `content-length` 并在写入过程中限流防 OOM。
+
+### 验收标准
+- [x] `resolveAssetIo` / `resolveReadableAssetUrl` 双模解析与内网直读映射落地；无对象存储下图片 / 视频参考图传输、多段视频拼接、混音、后期 ffprobe 探测、下载代理本地放行、本地流式上传均有针对性单测通过。
+- [x] `hono-api` 类型检查无新增错误（基线存量不变），新增与相关单测全部通过。
+- [x] 同步 `spec.md` / `roadmap.md` / `README.md`；和平合入本地 `dev`（未 `git push`），主仓 `git status` 干净。

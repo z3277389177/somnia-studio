@@ -51,6 +51,7 @@ import { upsertChaptersFromBook } from "../chapter/chapter.repo";
 import { resolveLocalDevRole } from "../auth/local-admin";
 import { runAgentsBridgeChatTask } from "../task/task.agents-bridge";
 import { STORYBOARD_GOVERNANCE_MODEL_KEY } from "../agents/agents.model-keys";
+import { resolveAssetIo } from "./asset.io";
 import { resolvePublicAssetBaseUrl } from "./asset.publicBase";
 import {
 	createObjectStorageClient,
@@ -63,9 +64,10 @@ import {
 	LocalAssetRangeError,
 	readLocalAsset,
 	resolveLocalAssetStorageConfig,
-	writeLocalAssetBytes,
+	writeLocalAssetStream,
 	type LocalAssetStorageConfig,
 } from "./local-asset-storage";
+import { putResponseToStorage } from "./asset.hosting.stream-upload";
 import { extractVideoPosterToLocalStorage } from "./asset.video-poster";
 import { getMusePoolNode } from "../muse-pool/muse-pool.service";
 import { isStalledBookUploadJob } from "./book-upload-job-state";
@@ -5382,26 +5384,54 @@ function buildUserUploadKey(userId: string, ext: string): string {
 	return `uploads/user/${safeUser}/${datePrefix}/${random}.${ext || "bin"}`;
 }
 
-// 本地磁盘降级只存在于 Node 运行时，此时上传请求体已完整读入内存。
-async function readBufferedUploadBytes(
-	value: Uint8Array | ArrayBuffer | Blob,
-): Promise<Uint8Array> {
-	if (value instanceof Uint8Array) return value;
-	if (value instanceof ArrayBuffer) return new Uint8Array(value);
-	return new Uint8Array(await value.arrayBuffer());
-}
-
 // 上传落点：优先云端对象存储；未配置时降级为 Node 运行时的本地资产目录（GET /assets/local/*）。
 function resolveUploadStorageTarget(
-	env: Pick<AppContext, "env">["env"],
+	c: Pick<AppContext, "env"> & Partial<Pick<AppContext, "req">>,
 ):
 	| { kind: "object"; config: ObjectStorageConfig }
 	| { kind: "local"; config: LocalAssetStorageConfig }
 	| null {
-	const objectStorage = resolveObjectStorageConfig(env);
-	if (objectStorage) return { kind: "object", config: objectStorage };
-	const localStorage = resolveLocalAssetStorageConfig();
-	return localStorage ? { kind: "local", config: localStorage } : null;
+	const io = resolveAssetIo(c);
+	if (!io) return null;
+	return io.kind === "object"
+		? { kind: "object", config: io.config }
+		: { kind: "local", config: io.config };
+}
+
+const DEFAULT_ASSET_UPLOAD_MAX_BYTES = 200 * 1024 * 1024;
+
+function resolveAssetUploadMaxBytes(c: AppContext): number {
+	const env = c.env as Record<string, unknown>;
+	const raw =
+		env.ASSET_UPLOAD_MAX_BYTES ??
+		(typeof process !== "undefined" ? process.env?.ASSET_UPLOAD_MAX_BYTES : undefined);
+	const parsed = typeof raw === "number" ? raw : typeof raw === "string" && raw.trim() ? Number(raw) : NaN;
+	return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : DEFAULT_ASSET_UPLOAD_MAX_BYTES;
+}
+
+function bytesToUploadStream(bytes: Uint8Array): ReadableStream<Uint8Array> {
+	return new ReadableStream<Uint8Array>({
+		start(controller) {
+			controller.enqueue(new Uint8Array(bytes));
+			controller.close();
+		},
+	});
+}
+
+function toUploadStream(
+	value: ReadableStream<Uint8Array> | ArrayBuffer | Uint8Array | Blob,
+): ReadableStream<Uint8Array> {
+	if (typeof (value as ReadableStream<Uint8Array>).getReader === "function") {
+		return value as ReadableStream<Uint8Array>;
+	}
+	if (
+		typeof (value as Blob).arrayBuffer === "function" &&
+		typeof (value as Blob).stream === "function"
+	) {
+		return (value as Blob).stream();
+	}
+	if (value instanceof Uint8Array) return bytesToUploadStream(value);
+	return bytesToUploadStream(new Uint8Array(value as ArrayBuffer));
 }
 
 function isHostedUrl(url: string, publicBase: string): boolean {
@@ -8202,12 +8232,15 @@ assetRouter.post("/upload", authMiddleware, async (c) => {
 	const userId = c.get("userId");
 	if (!userId) return c.json({ error: "Unauthorized" }, 401);
 
-	const storage = resolveUploadStorageTarget(c.env);
+	const storage = resolveUploadStorageTarget(c);
 	if (!storage) {
 		return c.json({ error: "Object storage is not configured" }, 500);
 	}
 
-	const MAX_BYTES = 30 * 1024 * 1024;
+	const MAX_BYTES = resolveAssetUploadMaxBytes(c);
+	const MAX_MB = Math.max(1, Math.floor(MAX_BYTES / (1024 * 1024)));
+	const tooLargeResponse = () =>
+		c.json({ error: `file is too large (max ${MAX_MB}MB)` }, 413);
 	const isNode = isNodeRuntime();
 	const contentTypeHeader = normalizeContentType(c.req.header("content-type"));
 	const isMultipart = contentTypeHeader.includes("multipart/form-data");
@@ -8226,6 +8259,11 @@ assetRouter.post("/upload", authMiddleware, async (c) => {
 	let projectId: string | null = null;
 
 	if (isMultipart) {
+		const declaredLengthHeader = c.req.header("content-length");
+		const declaredLength = declaredLengthHeader ? Number(declaredLengthHeader) : NaN;
+		if (Number.isFinite(declaredLength) && declaredLength > MAX_BYTES) {
+			return tooLargeResponse();
+		}
 		const form = await c.req.formData();
 		const file = form.get("file");
 		if (!(file instanceof File)) {
@@ -8242,7 +8280,7 @@ assetRouter.post("/upload", authMiddleware, async (c) => {
 		if (typeof file.size === "number") {
 			size = file.size;
 			if (size > MAX_BYTES) {
-				return c.json({ error: "file is too large (max 30MB)" }, 413);
+				return tooLargeResponse();
 			}
 		}
 
@@ -8286,7 +8324,7 @@ assetRouter.post("/upload", authMiddleware, async (c) => {
 				? declaredSize
 				: null;
 		if (size != null && size > MAX_BYTES) {
-			return c.json({ error: "file is too large (max 30MB)" }, 413);
+			return tooLargeResponse();
 		}
 
 		name = sanitizeUploadName(c.req.query("name") || "") || (kind === "video" ? "Video" : kind === "audio" ? "Audio" : "Image");
@@ -8336,17 +8374,8 @@ assetRouter.post("/upload", authMiddleware, async (c) => {
 		}
 
 		if (isNode) {
-			try {
-				const bytes = await readStreamToBytes(bodyStream, MAX_BYTES);
-				size = bytes.byteLength;
-				uploadValue = bytes;
-			} catch (err: any) {
-				const msg = String(err?.message || "");
-				if (/too large/i.test(msg)) {
-					return c.json({ error: "file is too large (max 30MB)" }, 413);
-				}
-				throw err;
-			}
+			// Node 运行时直接流式写盘/上传，绝不把大文件整块读进内存。
+			uploadValue = bodyStream;
 		} else if (hasContentLength) {
 			uploadValue = bodyStream;
 		} else if (size != null) {
@@ -8361,7 +8390,7 @@ assetRouter.post("/upload", authMiddleware, async (c) => {
 			} catch (err: any) {
 				const msg = String(err?.message || "");
 				if (/too large/i.test(msg)) {
-					return c.json({ error: "file is too large (max 30MB)" }, 413);
+					return tooLargeResponse();
 				}
 				throw err;
 			}
@@ -8380,12 +8409,30 @@ assetRouter.post("/upload", authMiddleware, async (c) => {
 	let localFilePath: string | null = null;
 	try {
 		if (storage.kind === "local") {
-			localFilePath = await writeLocalAssetBytes({
+			const written = await writeLocalAssetStream({
 				config: storage.config,
 				key,
-				bytes: await readBufferedUploadBytes(
-					uploadValue as Uint8Array | ArrayBuffer | Blob,
-				),
+				stream: toUploadStream(uploadValue),
+				maxBytes: MAX_BYTES,
+			});
+			localFilePath = written.filePath;
+			size = written.bytes;
+		} else if (
+			isNode &&
+			(uploadValue instanceof ReadableStream ||
+				(typeof Blob !== "undefined" && uploadValue instanceof Blob))
+		) {
+			const client = createObjectStorageClient(c.env);
+			await putResponseToStorage({
+				client,
+				bucket: storage.config.bucket,
+				key,
+				res: new Response(toUploadStream(uploadValue), {
+					headers: { "content-type": contentType },
+				}),
+				contentType,
+				contentLength:
+					typeof size === "number" && Number.isFinite(size) ? size : null,
 			});
 		} else {
 			const client = createObjectStorageClient(c.env);
@@ -8427,7 +8474,7 @@ assetRouter.post("/upload", authMiddleware, async (c) => {
 	} catch (err: any) {
 		const msg = String(err?.message || "");
 		if (/too large/i.test(msg)) {
-			return c.json({ error: "file is too large (max 30MB)" }, 413);
+			return tooLargeResponse();
 		}
 		throw err;
 	}

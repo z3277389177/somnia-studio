@@ -145,7 +145,7 @@ export async function concatVideosToCanvas(input: {
       clipUrls,
       fileName,
       targetAspect,
-      { xfadeSeconds, colorMatch },
+      { xfadeSeconds, colorMatch, allowLocalMediaProcessing: true },
     );
     return {
       ok: true,

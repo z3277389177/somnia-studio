@@ -44,7 +44,7 @@ scripts/docker-deploy.sh down        # 停止（保留数据卷）
 用户端为 `http://localhost:5175`，独立管理端为 `http://localhost:5176`。hono-api 的对话、生图、生视频与模型目录均直连号池，模型启停与积分定价在管理端「模型与定价」中维护，号池账号与接入 Key 在管理端「号池与告警」「服务接入 / Key 管理」中维护。
 管理端「Muse 号池」已适配 HadesDev99/muse2api 纯协议节点（CESH-54）：状态标签按节点 `transport` 显示 `Noise 纯协议` 或 `CDP 浏览器`，账号表兼容熔断列与扩展额度字段。默认生产 `muse2api/` 已于 CESH-64 切换为纯协议引擎（HadesDev99/muse2api v2.1.3 + 双 Key 严格隔离 + 并行取片；`start.sh` 以 `MUSE2API_TRANSPORT=noise` 启动并自动拉起 Rust Noise worker `:18619`，热路径不再启动 Chromium）。
 
-未配置云端对象存储（`OBJECT_STORAGE_PROVIDER`）时，hono-api 在 Node 运行时把上传文件写入本地 `tapcanvas/assets/public/`，由 `GET /assets/local/*` 提供访问；`LOCAL_ASSET_PUBLIC_BASE_URL` 指定写进资产记录的访问前缀。Muse 生图、生视频结果不再尝试上传对象存储，直接由 hono-api 的同源流式代理 `GET /assets/muse/*` 转发号池媒体（支持 Range 拖动播放视频与 `?download=1` 附件下载，绝不向前端暴露 `MUSE2API_API_KEY`）；用户端开发代理与 nginx 都把 `/assets/local`、`/assets/muse` 同源反代到 API。媒体链接有时效，用户端生成结果卡片提供一键下载并提示尽快保存。画布上传音视频与大图走的直传接口（`/assets/upload/presign`、`/commit`）仍要求对象存储。
+未配置云端对象存储（`OBJECT_STORAGE_PROVIDER`）时，hono-api 在 Node 运行时把上传文件写入本地 `tapcanvas/assets/public/`，由 `GET /assets/local/*` 提供访问；`LOCAL_ASSET_PUBLIC_BASE_URL` 指定写进资产记录的访问前缀。本地 `/assets/upload` 采用流式管道写盘，默认上限 200MB（`ASSET_UPLOAD_MAX_BYTES` 可配）；参考图传输与 ffmpeg / ffprobe 直接读本机磁盘，不再绕回环地址。Muse 生图、生视频结果先经 hono-api 的同源流式代理 `GET /assets/muse/*` 转发号池媒体（支持 Range 拖动播放视频与 `?download=1` 附件下载，绝不向前端暴露 `MUSE2API_API_KEY`），并在本地模式下自动转存进 `assets/public`（落 `/assets/local/*`）避免号池清理媒体后裂图；用户端开发代理与 nginx 都把 `/assets/local`、`/assets/muse` 同源反代到 API。`GET /public/asset-download` 对自家本地资产直接流式读盘返回；画布上传音视频与大图仍可走直传接口（`/assets/upload/presign`、`/commit`，要求对象存储）。
 
 Agents Bridge 自身的兜底模型网关由 `AGENTS_API_BASE_URL` / `AGENTS_API_KEY` 指定，本地同样指向 Muse 号池（`http://127.0.0.1:18610/v1`，密钥与 `MUSE2API_API_KEY` 相同）；正常对话时 hono-api 每轮都会下发用户级的网关地址与短期凭据，不走这组兜底值。
 

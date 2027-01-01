@@ -802,3 +802,18 @@
 - [x] `http-security.ts` / `auth.cookies.ts` 收紧可信反代头与本地判定边界，阻止伪造 `Host: localhost` 绕过；`prepare-container-start.mjs` 迁移前真实执行 `pg_dump` 备份并保留 `PG_BACKUP_KEEP_LATEST` 份。
 - [x] `workflow-runtime-ownership.ts` 续约瞬断连续 3 次重试后再失主；`recipes.json` 14 条外部图床链接改内联占位；`docs/docker-deploy.md` 补公网 TLS 反代 + 登录限流模板。
 - [x] 验证：`bash -n start.sh`、`docker compose config -q`、`hono-api` 相关单测与 `pnpm build` 通过；同步 `spec.md` / `roadmap.md`，和平合入本地 `dev`（未 `git push`）。
+
+---
+
+## 双模型盲审修复 Stage 1 · 本地/云端资产双模与成片链路打通（CESH-154）
+
+规格见 `spec.md`「双模型盲审修复 Stage 1 · 本地/云端资产双模与成片链路打通（CESH-154）」。仅改动 `hono-api` 资产 / 成片链路相关文件与根文档。
+
+- [x] 新增 `asset/asset.io.ts`：`resolveAssetIo`、`resolveReadableAssetUrl` / `resolveReadableAssetFilePath`、`resolveOwnAssetFetchUrl`、`resolveLocalAssetKey`。
+- [x] `image-reference-hosting.ts` 与 `video-reference-transport.ts` 无对象存储降级：`/assets/local/*` 读盘、`/assets/muse/*` 代理读取、外部图下载校验后落盘 `assets/public`，统一内联 `data:` URI；参考图收集器接受本地路径与 `data:image/*`。
+- [x] `video-concat.ts` 解除 `allowLocalMediaProcessing` 死闸门，`concatVideosFromUrls` / `muxAudioOntoVideo` 支持本地磁盘读取与本地 / S3 双模输出；`agents-tool-bridge.video-concat.ts` 与 `apiKey.routes.ts` 显式启用。
+- [x] `video-orchestrator.finishing-verification.ts` 本地 `ffprobe` 默认探测；`video-orchestrator.orchestrate.ts` 探测失败降级非阻塞告警，不再永久 `running`。
+- [x] `asset.hosting.ts` 本地模式把 `/assets/muse/*` 转存至 `assets/public`（落 `/assets/local/*`），失败保留代理 URL 并告警。
+- [x] `GET /public/asset-download` 放行自家本地资产流式下载；`POST /assets/upload` 流式写盘、默认 200MB（`ASSET_UPLOAD_MAX_BYTES` 可配）并先校验 `content-length`。
+- [x] 验证：`hono-api` 类型检查无新增错误；新增 / 相关单测 17 个文件 104 项通过，资产与相关模块回归 46 个文件 231 项通过。
+- [x] 同步 `spec.md` / `roadmap.md` / `README.md`；和平合入本地 `dev`（未 `git push`），主仓 `git status` 干净。

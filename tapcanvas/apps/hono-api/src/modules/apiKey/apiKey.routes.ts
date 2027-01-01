@@ -95,7 +95,12 @@ import { resolveAuthorizedGenerationAssetContext } from "../task/generation-asse
 import { IMAGE_UNDERSTANDING_MODEL_KEY } from "../task/media-understanding-model";
 import { setTraceStage } from "../../trace";
 import { createAssetRow } from "../asset/asset.repo";
+import { resolveLocalAssetKey } from "../asset/asset.io";
 import { resolvePublicAssetBaseUrl } from "../asset/asset.publicBase";
+import {
+	readLocalAsset as readLocalAssetFile,
+	resolveLocalAssetStorageConfig,
+} from "../asset/local-asset-storage";
 import { createObjectStorageClient, resolveObjectStorageConfig } from "../asset/rustfs.client";
 import { PutObjectCommand } from "@aws-sdk/client-s3";
 import {
@@ -2554,6 +2559,7 @@ publicApiRouter.post("/video/concat", async (c) => {
 					typeof body?.xfadeSeconds === "number" ? body.xfadeSeconds : undefined,
 				colorMatch:
 					typeof body?.colorMatch === "boolean" ? body.colorMatch : undefined,
+				allowLocalMediaProcessing: true,
 			},
 		);
 		return c.json(result, 200);
@@ -2574,6 +2580,28 @@ publicApiRouter.post("/video/concat", async (c) => {
 publicApiRouter.get("/asset-download", async (c) => {
 	const rawUrl = (c.req.query("url") || "").trim();
 	if (!rawUrl) return c.json({ error: "missing url" }, 400);
+	const fallbackName = (c.req.query("filename") || "").trim() || "download";
+
+	// 自家本机资产（LOCAL_ASSET_PUBLIC_BASE_URL / /assets/local/*）直接流式读磁盘返回，
+	// 不再经 SSRF 公网校验误拦，也不回环请求本服务。
+	const localKey = resolveLocalAssetKey(c, rawUrl);
+	if (localKey) {
+		const localConfig = resolveLocalAssetStorageConfig();
+		if (!localConfig) return c.json({ error: "local asset storage is unavailable" }, 503);
+		try {
+			const asset = await readLocalAssetFile({ config: localConfig, key: localKey });
+			const headers: Record<string, string> = {
+				"content-type": asset.contentType,
+				"cache-control": "no-store",
+				"content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(fallbackName)}`,
+				"content-length": String(asset.contentLength),
+			};
+			return new Response(asset.stream, { status: 200, headers });
+		} catch {
+			return c.json({ error: "not found" }, 404);
+		}
+	}
+
 	let target: URL;
 	try {
 		target = new URL(rawUrl);
@@ -2601,7 +2629,6 @@ publicApiRouter.get("/asset-download", async (c) => {
 
 	const contentType =
 		upstream.headers.get("content-type") || "application/octet-stream";
-	const fallbackName = (c.req.query("filename") || "").trim() || "download";
 	const headers: Record<string, string> = {
 		"content-type": contentType,
 		"cache-control": "no-store",

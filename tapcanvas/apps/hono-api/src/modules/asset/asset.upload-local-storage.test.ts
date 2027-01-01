@@ -184,4 +184,70 @@ describe("assetRouter POST /assets/upload without object storage", () => {
 		expect(response.status, JSON.stringify(payload)).toBe(200);
 		expect(payload.data.url).toBe(`http://127.0.0.1:8788/assets/local/${payload.data.key}`);
 	});
+
+	it("rejects a raw upload declared larger than the configured limit before streaming", async () => {
+		const app = createApp();
+		const body = new Uint8Array(2048).fill(7);
+		const response = await app.request(
+			"/assets/upload",
+			{
+				method: "POST",
+				headers: { "content-type": "image/png", "x-file-name": "big.png" },
+				body: toRequestBody(body),
+			},
+			{ ...TEST_ENV, ASSET_UPLOAD_MAX_BYTES: "1024" } as WorkerEnv,
+		);
+		expect(response.status).toBe(413);
+		const payload = (await response.json()) as { error: string };
+		expect(payload.error).toContain("file is too large");
+		expect(createAssetRow).not.toHaveBeenCalled();
+	});
+
+	it("streams a multi-megabyte raw upload straight to local disk", async () => {
+		const app = createApp();
+		const body = new Uint8Array(1024 * 1024).fill(9);
+		const response = await app.request(
+			"/assets/upload?name=large.png",
+			{
+				method: "POST",
+				headers: { "content-type": "image/png", "x-file-name": "large.png" },
+				body: toRequestBody(body),
+			},
+			TEST_ENV,
+		);
+		const payload = (await response.json()) as UploadedAsset;
+		expect(response.status, JSON.stringify(payload)).toBe(200);
+		expect(payload.data.size).toBe(body.byteLength);
+		const storedPath = path.join(repoRoot, "assets", "public", ...payload.data.key.split("/"));
+		expect((await fs.stat(storedPath)).size).toBe(body.byteLength);
+	});
+
+	it("enforces the configured limit while streaming without a content-length header", async () => {
+		const app = createApp();
+		const chunks = [new Uint8Array(700).fill(1), new Uint8Array(700).fill(2)];
+		let index = 0;
+		const stream = new ReadableStream<Uint8Array>({
+			pull(controller) {
+				if (index >= chunks.length) {
+					controller.close();
+					return;
+				}
+				controller.enqueue(chunks[index]!);
+				index += 1;
+			},
+		});
+		const response = await app.request(
+			"/assets/upload?name=streamed.png",
+			{
+				method: "POST",
+				headers: { "content-type": "image/png", "x-file-name": "streamed.png" },
+				body: stream,
+				// Node fetch 要求流式请求体声明 half duplex。
+				duplex: "half",
+			} as RequestInit,
+			{ ...TEST_ENV, ASSET_UPLOAD_MAX_BYTES: "1024" } as WorkerEnv,
+		);
+		expect(response.status).toBe(413);
+		expect(createAssetRow).not.toHaveBeenCalled();
+	});
 });
