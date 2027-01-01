@@ -689,3 +689,16 @@
 - [x] `CHANGELOG.md`：顶部「本地 dev 待发布」条目改写为正式发布条目并按视觉门户 / 内容运营 / 画布链路 / 全链路实测分节，补录 CESH-120 / 133，CESH-135 / 136 条目从文末归位。
 - [x] 勾选 CESH-116 ～ 136 各单「发布到公开仓库」；`README.md` / `spec.md` 去除「本地 dev 待发布」「未推送」描述。
 - [x] 本地打保护标签 `backup/pre-main-release-354fd80`（不推送）；`dev` 以 `--no-ff` 合并到 `main`，仅执行 `git push origin main`（未强推、未推 `dev` / `agent/*` 与标签）；推送后 `dev` 与 `main` 拉齐到最新已推送 SHA，主仓工作区干净；`origin/backup/muse2api-cdp`（`3a0969c`）与 `v1.0-cdp-headless`（`e367648`）未变动。
+
+---
+
+## 批量生图（generate_advanced + reconcile）交付校验假失败修复（CESH-140）
+
+规格见 `spec.md`「批量生图（generate_advanced + reconcile）交付校验假失败修复（CESH-140）」。
+
+- [x] 复核真实 Trace：批量 `generate_advanced` 返回 `batch: true + results[]` 未被 `asyncMediaSubmissionEvidence` 识别，`reconcile` / `material_assets_sync` 成功回执仅作为 `state_change_output` 不能满足媒体交付。
+- [x] 扩展 `asyncMediaSubmissionEvidences` / `deliveryEvidenceCatalog` 批量多节点回执拆分、`evidenceExecutionIndex` 批量 ID 解析与 `verifiedAsyncMediaSubmissionDelivery` 兜底。
+- [x] 媒体终态接受 reconcile 成功明细、素材同步真实 `assetId` 回执、终态生成成功回执与持久本地 `/assets/...` / HTTP(S) 定位符；继续拦截未真实生成、假成功与媒体类型错配。
+- [x] 核对 Hono `public-chat-delivery-verifier.ts` 传输合同并补批量回执 + reconcile 信封回归单测（生产代码无需放宽）。
+- [x] 验证：`agents-cli` 构建 + 相关 35 条单测 + 全量 96/97（既有 `skill-preload` 基线失败）；`hono-api` 传输校验 13 条通过。
+- [x] 同步 `spec.md` / `roadmap.md`；和平合入本地 `dev`（未 `git push`），主仓 `git status` 干净。

@@ -16,7 +16,9 @@ export function responseSourceEvidence(executions: readonly RemoteToolExecution[
  * `sourceEvidence`（source）两套 ID；它们指向的都是某一次工具执行，这里归一出执行序号。
  */
 export function evidenceExecutionIndex(evidenceId: string): number | null {
-  const match = /^(?:source|async-submission):(\d+)$/u.exec(evidenceId) ?? /^(?:state-change|tool-output):(\d+):/u.exec(evidenceId);
+  const match = /^source:(\d+)$/u.exec(evidenceId)
+    ?? /^async-submission:(\d+)(?::\d+)?$/u.exec(evidenceId)
+    ?? /^(?:state-change|tool-output):(\d+):/u.exec(evidenceId);
   return match ? Number(match[1]) : null;
 }
 

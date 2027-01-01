@@ -1108,3 +1108,17 @@ Stage 5 在最终本地 `dev` 的完整托管栈（用户端 `:41010`、API `:41
 - [x] 595 个新 blob 扫描：高危模式 0 命中；13 个二进制均为 `public/theme-assets/` webp 主题素材；树内仅 `.env.example` 模板，无数据库 / 实机截图 / 临时产物；低危命中均为测试占位值与文档描述。
 - [x] `CHANGELOG.md` 合并为 2026-12-31 发布条目（补录 CESH-120 / 133，CESH-135 / 136 归位）；`README.md` / `roadmap.md` 去除「待发布」描述并勾选各单「发布到公开仓库」。
 - [x] `git push origin main` 成功，`git ls-remote` 核验 `refs/heads/main` 前进到发布合并提交，`backup/muse2api-cdp`（`3a0969c`）与 `v1.0-cdp-headless`（`e367648`）不变；主仓 `dev` = `main` = `origin/main`，`git status` 干净。
+
+## 批量生图（generate_advanced + reconcile）交付校验假失败修复（CESH-140）
+
+真实 Trace `public-chat-turn:e423086843bd59967689ba293012e0544f2318bb88156ab4e82827bdd952726c` 中，画布流水线第 2 步 `tapcanvas_image_generate_to_canvas`（`generate_advanced`，3 张批量参考图）已全部真实生成并落库，`tapcanvas_image_reconcile` 与 `tapcanvas_material_assets_sync` 也返回成功，但末尾 `report_delivery` 连续两次报 `Media delivery requires a real persistent HTTP(S) asset locator from terminal workflow output or an accepted async submission receipt.`。
+
+- **批量异步回执识别**：`artifact-delivery-report.ts` 的 `asyncMediaSubmissionEvidences`（兼容导出单数 `asyncMediaSubmissionEvidence`）与 `deliveryEvidenceCatalog` 现识别 `generate_advanced` 的 `batch: true + results[]` 多节点回执，按节点拆分为 `async-submission:<执行序号>:<结果序号>` 的 `async_submission` 证据，保留 `nodeId`/`taskId`/`status`/`completionBoundary`/`mediaType`；空 `taskId`/`nodeId`、失败项与被拒绝批次（`ok: false`）不产出证据。`response-source-evidence.ts` 的 `evidenceExecutionIndex` 同步解析批量证据 ID，`source:N` 与 `verifiedAsyncMediaSubmissionDelivery` 兜底均可落到批量执行。
+- **媒体终态证据识别**：`report_delivery` 的媒体校验不再硬性要求公网绝对 HTTP(S) URL。终态工作流输出接受持久本地 `/assets/...` 定位符；引用成功的 `tapcanvas_image_reconcile` / `tapcanvas_video_reconcile` 成功明细（`status: "success"` + 真实 `nodeId`，以及 `taskId` 或 `assetId` 或持久定位符之一）或 `tapcanvas_material_assets_sync` 的 `synced` / `canvas_authoritative` + `assetId` 真实落库回执、终态媒体生成成功回执，均可满足媒体交付。`running` / `failed` / `lookup_failed` / 缺少 `nodeId` / 没有任何真实任务或资产凭据的假成功、以及媒体类型错配（例如视频回执冒充图片）仍被严格拦截。`verifiedAsyncMediaSubmissionDelivery` 兜底路径在无异步回执时同样接受上述终态媒体回执，并保持异步提交证据优先。
+- **Hono 传输合同**：核对 `hono-api` 侧 `public-chat-delivery-verifier.ts`，批量异步回执、reconcile 与素材同步证据投影后的 `tool_call` 信封（`sourceRef`、`requirementIds`、标量 `attributes` 与 criteria 回写）均满足现有结构校验，生产代码无需放宽；新增回归单测锁定该契约，避免 `agents_bridge_terminal_delivery_protocol_invalid`。
+
+### 验收标准
+- [x] `agents-cli` `tsc` 构建通过；`artifact-delivery-report` / `response-source-evidence` / `delivery-contract` / `tool-delivery-evidence` 共 35 条单测通过；全量 `scripts/run-tests.mjs` 96/97 通过（仅既有 `skill-preload` 基线失败）。
+- [x] `hono-api` `public-chat-delivery-verifier.test.ts` 13 条通过（含批量回执与 reconcile 证据信封）。
+- [x] 新增单测覆盖：`generate_advanced` 批量多节点提交与回执拆分、reconcile 本地资产成功回执、素材同步 `assetId` 回执、视频 reconcile、终态本地 `/assets/...` 定位符，以及未真实生图 / 假成功 / 媒体类型不匹配负例。
+- [x] 和平合入本地 `dev`（未 `git push`），主仓 `git status` 干净。
