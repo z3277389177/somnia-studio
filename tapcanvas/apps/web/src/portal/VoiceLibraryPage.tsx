@@ -53,6 +53,7 @@ export default function VoiceLibraryPage(): JSX.Element {
   const [filters, setFilters] = React.useState<VoiceCatalogFilters>(EMPTY_VOICE_CATALOG_FILTERS)
   const [loginOpen, setLoginOpen] = React.useState(false)
   const catalog = useSeedAudioVoices()
+  const ttsUnavailable = catalog.ttsEnabled === false
   const { openCanvas } = useOpenCanvas({ onRequestLogin: () => setLoginOpen(true) })
   const requestLogin = React.useCallback((): void => setLoginOpen(true), [])
 
@@ -86,6 +87,13 @@ export default function VoiceLibraryPage(): JSX.Element {
             </div>
           </header>
 
+          {ttsUnavailable ? (
+            <div className="voice-library__state" role="status">
+              <IconMicrophone size={16} stroke={1.6} aria-hidden="true" />
+              <p>当前环境暂未接入语音合成引擎，仅可浏览音色参数</p>
+            </div>
+          ) : null}
+
           {!token ? (
             <div className="voice-library__state">
               <IconMicrophone size={30} stroke={1.5} aria-hidden="true" />
@@ -101,7 +109,9 @@ export default function VoiceLibraryPage(): JSX.Element {
               onFiltersChange={setFilters}
               renderActions={(voice) => (
                 <VoiceUseInCanvasButton
+                  disabled={ttsUnavailable}
                   onClick={() => {
+                    if (ttsUnavailable) return
                     void openCanvas(buildVoiceCanvasPrompt(voice), [], { name: `配音 · ${voice.name}` })
                   }}
                 />

@@ -133,6 +133,29 @@ export function resolveChatTerminalProjection(
   }
 }
 
+/**
+ * 终态 result 才允许收尾本地聊天传输。物理执行窗口挂起（logicalTaskState 为
+ * active / waiting_external，或 runOutcome 为 suspended / active / waiting_external）
+ * 只是持久回合事件流里的中间帧，必须保持 SSE 与 activePublicTurnId 继续对账。
+ */
+export function isTerminalChatStreamResult(
+  response: Pick<AgentsChatResponseDto, 'trace'>,
+): boolean {
+  const logicalStatus = response.trace?.logicalTaskState?.status
+  if (logicalStatus) {
+    return logicalStatus === 'succeeded'
+      || logicalStatus === 'failed'
+      || logicalStatus === 'cancelled'
+      || logicalStatus === 'waiting_input'
+  }
+  const runStatus = response.trace?.runOutcome?.status
+  if (runStatus === 'suspended' || runStatus === 'active' || runStatus === 'waiting_external') {
+    return false
+  }
+  // 旧版/最小 result 信封没有生命周期投影时保持原行为，视为终态。
+  return true
+}
+
 export function readChatTurnVerdict(
   response: ChatTurnVerdictCarrier,
 ): ChatTurnVerdict | null {

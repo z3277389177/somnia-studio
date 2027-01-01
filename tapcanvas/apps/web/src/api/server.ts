@@ -7661,13 +7661,30 @@ export type DoubaoSeedAudioVoiceDto = {
   emotions?: string[]
 }
 
-// 拉取豆包富音色目录；后端未配 VOLC AK/SK 时返回空数组（调用方回落静态库）。
-export async function fetchDoubaoSeedAudioVoices(): Promise<DoubaoSeedAudioVoiceDto[]> {
+// 拉取豆包富音色目录与 TTS 能力位；后端未配 VOLC AK/SK 时 voices 返回空数组（调用方回落静态库）。
+export type DoubaoSpeechCapabilityDto = { ttsEnabled: boolean }
+export type DoubaoSeedAudioVoiceCatalogDto = {
+  voices: DoubaoSeedAudioVoiceDto[]
+  capability: DoubaoSpeechCapabilityDto
+}
+
+export async function fetchDoubaoSeedAudioVoiceCatalog(): Promise<DoubaoSeedAudioVoiceCatalogDto> {
   const r = await apiFetch(`${API_BASE}/public/audio/doubao-voices`, withAuth({ method: 'GET' }))
-  if (!r.ok) return []
+  if (!r.ok) return { voices: [], capability: { ttsEnabled: false } }
   const body = await r.json().catch(() => null)
-  const list = body && typeof body === 'object' ? (body as { voices?: unknown }).voices : null
-  return Array.isArray(list) ? (list as DoubaoSeedAudioVoiceDto[]) : []
+  const record = body && typeof body === 'object' ? (body as { voices?: unknown; capability?: unknown }) : null
+  const list = record?.voices
+  const capabilityRecord = record?.capability && typeof record.capability === 'object' && !Array.isArray(record.capability)
+    ? (record.capability as { ttsEnabled?: unknown })
+    : null
+  return {
+    voices: Array.isArray(list) ? (list as DoubaoSeedAudioVoiceDto[]) : [],
+    capability: { ttsEnabled: capabilityRecord?.ttsEnabled === true },
+  }
+}
+
+export async function fetchDoubaoSeedAudioVoices(): Promise<DoubaoSeedAudioVoiceDto[]> {
+  return (await fetchDoubaoSeedAudioVoiceCatalog()).voices
 }
 
 export type SynthesizeSpeechResponseDto = {

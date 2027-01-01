@@ -4,7 +4,7 @@
  * 内存缓存 30min + inflight 去重；失败/为空时回落静态库 DOUBAO_SEED_AUDIO_VOICES
  * （无头像/试听，仍可选音色）。
  */
-import { fetchDoubaoSeedAudioVoices, type DoubaoSeedAudioVoiceDto } from '../../api/server'
+import { fetchDoubaoSeedAudioVoiceCatalog, type DoubaoSeedAudioVoiceDto } from '../../api/server'
 import { DOUBAO_SEED_AUDIO_VOICES } from './doubaoSeedAudioVoices'
 
 export type SeedAudioVoice = {
@@ -18,9 +18,15 @@ export type SeedAudioVoice = {
   description: string
 }
 
+export type SeedAudioVoiceCatalog = {
+  voices: SeedAudioVoice[]
+  ttsEnabled: boolean
+}
+
 let cached: SeedAudioVoice[] | null = null
 let cacheTimestamp = 0
-let inflight: Promise<SeedAudioVoice[]> | null = null
+let cachedTtsEnabled = false
+let inflight: Promise<SeedAudioVoiceCatalog> | null = null
 const CACHE_TTL = 30 * 60 * 1000 // 30 分钟
 
 /** 静态库映射成统一形状（无头像/试听；描述位放语种信息）。 */
@@ -52,31 +58,38 @@ function normalize(raw: DoubaoSeedAudioVoiceDto): SeedAudioVoice | null {
   }
 }
 
-/** 拉取动态音色目录；失败或为空回落静态库。 */
-export async function fetchSeedAudioVoices(): Promise<SeedAudioVoice[]> {
+/** 拉取动态音色目录与 TTS 能力位；失败或为空回落静态库。 */
+export async function fetchSeedAudioVoiceCatalog(): Promise<SeedAudioVoiceCatalog> {
   if (cached && Date.now() - cacheTimestamp < CACHE_TTL) {
-    return cached
+    return { voices: cached, ttsEnabled: cachedTtsEnabled }
   }
   if (inflight) return inflight
 
   inflight = (async () => {
     try {
-      const raw = await fetchDoubaoSeedAudioVoices()
-      const list = raw
+      const catalog = await fetchDoubaoSeedAudioVoiceCatalog()
+      cachedTtsEnabled = catalog.capability.ttsEnabled === true
+      const list = catalog.voices
         .map(normalize)
         .filter((v): v is SeedAudioVoice => v !== null)
       if (list.length === 0) {
-        return staticFallback()
+        return { voices: staticFallback(), ttsEnabled: cachedTtsEnabled }
       }
       cached = list
       cacheTimestamp = Date.now()
-      return list
+      return { voices: list, ttsEnabled: cachedTtsEnabled }
     } catch {
-      return staticFallback()
+      cachedTtsEnabled = false
+      return { voices: staticFallback(), ttsEnabled: false }
     } finally {
       inflight = null
     }
   })()
 
   return inflight
+}
+
+/** 拉取动态音色目录；失败或为空回落静态库。 */
+export async function fetchSeedAudioVoices(): Promise<SeedAudioVoice[]> {
+  return (await fetchSeedAudioVoiceCatalog()).voices
 }

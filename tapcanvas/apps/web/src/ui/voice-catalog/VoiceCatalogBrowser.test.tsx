@@ -6,7 +6,10 @@ import type { SeedAudioVoice } from '../../canvas/nodes/seedAudioVoiceService'
 import { EMPTY_VOICE_CATALOG_FILTERS } from './voiceCatalogModel'
 import { VoiceCatalogBrowser } from './VoiceCatalogBrowser'
 
-vi.mock('../../canvas/nodes/seedAudioVoiceService', () => ({ fetchSeedAudioVoices: vi.fn() }))
+vi.mock('../../canvas/nodes/seedAudioVoiceService', () => ({
+  fetchSeedAudioVoices: vi.fn(),
+  fetchSeedAudioVoiceCatalog: vi.fn(),
+}))
 
 function voice(id: string, name: string, scene: string, extra: Partial<SeedAudioVoice> = {}): SeedAudioVoice {
   return { id, name, scene, avatar: '', trialUrl: '', gender: '', age: '', description: '', ...extra }

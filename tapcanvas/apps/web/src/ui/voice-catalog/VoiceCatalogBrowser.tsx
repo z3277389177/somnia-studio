@@ -8,7 +8,7 @@ import {
   IconSearch,
   IconX,
 } from '@tabler/icons-react'
-import { fetchSeedAudioVoices, type SeedAudioVoice } from '../../canvas/nodes/seedAudioVoiceService'
+import { fetchSeedAudioVoiceCatalog, type SeedAudioVoice } from '../../canvas/nodes/seedAudioVoiceService'
 import {
   filterVoices,
   hasActiveVoiceFilters,
@@ -28,21 +28,36 @@ export type { SeedAudioVoice, VoiceCatalogFilters }
 export function useSeedAudioVoices(): Readonly<{
   voices: SeedAudioVoice[]
   loading: boolean
+  ttsEnabled: boolean
   reload: () => void
 }> {
   const [voices, setVoices] = React.useState<SeedAudioVoice[]>([])
+  const [ttsEnabled, setTtsEnabled] = React.useState(true)
   const [loading, setLoading] = React.useState(true)
   const [token, setToken] = React.useState(0)
   React.useEffect(() => {
     let cancelled = false
     setLoading(true)
-    void fetchSeedAudioVoices()
-      .then((list) => { if (!cancelled) setVoices(list) })
-      .catch(() => { if (!cancelled) setVoices([]) })
+    void fetchSeedAudioVoiceCatalog()
+      .then((catalog) => {
+        if (cancelled) return
+        setVoices(catalog.voices)
+        setTtsEnabled(catalog.ttsEnabled)
+      })
+      .catch(() => {
+        if (cancelled) return
+        setVoices([])
+        setTtsEnabled(false)
+      })
       .finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }
   }, [token])
-  return { voices, loading, reload: React.useCallback(() => setToken((n) => n + 1), []) }
+  return {
+    voices,
+    loading,
+    ttsEnabled,
+    reload: React.useCallback(() => setToken((n) => n + 1), []),
+  }
 }
 
 /** 单个共享 <audio> 轮流试听，切歌即停上一条。 */
@@ -307,12 +322,23 @@ export function VoiceCatalogBrowser({
   )
 }
 
-export function VoiceUseInCanvasButton({ onClick, title = '去画布配音' }: Readonly<{
+export function VoiceUseInCanvasButton({ onClick, title = '去画布配音', disabled = false }: Readonly<{
   onClick: () => void
   title?: string
+  disabled?: boolean
 }>): JSX.Element {
   return (
-    <button type="button" className="voice-card__use" onClick={(event) => { event.stopPropagation(); onClick() }} title={title}>
+    <button
+      type="button"
+      className="voice-card__use"
+      disabled={disabled}
+      style={disabled ? { opacity: 0.45, cursor: 'not-allowed' } : undefined}
+      onClick={(event) => {
+        event.stopPropagation()
+        if (!disabled) onClick()
+      }}
+      title={title}
+    >
       <IconLayoutGridAdd size={14} stroke={1.9} aria-hidden="true" />
       {title}
     </button>

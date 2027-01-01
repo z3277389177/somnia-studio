@@ -7,6 +7,7 @@ import {
   formatTurnVerdictSummary,
   isAsyncSubmissionResponse,
   isRunningPlaceholderSummary,
+  isTerminalChatStreamResult,
   maskChatRequestId,
   projectTerminalTurnVerdict,
   resolveAssistantReplyText,
@@ -80,6 +81,30 @@ function logicalTaskState(
 }
 
 describe('logical task disposition', () => {
+  it('treats a suspended physical window as a non-terminal result frame', () => {
+    expect(isTerminalChatStreamResult({
+      trace: { logicalTaskState: logicalTaskState('active', 'physical_window_suspended') },
+    })).toBe(false)
+    expect(isTerminalChatStreamResult({
+      trace: { logicalTaskState: logicalTaskState('waiting_external', 'managed_async_submission') },
+    })).toBe(false)
+    expect(isTerminalChatStreamResult({
+      trace: { runOutcome: { status: 'suspended' } },
+    } as unknown as Parameters<typeof isTerminalChatStreamResult>[0])).toBe(false)
+    expect(isTerminalChatStreamResult({
+      trace: { logicalTaskState: logicalTaskState('succeeded', 'delivery_verification_satisfied') },
+    })).toBe(true)
+    expect(isTerminalChatStreamResult({
+      trace: { logicalTaskState: logicalTaskState('failed', 'provider_task_failed') },
+    })).toBe(true)
+    expect(isTerminalChatStreamResult({
+      trace: { logicalTaskState: logicalTaskState('waiting_input', 'needs_input') },
+    })).toBe(true)
+    expect(isTerminalChatStreamResult({
+      trace: {},
+    } as unknown as Parameters<typeof isTerminalChatStreamResult>[0])).toBe(true)
+  })
+
   it('fails explicitly when the server omits the logical task state', () => {
     expect(resolveTerminalReply({
       response: { trace: {} } as unknown as Parameters<typeof resolveTerminalReply>[0]['response'],
