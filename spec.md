@@ -1174,3 +1174,25 @@ Stage 5 在最终本地 `dev` 的完整托管栈（用户端 `:41010`、API `:41
 - [x] 单测覆盖：4xx / 5xx / 关键写必落库、普通 200 读不落库与慢请求兜底；异常快照脱敏；`AsyncLocalStorage` 下 DB 慢/错 SQL 与外调事件挂入同一 `requestId` 时间线且脱敏；按 `requestId` / `turnId` / `taskId` 聚合查询与旧路由兼容。
 - [x] `hono-api` 类型检查无新增错误、构建通过；新增与受影响模块单测通过（`email-channel`、`public-agents-chat.billing` 两条为既有基线失败，主仓对照同样失败）。
 - [x] 和平合入本地 `dev`（未 `git push`），主仓 `git status` 干净。
+
+
+## 全链路追踪前端 / 管理端对接与联合验收（CESH-141）
+
+在 CESH-143 后端聚合查询、CESH-142 新版管理端与 CESH-138 / 140 修复合入 `dev` 后，完成第 3–4 步前端接入并在重建重启后的唯一托管全栈上做四单联合验收（与 `tapcanvas/apps/web`、`admin-web`、`hono-api` 的少量错误响应补齐及根文档；未改 `muse2api/` 与 `agents-cli/` 业务代码）。
+
+- **用户端统一追踪码（第 3 步）**：
+  - 新增 `tapcanvas/apps/web/src/utils/traceCode.ts`：统一完整追踪码规范化、展示遮蔽（`fe_12345…abcdef` / `public-chat-turn:14da1fd2…7d0952`）、`（追踪码：<完整 ID>）` 追加与拆分，以及从响应 JSON / `details.requestId` / CORS 暴露的 `X-Trace-ID` / fetch 拦截器标记读取完整 ID；复制始终使用完整 ID（保证能在管理端检索还原）。
+  - `auth/fetch401Interceptor.ts` 继续为所有内部 API 注入 `X-Trace-ID`，并在 `Response` 上记录生效追踪 ID（小T对话优先响应头重写后的 `public-chat-turn:*`）。
+  - `api/server.ts` 的 `throwApiError`、认证（登录 / 验证码 / 注册 / 重置密码 / 微信会话）、账户（`portal/accountApi.ts`）与计费（`billing/billingApi.ts`）请求错误统一附加追踪码并携带 `requestId`；登录失败仍显示「账号或密码错误」统一文案，仅追加追踪码不泄露校验细节。
+  - `ui/toast.tsx` 自动识别消息中的追踪码：展示遮蔽形式并附复制图标按钮，点击复制完整 ID 后轻提示「追踪码已复制」；表单行内错误逐处改用 `ui/TraceErrorText.tsx`（登录 / 注册 / 找回密码 / 支付收银台），同样展示遮蔽追踪码与一键复制，并支持附带 `回合 ID`。
+  - 画布小T「本轮执行失败」卡片底部常显「追踪码 + 回合 ID」行（不再藏在折叠详情里），分别复制完整 ID；`AiChatDialog` / `homeGenerationStore` 把响应 `trace.requestId`（完整）与 `turnId` 写入失败消息，首页失败气泡复用 `TraceErrorText`。
+  - `hono-api` 500 未捕获异常响应体补顶层 `requestId`（与 4xx `AppError` 一致），并补单测。
+- **管理端全景还原（第 4 步）**：`admin-web/src/api/observability.ts` 新增 `lookupTraceAggregate` 与聚合类型；`RequestLogsView.vue` 改为调用 `GET /admin/request-logs/lookup?q=<requestId | public-chat-turn:* | taskId>`，分四块展示：请求概况与异常（`trace.error` code/message/status/stack 或 `request:error` 事件）→ 阶段 / SQL / 第三方外调时间线（`db:*` / `outbound:*` / `request:error` 分类计数与临时色标签）→ 小T 工具调用与判决详情（`turnRuns` 判决/原因/诊断标记/工具状态摘要/Agent 判决 + `traces` 工具调用表/决策日志/meta/错误）→ 关联生成任务状态（`task_statuses` / `task_results` 可展开 data/result）。移除「普通报错查不到请翻 stdout grep」旧提示与空态文案，404 展示后端固定提示。
+- **验证**：`admin-web` `vue-tsc --noEmit` 0 错误、`vite build` 通过；`web` `tsc --noEmit` 0 错误、`vite build --mode production` 通过；`hono-api` 构建通过、`error.test.ts` / `request-logs.*.test.ts` 27 项通过；web 相关单测（`traceCode`、`TraceErrorText`、`chatFailureModel`、`authForm`、`toast`、登录/注册/找回、计费、首页对话等）通过。Playwright 在 `multica env start stack` 托管的唯一全栈（端口 41000-41009，保留号池账号 `ce3cebdd52d7`）完成四单联合实测并附截图：CESH-138 生成参数弹窗仅 `1K`、亮白主 CTA（`rgb(244,245,247)` / 深色字）、字符无原始 JSON、960px 三栏视图顶部五步条完整可读；CESH-140 真实跑通章节画布「生成角色卡」批量生图（`muse-image · 1K · 1:1`，3 张异步任务全部 `succeeded`，18/18 工具调用成功，回合 `satisfied` / `promote` / `tool_delivery_verified`，324s）；CESH-142 三组八页、8 条路由、旧路由重定向与诊断 3 Tab 正常；CESH-143+141 登录 401 表单行内错误展示并一键复制完整 `fe_*` 追踪码（「追踪码已复制」），`POST /tasks` 缺模型 `AppError 400 model_not_configured` 在管理端还原出请求概况 / 异常 code/message/stack / 时间线，登录 200 关键写与真实小T回合（`/public/agents/chat`，含 `outbound:call`、回合运行 `satisfied` 与执行 trace，批量生图回合含 3 个成功任务）可按 `requestId` / `public-chat-turn:*` 一键还原。
+
+### 验收标准
+- [x] 用户端通用 API 报错 Toast、表单 / 支付弹窗错误、画布小T失败卡片统一展示可读追踪码与一键复制（复制完整 ID，复制后提示「追踪码已复制」），小T失败卡片同时展示 / 关联 turnId。
+- [x] 管理端「日志与排障 → 请求追踪」对接 `GET /admin/request-logs/lookup`，支持 requestId / turnId / taskId 检索并分块展示请求概况与异常、阶段 / SQL / 外调时间线、小T工具调用与判决、关联生成任务状态；旧 grep 提示已移除。
+- [x] 后端补齐 500 响应顶层 `requestId`；`hono-api` / `web` / `admin-web` 类型检查与构建通过，相关单测通过。
+- [x] 唯一托管全栈（`multica env start stack`，41000-41009，保留健康账号 `ce3cebdd52d7`）重启后完成 CESH-138 / 140 / 142 / 143+141 真实联合验收并附实机截图。
+- [x] 同步 `spec.md` / `roadmap.md` / `README.md`，和平合入本地 `dev`（未 `git push`），主仓 `git status` 干净。

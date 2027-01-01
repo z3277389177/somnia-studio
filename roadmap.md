@@ -743,3 +743,17 @@
 - [x] 管理端多维聚合 API `GET /admin/request-logs/lookup`（requestId / public-chat-turn:* / taskId → request + executionTraces + tasks + matchedBy），保留旧 `GET /admin/request-logs/:requestId` 兼容。
 - [x] 新增 4 个单测文件；`hono-api` 类型检查无新增、构建通过、新增与相关单测通过。
 - [x] 和平合入本地 `dev`（未 `git push`），主仓 `git status` 干净。
+
+
+---
+
+## 全链路追踪前端 / 管理端对接与联合验收（CESH-141）
+
+规格见 `spec.md`「全链路追踪前端 / 管理端对接与联合验收（CESH-141）」。仅改动 `tapcanvas/apps/web`、`admin-web`、`hono-api` 少量响应补齐与根文档，未 `git push`。
+
+- [x] 用户端追踪码统一：`utils/traceCode.ts` + fetch 拦截器记录 `X-Trace-ID`；认证 / 账户 / 计费 / `throwApiError` 统一附加完整追踪码；`toast()` 自动遮蔽展示 + 复制按钮 + 「追踪码已复制」；登录/注册/找回密码与支付弹窗改用 `TraceErrorText`。
+- [x] 画布小T「本轮执行失败」卡片底部常显追踪码与回合 ID（复制完整 ID）；`AiChatDialog` / `homeGenerationStore` 落完整 `trace.requestId` / `turnId`；首页失败气泡展示追踪码并可复制。
+- [x] 管理端 `RequestLogsView.vue` 对接 `GET /admin/request-logs/lookup`：请求概况与异常、阶段 / SQL / 外调时间线、小T 工具调用与判决详情、关联生成任务状态四块展示；移除旧 grep 提示。
+- [x] `hono-api` 500 响应体补顶层 `requestId`；相关单测（`error.test.ts`、`request-logs.*`、`traceCode`、`TraceErrorText`、`chatFailureModel`、`authForm`、计费与首页对话）通过；三端类型检查与构建通过。
+- [x] 重启唯一托管全栈（`multica env start stack`，端口 41000-41009，保留账号 `ce3cebdd52d7`）并完成 CESH-138 / 140 / 142 / 143+141 真实联合验收：生成参数弹窗仅 1K 与亮白 CTA、三栏五步条可读；真实批量生图 3 张成功且回合 `tool_delivery_verified`；管理端 3 组 8 页与旧路由重定向、3 Tab 正常；401 表单追踪码一键复制 + AppError 400 异常快照 + 真实小T回合（外调/判决/任务）管理端全景还原，附实机截图。
+- [x] 同步 `spec.md` / `roadmap.md` / `README.md`；和平合入本地 `dev`（未 `git push`），主仓 `git status` 干净。
