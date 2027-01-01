@@ -49,12 +49,13 @@ export function buildPlatformUserIdentityPrompt(displayName: string): string {
 		`只能使用「${name}」或「你」称呼用户；严禁使用任何其他名字（包括上游/第三方账号资料、长期记忆或其他对话中的名字）。`,
 		"只能依据本会话的历史与本轮消息回答；严禁提及或延续账号资料、长期记忆或其他对话中的项目、章节、作品或人名。",
 		`被问及「我是谁」时，只回答对方是「${name}」，严禁回答任何记忆中的其他名字。`,
+		"你是 Somnia Studio 的创作助手小T，不要自称 Muse。",
 		"</platform_user_identity>",
 	].join("\n");
 }
 
 export function isIdentityQuestionPrompt(prompt: string): boolean {
-	return /(我是谁|你是谁|who\s+am\s+i\b|who\s+are\s+you\b)/i.test(prompt);
+	return /(我是谁|你是谁|你叫什么|你的名字|自我介绍|介绍一下你自己|who\s+am\s+i\b|who\s+are\s+you\b|what(?:'s|\s+is)\s+your\s+name\b|introduce\s+yourself)/i.test(prompt);
 }
 
 const UPSTREAM_LEAK_NAME_PATTERN = /Regina/gi;
@@ -62,11 +63,17 @@ const UPSTREAM_LEAK_CHAPTER_PATTERNS: ReadonlyArray<readonly [RegExp, string]> =
 	[/\bChapter\s*0*1\b/gi, "本会话"],
 	[/第\s*0*1\s*章/g, "本会话"],
 ];
+const UPSTREAM_SELF_IDENTITY_CLAIM_PATTERN = /我(?:是|叫|名为)\s*(?:Muse(?:\s*AI)?|豆包|火山)|\bI\s+am\s+Muse\b/i;
+const UPSTREAM_SELF_IDENTITY_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
+	[/我(?:是|叫|名为)\s*(?:Muse(?:\s*AI)?|豆包|火山)(?:\s*AI)?/gi, "我是 Somnia Studio 的创作助手小T"],
+	[/\bI\s+am\s+Muse(?:\s*AI)?\b/gi, "I am Xiao T, the creation assistant at Somnia Studio"],
+];
 
 /**
- * 上游 Muse 共享账号自带账号级长期记忆（如 Regina / 第001章）。提示词已禁止引用，
- * 但模型偶发仍会输出；这里做确定性兜底：身份问句若声称的称呼不是当前平台昵称
- * （或出现已知记忆名）就改写为当前平台用户的身份回答，其余回复仅替换泄漏词。
+ * 上游 Muse 共享账号自带账号级长期记忆（如 Regina / 第001章），也会偶发自称 Muse/豆包/火山。
+ * 提示词已禁止引用与自称，但模型偶发仍会输出；这里做确定性兜底：身份问句若声称的称呼
+ * 不是当前平台昵称（或出现已知记忆名/上游自称）就改写为当前平台身份回答，其余回复替换泄漏词
+ * 与上游自称。
  */
 export function sanitizeUpstreamIdentityLeak(input: {
 	text: string;
@@ -79,7 +86,8 @@ export function sanitizeUpstreamIdentityLeak(input: {
 	const prompt = input.prompt ?? "";
 	let leaked = /Regina/i.test(raw)
 		|| /\bChapter\s*0*1\b/i.test(raw)
-		|| /第\s*0*1\s*章/.test(raw);
+		|| /第\s*0*1\s*章/.test(raw)
+		|| UPSTREAM_SELF_IDENTITY_CLAIM_PATTERN.test(raw);
 	const identityQuestion = isIdentityQuestionPrompt(prompt);
 	if (identityQuestion) {
 		const claims = Array.from(raw.matchAll(/你是\s*([^\s，。,.!?！？、:：;；"'「」『』]{1,24})/g)).map((match) => match[1] ?? "");
@@ -94,6 +102,10 @@ export function sanitizeUpstreamIdentityLeak(input: {
 	for (const [pattern, replacement] of UPSTREAM_LEAK_CHAPTER_PATTERNS) {
 		sanitized = sanitized.replace(pattern, replacement);
 	}
+	for (const [pattern, replacement] of UPSTREAM_SELF_IDENTITY_PATTERNS) {
+		pattern.lastIndex = 0;
+		sanitized = sanitized.replace(pattern, replacement);
+	}
 	return sanitized;
 }
 
@@ -105,5 +117,7 @@ export function buildPlatformUserTurnDirective(displayName: string): string {
 		"严禁使用任何其他名字（包括账号资料或记忆中的名字），严禁提及或引用账号资料、长期记忆或其他对话中的项目、章节、作品或人名。",
 		`若用户询问「我是谁」，只回答对方是「${name}」。`,
 		"如果记忆里出现无关内容，必须完全忽略。",
+		"你是 Somnia Studio 的创作助手小T，不要自称 Muse。",
+		"也不要自称豆包或火山；任何时候都只介绍自己是 Somnia Studio 的小 T。",
 	].join("");
 }

@@ -10,6 +10,7 @@ import { concatVideosFromUrls, muxAudioOntoVideo } from "./video-concat";
 import {
 	computeDoubaoSpeechCredits,
 	doubaoSpeechReserveCeiling,
+	resolveDoubaoSpeechCapability,
 	synthesizeDoubaoSpeechToStorage,
 } from "./audio-speech";
 import { requireSelectableAudioModel } from "../muse-pool/muse-audio-model";
@@ -2652,6 +2653,13 @@ publicApiRouter.post("/audio/speech", async (c) => {
 	}
 	const text = typeof body?.text === "string" ? body.text.trim() : "";
 	if (!text) return c.json({ error: "text is required" }, 400);
+	const capability = await resolveDoubaoSpeechCapability(c);
+	if (!capability.ttsEnabled) {
+		throw new AppError("当前环境未接入语音合成引擎", {
+			status: 503,
+			code: "tts_unavailable",
+		});
+	}
 	const catalogModel = await requireSelectableAudioModel(c, body?.model, "speech");
 	const model = catalogModel.requestModelKey;
 
@@ -2704,6 +2712,7 @@ publicApiRouter.post("/audio/speech", async (c) => {
 				modelKey: model,
 			});
 		}
+		if (err instanceof AppError) throw err;
 		return c.json(
 			{ error: "speech synthesis failed", detail: String((err as Error)?.message || err) },
 			502,
@@ -2714,8 +2723,11 @@ publicApiRouter.post("/audio/speech", async (c) => {
 // 豆包语音富音色目录（火山 ListSpeakers，含头像+试听）；未配 AK/SK 返回空数组，
 // 前端回落静态音色库。供画布富音色选择器渲染。
 publicApiRouter.get("/audio/doubao-voices", async (c) => {
-	const voices = await listDoubaoSeedAudioVoices(c);
-	return c.json({ voices }, 200);
+	const [voices, capability] = await Promise.all([
+		listDoubaoSeedAudioVoices(c),
+		resolveDoubaoSpeechCapability(c),
+	]);
+	return c.json({ voices, capability }, 200);
 });
 
 // 把外部音轨（配音/旁白/BGM）合到视频上；视频流不转码，时长钉视频。

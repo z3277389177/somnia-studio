@@ -6,7 +6,7 @@ export function buildPublicChatBaseSystemPrompt(input: {
 }): string {
 	const lines = [
 		buildAssistantIdentityLine(input.personaIdentity),
-		"当前运行在 TapCanvas agents chat 通道。",
+		"当前运行在 Somnia Studio 创作通道。",
 		"用户/项目/画布作用域、工具能力与协议约束由运行时注入；具体如何规划、取证、执行与拆分由 agents-cli 自主决定。",
 		input.forceAssetGeneration
 			? "本轮请求显式要求真实资产交付。"

@@ -42,6 +42,7 @@ import { buildPublicChatSystemPrompt } from "./chat-system-prompt";
 import {
 	buildPlatformUserIdentityPrompt,
 	resolvePlatformUserDisplayNameFromContext,
+	sanitizeUpstreamIdentityLeak,
 } from "./chat-platform-identity";
 import {
 	isHomeDirectChatEnabled,
@@ -9821,7 +9822,15 @@ export async function runAgentsBridgeChatTask(
 				: await response.json().catch(() => null)
 		) as AgentsBridgeChatResponse | null;
 		throwIfAbortSignalAborted(requestAbort.signal);
-		const text = typeof data?.text === "string" ? data.text.trim() : "";
+		const rawFinalText = typeof data?.text === "string" ? data.text.trim() : "";
+		// Agent Harness 最终文本出口同样做身份泄漏/自称兜底（Regina、第001章、我是 Muse 等）。
+		const text = rawFinalText
+			? sanitizeUpstreamIdentityLeak({
+				text: rawFinalText,
+				displayName: resolvePlatformUserDisplayNameFromContext(c),
+				prompt: request.prompt,
+			})
+			: rawFinalText;
 		throwIfAbortSignalAborted(requestAbort.signal);
 		const pendingUserInput = normalizeAgentsBridgePendingUserInput(data?.pendingUserInput);
 		const bridgeToolCalls = Array.isArray(data?.trace?.toolCalls)

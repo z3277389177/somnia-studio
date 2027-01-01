@@ -376,6 +376,20 @@ describe("runHomeDirectChat", () => {
 		expect((result?.raw as { text?: string } | undefined)?.text).toBe("你好，超级管理员，很高兴陪你创作。");
 	});
 
+	it("sanitizes upstream self-identity claims in home direct replies", async () => {
+		const context = createContext({}, { login: "admin", name: "超级管理员" });
+		fetchWithHttpDebugLog.mockResolvedValue(sseResponse([deltaFrame("我是 Muse，"), deltaFrame("你的创作助手。")]));
+		const deltas: string[] = [];
+
+		const result = await runHomeDirectChat(context, "user-1", homeRequest(), {
+			onStreamEvent: (event) => { if (event.event === "content") deltas.push(String(event.data.delta ?? "")); },
+			timeoutMs: 60_000,
+		});
+
+		expect(deltas.join("")).toBe("我是 Somnia Studio 的创作助手小T，你的创作助手。");
+		expect((result?.raw as { text?: string } | undefined)?.text).toBe("我是 Somnia Studio 的创作助手小T，你的创作助手。");
+	});
+
 	it("uses the logged-in platform user identity instead of upstream account profile names", async () => {
 		const context = createContext({}, { login: "creator_login", name: "平台用户小明" });
 
