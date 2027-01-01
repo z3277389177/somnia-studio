@@ -816,4 +816,13 @@
 - [x] `asset.hosting.ts` 本地模式把 `/assets/muse/*` 转存至 `assets/public`（落 `/assets/local/*`），失败保留代理 URL 并告警。
 - [x] `GET /public/asset-download` 放行自家本地资产流式下载；`POST /assets/upload` 流式写盘、默认 200MB（`ASSET_UPLOAD_MAX_BYTES` 可配）并先校验 `content-length`。
 - [x] 验证：`hono-api` 类型检查无新增错误；新增 / 相关单测 17 个文件 104 项通过，资产与相关模块回归 46 个文件 231 项通过。
+
+## 双模型盲审毛刺根治与能力门禁（CESH-157）
+
+规格见 `spec.md`「双模型盲审毛刺根治与能力门禁（CESH-157）」。仅改动聊天/门户/节点面板、`hono-api` 身份与音频模块、`muse2api` 线程缓存增量路径及相关单测与根文档。
+
+- [x] 根治 `openCanvas` 首轮卡「任务处理中」：`result` 仅终态收尾、`physical_suspended` 不 abort 流并持续对账；`finally` 始终解除 `sending`；`effectiveChatSessionKey` 与 `resolveLiveChatSessionScope` 统一真源；首页挂起 prompt 按 `projectId` 消费、清理定时器并回写 pending；`enqueueUntilFlow` 去重；移除 `localhost` / `127.0.0.1` 占位域误判。
+- [x] 根治首页与 Harness 自称「我是 Muse」：自称拦截正则与身份问句扩展、每轮强化平台身份、品牌文案改 Somnia Studio、Harness 出口挂清洗、`muse2api` 增量更新保留首条 system 约束。
+- [x] 音色库与死入口能力门禁：`/public/audio/doubao-voices` 返回 `capability.ttsEnabled`，无 speech 模型合成返回 `503 tts_unavailable`，豆包语音单价修正为 2 积分/秒；音色库提示并禁用配音按钮，`AddNodePanel` 隐藏音频/视频分析死入口，`VideoComposeEditorModal` 隐藏无模型智能字幕入口。
+- [x] 验证：`web` `tsc --noEmit` 0 错误、`vite build` 通过及相关单测通过；`hono-api` 身份/音频单测通过、类型检查无新增；`muse2api` 线程缓存与 Anthropic 单测通过。
 - [x] 同步 `spec.md` / `roadmap.md` / `README.md`；和平合入本地 `dev`（未 `git push`），主仓 `git status` 干净。

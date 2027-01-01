@@ -1273,3 +1273,26 @@ Stage 5 在最终本地 `dev` 的完整托管栈（用户端 `:41010`、API `:41
 - [x] `resolveAssetIo` / `resolveReadableAssetUrl` 双模解析与内网直读映射落地；无对象存储下图片 / 视频参考图传输、多段视频拼接、混音、后期 ffprobe 探测、下载代理本地放行、本地流式上传均有针对性单测通过。
 - [x] `hono-api` 类型检查无新增错误（基线存量不变），新增与相关单测全部通过。
 - [x] 同步 `spec.md` / `roadmap.md` / `README.md`；和平合入本地 `dev`（未 `git push`），主仓 `git status` 干净。
+
+## 双模型盲审毛刺根治与能力门禁（CESH-157）
+
+基于 CESH-150 / CESH-151 双模型盲审交叉对比，集中根治三类体验毛刺与死入口，并修正 TTS 单价偏差（仅改动 `web` 聊天/门户/节点面板、`hono-api` 身份与音频模块、`muse2api` 线程缓存增量路径及相关单测与根文档）。
+
+- **openCanvas 首轮卡「任务处理中」与 `localhost` 误判**：
+  - `AiChatDialog.tsx` 删除把 `localhost` / `127.0.0.1` 视为占位域名的错误（仅保留 `example.*`），本机资产地址不再被丢弃或反复转存。
+  - `replyDisposition.ts` 新增 `isTerminalChatStreamResult`：`result` 事件仅在终态响应（`succeeded` / `failed` / `cancelled` / `waiting_input`，或缺失生命周期投影）时收尾本地传输；`physical_suspended` 等非终态帧不提前 abort 流、不终止 `activePublicTurnId` 对账。`AiChatDialog` 与 `homeGenerationStore` 均按此判定，并忽略 `done` 的 `physical_suspended` 中间帧。
+  - `AiChatDialog` `send()` 的 `finally` 始终解除 `sending` 锁，`ownsCurrentTurn` 只决定是否清理 `activePublicTurnId` / 执行态投影；渲染期 `effectiveChatSessionKey` 与会话作用域改为直接复用 `resolveLiveChatSessionScope` 同一真源（章节 project 权威、flow 归属校验、director 锚点统一解析）。
+  - 首页挂起 prompt 按 `projectId` 记录消费、定时器引用统一清理、未发送即卸载/切换项目时回写 pending 供重挂载消费；`chatCommandStore.enqueueUntilFlow` 对同项目同章节同文案的重复排队去重。
+- **首页 & Agent Harness 自称「我是 Muse」**：
+  - `chat-platform-identity.ts` 新增上游自称拦截（`我(是|叫|名为) Muse/豆包/火山`、`I am Muse`），身份问句扩展「你叫什么 / 你的名字 / 自我介绍」；`buildPlatformUserIdentityPrompt` 与 `buildPlatformUserTurnDirective` 每轮强化「你是 Somnia Studio 的创作助手小T，不要自称 Muse」。
+  - `chat-base-system.ts` 基础系统提示品牌文案改为 Somnia Studio；`task.agents-bridge.ts` 在 Agent Harness 最终文本出口挂载 `sanitizeUpstreamIdentityLeak`；`home-direct-chat.ts` 同步强化系统提示。
+  - `muse2api` 线程缓存增量路径（`/v1/chat/completions`、`/v1/responses`、`/v1/messages`）在 `[CONVERSATION UPDATE]` 中持续保留首条 system 约束，避免续聊轮次丢失平台身份提示。
+- **音色库 TTS 能力门禁、死入口收敛与计费口径修正**：
+  - `audio-speech.ts` 新增 `resolveDoubaoSpeechCapability`（动态检查号池模型目录中是否存在启用、已定价的 speech + doubao 引擎模型）；无可执行 speech 模型时合成返回 `503 tts_unavailable`（「当前环境未接入语音合成引擎」）。`/public/audio/doubao-voices` 返回 `capability: { ttsEnabled }`；`/public/audio/speech` 入口前置能力检查并保留 `AppError` 状态码。豆包语音计费由 20 积分/秒修正为 `2 积分/秒`（1.2 元/分钟，封顶 120s = 240 积分）。
+  - 前端音色库在 `ttsEnabled === false` 时顶部提示「当前环境暂未接入语音合成引擎，仅可浏览音色参数」并禁用「去画布配音」按钮；`AddNodePanel` 在模型目录无可用模型时隐藏「音频(Beta)」「视频分析」入口；`VideoComposeEditorModal` 在无视频理解模型时隐藏「智能字幕」自动转写入口。
+
+### 验收标准
+- [x] `web` `tsc --noEmit` 0 错误、`vite build --mode production` 通过；聊天/恢复/身份/音色/节点面板相关单测通过。
+- [x] `hono-api` 身份清洗、首页直连与音频能力/计费单测通过，类型检查无新增错误。
+- [x] `muse2api` 线程缓存与 Anthropic 兼容单测通过，增量更新保留 system 约束。
+- [x] 同步 `spec.md` / `roadmap.md` / `README.md`，和平合入本地 `dev`（未 `git push`）。
