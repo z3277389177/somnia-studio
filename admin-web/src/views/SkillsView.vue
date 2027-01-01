@@ -157,7 +157,6 @@ onMounted(load)
   <div class="page-stack" v-loading="loading">
     <div class="surface-card">
       <div class="section-header">
-        <div class="section-title">技能管理</div>
         <div class="page-toolbar-group">
           <el-input v-model="filter.query" clearable size="small" placeholder="搜索名称 / Key / 分类" :prefix-icon="Search" style="width: 220px" />
           <el-select v-model="filter.category" clearable size="small" placeholder="全部分类" style="width: 140px">

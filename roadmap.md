@@ -716,3 +716,17 @@
 - [x] 三栏同屏展开时顶部 5 步横向进度条改容器查询横向平滑滚动，阶段名称与计数保持完整可读，不再出现单字省略。
 - [x] 验证：`web` `tsc --noEmit` 0 错误、`vite build --mode production` 通过；新增 / 相关单测 28 文件 198 项通过（新增 `IntentConfigModal.test.tsx` 4、`intentImageOptions.test.ts` 5、`chatSessionTitle` 5，更新 `IntentActionGroup.test.tsx`）。
 - [x] 同步 `spec.md` / `roadmap.md`；和平合入本地 `dev`（未 `git push`），主仓 `git status` 干净。
+
+
+---
+
+## 管理端 admin-web 20 页收敛为 3 组 8 页（CESH-142）
+
+规格见 `spec.md`「管理端 admin-web 20 页收敛为 3 组 8 页（CESH-142）」。仅改动 `admin-web/` 与文档，后端接口 100% 保留，未 `git push`。
+
+- [x] 导航收敛：3 组 8 页（经营与用户 / 内容与算力 / 系统与排障）与全部多 Tab 合并页（用户与增长、商品与订单、内容与门面、号池管理、日志与排障）。
+- [x] 多 Tab 合并页支持 `?tab=` URL 同步与首次切换懒加载，复用现有视图组件，移除嵌套重复页头并压缩内层页签留白。
+- [x] 下线作品审核 / 对账与差异 / 服务接入 / Key 管理一级入口，配置 16 条旧路由兼容重定向；`RequestLogsView.vue` 保持独立供 CESH-141 升级。
+- [x] 系统设置保留会话有效期、最大活跃设备数、开放会员购买字段与既有统一设置保存生效链路；签到与邀请裂变面板保留原能力。
+- [x] 验证：`admin-web` `vue-tsc --noEmit` 0 错误、`vite build` 通过；Playwright 59/59 项实测通过（侧边栏、全部页签、URL 同步、懒加载、旧路由重定向、门面实时预览快照、RequestLogsView、G02/G04 字段），0 控制台错误，附关键截图。
+- [x] 同步 `admin-web/README.md`、`spec.md`、`roadmap.md`；和平合入本地 `dev`（未 `git push`），主仓 `git status` 干净。

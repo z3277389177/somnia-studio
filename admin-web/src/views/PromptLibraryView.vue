@@ -249,7 +249,6 @@ onMounted(() => load(1))
   <div class="page-stack" v-loading="loading">
     <div class="surface-card">
       <div class="section-header">
-        <div class="section-title">提示词库</div>
         <div class="page-toolbar-group">
           <el-input v-model="filter.query" clearable size="small" placeholder="搜索标题 / 描述 / 提示词" :prefix-icon="Search" style="width: 220px" @keyup.enter="load(1)" />
           <el-select v-model="filter.mediaType" clearable size="small" placeholder="全部类型" style="width: 120px" @change="load(1)">

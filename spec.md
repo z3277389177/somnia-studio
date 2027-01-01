@@ -1138,3 +1138,20 @@ Stage 5 在最终本地 `dev` 的完整托管栈（用户端 `:41010`、API `:41
 - [x] 新增 / 更新单测：`IntentConfigModal.test.tsx` 4 项（仅展示模型支持分辨率、切换模型联动、无能力元数据禁用且省略规格、分镜 16:9 默认）、`intentImageOptions.test.ts` 5 项、`chatSessionTitle.test.ts` 新增 5 项、`IntentActionGroup.test.tsx` 更新为目录驱动参数；相关 28 个测试文件 198 项全部通过。
 - [x] `web` `tsc --noEmit` 0 错误、`vite build --mode production` 通过。
 - [x] 同步 `spec.md` / `roadmap.md`；和平合入本地 `dev`（未 `git push`），主仓 `git status` 干净。
+
+## 管理端 admin-web 20 页收敛为 3 组 8 页（CESH-142）
+
+按负责人批准的导航精简方案重构 `admin-web/`（仅前端与文档，不改动 `tapcanvas/apps/web`、`agents-cli`、后端接口与 `muse2api/`），把原 5 组 20 个入口收敛为 3 组 8 页，并保留旧路由兼容重定向与全部既有业务能力。
+
+- **导航与路由**：经营与用户（`/overview` 经营总览、`/users` 用户与增长、`/commerce` 商品与订单）、内容与算力（`/content` 内容与门面、`/models` 模型与定价、`/pool` 号池管理）、系统与排障（`/settings` 系统设置、`/diagnostics` 日志与排障）。合并页通过 `TabbedPage` + `useQueryTab` 实现 `?tab=<name>` 双向同步与首次切换懒加载（`defineAsyncComponent`），复用原成熟视图组件；移除嵌入页签内与一级页签重复的卡片标题，并压缩内层页签的页头尺寸。
+- **页签合并**：`/users`（用户与团队 / 签到奖励 / 邀请裂变）、`/commerce`（商品与权益 / 订单与退款 / 积分总账）、`/content`（门面与模板 / 提示词库 / 技能管理 / 公告与通知）、`/pool`（账号维护 / 健康与实时队列，合并号池健康与 Muse 生成队列）、`/diagnostics`（请求追踪 / 平台调用日志 / 操作与会话审计）。`RequestLogsView.vue` 保持独立组件不变，供后续 CESH-141 在其内升级全景聚合追踪。
+- **系统设置**：原 `GrowthOpsView` 的会话有效期、最大活跃设备数、开放会员购买分别落在 `SettingsView` 既有 G02（注册登录与会话）与 G04（签到、邀请与会员）配置组，沿用原有统一设置校验 / 草稿 / 发布接口与完整保存生效链路，仅对齐字段标签；`CheckinRewardsPanel` 仅保留每日签到与周期会员订阅管理，`ReferralRewardsPanel` 合并原邀请配置与拉新数据总览。
+- **下线入口与旧路由兼容**：移除作品审核（`/moderation`）、对账与差异（`/reconciliation`）、服务接入 / Key 管理（`/service-access`）一级入口与对应视图文件，后端接口保留；为全部旧路由配置重定向（`/products`→`/commerce?tab=products`、`/billing`→`/commerce?tab=orders`、`/ledger`→`/commerce?tab=ledger`、`/growth`→`/users?tab=checkin`、`/showcase`→`/content?tab=showcase`、`/prompts`→`/content?tab=prompts`、`/skills`→`/content?tab=skills`、`/announcements`→`/content?tab=announcements`、`/muse-pool`→`/pool?tab=accounts`、`/pool-health`→`/pool?tab=health`、`/request-logs`→`/diagnostics?tab=request-logs`、`/queue`→`/diagnostics?tab=platform-logs`、`/audit`→`/diagnostics?tab=audit`，以及上述 3 个下线入口回 `/overview`）。经营总览移除指向已下线对账页的入口链接。
+- **验证**：`admin-web` `vue-tsc --noEmit` 0 错误、`vite build` 通过；Playwright 在本地真实后端与临时用户端预览实例上完成 59 项检查全过（3 组 8 页侧边栏、全部合并页签切换与 `?tab=` 同步、按需加载的懒加载验证、16 条旧路由重定向、`RequestLogsView` 渲染、首页装修实时预览 iframe 快照同步、G02/G04 字段展示），浏览器控制台 0 错误。
+
+### 验收标准
+- [x] 侧边栏与路由收敛为 3 组 8 页，多 Tab 合并页支持 `?tab=` URL 同步与切换懒加载，无功能回退。
+- [x] 旧路由全部配置重定向，3 个多余一级入口下线且后端接口未删除；`RequestLogsView.vue` 保持独立清晰。
+- [x] 系统设置保留会话有效期、最大活跃设备数、开放会员购买字段与原有保存生效链路。
+- [x] `admin-web` `vue-tsc --noEmit` 0 错误、`vite build` 通过；Playwright 实测 59/59 通过并附关键截图。
+- [x] 同步 `admin-web/README.md`、`spec.md`、`roadmap.md`；和平合入本地 `dev`（未 `git push`），主仓 `git status` 干净。

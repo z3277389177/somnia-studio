@@ -93,7 +93,6 @@ onMounted(() => { void loadLedger() })
   <div class="page-stack">
     <div class="surface-card">
       <div class="section-header">
-        <div class="section-title">积分总账</div>
         <div class="page-toolbar-group">
           <el-button size="small" type="primary" plain @click="adjustVisible = true">手工调账</el-button>
           <el-button size="small" type="primary" plain @click="compVisible = true">任务补偿</el-button>

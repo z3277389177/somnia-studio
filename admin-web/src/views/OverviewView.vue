@@ -1,12 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
 import { Refresh } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { getMetricsOverview } from '@/api/commercial'
 import { formatCurrencyCents, formatDateTime, formatNumber } from '@/utils/format'
 
-const router = useRouter()
 const loading = ref(false)
 const overview = ref<Record<string, unknown> | null>(null)
 const range = ref<'today' | '7d' | '30d'>('today')
@@ -106,7 +104,6 @@ onMounted(load)
     <div class="surface-card">
       <div class="section-header">
         <div class="section-title">待处理差异分布</div>
-        <el-link type="primary" @click="router.push('/reconciliation')">前往对账与差异</el-link>
       </div>
       <div class="section-body">
         <template v-if="Object.keys(pendingByType).length">

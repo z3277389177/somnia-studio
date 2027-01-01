@@ -2,27 +2,17 @@
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
-  Bell,
-  ChatLineSquare,
   Coin,
   Cpu,
   DataAnalysis,
-  Document,
   Expand,
   Fold,
   FolderOpened,
   Goods,
-  Key,
   List,
-  MagicStick,
-  Money,
-  Present,
   Setting,
   SwitchButton,
-  Tickets,
   User,
-  UserFilled,
-  Wallet,
 } from '@element-plus/icons-vue'
 import { useAuthStore } from '@/stores/auth'
 
@@ -33,48 +23,26 @@ const collapsed = ref(false)
 
 const navGroups = [
   {
-    label: '经营与交易',
+    label: '经营与用户',
     items: [
       { path: '/overview', title: '经营总览', icon: DataAnalysis },
-      { path: '/products', title: '商品与权益', icon: Goods },
-      { path: '/billing', title: '订单与退款', icon: Tickets },
-      { path: '/reconciliation', title: '对账与差异', icon: Money },
-      { path: '/ledger', title: '积分总账', icon: Wallet },
+      { path: '/users', title: '用户与增长', icon: User },
+      { path: '/commerce', title: '商品与订单', icon: Goods },
     ],
   },
   {
-    label: '用户与增长',
+    label: '内容与算力',
     items: [
-      { path: '/users', title: '用户与团队', icon: User },
-      { path: '/growth', title: '会员与奖励', icon: Present },
-    ],
-  },
-  {
-    label: '内容与运营',
-    items: [
-      { path: '/showcase', title: '门面与模板', icon: FolderOpened },
-      { path: '/skills', title: '技能管理', icon: MagicStick },
-      { path: '/prompts', title: '提示词库', icon: ChatLineSquare },
-      { path: '/moderation', title: '作品审核', icon: Document },
-      { path: '/announcements', title: '公告与站内通知', icon: Bell },
-    ],
-  },
-  {
-    label: '算力与模型',
-    items: [
+      { path: '/content', title: '内容与门面', icon: FolderOpened },
       { path: '/models', title: '模型与定价', icon: Coin },
-      { path: '/pool-health', title: '号池与告警', icon: Cpu },
-      { path: '/muse-pool', title: '号池账号维护', icon: UserFilled },
-      { path: '/service-access', title: '服务接入 / Key 管理', icon: Key },
-      { path: '/queue', title: '任务排查', icon: List },
+      { path: '/pool', title: '号池管理', icon: Cpu },
     ],
   },
   {
-    label: '系统',
+    label: '系统与排障',
     items: [
-      { path: '/settings', title: '系统设置与渠道配置', icon: Setting },
-      { path: '/audit', title: '会话与操作日志', icon: Document },
-      { path: '/request-logs', title: '请求追踪', icon: List },
+      { path: '/settings', title: '系统设置', icon: Setting },
+      { path: '/diagnostics', title: '日志与排障', icon: List },
     ],
   },
 ]
