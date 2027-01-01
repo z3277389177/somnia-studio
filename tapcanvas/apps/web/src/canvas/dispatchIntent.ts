@@ -7,7 +7,7 @@ import type { IntentChapterContext } from './nodes/taskNode/intentChapterContext
 export type DispatchIntentOptions = {
   chapterContext?: IntentChapterContext
   userHints?: string
-  generationConfig?: { imageModel?: string; imageSize?: string }
+  generationConfig?: { imageModel?: string; imageSize?: string; imageAspect?: string }
   variantParams?: Record<string, unknown>
 }
 

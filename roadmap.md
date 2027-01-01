@@ -702,3 +702,17 @@
 - [x] 核对 Hono `public-chat-delivery-verifier.ts` 传输合同并补批量回执 + reconcile 信封回归单测（生产代码无需放宽）。
 - [x] 验证：`agents-cli` 构建 + 相关 35 条单测 + 全量 96/97（既有 `skill-preload` 基线失败）；`hono-api` 传输校验 13 条通过。
 - [x] 同步 `spec.md` / `roadmap.md`；和平合入本地 `dev`（未 `git push`），主仓 `git status` 干净。
+
+
+---
+
+## 五步流水线生成参数联动与小T对话 UI 修复（CESH-138）
+
+规格见 `spec.md`「五步流水线生成参数联动与小T对话 UI 修复（CESH-138）」。
+
+- [x] 五步流水线「生成参数」弹窗按 `/muse-models` 所选模型能力动态生成分辨率 / 比例（号池图片模型仅 `1K`，不再硬编码 `2K` / `4K`），默认选中模型真实支持规格；模型名 / 规格 / 比例与实际提交给小T的 `generationConfig` 一致。
+- [x] 右侧 AI 对话面板标题解析 `{"mode":"reply","text":"…"}` 等结构化 JSON 包装，过滤 / 回退原始 JSON，读取与展示旧存储标题同样净化，确保显示可读中文标题。
+- [x] 「生成参数」弹窗主按钮改为中性科技灰主题亮白主 CTA，并统一下拉框、边框、取消按钮、复选框、开关与分段控件视觉。
+- [x] 三栏同屏展开时顶部 5 步横向进度条改容器查询横向平滑滚动，阶段名称与计数保持完整可读，不再出现单字省略。
+- [x] 验证：`web` `tsc --noEmit` 0 错误、`vite build --mode production` 通过；新增 / 相关单测 28 文件 198 项通过（新增 `IntentConfigModal.test.tsx` 4、`intentImageOptions.test.ts` 5、`chatSessionTitle` 5，更新 `IntentActionGroup.test.tsx`）。
+- [x] 同步 `spec.md` / `roadmap.md`；和平合入本地 `dev`（未 `git push`），主仓 `git status` 干净。

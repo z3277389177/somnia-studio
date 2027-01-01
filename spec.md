@@ -1122,3 +1122,19 @@ Stage 5 在最终本地 `dev` 的完整托管栈（用户端 `:41010`、API `:41
 - [x] `hono-api` `public-chat-delivery-verifier.test.ts` 13 条通过（含批量回执与 reconcile 证据信封）。
 - [x] 新增单测覆盖：`generate_advanced` 批量多节点提交与回执拆分、reconcile 本地资产成功回执、素材同步 `assetId` 回执、视频 reconcile、终态本地 `/assets/...` 定位符，以及未真实生图 / 假成功 / 媒体类型不匹配负例。
 - [x] 和平合入本地 `dev`（未 `git push`），主仓 `git status` 干净。
+
+
+## 五步流水线生成参数联动与小T对话 UI 修复（CESH-138）
+
+章节五步流水线（`/projects/:projectId/chapters/:chapterId/canvas`）第 2 步「角色与场景」等复用 `IntentConfigModal` 的生成参数弹窗与右侧 AI 对话面板体验修复：
+
+- **生成参数与 `/muse-models` 实时能力联动**：新增 `intentImageOptions.ts`，按当前选中图片模型的 `meta.imageOptions` 实时派生可选分辨率与比例（`imageSizeOptions` 优先，缺失时回退 `resolutionOptions`；默认值取模型声明的默认规格，如号池图片模型仅发布 `1K`）；不支持的分辨率不再显示，模型未声明能力时下拉明确禁用且不提交未声明规格；`modelCatalogMeta.ts` 解析 `defaultResolution` 作为默认分辨率回退。弹窗按可执行请求模型键提交 `generationConfig`（`imageModel` / `imageSize` / `imageAspect`），模型显示名与请求键不一致时同时展示请求键，确保 UI 所选与实际提交给小T的入口参数一致。
+- **AI 对话标题过滤结构化 JSON**：`chatSessionTitle.ts` 解析 `{"mode":"reply","text":"…"}` 等结构化包装（含 Markdown 代码块与字段兜底），无法解析或被截断的 JSON 包装回退为空并由面板显示默认「AI 对话」；读取 / 写入 / 展示标题均经 `sanitizeSessionTitle`，旧版本地存储的原始 JSON 标题不再泄露。
+- **生成参数弹窗视觉统一**：新增 `IntentConfigModal.css`，将亮蓝主按钮改为中性科技灰主题的亮白主操作按钮（`--tc-cta-fill` / `--tc-color-on-cta`），同步统一弹窗底色、边框、下拉框与下拉面板、取消按钮、复选框、开关与分段控件。
+- **三栏同屏顶部 5 步进度条响应式**：`workbench.css` 对 `.tc-pipeline-main` 启用容器查询；主区宽度 ≤ 720px（左侧目录 + 中间流水线 + 右侧 AI 对话同屏）时阶段条横向平滑滚动，各阶段保持完整名称与计数、不再被压成单字省略。
+
+### 验收标准
+- [x] 仅修改 `tapcanvas/apps/web` 前端代码与测试，不触碰 `agents-cli`。
+- [x] 新增 / 更新单测：`IntentConfigModal.test.tsx` 4 项（仅展示模型支持分辨率、切换模型联动、无能力元数据禁用且省略规格、分镜 16:9 默认）、`intentImageOptions.test.ts` 5 项、`chatSessionTitle.test.ts` 新增 5 项、`IntentActionGroup.test.tsx` 更新为目录驱动参数；相关 28 个测试文件 198 项全部通过。
+- [x] `web` `tsc --noEmit` 0 错误、`vite build --mode production` 通过。
+- [x] 同步 `spec.md` / `roadmap.md`；和平合入本地 `dev`（未 `git push`），主仓 `git status` 干净。

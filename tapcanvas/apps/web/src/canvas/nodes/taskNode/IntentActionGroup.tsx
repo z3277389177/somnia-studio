@@ -32,7 +32,8 @@ type PendingConfig = {
 
 type IntentGenerationConfig = {
   imageModel: string
-  imageSize: string
+  imageSize?: string
+  imageAspect?: string
 }
 
 function mergeSceneReferenceVariantParams(
@@ -212,7 +213,7 @@ export function IntentActionGroup(props: Props) {
         intent={pendingConfig?.intent}
         opened={pendingConfig !== null}
         onCancel={() => setPendingConfig(null)}
-        onConfirm={({ imageModel, imageSize, rebuildSceneReferences, userHints, lineArtMode, shotDuration }) => {
+        onConfirm={({ imageModel, imageSize, imageAspect, rebuildSceneReferences, userHints, lineArtMode, shotDuration }) => {
           if (!pendingConfig) return
           const variantParams = mergeShotPlaceholderVariantParams(
             pendingConfig.intent,
@@ -224,7 +225,7 @@ export function IntentActionGroup(props: Props) {
             pendingConfig.intent,
             pendingConfig.chapterContext,
             variantParams,
-            { imageModel, imageSize },
+            { imageModel, imageSize, imageAspect },
             userHints,
           )
           setPendingConfig(null)

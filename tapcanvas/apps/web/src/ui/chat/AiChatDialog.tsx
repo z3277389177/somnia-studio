@@ -6721,7 +6721,7 @@ export default function AiChatDialog({ className }: { className?: string }): JSX
   const headerStatusLabel = creativePhase === 'prep' ? $('规划中') : $('创作中')
   const headerTitle = isEmptyConversation ? $('新对话') : $('AI 对话')
   // 头部展示标题：优先用自动生成的会话标题，未生成时回落到默认标题。
-  const displayHeaderTitle = archivedConversation ? '历史存档 · 只读' : sessionTitle || headerTitle
+  const displayHeaderTitle = archivedConversation ? '历史存档 · 只读' : sanitizeSessionTitle(sessionTitle) || headerTitle
   // 底部「选项卡」：取最近一条 assistant 终稿携带的后续建议；用户已发出新消息后作废旧建议。
   const latestSuggestions = React.useMemo(() => {
     for (let i = displayMessages.length - 1; i >= 0; i--) {
