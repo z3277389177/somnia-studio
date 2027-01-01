@@ -507,7 +507,7 @@
 
 ## 音色库浏览试听/克隆选择、创作记忆页面化与 3D 导演台 web-native 深化（CESH-131）
 
-规格见 `spec.md`「音色库浏览试听/克隆选择、创作记忆页面化与 3D 导演台 web-native 深化（CESH-131）」。打包收口 P2 三项增强（CESH-114 T33 / T34 / T35），属 CESH-115 Stage 4。
+规格见 `spec.md`「音色库浏览试听/克隆选择、创作记忆页面化与 3D 导演台 web-native 深化（CESH-131）」。打包收口 P2 三项增强（CESH-114 T33 / T34 / T35），属 CESH-115 Stage 4。其中 P2-D 音色库已随 CESH-161 整体下线，下条仅作历史记录。
 
 - [x] P2-D 音色库：`voiceCatalogModel`（性别 / 风格推导、场景去重、交集筛选、画布请求模板）+ `VoiceCatalogBrowser`（筛选芯片 / 搜索 / 共享试听 / 选用回填 / 去画布配音）+ `CustomVoiceClonePicker`（选文件 / 时长校验 / 预览 / 上传）；`attachVoiceCloneReference` 把参考音频落成音频节点并连到 `in-audio` 走声音复刻；`DoubaoVoicePicker` 增「浏览音色库」「克隆我的声音」；门户 `/voices` 页面与侧栏「创作工具」分组。
 - [x] P2-E 创作记忆：后端 `PATCH` / `DELETE /memory/entries/:id`（归属校验、空 body 400、级联清理）；门户 `/memory` 浏览 / 搜索 / 范围与类型筛选 / 编辑 / 归档恢复 / 删除 / 一键引用到新对话或画布；`CreativeMemoryLens` 增「管理全部」与单条复制。
@@ -841,4 +841,17 @@
 - [x] `hostedUploadUrl.ts` 识别 `/assets/(storage|local|muse)/` 与当前站点 origin；`homeComposerModel.ts` / `serialization.ts` / `videoPosterUrl.ts` 兼容站内根路径。
 - [x] `VITE_OBJECT_STORAGE_PROVIDER` 新增 `local`，local 零域名可构建且不注册对象存储 SW 缓存规则；`web/.env.example` 默认 `local`。
 - [x] 验证：`web` `tsc --noEmit` 0 错误；27 个相关测试文件 147 项通过；`hono-api` `generation-prefs` 13 项通过；local 零域名生产构建通过、tos 回归构建通过。
+- [x] 同步 `spec.md` / `roadmap.md` / `README.md`；和平合入本地 `dev`（未 `git push`）。
+
+---
+
+## 产品瘦身：彻底下线用户端音色库与豆包选音/克隆 UI（CESH-161）
+
+规格见 `spec.md`「产品瘦身：彻底下线用户端音色库与豆包选音/克隆 UI（CESH-161）」。仅改动 `tapcanvas/apps/web` 与根文档，不触碰 `hono-api`。
+
+- [x] 门户：移除侧栏「音色库」导航、`/voices` 路由与 `VoiceLibraryPage`；`/voices` 登记为已下线路径，历史书签回退门户首页并把地址栏落到 `/home`。
+- [x] 画布：删除 `ui/voice-catalog/`、`DoubaoVoicePicker`、`seedAudioVoiceService`、`doubaoSeedAudioVoices`、`voiceCloneReference`；`TaskNode` 音频节点移除豆包音色 / 语速 / 音调 / 响度整组芯片，`audioControlOptions.ts` 与 `ControlChips` 的 `render` 逃生口一并删除。
+- [x] 兼容：`doubaoVoiceId` / `speechRate` 等历史字段由 `audioRunner` 继续读取，画布 JSON 反序列化与打开不受影响。
+- [x] 清理：`api/server.ts` 删除豆包音色目录 API 封装，`canvasMutation.ts` 注释与 `cesh131-ui-screenshots.mjs` 去音色库残留。
+- [x] 验证：`web` `tsc --noEmit` 0 错误；相关单测 183 个文件 960 项通过（含新增 3 项单测）；`VITE_OBJECT_STORAGE_PROVIDER=local` `vite build --mode production` 通过，源码与产物无音色库入口。
 - [x] 同步 `spec.md` / `roadmap.md` / `README.md`；和平合入本地 `dev`（未 `git push`）。

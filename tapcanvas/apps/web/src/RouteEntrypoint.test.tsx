@@ -24,16 +24,17 @@ vi.mock('./portal/portalRouteModules', async () => {
 		return ReactModule.createElement('div', { className: 'mantine-context-probe' }, 'mantine-context-ready')
 	}
 	const loadProbe = async () => ({ default: MantineContextProbe })
+	// 首页经 HomeRoute 直接渲染 PortalRouter（不经 PortalRuntime），探针只确认落到首页路由。
+	const loadHomeProbe = async () => ({ default: () => ReactModule.createElement('div', { className: 'home-route-probe' }, 'home-route-ready') })
 	return {
 		loadAssetLibraryPage: loadProbe,
 		loadWorldPage: loadProbe,
 		loadCanvasHubPage: loadProbe,
-		loadNeoHomePage: loadProbe,
+		loadNeoHomePage: loadHomeProbe,
 		loadNeoTvPage: loadProbe,
 		loadSkillPortalPage: loadProbe,
 		loadPromptLibraryPage: loadProbe,
 		loadPromptDetailPage: loadProbe,
-		loadVoiceLibraryPage: loadProbe,
 		loadMemoryPage: loadProbe,
 	}
 })
@@ -84,6 +85,15 @@ describe('RouteEntrypoint', () => {
 		expect(screen.getByRole('button', { name: '返回首页' })).not.toBeNull()
 		expect(screen.getByRole('button', { name: '我的画布' })).not.toBeNull()
 	})
+
+	it('falls back to the portal home when opening the retired /voices bookmark', async () => {
+		window.history.replaceState({}, '', '/voices')
+		render(React.createElement(RouteEntrypoint))
+
+		expect(await screen.findByText('home-route-ready', {}, { timeout: 10_000 })).not.toBeNull()
+		expect(window.location.pathname).toBe('/home')
+		expect(screen.queryByRole('main', { name: '页面不存在' })).toBeNull()
+	}, 15_000)
 
 	it('also accepts the trailing slash form of /pricing/', async () => {
 		window.history.replaceState({}, '', '/pricing/')

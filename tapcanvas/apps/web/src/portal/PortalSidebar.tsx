@@ -8,7 +8,6 @@ import {
   IconLayoutSidebarLeftExpand,
   IconLibraryPhoto,
   IconMessageCircle,
-  IconMicrophone,
   IconMovie,
   IconPlus,
   IconSparkles,
@@ -40,7 +39,6 @@ const CREATE_NAV_ITEMS: readonly SidebarNavItem[] = [
   { key: 'projects', label: '我的画布', href: '/canvas', icon: IconArtboard },
   { key: 'assets', label: '我的资产库', href: '/assets', icon: IconLibraryPhoto },
   { key: 'world', label: '角色与世界', href: '/world', icon: IconWorld },
-  { key: 'voices', label: '音色库', href: '/voices', icon: IconMicrophone },
   { key: 'memory', label: '创作记忆', href: '/memory', icon: IconBrain },
 ]
 

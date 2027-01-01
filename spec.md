@@ -14,7 +14,7 @@
 - 邮箱验证码注册、登录与找回密码：门户右上角未登录并排「登录」「注册」，已登录为账户菜单（个人中心、签到、切换账号、退出登录）；`/login`、`/register`、`/forgot-password` 直达对应视图。账号密码登录失败统一提示「账号或密码错误」。
 - 中性科技灰视觉 2.0（`#0a0a0b / #0f0f11 / #151517` + 1px 细边框 + 亮白主 CTA + 琥珀金积分强调）覆盖门户、账户中心、登录注册、无限画布与管理端（CESH-116），配套图标、氛围背景、起步卡与技能封面素材（CESH-117）；画布右侧 AI 对话面板与历史暖金消息排版保持兼容。
 - 专属定价页 `/pricing` 与首页右上角「会员 / 充值」入口；账户中心「我的订单」提供收银台、继续支付与退款申请；门户公告横幅与首页弹窗。
-- 音色库 `/voices`：浏览 / 按场景、性别、风格筛选 / 搜索 / 试听豆包在线音色，一键带进画布配音或上传参考音频克隆自己的声音（CESH-131）；画布音频节点的音色芯片可直接打开音色库大面板选用，或把参考音频节点连到 `in-audio` 走声音复刻。
+- 音色库 `/voices` 已下线（CESH-161）：当前平台未接入语音合成引擎，门户「音色库」导航与页面、画布音频节点的豆包选音 / 语速 / 音调 / 响度与声音克隆 UI 一并移除；历史书签访问 `/voices` 回退门户首页并把地址栏落到 `/home`。
 - 创作记忆 `/memory`：浏览、搜索、编辑、归档、删除 Somnia 在对话与画布里沉淀的记忆，一键引用到新对话或新画布（CESH-131）；画布任务收件箱的记忆镜头提供「管理全部」入口与单条复制。
 - 3D 导演台顶部提供运镜 / 光影预设快捷菜单，成片上传与工程下载在导演台内显示宿主进度与可行动的错误说明（CESH-131）。
 - 游客轻量官网 `/`（CESH-128）：未登录访问根路径呈现电影级落地页（极简导航、交互式四能力演示窗、精选成片放映室与页内试看、复用公开定价数据的透明计费区、收尾 CTA），登录 / 注册在页内浮层完成；已登录访问 `/` 自动进入 `/home` 工作台。
@@ -842,6 +842,8 @@
 
 打包收口 P2 三项增强（CESH-114 T33 / T34 / T35）。视觉严格延续中性科技灰暗色（`#0a0a0b / #0f0f11 / #151517` + 1px 细边框 + 亮白主 CTA，琥珀金只用于偏好类型标签等关键状态），不触碰画布 AI 生图默认画风与提示词；不引入 Godot / 重型音乐工作室，导演台坚持纯浏览器导出。
 
+> 注：本节的「音色库（P2-D）」已随 CESH-161 整体下线（平台未接入语音合成引擎），下文仅作历史记录；创作记忆与导演台部分不受影响。
+
 ### 改动
 - **音色库（P2-D）**
   - `ui/voice-catalog/voiceCatalogModel.ts`：从 `voice_type` / `gender` 推导性别，按名称关键词推导温柔 / 甜美 / 活泼 / 霸气 / 解说 / 角色 / 童声 7 类风格，场景列表按目录实际取值去重；`filterVoices` 多条件取交集；`buildVoiceCanvasPrompt` / `buildVoiceCloneCanvasPrompt` 把音色或参考音频包成给画布 Agent 的请求。
@@ -1326,3 +1328,28 @@ Stage 5 在最终本地 `dev` 的完整托管栈（用户端 `:41010`、API `:41
 - [x] `web` `tsc --noEmit` 0 错误；触及改动面的 27 个测试文件 147 项通过（含新增 `hostedUploadUrl`、`objectStorageAssets.local`、`reliableClipFetch.local`、`server.uploadLocal`、`VideoComposeContent.persistFailure`、`serialization.persistence`、`generationPrefs.defaults`）；`hono-api` `generation-prefs` 13 项通过。
 - [x] `VITE_OBJECT_STORAGE_PROVIDER=local` 且无任何云存储域名时 `vite build --mode production` 通过，产物 `sw.js` 无 `object-storage-assets-v1` 规则、无空 alternation 正则、不含上游域名；`tos` 模式回归构建通过且保留对象存储缓存规则；缺域名 / http 域名 / 未知取值仍被构建期拒绝。
 - [x] 同步 `spec.md` / `roadmap.md` / `README.md`；和平合入本地 `dev`（未 `git push`）。
+
+---
+
+## 产品瘦身：彻底下线用户端音色库与豆包选音/克隆 UI（CESH-161）
+
+所属 CESH-153 Stage 2。当前平台走 `muse2api`（仅对话 / 生图 / 生视频），未接入语音合成引擎，负责人决策「方案 2：彻底删除用户端音色库」以保持界面简洁一致。仅改动 `tapcanvas/apps/web` 与根文档，不触碰 `hono-api`（`/public/audio/speech` 的 `503 tts_unavailable` 门禁与 `/public/audio/doubao-voices` 端点保持不变）。
+
+### 门户：导航、路由与页面
+- `PortalSidebar` 移除「音色库」导航项与 `IconMicrophone` 图标；`PortalHeader` / `portalRouteModules` 的 `PortalRoute` / `PortalModuleRoute` 去掉 `voices`，`PortalRouter` 去掉 `voice-library` 路由类型、标题映射、lazy loader 与页面渲染；删除 `portal/VoiceLibraryPage.tsx` 与 `VoiceLibraryPage.css`。
+- `/voices` 与 `/voices/` 登记为已下线门户路径（`RETIRED_PORTAL_PATHS`）：`resolvePortalPageRoute` 解析为 `home`，`RouteEntrypoint` 的 `HomeRoute` 把地址栏落到 `/home`，历史书签与外链不再落入 404。
+
+### 画布：音色目录与豆包选音 / 克隆 UI
+- 删除 `ui/voice-catalog/`（`VoiceCatalogBrowser`、`CustomVoiceClonePicker`、`voiceCatalogModel` 及单测）、`taskNode/components/DoubaoVoicePicker.tsx`、`seedAudioVoiceService.ts`、`doubaoSeedAudioVoices.ts`（静态音色目录）、`taskNode/voiceCloneReference.ts` 及单测。
+- `TaskNode` 音频节点控制芯片移除整组豆包语音参数（音色选择器 + 语速 / 音调 / 响度）及 `isDoubao` 目录标签判定，仅保留通用「模型」芯片；`taskNode/audioControlOptions.ts` 与 `ControlChips` 仅为富音色选择器服务的 `render` 自定义渲染逃生口随之删除。
+- 兼容：音频节点数据面的 `doubaoVoiceId` / `speechRate` / `pitchRate` / `loudnessRate` 字段不再由 UI 读写，但 `audioRunner` 与 `SynthesizeSpeechRequestDto` 保留读取与透传，历史画布 JSON 原样保留、反序列化与打开不受影响；音频上传、参考音频收集与模型芯片不变。
+
+### API 封装与残留清理
+- `api/server.ts` 删除不再被任何页面调用的 `fetchDoubaoSeedAudioVoiceCatalog` / `fetchDoubaoSeedAudioVoices` / `DoubaoSeedAudioVoiceDto` / `DoubaoSpeechCapabilityDto` / `DoubaoSeedAudioVoiceCatalogDto`；`synthesizeSpeechAudio` 保留给 `audioRunner`。
+- `canvasMutation.ts` 注释去掉音色库示例；`scripts/cesh131-ui-screenshots.mjs` 去掉音色库截图段，仅保留创作记忆截图。
+
+### 验收标准
+- [x] `web` 源码与 `dist` 产物中「音色库」「克隆我的声音」「doubao-voices」「VoiceCatalog」0 处，`/voices` 仅剩回退首页用的已下线路径集合。
+- [x] `web` `tsc --noEmit` 0 错误；相关单测 183 个文件 960 项通过（含新增 3 项：`PortalRouter.test` `/voices` 解析为首页、`RouteEntrypoint.test` 书签落地 `/home` 不出 404、`PortalSidebar.test` 导航无音色库）。
+- [x] `VITE_OBJECT_STORAGE_PROVIDER=local` `vite build --mode production` 通过（工作树无 `apps/web/.env` 时需显式声明 `VITE_GITHUB_CLIENT_ID` / `VITE_GITHUB_REDIRECT_URI`，留空即关闭 GitHub 登录）。
+- [x] 同步 `spec.md` / `roadmap.md` / `README.md`，和平合入本地 `dev`（未 `git push`）。

@@ -11,7 +11,7 @@ import { PortalShellContext } from './PortalShellContext'
 import { PortalSidebar } from './PortalSidebar'
 import { ProjectCreditsDetailHost } from './account/ProjectCreditsDetailModal'
 import { SomniaBrandMark } from '../ui/brand/SomniaBrandMark'
-import { loadAssetLibraryPage, loadCanvasHubPage, loadMemoryPage, loadNeoHomePage, loadNeoTvPage, loadPromptDetailPage, loadPromptLibraryPage, loadSkillPortalPage, loadVoiceLibraryPage, loadWorldPage } from './portalRouteModules'
+import { loadAssetLibraryPage, loadCanvasHubPage, loadMemoryPage, loadNeoHomePage, loadNeoTvPage, loadPromptDetailPage, loadPromptLibraryPage, loadSkillPortalPage, loadWorldPage } from './portalRouteModules'
 import './portal.css'
 
 const NeoHomePageLazy = React.lazy(loadNeoHomePage)
@@ -22,20 +22,25 @@ const WorldPageLazy = React.lazy(loadWorldPage)
 const SkillPortalPageLazy = React.lazy(loadSkillPortalPage)
 const PromptLibraryPageLazy = React.lazy(loadPromptLibraryPage)
 const PromptDetailPageLazy = React.lazy(loadPromptDetailPage)
-const VoiceLibraryPageLazy = React.lazy(loadVoiceLibraryPage)
 const MemoryPageLazy = React.lazy(loadMemoryPage)
 const PortalLoginRuntime = React.lazy(() => import('./PortalLoginRuntime'))
 const PortalAuthSlot = React.lazy(() => import('./PortalAuthSlot'))
 
-export type PortalPageRoute = 'home' | 'neo-tv' | 'prompts' | 'prompt-detail' | 'canvas-hub' | 'skills' | 'asset-library' | 'world' | 'voice-library' | 'memory'
+export type PortalPageRoute = 'home' | 'neo-tv' | 'prompts' | 'prompt-detail' | 'canvas-hub' | 'skills' | 'asset-library' | 'world' | 'memory'
 
 const PORTAL_DOCUMENT_TITLE = 'Somnia Studio'
 const DOCUMENT_TITLES: Partial<Record<PortalPageRoute, string>> = {
   'canvas-hub': '我的画布 · Somnia Studio',
   'asset-library': '我的资产库 · Somnia Studio',
   world: '角色与世界 · Somnia Studio',
-  'voice-library': '音色库 · Somnia Studio',
   memory: '创作记忆 · Somnia Studio',
+}
+
+// 已下线的门户路径：历史书签与外链回退门户首页，不落入 404。
+const RETIRED_PORTAL_PATHS: ReadonlySet<string> = new Set(['/voices', '/voices/'])
+
+export function isRetiredPortalPath(pathname: string): boolean {
+  return RETIRED_PORTAL_PATHS.has(pathname)
 }
 
 /** `/login`、`/register`、`/forgot-password` 直接打开登录层的对应视图。 */
@@ -63,15 +68,14 @@ export function resolvePortalPageRoute(pathname: string): PortalPageRoute | null
   }
   if (pathname === '/assets' || pathname === '/assets/') return 'asset-library'
   if (pathname === '/world' || pathname === '/world/') return 'world'
-  if (pathname === '/voices' || pathname === '/voices/') return 'voice-library'
   if (pathname === '/memory' || pathname === '/memory/') return 'memory'
+  if (isRetiredPortalPath(pathname)) return 'home'
   return null
 }
 
 function toSidebarRoute(route: PortalPageRoute): PortalRoute {
   if (route === 'canvas-hub') return 'projects'
   if (route === 'asset-library') return 'assets'
-  if (route === 'voice-library') return 'voices'
   if (route === 'prompt-detail') return 'prompts'
   return route
 }
@@ -224,7 +228,6 @@ export function PortalRouter({ route, authEntry = null }: { route: PortalPageRou
             {route === 'canvas-hub' ? <CanvasHubPageLazy /> : null}
             {route === 'asset-library' ? <AssetLibraryPageLazy /> : null}
             {route === 'world' ? <WorldPageLazy /> : null}
-            {route === 'voice-library' ? <VoiceLibraryPageLazy /> : null}
             {route === 'memory' ? <MemoryPageLazy /> : null}
             {route === 'skills' ? <SkillPortalPageLazy /> : null}
             {route === 'prompts' ? <PromptLibraryPageLazy /> : null}

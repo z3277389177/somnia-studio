@@ -19,7 +19,7 @@ import { usePortalShell } from './PortalShellContext'
 const PortalAccountRuntime = React.lazy(() => import('./PortalAccountRuntime'))
 const PortalLoginRuntime = React.lazy(() => import('./PortalLoginRuntime'))
 
-export type PortalRoute = 'home' | 'neo-tv' | 'prompts' | 'projects' | 'skills' | 'assets' | 'world' | 'voices' | 'memory'
+export type PortalRoute = 'home' | 'neo-tv' | 'prompts' | 'projects' | 'skills' | 'assets' | 'world' | 'memory'
 
 type PortalHeaderProps = {
   active: PortalRoute

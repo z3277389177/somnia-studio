@@ -7662,45 +7662,6 @@ export type SynthesizeSpeechRequestDto = {
   referenceImageUrl?: string
 }
 
-// 豆包语音富音色元数据（来自 hono /public/audio/doubao-voices → 火山 ListSpeakers）
-export type DoubaoSeedAudioVoiceDto = {
-  id: string
-  name: string
-  avatar: string
-  trialUrl: string
-  gender: string
-  age: string
-  scene: string
-  description: string
-  emotions?: string[]
-}
-
-// 拉取豆包富音色目录与 TTS 能力位；后端未配 VOLC AK/SK 时 voices 返回空数组（调用方回落静态库）。
-export type DoubaoSpeechCapabilityDto = { ttsEnabled: boolean }
-export type DoubaoSeedAudioVoiceCatalogDto = {
-  voices: DoubaoSeedAudioVoiceDto[]
-  capability: DoubaoSpeechCapabilityDto
-}
-
-export async function fetchDoubaoSeedAudioVoiceCatalog(): Promise<DoubaoSeedAudioVoiceCatalogDto> {
-  const r = await apiFetch(`${API_BASE}/public/audio/doubao-voices`, withAuth({ method: 'GET' }))
-  if (!r.ok) return { voices: [], capability: { ttsEnabled: false } }
-  const body = await r.json().catch(() => null)
-  const record = body && typeof body === 'object' ? (body as { voices?: unknown; capability?: unknown }) : null
-  const list = record?.voices
-  const capabilityRecord = record?.capability && typeof record.capability === 'object' && !Array.isArray(record.capability)
-    ? (record.capability as { ttsEnabled?: unknown })
-    : null
-  return {
-    voices: Array.isArray(list) ? (list as DoubaoSeedAudioVoiceDto[]) : [],
-    capability: { ttsEnabled: capabilityRecord?.ttsEnabled === true },
-  }
-}
-
-export async function fetchDoubaoSeedAudioVoices(): Promise<DoubaoSeedAudioVoiceDto[]> {
-  return (await fetchDoubaoSeedAudioVoiceCatalog()).voices
-}
-
 export type SynthesizeSpeechResponseDto = {
   url: string
   key: string

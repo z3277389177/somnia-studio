@@ -55,6 +55,14 @@ describe('PortalSidebar footer', () => {
     localStorage.removeItem('somnia.portal.sidebar.collapsed')
   })
 
+  it('no longer lists the retired voice library in the navigation', () => {
+    render(<PortalSidebar active="home" mobileOpen onRequestLogin={vi.fn()} />)
+
+    expect(screen.queryByText('音色库')).toBeNull()
+    expect(screen.getByText('角色与世界')).toBeTruthy()
+    expect(screen.getByText('创作记忆')).toBeTruthy()
+  })
+
   it('keeps only the rewards entry when signed in, and sends the entry to the rewards page', () => {
     mocks.token = 'cookie-session'
     const onRequestLogin = vi.fn()

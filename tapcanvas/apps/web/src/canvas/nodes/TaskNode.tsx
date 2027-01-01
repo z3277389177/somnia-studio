@@ -243,11 +243,6 @@ import { WorkflowMediaAttemptHistory } from './taskNode/components/WorkflowMedia
 import type { WorkflowMediaAttempt } from '../workflowMediaAttemptProjection'
 import { isModerationFailure } from '../../runner/taskErrorClassifier'
 import { collectUpstreamComposeAudioTracks, collectUpstreamComposeSources } from '../../runner/collectUpstreamComposeSources'
-import {
-  DOUBAO_LOUDNESS_RATE_OPTIONS,
-  DOUBAO_PITCH_RATE_OPTIONS,
-  DOUBAO_SPEECH_RATE_OPTIONS,
-} from './taskNode/audioControlOptions'
 import { SAMPLE_OPTIONS } from './taskNode/constants'
 import {
   buildCharacterBibleFromDto,
@@ -330,7 +325,6 @@ import {
   pickVideoOrientationValue,
   pickVideoResolutionValue,
   pickVideoSizeValue,
-  readCatalogTags,
   readCatalogTagValue,
   resolveVideoOrientationValue,
 } from './taskNode/mediaModelControls'
@@ -344,7 +338,6 @@ import { UpstreamReferenceStrip } from './taskNode/components/UpstreamReferenceS
 import {
   LazyCharacterFissionEditorPortal,
   LazyCameraControlPanel,
-  LazyDoubaoVoicePicker,
   LazyAiCharacterLibraryModal,
   LazyAnnotationEditor,
   LazyCropOverlayEditor,
@@ -6280,24 +6273,12 @@ function TaskNodeInner({ id, data, selected, dragging }: NodeProps<TaskNodeType>
     summary: string
     options: ReadonlyArray<{ value: string; label: string; disabled?: boolean }>
     onChange: (value: string) => void
-    render?: React.ReactNode
   }
   const mappedAudioControls = React.useMemo<ReadonlyArray<AudioControl>>(() => {
     if (!isAudioNode) return []
     const audioModel = storedAudioModel
     const selectedAudioOption = findModelOptionByIdentifier(audioModelOptions, audioModel)
-    const isDoubao = Boolean(
-      selectedAudioOption && readCatalogTags(selectedAudioOption).includes('tapcanvas:audio-engine=doubao'),
-    )
-    // 豆包语音参数
-    const doubaoVoiceId =
-      typeof (data as any)?.doubaoVoiceId === 'string' ? ((data as any).doubaoVoiceId as string) : ''
-    const speechRate = typeof (data as any)?.speechRate === 'number' ? ((data as any).speechRate as number) : 0
-    const pitchRate = typeof (data as any)?.pitchRate === 'number' ? ((data as any).pitchRate as number) : 0
-    const loudnessRate =
-      typeof (data as any)?.loudnessRate === 'number' ? ((data as any).loudnessRate as number) : 0
-
-    const controls: AudioControl[] = [
+    return [
       {
         key: 'audioModel',
         title: '模型',
@@ -6312,84 +6293,7 @@ function TaskNodeInner({ id, data, selected, dragging }: NodeProps<TaskNodeType>
         },
       },
     ]
-    if (isDoubao) {
-      // 豆包语音：富音色选择器（render）+ 语速/音调/响度
-      controls.push(
-        {
-          key: 'doubaoVoiceId',
-          title: '音色',
-          summary: '',
-          options: [],
-          onChange: () => {},
-          render: (
-            <LazyDoubaoVoicePicker
-              key="doubaoVoiceId"
-              compact
-              nodeId={id}
-              value={doubaoVoiceId}
-              onChange={(vid, vname) => {
-                // 配音卡三字段同步（2026-07-17 根治）：改音色必须连带 voiceLabel 与
-                // 「配音卡｜角色·音色名」label 后缀一起更新，否则卡面标签与真实音色脱钩。
-                const patch: Record<string, unknown> = { doubaoVoiceId: vid }
-                const isVoiceCard =
-                  String((data as any)?.audioType ?? '').toLowerCase() === 'voice_card'
-                if (isVoiceCard) {
-                  patch.voiceLabel = vname || ''
-                  const role =
-                    (typeof (data as any)?.voiceCharacter === 'string' &&
-                      ((data as any).voiceCharacter as string).trim()) ||
-                    (typeof (data as any)?.roleName === 'string' &&
-                      ((data as any).roleName as string).trim()) ||
-                    ''
-                  if (role) patch.label = vname ? `配音卡｜${role}·${vname}` : `配音卡｜${role}`
-                }
-                updateNodeData(id, patch)
-              }}
-              stopNodeDrag={(e) => e.stopPropagation()}
-            />
-          ),
-        },
-        {
-          key: 'speechRate',
-          title: '语速',
-          summary:
-            (DOUBAO_SPEECH_RATE_OPTIONS as readonly { value: string; label: string }[]).find(
-              (o) => Number(o.value) === speechRate,
-            )?.label || `${speechRate}`,
-          options: DOUBAO_SPEECH_RATE_OPTIONS as unknown as { value: string; label: string }[],
-          onChange: (value) => updateNodeData(id, { speechRate: Number(value) || 0 }),
-        },
-        {
-          key: 'pitchRate',
-          title: '音调',
-          summary:
-            (DOUBAO_PITCH_RATE_OPTIONS as readonly { value: string; label: string }[]).find(
-              (o) => Number(o.value) === pitchRate,
-            )?.label || `${pitchRate}`,
-          options: DOUBAO_PITCH_RATE_OPTIONS as unknown as { value: string; label: string }[],
-          onChange: (value) => updateNodeData(id, { pitchRate: Number(value) || 0 }),
-        },
-        {
-          key: 'loudnessRate',
-          title: '响度',
-          summary:
-            (DOUBAO_LOUDNESS_RATE_OPTIONS as readonly { value: string; label: string }[]).find(
-              (o) => Number(o.value) === loudnessRate,
-            )?.label || `${loudnessRate}`,
-          options: DOUBAO_LOUDNESS_RATE_OPTIONS as unknown as { value: string; label: string }[],
-          onChange: (value) => updateNodeData(id, { loudnessRate: Number(value) || 0 }),
-        },
-      )
-    }
-    return controls
-  }, [
-    audioModelOptions,
-    data,
-    id,
-    isAudioNode,
-    storedAudioModel,
-    updateNodeData,
-  ])
+  }, [audioModelOptions, id, isAudioNode, storedAudioModel, updateNodeData])
 
   const handleAudioUpload = React.useCallback(
     async (file: File) => {
