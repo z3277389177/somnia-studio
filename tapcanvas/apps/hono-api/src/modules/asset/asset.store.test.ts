@@ -40,6 +40,7 @@ const R2_ENV = {
 describe("asset.store 双模写入器", () => {
 	let repoRoot = "";
 	let assetRoot = "";
+	let savedLocalPublicBase: string | undefined;
 
 	beforeEach(async () => {
 		vi.clearAllMocks();
@@ -47,9 +48,14 @@ describe("asset.store 双模写入器", () => {
 		repoRoot = await fs.mkdtemp(path.join(os.tmpdir(), "tapcanvas-asset-store-"));
 		assetRoot = path.join(repoRoot, "assets", "public");
 		hoisted.resolveProjectDataRepoRoot.mockReturnValue(repoRoot);
+		// 主仓 .env 可能带 LOCAL_ASSET_PUBLIC_BASE_URL；显式清掉，让「未配置 → 相对 /assets/local」断言稳定。
+		savedLocalPublicBase = process.env.LOCAL_ASSET_PUBLIC_BASE_URL;
+		delete process.env.LOCAL_ASSET_PUBLIC_BASE_URL;
 	});
 
 	afterEach(async () => {
+		if (savedLocalPublicBase === undefined) delete process.env.LOCAL_ASSET_PUBLIC_BASE_URL;
+		else process.env.LOCAL_ASSET_PUBLIC_BASE_URL = savedLocalPublicBase;
 		await fs.rm(repoRoot, { recursive: true, force: true });
 	});
 
