@@ -304,6 +304,46 @@ class AppThreadCacheIntegrationTests(unittest.TestCase):
             self.assertIsNone(recorded[3]["session_id"])
             self.assertNotIn("[CONVERSATION UPDATE]", recorded[3]["prompt"])
 
+    def test_incremental_update_keeps_leading_system_constraint(self):
+        recorded: list[dict] = []
+
+        def fake_chat_stream(cookies, prompt, expires, timeout, account_id=None,
+                             reference_images=None, session_id=None, baseline_seq=0,
+                             turn_meta=None, **_kwargs):
+            recorded.append({"prompt": prompt, "session_id": session_id})
+            if turn_meta is not None:
+                turn_meta["session_id"] = session_id or f"sess-sys-{len(recorded)}"
+                turn_meta["seq"] = (baseline_seq or 0) + 2
+            yield "ok"
+
+        system = {"role": "system", "content": "你是 Somnia Studio 的创作助手小T，不要自称 Muse。"}
+        with patch.object(app, "safe_chat_stream", side_effect=fake_chat_stream), \
+             patch.object(app, "_pick_chat_account", side_effect=lambda preferred_id=None: self.a1), \
+             patch.object(app.CFG, "thread_cache_enabled", True), \
+             patch.object(app.CFG, "auto_delete_threads", True), \
+             patch.object(app.CFG, "keep_threads", False):
+            st1, body1 = asyncio.run(_asgi_post("/v1/chat/completions", {
+                "model": "muse-spark",
+                "messages": [system, {"role": "user", "content": "你好"}],
+            }))
+            self.assertEqual(st1, 200, body1)
+            self.assertIn("不要自称 Muse", recorded[0]["prompt"])
+
+            st2, body2 = asyncio.run(_asgi_post("/v1/chat/completions", {
+                "model": "muse-spark",
+                "messages": [
+                    system,
+                    {"role": "user", "content": "你好"},
+                    {"role": "assistant", "content": "ok"},
+                    {"role": "user", "content": "继续"},
+                ],
+            }))
+            self.assertEqual(st2, 200, body2)
+            self.assertEqual(recorded[1]["session_id"], "sess-sys-1")
+            self.assertIn("[CONVERSATION UPDATE]", recorded[1]["prompt"])
+            self.assertIn("System instructions:", recorded[1]["prompt"])
+            self.assertIn("不要自称 Muse", recorded[1]["prompt"])
+
     def test_account_mismatch_falls_back_to_full_prompt_and_ephemeral_deletes(self):
         recorded: list[dict] = []
         deleted: list[tuple[str, str]] = []

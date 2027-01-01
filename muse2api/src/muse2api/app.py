@@ -4264,11 +4264,20 @@ async def chat_completions(req: ChatRequest, response: Response = None,
     cached_seq = 0
     send_prompt = prompt
     if hit and acc_id == hit.account_id:
-        delta_prompt = (
-            build_chat_prompt(req.messages, resync=True, op_protocol=use_upgraded_tools)
-            if is_resync
-            else build_chat_prompt(req.messages[hit.messages_count:], update=True, op_protocol=use_upgraded_tools)
-        )
+        if is_resync:
+            delta_prompt = build_chat_prompt(req.messages, resync=True, op_protocol=use_upgraded_tools)
+        else:
+            # 线程缓存的增量路径只发新增消息；必须带上首条 system 约束，
+            # 否则上游会话在后续轮次会丢失平台身份与行为约束。
+            system_index = next(
+                (i for i, m in enumerate(req.messages)
+                 if str(getattr(m, "role", "") or "").strip().lower() in ("system", "developer")),
+                None,
+            )
+            delta_messages = req.messages[hit.messages_count:]
+            if system_index is not None and system_index < hit.messages_count:
+                delta_messages = [req.messages[system_index], *delta_messages]
+            delta_prompt = build_chat_prompt(delta_messages, update=True, op_protocol=use_upgraded_tools)
         if delta_prompt:
             cached_sid = hit.session_id
             cached_seq = hit.baseline_seq
@@ -4666,11 +4675,18 @@ async def responses_api(req: ResponsesRequest, response: Response = None,
     cached_seq = 0
     send_prompt = prompt
     if hit and acc_id == hit.account_id:
-        delta_prompt = (
-            build_chat_prompt(messages, resync=True, op_protocol=use_upgraded_tools)
-            if is_resync
-            else build_chat_prompt(messages[hit.messages_count:], update=True, op_protocol=use_upgraded_tools)
-        )
+        if is_resync:
+            delta_prompt = build_chat_prompt(messages, resync=True, op_protocol=use_upgraded_tools)
+        else:
+            system_index = next(
+                (i for i, m in enumerate(messages)
+                 if str(getattr(m, "role", "") or "").strip().lower() in ("system", "developer")),
+                None,
+            )
+            delta_messages = messages[hit.messages_count:]
+            if system_index is not None and system_index < hit.messages_count:
+                delta_messages = [messages[system_index], *delta_messages]
+            delta_prompt = build_chat_prompt(delta_messages, update=True, op_protocol=use_upgraded_tools)
         if delta_prompt:
             cached_sid = hit.session_id
             cached_seq = hit.baseline_seq
@@ -5133,7 +5149,9 @@ async def anthropic_messages(req: AnthropicMessagesRequest, response: Response =
                 for m in delta_turns if m.get("role") in ("user", "assistant")
             ]
             if delta_lines:
-                send_prompt = "[CONVERSATION UPDATE]\n" + "\n\n".join(delta_lines) + ("\n\n" + tool_note if tool_note else "")
+                # 增量路径同样保留首条 system 约束，避免续聊轮次丢掉平台身份提示。
+                system_prefix = f"System instructions:\n{system_text}\n\n" if system_text else ""
+                send_prompt = "[CONVERSATION UPDATE]\n" + system_prefix + "\n\n".join(delta_lines) + ("\n\n" + tool_note if tool_note else "")
                 cached_sid = hit.session_id
                 cached_seq = hit.baseline_seq
     if hit and not cached_sid:
