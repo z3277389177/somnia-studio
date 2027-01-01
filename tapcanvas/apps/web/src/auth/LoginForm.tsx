@@ -1,3 +1,4 @@
+import { TraceErrorText } from '../ui/TraceErrorText'
 import React from 'react'
 import { Button, Divider, PasswordInput, Stack, Text, TextInput } from '@mantine/core'
 import { loginWithEmailCode, loginWithCredentials } from '../api/server'
@@ -114,7 +115,7 @@ export function LoginForm({
               />
             </>
           )}
-          {formError && <p className="tc-login__error" role="alert">{formError}</p>}
+          {formError && <TraceErrorText className="tc-login__error" message={formError} />}
           <Button
             className="tc-login-form__submit"
             type="submit"

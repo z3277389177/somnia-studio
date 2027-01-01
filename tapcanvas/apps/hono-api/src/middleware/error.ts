@@ -208,6 +208,7 @@ export function honoErrorHandler(err: unknown, c: AppContext) {
 			message,
 			error: message,
 			code: "internal_error",
+			requestId,
 			details: requestId ? { requestId } : undefined,
 			terminal: false,
 		},

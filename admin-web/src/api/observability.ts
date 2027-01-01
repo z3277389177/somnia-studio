@@ -54,3 +54,63 @@ export function getRequestLogById(requestId: string): Promise<RequestLogResponse
   const trimmed = requestId.trim()
   return apiRequest<RequestLogResponse>(`/admin/request-logs/${encodeURIComponent(trimmed)}`)
 }
+
+// ---------------------------------------------------------------------------
+// CESH-143 / CESH-141：多维全景聚合查询（requestId / public-chat-turn:* / taskId）。
+// 返回 request（含 trace + timeline）、executionTraces（traces / turnRuns）与 tasks。
+// ---------------------------------------------------------------------------
+
+export type TraceLookupMatch = 'requestId' | 'turnId' | 'taskId'
+
+export interface LookupTrace {
+  abortedAtMs?: number
+  stage?: string
+  events?: TraceEvent[]
+  error?: TraceErrorSnapshot | null
+  truncated?: boolean
+  originalLength?: number
+  preview?: string
+}
+
+export interface LookupRequestRecord {
+  id: string
+  user_id: string | null
+  api_key_id: string | null
+  method: string
+  path: string
+  status: number | null
+  stage: string | null
+  aborted: number
+  started_at: string
+  finished_at: string | null
+  duration_ms: number | null
+  created_at: string
+  updated_at: string
+  trace: LookupTrace | null
+  timeline: TraceEvent[]
+}
+
+export interface TraceErrorSnapshot {
+  code?: string | null
+  message?: string
+  status?: number
+  stack?: string | null
+}
+
+export type LookupRecord = Record<string, unknown>
+
+export interface TraceLookupResponse {
+  matchedBy: TraceLookupMatch
+  query: string
+  request: LookupRequestRecord | null
+  executionTraces: {
+    traces: LookupRecord[]
+    turnRuns: LookupRecord[]
+  }
+  tasks: LookupRecord[]
+}
+
+export function lookupTraceAggregate(query: string): Promise<TraceLookupResponse> {
+  const trimmed = query.trim()
+  return apiRequest<TraceLookupResponse>('/admin/request-logs/lookup', { query: { q: trimmed } })
+}

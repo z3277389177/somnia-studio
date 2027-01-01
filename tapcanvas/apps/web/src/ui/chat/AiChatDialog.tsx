@@ -10,6 +10,7 @@ import { SkillPickerPopover } from './SkillPickerPopover'
 import { ChatCodeBlock, readChatCodeBlockMeta } from './ChatCodeBlock'
 import { ChatFailureCard } from './ChatFailureCard'
 import { resolveChatFailureCard } from './chatFailureModel'
+import { traceIdFromError } from '../../utils/traceCode'
 import { ChatSyncAlertBar } from './ChatSyncAlertBar'
 import './AiChatDialog.css'
 import {
@@ -271,6 +272,10 @@ type ChatMessage = {
   }>
   /** Only a verified succeeded user turn may trigger silent title metadata. */
   logicalTaskStatus?: 'active' | 'waiting_input' | 'waiting_external' | 'succeeded' | 'failed' | 'cancelled'
+  /** 本轮完整追踪码（服务端 trace.requestId，供失败卡片一键复制） */
+  traceRequestId?: string
+  /** 小T 回合 ID（public-chat-turn:*），失败卡片展示/关联用 */
+  turnId?: string
   todoSnapshot?: ChatTodoItem[]
   pendingUserInput?: {
     requestId: string
@@ -2407,8 +2412,10 @@ function ChatBubbleView({
       kind: message.kind,
       logicalTaskStatus: message.logicalTaskStatus,
       turnVerdict: message.turnVerdict ?? null,
+      traceRequestId: message.traceRequestId,
+      turnId: message.turnId,
     }, verdictSummary),
-    [message.content, message.kind, message.logicalTaskStatus, message.role, message.turnVerdict, verdictSummary],
+    [message.content, message.kind, message.logicalTaskStatus, message.role, message.traceRequestId, message.turnId, message.turnVerdict, verdictSummary],
   )
   const diagnosticFlags = React.useMemo(
     () => Array.isArray(message.diagnosticFlags) ? message.diagnosticFlags : [],
@@ -5699,7 +5706,9 @@ export default function AiChatDialog({ className }: { className?: string }): JSX
                   code: typeof event.data.code === 'string' ? event.data.code : undefined,
                   details: event.data.details,
                 },
-              )
+              ) as Error & { details?: unknown; requestId?: string }
+              const streamTraceId = traceIdFromError(streamError)
+              if (streamTraceId) streamError.requestId = streamTraceId
               lastStreamError = streamError
               if (!shouldTerminateChatTurnForStreamError(event.data)) {
                 if (!streamedReply) {
@@ -5913,6 +5922,12 @@ export default function AiChatDialog({ className }: { className?: string }): JSX
               }
             : null),
           ...(displayedTurnVerdict ? { turnVerdict: displayedTurnVerdict } : null),
+          ...(resp.trace?.requestId || acceptedTransportTurnId
+            ? {
+                ...(resp.trace?.requestId ? { traceRequestId: resp.trace.requestId } : null),
+                ...(acceptedTransportTurnId ? { turnId: acceptedTransportTurnId } : null),
+              }
+            : null),
           ...(Array.isArray(resp.trace?.diagnosticFlags) ? { diagnosticFlags: resp.trace?.diagnosticFlags } : null),
           ...(resp.pendingUserInput ? { pendingUserInput: resp.pendingUserInput } : null),
           // blocks：服务端 canonical（最后一轮）与流式沉淀（含早轮 choices/tc-card）按 id 合并，
@@ -6090,6 +6105,8 @@ export default function AiChatDialog({ className }: { className?: string }): JSX
             ts: formatNowTime(),
             phase: 'final',
             kind: 'error',
+            ...(traceIdFromError(err) ? { traceRequestId: traceIdFromError(err) } : null),
+            ...(acceptedTransportTurnId ? { turnId: acceptedTransportTurnId } : null),
             // 同上：报错收尾也要把 in_progress 任务降级，避免清单永远转圈。
             ...(Array.isArray(message.todoSnapshot)
               ? { todoSnapshot: terminalizeInterruptedTodos(message.todoSnapshot) }

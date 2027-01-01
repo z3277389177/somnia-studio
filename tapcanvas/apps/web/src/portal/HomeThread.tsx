@@ -13,6 +13,7 @@ import {
 } from '@tabler/icons-react'
 import { SomniaBrandMark } from '../ui/brand/SomniaBrandMark'
 import { toast } from '../ui/toast'
+import { TraceErrorText } from '../ui/TraceErrorText'
 import { HomeMedia } from './HomeMedia'
 import { HomeMarkdown } from './HomeMarkdown'
 import type { HomeTurn } from './homeConversation'
@@ -156,7 +157,14 @@ function AssistantMessage({ turn, busy, onRetry, onEdit, onQuote, onOpenInCanvas
         <div className="somnia-assistant__content">
           {failed ? <IconAlertCircle className="somnia-assistant__alert" size={16} stroke={1.9} aria-hidden="true" /> : null}
           {failed
-            ? <span className="somnia-assistant__plain">{assistant.content}</span>
+            ? (
+              <TraceErrorText
+                className="somnia-assistant__plain"
+                message={assistant.content}
+                traceCode={assistant.traceCode}
+                turnId={assistant.turnId}
+              />
+            )
             : <HomeMarkdown content={assistant.content} />}
         </div>
       ) : null}

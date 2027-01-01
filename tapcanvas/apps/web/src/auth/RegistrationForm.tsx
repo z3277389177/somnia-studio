@@ -1,3 +1,4 @@
+import { TraceErrorText } from '../ui/TraceErrorText'
 import React from 'react'
 import { Button, PasswordInput, Stack, TextInput } from '@mantine/core'
 import { registerWithEmailCode, type RegistrationResultDto } from '../api/server'
@@ -108,7 +109,7 @@ export function RegistrationForm({ onRegistered }: RegistrationFormProps): JSX.E
           maxLength={6}
           onChange={(event) => setInviteCode(event.currentTarget.value.toUpperCase())}
         />
-        {formError ? <p className="tc-login__error" role="alert">{formError}</p> : null}
+        {formError ? <TraceErrorText className="tc-login__error" message={formError} /> : null}
         <Button className="tc-login-form__submit" type="submit" fullWidth loading={loading} disabled={loading}>
           注册
         </Button>

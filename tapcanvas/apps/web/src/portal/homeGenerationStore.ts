@@ -49,6 +49,7 @@ import {
 } from './homeGenerationQueue'
 import { openHomeConversation, touchHomeSessions, useHomeSessionsStore } from './homeSessionsStore'
 import { findPromptGenerationAssets, readPromptGenerationTaskFailure } from './promptGenerationTaskResult'
+import { traceIdFromError } from '../utils/traceCode'
 
 export type TrackedTurnKind = 'chat' | 'image' | 'video'
 export type TrackedTurnStatus = HomeQueueTurnStatus
@@ -61,6 +62,7 @@ export type TrackedTurn = Readonly<{
   status: TrackedTurnStatus
   taskId?: string
   publicTurnId?: string
+  traceRequestId?: string
   createdAt: number
   content: string
   statusMessage: string
@@ -462,6 +464,8 @@ export function trackedTurnToHomeTurn(turn: TrackedTurn, queuePosition = 0): Hom
       startedAt: turn.createdAt,
       ...(turn.progress ? { progress: turn.progress } : {}),
       ...(turn.taskId ? { taskId: turn.taskId } : {}),
+      ...(turn.traceRequestId ? { traceCode: turn.traceRequestId } : {}),
+      ...(turn.publicTurnId ? { turnId: turn.publicTurnId } : {}),
       ...(status === 'queued' && queuePosition > 0 ? { queuePosition } : {}),
       ...(turn.status === 'detached' ? { detached: true } : {}),
     },
@@ -485,8 +489,17 @@ async function dispatchTurn(turn: TrackedTurn): Promise<void> {
   }
 }
 
-function settleChatFailure(turn: TrackedTurn, version: number, reason: unknown, fallback: string, detail: HomeMessageDetail[]): void {
+function settleChatFailure(
+  turn: TrackedTurn,
+  version: number,
+  reason: unknown,
+  fallback: string,
+  detail: HomeMessageDetail[],
+  trace?: { requestId?: string; turnId?: string },
+): void {
   const message = resolveErrorMessage(reason, fallback)
+  const traceRequestId = trace?.requestId || traceIdFromError(reason)
+  const publicTurnId = trace?.turnId || turn.publicTurnId
   patchTurn(turn.sessionKey, turn.turnId, {
     status: 'failed',
     statusMessage: '',
@@ -494,6 +507,8 @@ function settleChatFailure(turn: TrackedTurn, version: number, reason: unknown, 
     errorMessage: message,
     detail: [...detail, ...failureDetail(reason)],
     retryable: true,
+    ...(traceRequestId ? { traceRequestId } : null),
+    ...(publicTurnId ? { publicTurnId } : null),
   }, version)
   releaseStream(turn.turnId)
   touchHomeSessions()
@@ -515,7 +530,10 @@ function settleChatResponse(turn: TrackedTurn, version: number, response: Agents
     !deliveryVerificationOnly
     && (logicalTask?.status === 'failed' || logicalTask?.status === 'cancelled' || verdict?.status === 'failed')
   ) {
-    settleChatFailure(turn, version, new Error(replyText || '对话未完成，请重试'), '对话未完成，请重试', detail)
+    settleChatFailure(turn, version, new Error(replyText || '对话未完成，请重试'), '对话未完成，请重试', detail, {
+      requestId: response.trace?.requestId,
+      turnId: turn.publicTurnId || response.trace?.requestId,
+    })
     return
   }
   patchTurn(turn.sessionKey, turn.turnId, {
@@ -532,6 +550,7 @@ function settleChatResponse(turn: TrackedTurn, version: number, response: Agents
       taskId: null,
     })),
     detail: chatTurnDetail({ response, elapsedMs: Date.now() - startedAt }),
+    ...(response.trace?.requestId ? { traceRequestId: response.trace.requestId } : null),
     retryable: true,
   }, version)
   releaseStream(turn.turnId)
@@ -654,9 +673,15 @@ async function runChatTurn(turn: TrackedTurn, version: number): Promise<void> {
         if (event.event === 'error') {
           if (event.data.terminal) {
             settled = true
-            settleChatFailure(current, version, new Error(event.data.message), '对话未完成，请重试', [
+            const terminalError = Object.assign(new Error(event.data.message), {
+              details: event.data.details,
+            }) as Error & { details?: unknown }
+            settleChatFailure(current, version, terminalError, '对话未完成，请重试', [
               { label: '模型', value: current.request.modelKey || '—' },
-            ])
+            ], {
+              requestId: traceIdFromError(terminalError),
+              turnId: current.publicTurnId,
+            })
           } else {
             patchTurn(turn.sessionKey, turn.turnId, { statusMessage: HOME_CHAT_DISCONNECTED_MESSAGE }, version)
             startChatSessionAlignment(current, version, startedAt)

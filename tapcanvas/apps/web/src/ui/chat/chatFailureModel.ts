@@ -8,6 +8,11 @@ export type ChatFailureCardModel = {
   reason: string
   detail: string
   requestId: string
+  /** 完整请求追踪码（用于一键复制；展示仍用遮蔽后的 requestId） */
+  rawRequestId?: string
+  /** 小T 回合 ID（展示用遮蔽形式） */
+  turnId?: string
+  rawTurnId?: string
 }
 
 const FAILURE_PREFIX_RE =
@@ -16,6 +21,13 @@ const FAILURE_PREFIX_RE =
 const TRAILING_REQUEST_ID_RE = /\s*[（(]\s*请求\s*ID\s*[：:]\s*([^）)\n]+?)\s*[）)]\s*$/i
 const INLINE_REQUEST_ID_RE = /(?:请求\s*ID|request[_\s-]?id)\s*[：:]\s*([^\s，。；;）)]+)/i
 const PLACEHOLDER_FAILURE_RE = /^本轮执行失败[，,]?\s*未返回可用回复[。.]?$/
+const RAW_ID_RE = /^[^\s，。；;）)]{1,256}$/
+
+export function normalizeRawChatRequestId(raw: unknown): string {
+  const value = String(raw || '').trim()
+  if (!value || value.includes('…') || value.includes('...')) return ''
+  return RAW_ID_RE.test(value) ? value : ''
+}
 
 export function normalizeChatRequestId(raw: unknown): string {
   const value = String(raw || '').trim()
@@ -49,6 +61,8 @@ export function resolveChatFailureCard(
     kind?: string
     logicalTaskStatus?: string
     turnVerdict?: { status: string; reasons: string[] } | null
+    traceRequestId?: string
+    turnId?: string
   },
   verdictSummary?: string | null,
 ): ChatFailureCardModel | null {
@@ -61,18 +75,34 @@ export function resolveChatFailureCard(
   if (!failed) return null
 
   let text = raw
-  let requestId = ''
+  let extractedId = ''
   const trailing = text.match(TRAILING_REQUEST_ID_RE)
   if (trailing) {
-    requestId = normalizeChatRequestId(trailing[1])
+    extractedId = normalizeChatRequestId(trailing[1])
     text = text.slice(0, trailing.index).trim()
   }
-  if (!requestId) {
+  if (!extractedId) {
+    const trailingTrace = text.match(/\s*（追踪码：([^）\n]+)）\s*$/)
+    if (trailingTrace) {
+      extractedId = normalizeChatRequestId(trailingTrace[1])
+      text = text.slice(0, trailingTrace.index).trim()
+    }
+  }
+  if (!extractedId) {
     const inline = text.match(INLINE_REQUEST_ID_RE)
     if (inline) {
-      requestId = normalizeChatRequestId(inline[1])
+      extractedId = normalizeChatRequestId(inline[1])
       text = text.replace(inline[0], '').trim()
     }
+  }
+  const rawRequestId = normalizeRawChatRequestId(message.traceRequestId)
+    || normalizeRawChatRequestId(extractedId)
+  const requestId = rawRequestId ? maskChatRequestId(rawRequestId) : extractedId
+  const rawTurnId = normalizeRawChatRequestId(message.turnId)
+  const turnId = rawTurnId ? maskChatRequestId(rawTurnId) : ''
+  const traceFields = {
+    ...(rawRequestId ? { rawRequestId } : {}),
+    ...(turnId && turnId !== requestId ? { turnId, ...(rawTurnId ? { rawTurnId } : {}) } : {}),
   }
 
   const isPlaceholder = !raw || PLACEHOLDER_FAILURE_RE.test(raw)
@@ -84,6 +114,7 @@ export function resolveChatFailureCard(
         reason: raw || '本轮执行已停止',
         detail: '',
         requestId,
+        ...traceFields,
       }
     }
     // Failed verdict layered over real assistant content: let the verdict
@@ -111,5 +142,6 @@ export function resolveChatFailureCard(
     reason,
     detail,
     requestId,
+    ...traceFields,
   }
 }

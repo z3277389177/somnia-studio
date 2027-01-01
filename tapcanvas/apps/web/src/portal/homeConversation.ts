@@ -34,6 +34,10 @@ export type HomeTurn = Readonly<{
     startedAt?: number
     progress?: TaskProgressDto
     taskId?: string
+    /** 失败回合完整追踪码（供一键复制） */
+    traceCode?: string
+    /** 小T 回合 ID（public-chat-turn:*） */
+    turnId?: string
     queuePosition?: number
     detached?: boolean
   }>
