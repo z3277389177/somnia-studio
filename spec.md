@@ -1388,3 +1388,25 @@ Stage 5 在最终本地 `dev` 的完整托管栈（用户端 `:41010`、API `:41
 - [x] `hono-api` / `agents-cli` / `web`（`VITE_OBJECT_STORAGE_PROVIDER=local`）/ `admin-web` 全部构建通过，0 新增类型错误。
 - [x] 全机仅 1 套在线托管全栈就绪且健康号池账号在线；5 大验证场景与 2 项补充验收全部通过并附实机截图。
 - [x] 同步 `spec.md` / `roadmap.md` / `README.md`；和平合入本地 `dev`（未 `git push`），主仓 `git status` 干净。
+
+## 收口与发布：/studio 深链水合修复、本机 web/.env 对齐、安全体检与推送 origin/main（CESH-162）
+
+负责人授权的收口发布：完成 CESH-160 留下的 2 处备选修复，并把已联合验收的本地 `dev`（`61a833e`，领先 `origin/main@5f0a203` 18 个提交，覆盖 CESH-153 双模型盲审修复 Stage 1–3：CESH-154 ～ 161）收口后推送公开仓库 `main`。推送只动 `origin/main`：不强推、不推 `dev` / `agent/*` 与本地备份标签，不触碰 `origin/backup/muse2api-cdp`（`3a0969c`）与 `v1.0-cdp-headless`（`e367648`）。各批次内容见根目录 `CHANGELOG.md`，逐项勾选见 `roadmap.md`。
+
+### 根因与改动
+- **根因**：`App` 首帧以 `!auth.user` 判定未登录并渲染 `RedirectToRoot`（`spaReplace('/')`，再由 `HomeRoute` 落到 `/home`）；而 auth store 在「`tap_session_present` Cookie 标记仍在、`localStorage.tap_user` 缺失」时的初始态是 `user: null`、`loading: true`，且唯一触发 `hydrate()` 的 `GithubGate` 挂在 `CanvasApp` 内部，被该提前 return 跳过后永不执行。
+- **改动**：新增 `auth/WorkspaceSessionGate.tsx`。`App` 的公共路由（定价 / 支付回跳 / 分享 / MCP 文档 / OAuth 回调）保持在前，其余需要登录的工作台路由移入 `WorkspaceRoutes` 并由闸门包裹：`user` 存在直接渲染；`user` 缺失且 `loading` 为真时渲染统一加载态并触发一次 `hydrate()`；水合结束仍无身份才渲染 `RedirectToRoot`。已缓存身份的正常加载不增加请求，`/share`、`/docs/mcp` 等公共路由不触发水合。
+- **本机 `web/.env` 对齐 `local`（未入仓）**：主仓 `tapcanvas/apps/web/.env` 的 `VITE_OBJECT_STORAGE_PROVIDER` 由 `tos` 改为 `local`（该文件被 `tapcanvas/.gitignore` 的 `apps/**/.env` 忽略，不进暂存区与提交），`shouldUseDirectUpload` 在 `local` 下恒为 `false`，视频 / 音频上传不再先触发一次必然失败的 presign 再回退。
+- **发布方式**：本地打保护标签 `backup/pre-main-release-<shortsha>`（不推送）；`dev` 以 `--no-ff` 合并到 `main`（合并提交不触碰任何工作区文件），仅执行 `git push origin main`；推送后 `dev` 与 `main` 拉齐到最新已推送 SHA。
+- **安全体检范围**：`origin/main..dev` 的全部新 blob（不只是净 diff），避免「先加后删」的文件随中间提交公开。模式覆盖私钥、常见厂商与 muse2api API Key、JWT、Cookie / 会话 ID、Bearer / Basic、URL 与数据库连接串内嵌凭证、硬编码凭据赋值、环境变量赋值、中文凭证短语、高熵随机串与邮箱 / 手机号；文件名层面核对 `.env*`、数据库、密钥、截图、日志与构建产物。
+- **在线前端生效**：`41000` 托管栈的用户端是从主仓 `tapcanvas/apps/web` 启动的 Vite dev server，合入主仓 `dev` 后源码即时拾取，`.env` 变更触发 Vite 自动重载（同一 pid），全程不重启托管栈，无需等待 Redis 工作流租约。
+
+### 验收标准
+- [x] `web` `tsc --noEmit` 0 错误；`WorkspaceSessionGate.test.tsx` 4 项（Cookie 有效 + `tap_user` 清空留在画布、无 Cookie 与 Cookie 失效两种真实未登录回首页、已缓存身份不额外水合）与 auth、路由相关单测全过。
+- [x] `VITE_OBJECT_STORAGE_PROVIDER=local` `vite build --mode production` 通过。
+- [x] 主仓 `web/.env` 为 `local`，未被 git 跟踪或暂存。
+- [x] 无开放 PR、无远端冲突提交、主仓干净。
+- [x] 209 个新 blob 扫描：真实高危命中 0；无二进制；树内仅 5 个 `.env.example` 模板；低危命中均为 compose 变量插值、文档示例连接串、模板占位与测试夹具。
+- [x] 实测 `http://localhost:41000` 200；清空 `localStorage.tap_user` 保留 Cookie 直访 `/studio?projectId=…` 停留在画布不踢回 `/home`，游客直访仍回首页；`local` 模式视频上传 0 次 presign、直接 `/assets/upload` 200。
+- [x] 仅推送 `origin/main`；远端无 `dev` / `agent/*`；主仓 `git status` 干净；`origin/backup/muse2api-cdp` 与 `v1.0-cdp-headless` 未变动。
+- [x] 同步 `CHANGELOG.md` / `roadmap.md` / `README.md`。

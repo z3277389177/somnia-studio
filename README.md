@@ -160,7 +160,7 @@ Hono 默认关闭自助注册。在管理端「系统设置与渠道配置 → G
 
 ## 文档
 
-- [更新日志（CHANGELOG）](CHANGELOG.md)（公开仓库 `main` 各发布批次的内容，按时间倒序；2026-12-31 大版本收口发布见首条）
+- [更新日志（CHANGELOG）](CHANGELOG.md)（公开仓库 `main` 各发布批次的内容，按时间倒序；2027-01-02 增量发布见首条）
 - [上手手册（QUICKSTART）](docs/QUICKSTART.md)（环境准备、端口、默认管理员、后台填 Key、建库迁移启动与常见报错）
 - [Docker 部署说明](docs/docker-deploy.md)（统一栈服务清单、环境变量、健康检查、数据卷、与宿主机路线对照）
 - [管理端 API 契约](docs/admin-api-contract.md)（鉴权约定、号池、用户与积分、商品与团队、统计、商业化 Phase A/B 全部路由）
@@ -260,4 +260,8 @@ Hono 默认关闭自助注册。在管理端「系统设置与渠道配置 → G
 
 ## 联合验收：重建重启唯一在线全栈与端到端真实联合验收（CESH-160）
 
-Stage 1（CESH-154~158）与 Stage 2（CESH-159 / 161）全部合入后重建并重启唯一在线托管全栈，对带参考图分镜、服务端视频拼接、上传回退、首页身份与 `openCanvas` 收敛、能力门禁、管理端存储探活与请求追踪做无 Mock 的真实端到端验收。顺手收窄日志脱敏：`AppError` / 上游响应的错误码 `code` 不再被 `logRedaction` 误打成 `***`，管理端「日志与排障 → 请求追踪」的 `request:error` 事件可直接看到 `asset_storage_unconfigured` 等错误码；邮箱验证码 / OAuth 授权码所在的入站请求体 `code` 仍由 HTTP 调试日志单独遮盖，`otp` / `verificationCode` / `inviteCode` / `smsCode` / `emailCode` / `authCode` 照旧脱敏。详见 [规格说明](spec.md)「联合验收：重建重启唯一在线全栈与端到端真实联合验收（CESH-160）」。
+Stage 1（CESH-154~158）与 Stage 2（CESH-159 / 161）全部合入后重建并重启唯一在线托管全栈，对带参考图分镜、服务端视频拼接、上传回退、首页身份与 `openCanvas` 收敛、能力门禁、管理端存储探活与请求追踪做无 Mock 的真实端到端验收。顺手收窄日志脱敏：`AppError` / 上游响应的错误码 `code` 不再被 `logRedaction` 误打成 `***`，管理端「日志与排障 → 请求追踪」的 `request:error` 事件可直接看到 `asset_storage_unconfigured` 等错误码；邮箱验证码 / OAuth 授权码所在的入站请求体 `code` 仍由 HTTP 调试日志单独遮盖，`otp` / `verificationCode` / `inviteCode` / `smsCode` / `emailCode` / `authCode` 照旧脱敏。详见 [规格说明](spec.md)「联合验收：重建重启唯一在线全栈与端到端真实联合验收（CESH-160）」。本批次（CESH-154 ～ 161）已随 CESH-162 推送公开仓库 `main`，详见 [更新日志](CHANGELOG.md)。
+
+## /studio 深链会话水合（CESH-162）
+
+HttpOnly 会话 Cookie 仍在但本地缓存身份 `localStorage.tap_user` 缺失（清过站点数据、换浏览器）时，直访 `/studio?projectId=…` 不再被误踢回首页：需要登录的工作台路由由 `WorkspaceSessionGate` 把关，先完成一次 Cookie 会话水合，水合通过直接进入目标画布，确认未登录才回首页；已缓存身份的正常加载不增加请求，分享 / MCP 文档等公共路由不受影响。免对象存储的本机部署建议把未入仓的 `tapcanvas/apps/web/.env` 设为 `VITE_OBJECT_STORAGE_PROVIDER=local`，视频 / 音频上传会跳过必然失败的 presign 直接走 `/assets/upload`。详见 [规格说明](spec.md)「收口与发布：/studio 深链水合修复、本机 web/.env 对齐、安全体检与推送 origin/main（CESH-162）」。

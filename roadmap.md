@@ -788,6 +788,7 @@
 - [x] `admin-web` 门户预览基址统一读取 `VITE_PORTAL_BASE_URL`，公网未配置回退当前站点 origin 并提示。
 - [x] 验证：`hono-api` 相关单测通过（`rustfs.client` 25 项、`settings-runtime` 11 项、商业模块 66 项）、构建通过；`admin-web` `vue-tsc --noEmit` 0 错误、`vite build` 通过。
 - [x] 同步 `spec.md` / `roadmap.md`；和平合入本地 `dev`（未 `git push`），主仓 `git status` 干净。
+- [x] 发布到公开仓库（随 CESH-162 推送 `origin/main`）
 ---
 
 ## 公网生产配置与安全基线加固（CESH-158）
@@ -802,6 +803,7 @@
 - [x] `http-security.ts` / `auth.cookies.ts` 收紧可信反代头与本地判定边界，阻止伪造 `Host: localhost` 绕过；`prepare-container-start.mjs` 迁移前真实执行 `pg_dump` 备份并保留 `PG_BACKUP_KEEP_LATEST` 份。
 - [x] `workflow-runtime-ownership.ts` 续约瞬断连续 3 次重试后再失主；`recipes.json` 14 条外部图床链接改内联占位；`docs/docker-deploy.md` 补公网 TLS 反代 + 登录限流模板。
 - [x] 验证：`bash -n start.sh`、`docker compose config -q`、`hono-api` 相关单测与 `pnpm build` 通过；同步 `spec.md` / `roadmap.md`，和平合入本地 `dev`（未 `git push`）。
+- [x] 发布到公开仓库（随 CESH-162 推送 `origin/main`）
 
 ---
 
@@ -816,6 +818,7 @@
 - [x] `asset.hosting.ts` 本地模式把 `/assets/muse/*` 转存至 `assets/public`（落 `/assets/local/*`），失败保留代理 URL 并告警。
 - [x] `GET /public/asset-download` 放行自家本地资产流式下载；`POST /assets/upload` 流式写盘、默认 200MB（`ASSET_UPLOAD_MAX_BYTES` 可配）并先校验 `content-length`。
 - [x] 验证：`hono-api` 类型检查无新增错误；新增 / 相关单测 17 个文件 104 项通过，资产与相关模块回归 46 个文件 231 项通过。
+- [x] 发布到公开仓库（随 CESH-162 推送 `origin/main`）
 
 ## 双模型盲审毛刺根治与能力门禁（CESH-157）
 
@@ -826,6 +829,7 @@
 - [x] 音色库与死入口能力门禁：`/public/audio/doubao-voices` 返回 `capability.ttsEnabled`，无 speech 模型合成返回 `503 tts_unavailable`，豆包语音单价修正为 2 积分/秒；音色库提示并禁用配音按钮，`AddNodePanel` 隐藏音频/视频分析死入口，`VideoComposeEditorModal` 隐藏无模型智能字幕入口。
 - [x] 验证：`web` `tsc --noEmit` 0 错误、`vite build` 通过及相关单测通过；`hono-api` 身份/音频单测通过、类型检查无新增；`muse2api` 线程缓存与 Anthropic 单测通过。
 - [x] 同步 `spec.md` / `roadmap.md` / `README.md`；和平合入本地 `dev`（未 `git push`），主仓 `git status` 干净。
+- [x] 发布到公开仓库（随 CESH-162 推送 `origin/main`）
 
 ---
 
@@ -842,6 +846,7 @@
 - [x] `VITE_OBJECT_STORAGE_PROVIDER` 新增 `local`，local 零域名可构建且不注册对象存储 SW 缓存规则；`web/.env.example` 默认 `local`。
 - [x] 验证：`web` `tsc --noEmit` 0 错误；27 个相关测试文件 147 项通过；`hono-api` `generation-prefs` 13 项通过；local 零域名生产构建通过、tos 回归构建通过。
 - [x] 同步 `spec.md` / `roadmap.md` / `README.md`；和平合入本地 `dev`（未 `git push`）。
+- [x] 发布到公开仓库（随 CESH-162 推送 `origin/main`）
 
 ---
 
@@ -855,6 +860,7 @@
 - [x] 清理：`api/server.ts` 删除豆包音色目录 API 封装，`canvasMutation.ts` 注释与 `cesh131-ui-screenshots.mjs` 去音色库残留。
 - [x] 验证：`web` `tsc --noEmit` 0 错误；相关单测 183 个文件 960 项通过（含新增 3 项单测）；`VITE_OBJECT_STORAGE_PROVIDER=local` `vite build --mode production` 通过，源码与产物无音色库入口。
 - [x] 同步 `spec.md` / `roadmap.md` / `README.md`；和平合入本地 `dev`（未 `git push`）。
+- [x] 发布到公开仓库（随 CESH-162 推送 `origin/main`）
 ## 媒体工具本地降级、资产 GC、号池临期告警与追踪补盲（CESH-159）
 
 规格见 `spec.md`「媒体工具本地降级、资产 GC、号池临期告警与追踪补盲（CESH-159）」。双模型盲审修复 Stage 2（S2-1），仅改动 `hono-api` 媒体工具、资产存储 / GC、号池监控、追踪中间件、计费释放与根文档。
@@ -870,6 +876,7 @@
 - [x] 根 `README.md` 与 `hono-api/README.md` 的 `admin / 123456` 旧口令描述改为随机强口令指引。
 - [x] 验证：`hono-api` `pnpm build` 通过（存量类型错误 142 ≤ 基线 143）；新增 / 相关单测与回归 2143 项通过，11 项失败为主仓基线存量且与本单无关。
 - [x] 同步 `spec.md` / `roadmap.md` / `README.md`；和平合入本地 `dev`（未 `git push`），主仓 `git status` 干净。
+- [x] 发布到公开仓库（随 CESH-162 推送 `origin/main`）
 
 ## 联合验收：重建重启唯一在线全栈与端到端真实联合验收（CESH-160）
 
@@ -886,3 +893,21 @@
 - [x] 补充验收：门户左侧导航无「音色库」入口，`/voices` 自动回退 `/home` 且无 404；触发 4xx 请求后请求追踪错误 `code` 明文可见（非 `***`）。
 - [x] 验证：`logRedaction` / `requestTrace` / `httpDebugLog` / `trace` 单测 4 文件 30 项通过；`hono-api` `pnpm build` 存量类型错误 142 = 基线；旧栈 02:08:49 优雅停止、租约释放后等待 ≥30s 再 `multica env start stack`，唯一全栈落 `41000–41006`、号池 `ready`；验证 1（API `task_be390a68…` 21s `succeeded` 落盘 `gen/images`，UI 进画布附 3 图由小T 工具桥出「四格分镜设计板」）、验证 2（3 段拼接 `200` 0.7s，`gen/videos` 6.08s，Range `206`）、验证 3（presign 500 → `/assets/upload` 200，视频节点直接播放本地资产）、验证 4（三轮对话助手回复 Regina 0 / 自称 Muse 0，`openCanvas` 66s 收敛，`/voices` → `/home` 0×404，添加面板无死入口，图片编辑 `modelKey=muse-image-2.0`）、验证 5（G06 `CONNECTED · local_directory`，上传 / 拼接 / 管理端写 / 4xx 均可按 requestId 还原且错误码明文）全部通过，栈日志 0 次存储未配置错误。
 - [x] 同步 `spec.md` / `roadmap.md` / `README.md`；和平合入本地 `dev`（未 `git push`），主仓 `git status` 干净。
+- [x] 发布到公开仓库（随 CESH-162 推送 `origin/main`）
+
+---
+
+## 收口与发布：/studio 深链水合修复、本机 web/.env 对齐、安全体检与推送 origin/main（CESH-162）
+
+负责人授权的收口发布：完成 CESH-160 留下的 2 处备选修复，并把已联合验收的本地 `dev`（`61a833e`，领先 `origin/main@5f0a203` 18 个提交，覆盖 CESH-153 双模型盲审修复 Stage 1–3：CESH-154 ～ 161）收口后推送公开仓库 `main`；在线托管全栈 `41000–41006` 全程不重启。推送后的 `origin/main` SHA 与核验输出见 CESH-162 评论，不在此重复。
+
+- [x] `/studio?projectId=…` 深链水合修复：新增 `auth/WorkspaceSessionGate.tsx`，`App` 的公共路由保持在前，需要登录的工作台路由移入 `WorkspaceRoutes` 并由闸门包裹——Cookie 会话仍在但 `localStorage.tap_user` 缺失时先完成一次会话水合，水合通过直接进入目标画布，确认未登录才回首页；已缓存身份不增加请求。
+- [x] 单测 `WorkspaceSessionGate.test.tsx` 4 项：Cookie 有效 + `tap_user` 清空留在 `/studio?projectId=` 画布；无 Cookie 与 Cookie 失效两种真实未登录回首页；已缓存身份不额外水合。
+- [x] 验证：`web` `tsc --noEmit` 0 错误；auth 11 文件 47 项、路由相关 13 文件 59 项通过；`VITE_OBJECT_STORAGE_PROVIDER=local` `vite build --mode production` 通过。
+- [x] 本机 `tapcanvas/apps/web/.env` 的 `VITE_OBJECT_STORAGE_PROVIDER` 由 `tos` 改为 `local`（该文件被 `tapcanvas/.gitignore` 的 `apps/**/.env` 忽略，未进暂存区与提交）。
+- [x] 在线前端生效：`41000` 托管栈的用户端是从主仓 `tapcanvas/apps/web` 启动的 Vite dev server，合入主仓 `dev` 后源码即时拾取，`.env` 变更触发 Vite 自动重载（同一 pid），全程未重启托管栈、无需等待 Redis 租约。
+- [x] 实测（真实 Chromium + 真实管理员会话，修复前 / 后对照）：① `http://localhost:41000` 与 `/api/health/version` 均 200；② 清空 `localStorage.tap_user` 保留 Cookie 直访 `/studio?projectId=…`——修复前立刻跳 `/` 落 `/home`、画布未出现，修复后停留在 `/studio?projectId=…&ownerType=project&ownerId=…` 画布且 `tap_user` 由水合回填；游客直访仍回 `/`；③ `local` 模式下画布拖入 mp4——修复前先 `POST /api/assets/upload/presign` 500 再回退 `/assets/upload` 200，修复后 presign 0 次、`/assets/upload` 直接 200 并落视频节点。临时项目与资产已清理。
+- [x] 复核远端与 PR：开放 PR 为 0；`origin/main` 仍为 `5f0a203` 且为 `dev` 祖先；远端无 `dev` / `agent/*` 分支；主仓 `git status --short` 干净。
+- [x] 安全体检：`origin/main..dev` 全部 209 个新 blob（含只在中间提交出现的文件）扫描，私钥 / 常见厂商与 muse2api API Key / JWT / Cookie / Bearer·Basic / URL 内嵌凭证 0 真实命中，无二进制，树内仅 5 个 `.env.example` 模板；模式命中均为 compose 变量插值、文档示例连接串、模板占位与测试夹具。
+- [x] `CHANGELOG.md` 新增 2027-01-02 发布条目；勾选 CESH-154 ～ 161 各单「发布到公开仓库」；`spec.md` 新增 CESH-162 规格；`README.md` 补记本批次已随 CESH-162 发布。
+- [x] 本地打保护标签 `backup/pre-main-release-5f0a203`（不推送）；`dev` 以 `--no-ff` 合并到 `main`，仅执行 `git push origin main`（未强推、未推 `dev` / `agent/*` 与标签）；推送后 `dev` 与 `main` 拉齐到最新已推送 SHA，主仓工作区干净；`origin/backup/muse2api-cdp`（`3a0969c`）与 `v1.0-cdp-headless`（`e367648`）未变动。
