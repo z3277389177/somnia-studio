@@ -9,6 +9,7 @@ import { IconCoins, IconBooks } from '@tabler/icons-react'
 import Canvas from './canvas/Canvas'
 import { CanvasViewSwitcher } from './canvas/workbench/CanvasViewSwitcher'
 import GithubGate from './auth/GithubGate'
+import { WorkspaceSessionGate } from './auth/WorkspaceSessionGate'
 import { isCanvasNodeDragActive, sanitizeGraphForCanvas, useRFStore } from './canvas/store'
 import { isSelectionOnlyNodeDiff } from './canvas/persistence/isSelectionOnlyNodeDiff'
 import { persistedGraphContentKey } from './canvas/persistence/persistedGraphContentKey'
@@ -2109,7 +2110,6 @@ export default function App(): JSX.Element {
   // Re-render on SPA navigation.
   const [, forceRender] = React.useState(0)
   const routeKey = typeof window !== 'undefined' ? `${window.location.pathname}${window.location.search}` : ''
-  const auth = useAuth()
   React.useEffect(() => {
     const onPop = () => forceRender((x) => x + 1)
     window.addEventListener('popstate', onPop)
@@ -2154,9 +2154,15 @@ export default function App(): JSX.Element {
   if (isGithubOauthCallbackRoute()) {
     return <CanvasApp routeKey={routeKey} studioRouteScope={EMPTY_STUDIO_ROUTE_SCOPE} />
   }
-  if (!auth.user) {
-    return <RedirectToRoot />
-  }
+  return (
+    <WorkspaceSessionGate signedOut={<RedirectToRoot />}>
+      <WorkspaceRoutes routeKey={routeKey} />
+    </WorkspaceSessionGate>
+  )
+}
+
+/** 需要登录的工作台路由，由 WorkspaceSessionGate 在身份就绪后渲染。 */
+function WorkspaceRoutes({ routeKey }: { routeKey: string }): JSX.Element {
   if (isAgentsCliAuthRoute()) {
     window.location.href = `${API_BASE}${window.location.pathname}${window.location.search}`
     return (
