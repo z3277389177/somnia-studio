@@ -1,16 +1,18 @@
+import { readFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
-import { PutObjectCommand } from "@aws-sdk/client-s3";
 import { createCanvas, loadImage } from "@napi-rs/canvas";
 
 import type { AppContext } from "../../types";
 import { AppError } from "../../middleware/error";
-import { resolveObjectStorageConfig, createObjectStorageClientFromConfig } from "../asset/rustfs.client";
+import { tracedFetch } from "../../outbound-trace";
+import { resolveReadableAssetFilePath } from "../asset/asset.io";
+import { putAssetBytes, requireAssetIo } from "../asset/asset.store";
 import { mapFlowRowToDto, type FlowRow } from "../flow/flow.repo";
 import { sanitizeFlowDataForStorage } from "../flow/flow.service";
 
 /**
  * 确定性「分镜运镜标注」工具：在一张底图上按**精确归一化坐标**叠加导演运镜示意
- * （轨迹箭头 / 机位框 / 文字标签），服务端 @napi-rs/canvas 合成、上传 TOS、返回新图 URL。
+ * （轨迹箭头 / 机位框 / 文字标签），服务端 @napi-rs/canvas 合成、写入资产存储、返回新图 URL。
  *
  * 为什么是工具不是生图模型：gpt-image-2 画箭头是生成式"脑补"、不照坐标走、烧额度、可能改画面；
  * 这里坐标精确、毫秒级、零模型额度、可复现、可批量。小T 给坐标 → 工具按坐标精确画。
@@ -264,7 +266,7 @@ export type AnnotateShotResult = {
 };
 
 /**
- * 在底图上确定性叠加运镜标注 → 上传 TOS → 返回新图 URL。调用方再 flow_patch 写画布节点
+ * 在底图上确定性叠加运镜标注 → 写入资产存储 → 返回新图 URL。调用方再 flow_patch 写画布节点
  * （与 video_concat / extract_last_frame 一致：本函数只产 URL，不直接写节点）。
  */
 export async function annotateShotToCanvas(input: {
@@ -307,42 +309,34 @@ export async function annotateShotToCanvas(input: {
     });
   }
 
-  const storageConfig = resolveObjectStorageConfig(input.c.env);
-  if (!storageConfig) {
-    throw new AppError("对象存储未配置", {
-      status: 500,
-      code: "object_storage_unconfigured",
-      terminal: false,
-    });
-  }
+  const io = requireAssetIo(input.c);
 
   try {
-    const resp = await fetch(sourceUrl);
-    if (!resp.ok) {
-      throw new AppError(`底图下载失败：${resp.status}`, {
-        status: 502,
-        code: "agents_tool_annotate_source_fetch_failed",
-        terminal: false,
-      });
-    }
-    const baseBuffer = Buffer.from(await resp.arrayBuffer());
+    const localSourcePath = resolveReadableAssetFilePath(input.c, sourceUrl);
+    const baseBuffer = localSourcePath
+      ? await readFile(localSourcePath)
+      : await (async () => {
+        const resp = await tracedFetch("asset-storage", sourceUrl);
+        if (!resp.ok) {
+          throw new AppError(`底图下载失败：${resp.status}`, {
+            status: 502,
+            code: "agents_tool_annotate_source_fetch_failed",
+            terminal: false,
+          });
+        }
+        return Buffer.from(await resp.arrayBuffer());
+      })();
     const out = await renderAnnotatedImage(baseBuffer, annotations);
 
-    const client = createObjectStorageClientFromConfig(storageConfig);
     const safeUser = input.requestUserId.replace(/[^a-zA-Z0-9_-]/g, "_");
     const datePrefix = new Date().toISOString().slice(0, 10).replace(/-/g, "");
     const key = `gen/images/${safeUser}/${datePrefix}/${randomUUID()}.png`;
-    await client.send(
-      new PutObjectCommand({
-        Bucket: storageConfig.bucket,
-        Key: key,
-        Body: out,
-        ContentType: "image/png",
-        CacheControl: "public, max-age=31536000, immutable",
-      }),
-    );
-    const publicBase = storageConfig.publicBase.trim().replace(/\/+$/, "");
-    const imageUrl = publicBase ? `${publicBase}/${key}` : `/${key}`;
+    const { url: imageUrl } = await putAssetBytes({
+      io,
+      key,
+      bytes: out,
+      contentType: "image/png",
+    });
     return {
       ok: true,
       imageUrl,

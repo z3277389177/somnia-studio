@@ -37,4 +37,26 @@ describe('chat command queue', () => {
     expect(useChatCommandStore.getState().consumeDeferredUntilFlow({ projectId: 'project-1', chapterId: '' })?.text).toBe('等 Flow 创建后继续做这件事')
     expect(useChatCommandStore.getState().deferredUntilFlow).toHaveLength(0)
   })
+
+  it('deduplicates identical deferred demands for the same project scope', () => {
+    const first = useChatCommandStore.getState().enqueueUntilFlow({
+      text: '同一段等待 Flow 的请求',
+      queuedMessageId: 'm_user_queued_flow_first',
+      queuedProjectId: 'project-1',
+    })
+    const duplicate = useChatCommandStore.getState().enqueueUntilFlow({
+      text: '  同一段等待 Flow 的请求  ',
+      queuedMessageId: 'm_user_queued_flow_second',
+      queuedProjectId: 'project-1',
+    })
+    const otherProject = useChatCommandStore.getState().enqueueUntilFlow({
+      text: '同一段等待 Flow 的请求',
+      queuedMessageId: 'm_user_queued_flow_other',
+      queuedProjectId: 'project-2',
+    })
+
+    expect(duplicate).toBe(first)
+    expect(otherProject.nonce).not.toBe(first.nonce)
+    expect(useChatCommandStore.getState().deferredUntilFlow).toHaveLength(2)
+  })
 })

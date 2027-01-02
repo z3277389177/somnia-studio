@@ -14,7 +14,7 @@
 - 邮箱验证码注册、登录与找回密码：门户右上角未登录并排「登录」「注册」，已登录为账户菜单（个人中心、签到、切换账号、退出登录）；`/login`、`/register`、`/forgot-password` 直达对应视图。账号密码登录失败统一提示「账号或密码错误」。
 - 中性科技灰视觉 2.0（`#0a0a0b / #0f0f11 / #151517` + 1px 细边框 + 亮白主 CTA + 琥珀金积分强调）覆盖门户、账户中心、登录注册、无限画布与管理端（CESH-116），配套图标、氛围背景、起步卡与技能封面素材（CESH-117）；画布右侧 AI 对话面板与历史暖金消息排版保持兼容。
 - 专属定价页 `/pricing` 与首页右上角「会员 / 充值」入口；账户中心「我的订单」提供收银台、继续支付与退款申请；门户公告横幅与首页弹窗。
-- 音色库 `/voices`：浏览 / 按场景、性别、风格筛选 / 搜索 / 试听豆包在线音色，一键带进画布配音或上传参考音频克隆自己的声音（CESH-131）；画布音频节点的音色芯片可直接打开音色库大面板选用，或把参考音频节点连到 `in-audio` 走声音复刻。
+- 音色库 `/voices` 已下线（CESH-161）：当前平台未接入语音合成引擎，门户「音色库」导航与页面、画布音频节点的豆包选音 / 语速 / 音调 / 响度与声音克隆 UI 一并移除；历史书签访问 `/voices` 回退门户首页并把地址栏落到 `/home`。
 - 创作记忆 `/memory`：浏览、搜索、编辑、归档、删除 Somnia 在对话与画布里沉淀的记忆，一键引用到新对话或新画布（CESH-131）；画布任务收件箱的记忆镜头提供「管理全部」入口与单条复制。
 - 3D 导演台顶部提供运镜 / 光影预设快捷菜单，成片上传与工程下载在导演台内显示宿主进度与可行动的错误说明（CESH-131）。
 - 游客轻量官网 `/`（CESH-128）：未登录访问根路径呈现电影级落地页（极简导航、交互式四能力演示窗、精选成片放映室与页内试看、复用公开定价数据的透明计费区、收尾 CTA），登录 / 注册在页内浮层完成；已登录访问 `/` 自动进入 `/home` 工作台。
@@ -405,7 +405,7 @@
 ### 遗留与部署注意
 
 - 新增迁移 `202612270001_commercial_phase_b` 需在部署/测试库执行；`schema.sql` 已同步幂等建表/加列，`schema.prisma` 已补充 `subscriptions` 与 `user_notifications` 新列。
-- 阿里云 OSS 适配器尚未接入，G06 保存 `oss` 会被 422 拒绝；隔离存储试写需在部署凭据可用后验证。
+- 阿里云 OSS 适配器尚未接入，G06 保存 `oss` 会被 422 拒绝；隔离存储试写需在部署凭据可用后验证（已由 CESH-155 收敛为通用 `s3` 并接入真实 `HeadBucket` 探测）。
 - G07 远端生成队列参数的“期望值/已应用值/回读失败提示”仍由既有 `/admin/muse-pool/generation-queue` 独立入口承担，尚未并入设置版本事务；G10 中部分仅环境投影项仍未接实际调度消费者。
 
 ---
@@ -434,7 +434,7 @@
 - **auth 开关**：注入 `AUTH_PASSWORD_LOGIN_ENABLED` / `AUTH_EMAIL_LOGIN_ENABLED` / `AUTH_PASSWORD_RESET_ENABLED`，控制 `/auth/login`、`/auth/email/code|request|verify`、`/auth/password/reset` 及 `/auth/providers` 能力位；`/auth/email/code` 的 register/login/reset_password 分别校验对应开关。
 - **billing 开关**：注入 `TAP_{CHAT,IMAGE,VIDEO,VISION,WORKFLOW}_ENABLED` 与 `TAP_*_BILLING_ENABLED`；`beginChatBilling` 与 `runTaskViaMusePool` 校验能力启用，计费关闭时跳过冻结与结算；`startWorkflowExecution` 校验工作流开关。
 - **独立 worker 快照**：新增 `createWorkerSettingsRefresher(env, { ttlMs=15000 })`，async-image / workflow-runtime / inprocess 三个 worker 在任务与 tick 前刷新（TTL 内复用，过期原地更新 env）；workflow-runtime 另设 15s 定时刷新覆盖调度扫描与节点协调器。
-- **admin-web 标注**：设置页顶部提示「配置保存并发布后立即生效，无需重启服务」；G02 标注第三方登录暂未启用并禁用 GitHub/公众号字段与密钥输入；G06 标注对象存储暂未启用、无需配置并隐藏对象存储凭据输入。
+- **admin-web 标注**：设置页顶部提示「配置保存并发布后立即生效，无需重启服务」；G02 标注第三方登录暂未启用并禁用 GitHub/公众号字段与密钥输入；G06 标注对象存储暂未启用、无需配置并隐藏对象存储凭据输入（G06 的存储配置与真实探测已由 CESH-155 重建）。
 
 ### Muse 媒体直链与下载提示
 
@@ -842,6 +842,8 @@
 
 打包收口 P2 三项增强（CESH-114 T33 / T34 / T35）。视觉严格延续中性科技灰暗色（`#0a0a0b / #0f0f11 / #151517` + 1px 细边框 + 亮白主 CTA，琥珀金只用于偏好类型标签等关键状态），不触碰画布 AI 生图默认画风与提示词；不引入 Godot / 重型音乐工作室，导演台坚持纯浏览器导出。
 
+> 注：本节的「音色库（P2-D）」已随 CESH-161 整体下线（平台未接入语音合成引擎），下文仅作历史记录；创作记忆与导演台部分不受影响。
+
 ### 改动
 - **音色库（P2-D）**
   - `ui/voice-catalog/voiceCatalogModel.ts`：从 `voice_type` / `gender` 推导性别，按名称关键词推导温柔 / 甜美 / 活泼 / 霸气 / 解说 / 角色 / 童声 7 类风格，场景列表按目录实际取值去重；`filterVoices` 多条件取交集；`buildVoiceCanvasPrompt` / `buildVoiceCloneCanvasPrompt` 把音色或参考音频包成给画布 Agent 的请求。
@@ -1210,3 +1212,201 @@ Stage 5 在最终本地 `dev` 的完整托管栈（用户端 `:41010`、API `:41
 - [x] 103 个新 blob 扫描：高危模式 0 命中；全部为 ts / tsx / vue / css / md 文本、无二进制；无 `.env` / 密钥 / 数据库 / 截图 / 临时产物；低危命中均为设置项标签文案、存储键名、模型名与测试占位值。
 - [x] `CHANGELOG.md` 新增 2027-01-01 发布条目；`roadmap.md` 勾选 CESH-138 / 140 / 142 / 143 / 141「发布到公开仓库」并新增发布记录；`README.md` 补记本批次已发布。
 - [x] `git push origin main` 成功，`git ls-remote` 核验 `refs/heads/main` 前进到发布合并提交，`backup/muse2api-cdp`（`3a0969c`）与 `v1.0-cdp-headless`（`e367648`）不变；主仓 `dev` = `main` = `origin/main`，`git status` 干净。
+
+
+---
+
+## 通用 S3/MinIO/OSS 适配与管理端 G06 存储设置真实接线（CESH-155）
+
+覆盖双模型盲审 C-18 / C-19 / A21 / B-17。仅改动 `rustfs.client.ts`、`settings-schema.ts`、`settings-runtime.ts`、`settings.routes.ts`（存储测试分支）、`node-env.ts`、`types.ts`、`admin-web/src` 与根文档；不改 `asset.hosting.ts` / `asset.routes.ts` / `tapcanvas/apps/web`。
+
+### 通用 S3 契约
+- `OBJECT_STORAGE_PROVIDER` 新增 `s3`（兼容 MinIO / RustFS / 阿里云 OSS / 任意 S3），保留 `tos` / `r2` 既有语义；`S3_*` 环境变量契约：`S3_ACCESS_KEY_ID`、`S3_SECRET_ACCESS_KEY`、`S3_SESSION_TOKEN`（可选）、`S3_ENDPOINT_URL`、`S3_REGION`（留空默认 `us-east-1`）、`S3_BUCKET`、`S3_PUBLIC_BASE_URL`（留空按端点与路径风格推导）。
+- 移除 `tos-s3-*` / `*.r2.cloudflarestorage.com` 域名白名单；通用 `s3` 允许内网 `http://` 端点，TOS / R2 仍要求 https。`OBJECT_STORAGE_FORCE_PATH_STYLE` 可覆盖路径风格（`true/false/1/0`），默认 `s3` 为 `true`、`tos`/`r2` 为 `false`，`S3Client` 与 `createObjectStorageClientFromConfig` 实际透传 `forcePathStyle`。
+- `OBJECT_STORAGE_PROVIDER=local` 显式视为对象存储关闭：即使部署环境残留 `TOS_*`/`R2_*`/`S3_*` 也不再抛 `OBJECT_STORAGE_PROVIDER is required`；env 快照中显式空串优先于进程环境变量，用于管理端发布 local 时硬屏蔽残留配置。
+
+### 管理端 G06 设置真实接线与探测
+- `settings-schema.ts` 的 storage 组收敛为 `provider: local | tos | r2 | s3`，移除 `oss` 半成品枚举与运行期零引用的死字段（直传开关、各类上限、MIME、临时保留小时、provider 的 `cdnUrl`/`prefix`/`signedUrlTtlSeconds`）；旧草稿里的 `oss` 与已移除字段在读回时自动归一丢弃，不破坏历史版本解析。provider 段落新增 `forcePathStyle`（`s3` 默认 `true`），`endpoint` / `publicBaseUrl` / `localPublicBaseUrl` 支持 `http(s)` 绝对地址。
+- `settings-runtime.ts` 将发布后的 `provider`、`endpoint`、`region`、`bucket`、`accessKeyId`、`secretAccessKey`、`sessionToken`、`publicBaseUrl`、`forcePathStyle`、`localPublicBaseUrl` 完整映射到 `TOS_*` / `R2_*` / `S3_*` / `OBJECT_STORAGE_FORCE_PATH_STYLE` / `LOCAL_ASSET_PUBLIC_BASE_URL`，并清空非当前 provider 的残留存储变量；`node-env.ts` 补齐 `S3_*` 与 `OBJECT_STORAGE_FORCE_PATH_STYLE` 投影。
+- `POST /settings/storage/test` 改为真实探测：本地模式在本地资产目录真实写入并读回探测文件后清理；TOS / R2 / S3 模式按草稿配置与已存凭据构造 S3 客户端（单次尝试、8s 超时）发送真实 `HeadBucket`，成功 `CONNECTED · head_bucket`，404 / 401|403 / 其他网络错误分别落到 `bucket_not_found` / `access_denied` / `network|timeout`，并回传 `httpStatus` / `errorCode`。
+- 管理端 G06 开放存储类型选择（`local/tos/r2/s3`），按当前 provider 渲染端点、区域、存储桶、公开前缀、路径风格与该 provider 的凭据输入；「测试连接」按钮直接走真实探测。
+
+### 管理端门户预览基址
+- 新增 `admin-web/src/utils/portalBase.ts`：优先 `VITE_PORTAL_BASE_URL`，开发态未配置回退 `http://localhost:5175`，生产态未配置回退当前站点 origin；`ShowcaseView.vue` 与 `PromptLibraryView.vue` 改用该工具并在未配置时给出明确提示，不再在公网构建里写死 localhost。
+
+### 验收标准
+- [x] `rustfs.client` 通用 s3 / 路径风格 / local 屏蔽 / 域名白名单移除单测通过；`settings-runtime` 存储映射与真实探测单测通过。
+- [x] `hono-api` 相关单测与构建通过（`rustfs.client` 25 项、`settings-runtime` 11 项、商业模块 66 项）；`admin-web` `vue-tsc --noEmit` 0 错误、`vite build` 通过。
+- [x] 同步 `spec.md` / `roadmap.md`；和平合入本地 `dev`（未 `git push`），主仓 `git status` 干净。
+## 公网生产配置与安全基线加固（CESH-158）
+
+双模型盲审（CESH-150 / CESH-151）交叉对比后的 Stage 1 生产安全加固子单，仅改动部署配置、鉴权/安全中间件、启动脚本、容器前置脚本与文档。
+
+- **Docker 公网部署与配置修正**：
+  - `docker-compose.yml`：移除 `LOCAL_ASSET_PUBLIC_BASE_URL` 的 `127.0.0.1:5175` 写死默认值（改留空按请求 Origin 推导，生产在 `.env` 显式填写 `https://<域名>/assets/local`）；`web` 构建默认 `VITE_OBJECT_STORAGE_PROVIDER=local` 并去掉 TOS/R2 上游域名内置；移除死变量 `AUTH_PHONE_OTP_TRACE`、`CONSULT_AGENTS_DOCS_ROOT`；全部 11 个服务统一 json-file 日志轮转（`max-size: 50m`、`max-file: 5`）；生产默认 `NODE_ENV=production`、`DEBUG_HTTP_LOG=0`、`AGENTS_BRIDGE_DEBUG_LOG=0`、`WORKFLOW_LOCAL_JAVASCRIPT_ENABLED=false`；Redis 支持可选 `REDIS_PASSWORD`（自动 `--requirepass` 与 AUTH URL）；Node 服务加 `no-new-privileges`。
+  - `.env.example`：显式列出 `LOCAL_ASSET_PUBLIC_BASE_URL`、`VITE_PORTAL_BASE_URL`、`VITE_ADMIN_PREVIEW_ORIGIN`、`VITE_OBJECT_STORAGE_PROVIDER=local`、`REDIS_PASSWORD`；`TAPCANVAS_ADMIN_PASSWORD` 改为留空（由 `docker-deploy.sh init` / `start.sh` 自动生成随机强口令），移除 `change-me-admin-password` 占位弱口令。`admin-web/Dockerfile` 透传 `VITE_PORTAL_BASE_URL`，`web/Dockerfile` 透传 `VITE_ADMIN_PREVIEW_ORIGIN` 并默认 `local`。
+  - `tapcanvas/apps/web/nginx.conf`：补 `/canvas-presence/` 与 `/yjs/` WebSocket 反代（Upgrade/Connection + 3600s 超时）；`$host` 全部改 `$http_host`；`server_tokens off` 与安全响应头；`/assets/local/` 优先从只读共享卷 `/var/www/assets/local` 静态直出（`try_files` 未命中回退 API）；compose 给 `web` 挂载 `assets-public`。
+- **生产安全基线收口**：
+  - 消除默认弱口令：`start.sh` 自动生成随机高强度 `TAPCANVAS_ADMIN_PASSWORD` 写回本机 `.env`（不打印明文，仅首次打印一次读取指引）；`bootstrap-admin.ts` 在 `NODE_ENV=production` 下拒绝空值、`123456`、`change-me-*` 及不足 8 位口令；`hono-api/.env.example`、`docs/QUICKSTART.md`、`docs/docker-deploy.md` 同步改为随机口令流程与查看命令。
+  - `logRedaction.ts` 新增脱敏 `otp`、`verificationCode`、`inviteCode`（原含裸 `code`，CESH-160 收窄为仅入站请求体遮盖，错误码保留明文）。
+  - `app.ts`：HSTS 仅在 `X-Forwarded-Proto=https` 时下发且移除 `includeSubDomains`；生产默认关闭无鉴权 `/`、`/docs`、`/docs.md`、`/openapi.json`、`/openapi.public.json`（可用 `PUBLIC_API_DOCS_ENABLED=1` 显式开启）；`httpDebugLog.ts` 生产未显式配置时默认关闭。
+  - `http-security.ts` 与 `auth.cookies.ts`：仅在直连 Host 缺失/内网服务名时才信任 `X-Forwarded-Host`，本地开发来源放行与 Cookie `secure:false` 需同时满足非生产、回环 Host、无跨回环转发 Host、非 HTTPS，防止伪造 `Host: localhost` / `X-Forwarded-Proto` 绕过。
+  - `prepare-container-start.mjs`：检测到 schema/migration 变更时在迁移前真实执行 `pnpm db:pg:backup`（保留最近 `PG_BACKUP_KEEP_LATEST` 份）。
+  - `workflow-runtime-ownership.ts`：续约瞬断允许连续 3 次失败重试（成功后清零计数），连续 3 次才判定 `workflow_runtime_ownership_renewal_failed`；代次被替换仍立即失主。
+  - `recipes.json`：14 条 `https://file.beqlee.icu/...` 外部图床预览链接改为内联 SVG 空占位；`docs/docker-deploy.md` 新增公网 TLS 反代 + 登录限流 + 默认 server 444 模板。
+
+### 验收标准
+- [x] `bash -n start.sh` 通过；`docker compose --env-file .env config -q`（含 `REDIS_PASSWORD` 有/无值）校验通过。
+- [x] `hono-api` 相关安全 / Cookie / 日志脱敏 / ownership / bootstrap / app 生产加固 / 配方读取单测全部通过；`hono-api` 类型检查无新增错误、`pnpm build` 通过。
+- [x] 同步 `spec.md` / `roadmap.md`；和平合入本地 `dev`（未 `git push`），主仓 `git status` 干净。
+
+## 双模型盲审修复 Stage 1 · 本地/云端资产双模与成片链路打通（CESH-154）
+
+在不引入新依赖、不改 `rustfs.client.ts` 的前提下，收口 `hono-api` 在「无对象存储」本地模式下的资产生命周期与 ffmpeg/ffprobe 成片链路：
+
+- **统一 `AssetStore` 双模抽象**：新增 `src/modules/asset/asset.io.ts`，提供 `resolveAssetIo(c)`（有对象存储走 S3，无对象存储走 `assets/public` + `/assets/local/<key>`）与 `resolveReadableAssetUrl(c, url)` / `resolveReadableAssetFilePath(c, url)`（命中 `LOCAL_ASSET_PUBLIC_BASE_URL` 或 `/assets/local/` 前缀时直接映射本机文件路径，避免服务端 / ffmpeg / ffprobe 绕 `127.0.0.1:5175` 回环）；`resolveOwnAssetFetchUrl(c, url)` 让服务端主动取自家 `/assets/local*`、`/assets/muse*` 时优先走 API 内部源站。
+- **图片与视频参考图本地降级**：`image-reference-hosting.ts` 与 `video-reference-transport.ts` 保持云对象存储优先；未配置对象存储且处于本地模式时不再抛 `image_reference_transport_storage_unavailable` / 存储未配置错误——`/assets/local/*` 直接读盘校验、`/assets/muse/*` 经同源代理读取校验、外部图下载校验 MIME 与体积后落盘 `assets/public`，统一以 `data:` URI 内联转交 `muse2api`；参考图收集器同步接受本地路径与 `data:image/*`。
+- **解除多段视频拼接与混音死闸门**：移除 `concatVideosFromUrls` 的 `allowLocalMediaProcessing !== true` 恒拒检查（所有调用方统一显式传入），`concatVideosFromUrls` / `muxAudioOntoVideo` 输入支持本地磁盘直读、输出经 `AssetStore` 落本地 `assets/public`（`/assets/local/*`）或 S3，不再要求对象存储。
+- **商业后期技术核验**：`finishing-verification.ts` 新增本地 `ffprobe` 默认探测（`parseFfprobeJson` / `probeMediaWithLocalFfprobe`，本机资产走磁盘路径）；编排器在探测确实失败时降级为非阻塞告警并继续推进（源片提交前告警后继续、母版核验失败返回成功并附 `verificationWarning`），不再永久停在 `running`。
+- **号池 `/assets/muse/*` 产出持久化**：本地模式下任务托管把 `/assets/muse/*` 媒体转存进 `assets/public`（落本地 `/assets/local/*`），号池清理媒体后画布不再永久裂图；转存失败时保留原代理 URL 并告警，不阻断任务。
+- **下载代理与本地流式上传**：`GET /public/asset-download` 识别自家本地资产直接流式读盘返回（不再被 403 SSRF 误拦）；本地 `POST /assets/upload` 改为流式管道写盘，上限默认 200MB（`ASSET_UPLOAD_MAX_BYTES` 可配），先校验 `content-length` 并在写入过程中限流防 OOM。
+
+### 验收标准
+- [x] `resolveAssetIo` / `resolveReadableAssetUrl` 双模解析与内网直读映射落地；无对象存储下图片 / 视频参考图传输、多段视频拼接、混音、后期 ffprobe 探测、下载代理本地放行、本地流式上传均有针对性单测通过。
+- [x] `hono-api` 类型检查无新增错误（基线存量不变），新增与相关单测全部通过。
+- [x] 同步 `spec.md` / `roadmap.md` / `README.md`；和平合入本地 `dev`（未 `git push`），主仓 `git status` 干净。
+
+## 双模型盲审毛刺根治与能力门禁（CESH-157）
+
+基于 CESH-150 / CESH-151 双模型盲审交叉对比，集中根治三类体验毛刺与死入口，并修正 TTS 单价偏差（仅改动 `web` 聊天/门户/节点面板、`hono-api` 身份与音频模块、`muse2api` 线程缓存增量路径及相关单测与根文档）。
+
+- **openCanvas 首轮卡「任务处理中」与 `localhost` 误判**：
+  - `AiChatDialog.tsx` 删除把 `localhost` / `127.0.0.1` 视为占位域名的错误（仅保留 `example.*`），本机资产地址不再被丢弃或反复转存。
+  - `replyDisposition.ts` 新增 `isTerminalChatStreamResult`：`result` 事件仅在终态响应（`succeeded` / `failed` / `cancelled` / `waiting_input`，或缺失生命周期投影）时收尾本地传输；`physical_suspended` 等非终态帧不提前 abort 流、不终止 `activePublicTurnId` 对账。`AiChatDialog` 与 `homeGenerationStore` 均按此判定，并忽略 `done` 的 `physical_suspended` 中间帧。
+  - `AiChatDialog` `send()` 的 `finally` 始终解除 `sending` 锁，`ownsCurrentTurn` 只决定是否清理 `activePublicTurnId` / 执行态投影；渲染期 `effectiveChatSessionKey` 与会话作用域改为直接复用 `resolveLiveChatSessionScope` 同一真源（章节 project 权威、flow 归属校验、director 锚点统一解析）。
+  - 首页挂起 prompt 按 `projectId` 记录消费、定时器引用统一清理、未发送即卸载/切换项目时回写 pending 供重挂载消费；`chatCommandStore.enqueueUntilFlow` 对同项目同章节同文案的重复排队去重。
+- **首页 & Agent Harness 自称「我是 Muse」**：
+  - `chat-platform-identity.ts` 新增上游自称拦截（`我(是|叫|名为) Muse/豆包/火山`、`I am Muse`），身份问句扩展「你叫什么 / 你的名字 / 自我介绍」；`buildPlatformUserIdentityPrompt` 与 `buildPlatformUserTurnDirective` 每轮强化「你是 Somnia Studio 的创作助手小T，不要自称 Muse」。
+  - `chat-base-system.ts` 基础系统提示品牌文案改为 Somnia Studio；`task.agents-bridge.ts` 在 Agent Harness 最终文本出口挂载 `sanitizeUpstreamIdentityLeak`；`home-direct-chat.ts` 同步强化系统提示。
+  - `muse2api` 线程缓存增量路径（`/v1/chat/completions`、`/v1/responses`、`/v1/messages`）在 `[CONVERSATION UPDATE]` 中持续保留首条 system 约束，避免续聊轮次丢失平台身份提示。
+- **音色库 TTS 能力门禁、死入口收敛与计费口径修正**：
+  - `audio-speech.ts` 新增 `resolveDoubaoSpeechCapability`（动态检查号池模型目录中是否存在启用、已定价的 speech + doubao 引擎模型）；无可执行 speech 模型时合成返回 `503 tts_unavailable`（「当前环境未接入语音合成引擎」）。`/public/audio/doubao-voices` 返回 `capability: { ttsEnabled }`；`/public/audio/speech` 入口前置能力检查并保留 `AppError` 状态码。豆包语音计费由 20 积分/秒修正为 `2 积分/秒`（1.2 元/分钟，封顶 120s = 240 积分）。
+  - 前端音色库在 `ttsEnabled === false` 时顶部提示「当前环境暂未接入语音合成引擎，仅可浏览音色参数」并禁用「去画布配音」按钮；`AddNodePanel` 在模型目录无可用模型时隐藏「音频(Beta)」「视频分析」入口；`VideoComposeEditorModal` 在无视频理解模型时隐藏「智能字幕」自动转写入口。
+
+### 验收标准
+- [x] `web` `tsc --noEmit` 0 错误、`vite build --mode production` 通过；聊天/恢复/身份/音色/节点面板相关单测通过。
+- [x] `hono-api` 身份清洗、首页直连与音频能力/计费单测通过，类型检查无新增错误。
+- [x] `muse2api` 线程缓存与 Anthropic 兼容单测通过，增量更新保留 system 约束。
+- [x] 同步 `spec.md` / `roadmap.md` / `README.md`，和平合入本地 `dev`（未 `git push`）。
+
+---
+
+## 前端 P0 踩空修复：图片编辑模型硬编码、上传回退与构建去上游域名（CESH-156）
+
+覆盖双模型盲审 B-01 / C-05 / C-06 / C-14 / C-16 / C-22 / B06 / B07。仅改动 `TaskNode.tsx`、`hostedUploadUrl.ts`、`reliableClipFetch.ts`、`VideoComposeContent.tsx`（成片持久化提示位）、`api/server.ts` 上传段、`config/objectStorageAssets.ts`、`config/generationPrefs.ts`、`vite.config.ts`、`imageUrlTransform.ts`、`homeComposerModel.ts`、`canvas/utils/serialization.ts`、`videoPosterUrl.ts`、`hono-api/src/modules/auth/generation-prefs.ts`、`web/.env.example` 与根文档；不改 `AiChatDialog.tsx` / `VoiceLibraryPage.tsx` / `AddNodePanel.tsx` / `PortalSidebar.tsx`。
+
+### 图片编辑模型与默认偏好
+- `TaskNode.tsx` 9 处 `resolveImageEditModelForAction('gpt-image-2')`（图片视图编辑操作、人像质感、角色裂变、高清宫格、蒙版擦除重绘、元素编辑、高清增强、情绪调节、扩图）改为无参调用：按当前节点 `imageModel` 匹配动态目录，未设置时取目录首个可用模型；目录未加载、加载失败或无模型时沿用既有 toast 并中止。
+- 新账号初始偏好两端同步改为 `muse-image`（`1K`）/ `muse-video`（`720p`·`16:9`）：`web/src/config/generationPrefs.ts` 的 `DEFAULT_GENERATION_PREFS` 与 `hono-api` 的 `DEFAULT_USER_GENERATION_PREFS`；消费方仍以实时目录校验，不可用时显式失败，不换模型。
+
+### 视频 / 音频 / 大文件上传本地回退
+- `api/server.ts`：`VITE_OBJECT_STORAGE_PROVIDER=local` 构建下 `shouldUseDirectUpload` 恒为 false，视频 / 音频 / 大文件直接走服务端；非 local 构建下 `presignAssetUpload` 非 2xx（典型：后端未配置对象存储固定 500）返回 null，由 `uploadServerAssetFileDirect` 回退 `uploadServerAssetFileViaServer`，不再直接抛 500。服务端中转上传抽为独立函数：有元数据走 multipart，否则原始流式 body；失败仍抛 `upload asset failed: <status>` 以保留既有 401 / 413 恢复逻辑。
+- `TaskNode.tsx` 浏览器合成成片：后台持久化抽为 `persistComposedVideo`，失败时保留 blob: 现场并以节点内状态驱动 `VideoComposeContent` 常驻「成片未持久化，刷新后会丢失 · 重试」横幅（错误详情进 title），重试成功后清除；上传结果缺少成片地址同样视为未持久化，不再静默保留临时地址。
+- `reliableClipFetch.ts`：local 构建跳过 `/assets/storage-stream` 代理；`/assets/(storage|local|muse)/` 片段一律直读；代理返回 400 / 500 立即切换原始地址，不再重试 3 次。
+
+### 本地资产不再被误判为外站图 + 相对路径兼容
+- `hostedUploadUrl.ts`：`/assets/(storage|local|muse)/` 路径与当前站点 origin 均视为已托管；站内根路径按 `globalThis.location.origin` 补全。`TaskNode.tsx` / `remoteRunner.ts` / `videoReferenceAssetPrep.ts` 共用该判定，本地资产不再反复下载重传。
+- `homeComposerModel.ts` 新增 `resolveHttpAssetUrl`：绝对 HTTP(S) 原样、根相对路径补当前站点 origin、`data:` / `blob:` / 非根相对字符串判无效；`isHttpAssetUrl` / `extractUploadedAssetUrl` / `sanitizeReferenceImageUrls` 统一走它，发给服务端的参考图一律为绝对地址。
+- `serialization.ts` `isRemoteUrl` 与 `videoPosterUrl.ts` `readDisplayableImageUrl` 接受站内根路径：本地资产图片 / 视频节点不再被持久化过滤丢弃，`/assets/muse/*` 封面可直接作 poster。
+
+### 构建期去上游域名，支持 local 零云存储构建
+- `VITE_OBJECT_STORAGE_PROVIDER` 新增 `local`（`local | tos | r2`）。`vite.config.ts` 与 `objectStorageAssets.ts` 在 local 下不再要求 `VITE_TOS_PUBLIC_BASE_URL` / `VITE_R2_PUBLIC_BASE_URL`，填写了仍按 https 校验并纳入托管 host 识别；`tos` / `r2` 仍要求两套域名齐全。
+- local 下无任何云存储域名时不注册 Service Worker 对象存储缓存规则（避免空 alternation 正则匹配全部 https 请求）；`imageUrlTransform.ts` 在无 TOS 域名时不再 `new URL('')`。`web/.env.example` 默认改为 `local` 并移除占位域名。`Dockerfile` / `docker-compose.yml` 的构建默认值由 CESH-158 处理。
+
+### 验收标准
+- [x] `TaskNode.tsx` 中 `gpt-image-2` 0 处；两端默认偏好单测断言 `muse-image` / `muse-video` / `720p`。
+- [x] `web` `tsc --noEmit` 0 错误；触及改动面的 27 个测试文件 147 项通过（含新增 `hostedUploadUrl`、`objectStorageAssets.local`、`reliableClipFetch.local`、`server.uploadLocal`、`VideoComposeContent.persistFailure`、`serialization.persistence`、`generationPrefs.defaults`）；`hono-api` `generation-prefs` 13 项通过。
+- [x] `VITE_OBJECT_STORAGE_PROVIDER=local` 且无任何云存储域名时 `vite build --mode production` 通过，产物 `sw.js` 无 `object-storage-assets-v1` 规则、无空 alternation 正则、不含上游域名；`tos` 模式回归构建通过且保留对象存储缓存规则；缺域名 / http 域名 / 未知取值仍被构建期拒绝。
+- [x] 同步 `spec.md` / `roadmap.md` / `README.md`；和平合入本地 `dev`（未 `git push`）。
+
+---
+
+## 产品瘦身：彻底下线用户端音色库与豆包选音/克隆 UI（CESH-161）
+
+所属 CESH-153 Stage 2。当前平台走 `muse2api`（仅对话 / 生图 / 生视频），未接入语音合成引擎，负责人决策「方案 2：彻底删除用户端音色库」以保持界面简洁一致。仅改动 `tapcanvas/apps/web` 与根文档，不触碰 `hono-api`（`/public/audio/speech` 的 `503 tts_unavailable` 门禁与 `/public/audio/doubao-voices` 端点保持不变）。
+
+### 门户：导航、路由与页面
+- `PortalSidebar` 移除「音色库」导航项与 `IconMicrophone` 图标；`PortalHeader` / `portalRouteModules` 的 `PortalRoute` / `PortalModuleRoute` 去掉 `voices`，`PortalRouter` 去掉 `voice-library` 路由类型、标题映射、lazy loader 与页面渲染；删除 `portal/VoiceLibraryPage.tsx` 与 `VoiceLibraryPage.css`。
+- `/voices` 与 `/voices/` 登记为已下线门户路径（`RETIRED_PORTAL_PATHS`）：`resolvePortalPageRoute` 解析为 `home`，`RouteEntrypoint` 的 `HomeRoute` 把地址栏落到 `/home`，历史书签与外链不再落入 404。
+
+### 画布：音色目录与豆包选音 / 克隆 UI
+- 删除 `ui/voice-catalog/`（`VoiceCatalogBrowser`、`CustomVoiceClonePicker`、`voiceCatalogModel` 及单测）、`taskNode/components/DoubaoVoicePicker.tsx`、`seedAudioVoiceService.ts`、`doubaoSeedAudioVoices.ts`（静态音色目录）、`taskNode/voiceCloneReference.ts` 及单测。
+- `TaskNode` 音频节点控制芯片移除整组豆包语音参数（音色选择器 + 语速 / 音调 / 响度）及 `isDoubao` 目录标签判定，仅保留通用「模型」芯片；`taskNode/audioControlOptions.ts` 与 `ControlChips` 仅为富音色选择器服务的 `render` 自定义渲染逃生口随之删除。
+- 兼容：音频节点数据面的 `doubaoVoiceId` / `speechRate` / `pitchRate` / `loudnessRate` 字段不再由 UI 读写，但 `audioRunner` 与 `SynthesizeSpeechRequestDto` 保留读取与透传，历史画布 JSON 原样保留、反序列化与打开不受影响；音频上传、参考音频收集与模型芯片不变。
+
+### API 封装与残留清理
+- `api/server.ts` 删除不再被任何页面调用的 `fetchDoubaoSeedAudioVoiceCatalog` / `fetchDoubaoSeedAudioVoices` / `DoubaoSeedAudioVoiceDto` / `DoubaoSpeechCapabilityDto` / `DoubaoSeedAudioVoiceCatalogDto`；`synthesizeSpeechAudio` 保留给 `audioRunner`。
+- `canvasMutation.ts` 注释去掉音色库示例；`scripts/cesh131-ui-screenshots.mjs` 去掉音色库截图段，仅保留创作记忆截图。
+
+### 验收标准
+- [x] `web` 源码与 `dist` 产物中「音色库」「克隆我的声音」「doubao-voices」「VoiceCatalog」0 处，`/voices` 仅剩回退首页用的已下线路径集合。
+- [x] `web` `tsc --noEmit` 0 错误；相关单测 183 个文件 960 项通过（含新增 3 项：`PortalRouter.test` `/voices` 解析为首页、`RouteEntrypoint.test` 书签落地 `/home` 不出 404、`PortalSidebar.test` 导航无音色库）。
+- [x] `VITE_OBJECT_STORAGE_PROVIDER=local` `vite build --mode production` 通过（工作树无 `apps/web/.env` 时需显式声明 `VITE_GITHUB_CLIENT_ID` / `VITE_GITHUB_REDIRECT_URI`，留空即关闭 GitHub 登录）。
+- [x] 同步 `spec.md` / `roadmap.md` / `README.md`，和平合入本地 `dev`（未 `git push`）。
+## 媒体工具本地降级、资产 GC、号池临期告警与追踪补盲（CESH-159）
+
+双模型盲审修复 Stage 2（S2-1），直接复用 Stage 1 的 `resolveAssetIo` / `resolveReadableAssetUrl` 双模抽象，不引入新依赖：
+
+- **共享双模写入器**：新增 `src/modules/asset/asset.store.ts`，提供 `requireAssetIo(c)`（有对象存储走 S3，否则落 `assets/public`，两者皆不可用才抛 `asset_storage_unconfigured`）、`putAssetBytes` 与 `putAssetFile`（磁盘文件流式写入，不整段读入堆），统一返回 `{ key, url }`；`streamDownloadToFile` 的 `storage` / `s3` 参数允许为 `null`，裸磁盘路径（`resolveReadableAssetUrl` 对本机资产的映射结果）直接 `copyFile`，不再要求对象存储。
+- **智能体媒体工具全面本地降级**：`annotate-shot`、`blocking-diagram`（含 `storeBlockingDiagram` staging）、`decompose-video`、`extract-frames-at`、`extract-last-frame`、`fetch-video-from-url`、`video-split-io`（切段与理解代理片）、`referral.service.ts` 邀请海报、`video-canvas-poster.ts` 视频封面全部切换至 `requireAssetIo` + `putAsset*`；源片 / 底图命中本机资产时直接读盘（不再抛 `object_storage_unconfigured` / `object_storage_not_configured`）。`fetch-video-from-url` 改为流式上传（原 `readFile` 整段入堆），`decompose-video` 与 `fetch-video-from-url` 的临时目录统一走 `createTaskWorkspace`（落在受管临时根下，可被 GC 清扫）。`extract-last-frame` 资产行接受 `/assets/local/<key>` 同源地址；`image-understanding-content.ts` 对本机图片直接读盘内联，`decompose-video` 把关键帧补成绝对地址再交视觉模型。
+- **视频理解本地模式**：`agents-video-understand.transport.ts` 移除恒抛「media-worker 已下线」的 stub，`prepareVideoUnderstandingProxy` 改用本地 ffmpeg 代理转码 + ffprobe 实测时长；`createVideoUnderstandingModelInputUrl` 对象存储仍签短期 URL，本地模式直接给本机资产公开地址（需 `LOCAL_ASSET_PUBLIC_BASE_URL` 对上游可达）。`analyze-video.ts` 在本地模式（无对象存储或源片已落本机盘）下走「读盘 → ffprobe → 均匀抽 ≤16 帧 → 逐帧视觉打标 → 按时间合并」，不再把本地 URL 交给上游 `input_video`。
+- **一键成片无 TTS 优雅降级**：`execution.video-runner.ts` 新增 `hasWorkflowVoiceCardTtsModel(c)`（号池需存在已启用且已定价的豆包 speech 模型）；`prepareWorkflowVideoProductionAssets` 在无 TTS 时跳过配音卡物化，返回空 manifest 并带 `skippedReason: "tts_unavailable"`；`WorkflowVoiceManifest` 类型与解析器接受该字段，`video.production.handoff` 据此把参考音频策略降级为 `optional`，成片按「无参考音频」继续而不中断。
+- **资产删盘 + 定时孤儿 GC**：新增 `src/modules/asset/asset.gc.ts`。`DELETE /assets/:id` 在行删除后同步清理后端文件（仅 `gen/` 生成物，且确认没有其他资产行 / 画布共享同一 key；本地删盘、对象存储删对象；失败只记日志不影响 204）。`startAssetGcScheduler` 启动 10s 后首扫、之后每小时：本地 `gen/**` 下超过宽限期（默认 24h）且无任何资产 / 画布引用的文件（含 `gen/reference-transport/` 与 `staging-*` 中转产物），以及 `TAPCANVAS_TEMP_ROOT` 下超过 1h 的残留任务目录；单次最多删 500 个文件。
+- **号池定时探活 + Cookie 临期告警**：新增 `src/modules/commercial/pool-health.monitor.ts`。`startPoolMonitorScheduler` 按 `muse.probeIntervalSeconds` 周期调用 `runPoolProbe(kind=CONNECTION)`，汇总未静默的 `OPEN` / `ISOLATED` 号池事件、连接探活失败（`pool_unreachable`）与 `/admin/accounts` 中 Cookie 剩余有效期 `< 12h` 的启用账号；同一指纹按 `muse.quietWindowSeconds` 防抖（进程内 `lastSentAt`），按 `muse.alertChannels`（`log` 缺省 / 含 `email` 时发信）推送：始终输出结构化 `pool_alert` 日志，`email` 渠道且配置 `ADMIN_ALERT_EMAIL`（逗号 / 空格分隔）时经 `sendAuthEmail`（Resend / SMTP / DirectMail）发送。
+- **全链路追踪补盲**：`isCriticalWriteRoute` 白名单新增 `/assets/upload*`、`/public/video/concat`、`/public/video/mux-audio` 与全部 `/admin/*` 写操作（GET 不落库）；`OutboundService` 新增 `asset-storage`，`stream-download.ts`、`pool-health.service.ts` OUTPUT 探活、`annotate-shot` 底图拉取、`video-split-io` HEAD 探体积全部收口到 `tracedFetch`（`email-channel.ts` 原已收口）。
+- **计费解冻补盲**：`task.service.ts` 的 `releaseReservationOnThrow` / `bindReservationToTaskId` 不再静默吞错，分别输出 `billing_reserve_release_failed` / `billing_reserve_bind_failed` 结构化告警；`findDanglingChatReservations` 新增 `taskKinds`（`null` 为全部类型），`main.ts` 悬挂冻结 sweep 在对话 30min 之外增加「全部 reserve 类型、超过 6h」一轮（6h 远超 `executeTimeoutSeconds` 上限 1h，不误释放在途长任务）。
+- **文档顺手清理**：根 `README.md` 与 `tapcanvas/apps/hono-api/README.md` 中 `admin / 123456` 旧口令描述改为随机强口令生成与查看指引（对齐 CESH-158），并补充对象存储默认本地盘、管理端 G06 可切换 S3 的说明。
+
+### 验收标准
+- [x] 无对象存储下 `extract-last-frame` / `split-video` / `understanding-proxy` / `blocking-diagram staging` 真实落本地盘并返回 `/assets/local` 可读 URL（真实临时目录，不构造 S3 客户端）；`asset.store` 双模写入器本地 / S3 两条路径均有单测。
+- [x] `asset.gc`：key 收集只认 `gen/`、共享引用拒绝删盘、损坏 data 静默、GC 只删超期且无引用的 `gen/` 文件（保留被引用 / 未过期 / 非 `gen`）、临时根超 1h 目录被清扫，均有单测。
+- [x] `pool-health.monitor`：Cookie 临期识别（秒 / 毫秒时间戳、禁用 / 无过期 / 估算标记）、冷却防抖、渠道与收件人解析、一次巡检的告警合并与 email 发送 / 防抖、探活抛错不中断，均有单测。
+- [x] `requestTrace` 白名单新增路由 200 落库、管理端 GET 不落库；`stream-download` 裸路径 `copyFile` 与 `storage=null` 回退 HTTP 流；`video-canvas-poster` 本地读盘抽帧与无存储诊断；`execution.video-runner` 无 TTS 跳过配音轨不触发音频生成。
+- [x] `hono-api` `pnpm build` 通过（ReferenceError 族 0，存量类型错误 142 ≤ 基线 143）；相关模块回归 2143 项通过，11 项失败均为主仓 `dev@3be63ee` 基线存量（`billing.service` / `muse-pricing` / `execution.history-focus` / `requestTrace` 脱敏 `code`），与本单无关。
+- [x] 同步 `spec.md` / `roadmap.md` / `README.md`；和平合入本地 `dev`（未 `git push`），主仓 `git status` 干净。
+
+## 联合验收：重建重启唯一在线全栈与端到端真实联合验收（CESH-160）
+
+双模型盲审修复 Stage 3（S3-1）：Stage 1（CESH-154~158）与 Stage 2（CESH-159 / 161）全部合入本地 `dev` 后，重建并重启唯一在线托管全栈，并对核心高危修复做无 Mock 的真实端到端联合验收。仅改动 `hono-api` 日志脱敏与 HTTP 调试日志及根文档，其余为验收。
+
+- **重建前修复 `logRedaction` 误脱敏错误码**（CESH-158 遗留）：`logRedaction.ts` 的裸 `code` 移出全局凭据字段集，改为 `otp` / `verificationCode` / `inviteCode` / `smsCode` / `emailCode` / `authCode`。裸 `code` 同时是 `AppError` 与上游响应的错误码，全局脱敏会让 `requestTrace` 的 `request:error` 事件与管理端「请求追踪」只剩 `***`。邮箱验证码 / OAuth 授权码这类入站请求体的 `code` 仍需遮盖：`httpDebugLog.ts` 的 `readBodySnippetForLog` / `safeJsonForLog` 增加 `redactCode` 开关，仅 `httpDebugLogger` 入站路径开启；`fetchWithHttpDebugLog` 的上游请求 / 响应保留 `code` 明文便于排障。
+- **重启纪律**：停止旧托管环境后等待 ≥30s 待 Redis `workflow-runtime-worker` lease 释放再 `multica env start stack`，全机仅保留 1 套在线托管全栈；严禁按进程名 kill `multica` daemon；全程不 `git push`。
+- **验收范围**（全部真实链路、附实机截图）：带 3 张角色 / 场景锚点图的分镜设计板生图（本地模式）、服务端多段视频拼接、视频 / 音频上传 presign 回退、首页多轮对话身份与 `openCanvas` 收敛、音色库 / 死入口能力门禁与 `muse-image`、管理端 G06 本地读写探活与 `/assets/upload`、`/admin/*` 写操作的追踪码还原；补充门户无「音色库」入口与 `/voices` 回退、4xx 请求追踪错误 `code` 明文可见。
+
+### 验收标准
+- [x] `logRedaction.test.ts` / `requestTrace.test.ts` / `httpDebugLog.test.ts` / `trace.test.ts` 100% 通过；`hono-api` 类型检查无新增错误。
+- [x] `hono-api` / `agents-cli` / `web`（`VITE_OBJECT_STORAGE_PROVIDER=local`）/ `admin-web` 全部构建通过，0 新增类型错误。
+- [x] 全机仅 1 套在线托管全栈就绪且健康号池账号在线；5 大验证场景与 2 项补充验收全部通过并附实机截图。
+- [x] 同步 `spec.md` / `roadmap.md` / `README.md`；和平合入本地 `dev`（未 `git push`），主仓 `git status` 干净。
+
+## 收口与发布：/studio 深链水合修复、本机 web/.env 对齐、安全体检与推送 origin/main（CESH-162）
+
+负责人授权的收口发布：完成 CESH-160 留下的 2 处备选修复，并把已联合验收的本地 `dev`（`61a833e`，领先 `origin/main@5f0a203` 18 个提交，覆盖 CESH-153 双模型盲审修复 Stage 1–3：CESH-154 ～ 161）收口后推送公开仓库 `main`。推送只动 `origin/main`：不强推、不推 `dev` / `agent/*` 与本地备份标签，不触碰 `origin/backup/muse2api-cdp`（`3a0969c`）与 `v1.0-cdp-headless`（`e367648`）。各批次内容见根目录 `CHANGELOG.md`，逐项勾选见 `roadmap.md`。
+
+### 根因与改动
+- **根因**：`App` 首帧以 `!auth.user` 判定未登录并渲染 `RedirectToRoot`（`spaReplace('/')`，再由 `HomeRoute` 落到 `/home`）；而 auth store 在「`tap_session_present` Cookie 标记仍在、`localStorage.tap_user` 缺失」时的初始态是 `user: null`、`loading: true`，且唯一触发 `hydrate()` 的 `GithubGate` 挂在 `CanvasApp` 内部，被该提前 return 跳过后永不执行。
+- **改动**：新增 `auth/WorkspaceSessionGate.tsx`。`App` 的公共路由（定价 / 支付回跳 / 分享 / MCP 文档 / OAuth 回调）保持在前，其余需要登录的工作台路由移入 `WorkspaceRoutes` 并由闸门包裹：`user` 存在直接渲染；`user` 缺失且 `loading` 为真时渲染统一加载态并触发一次 `hydrate()`；水合结束仍无身份才渲染 `RedirectToRoot`。已缓存身份的正常加载不增加请求，`/share`、`/docs/mcp` 等公共路由不触发水合。
+- **本机 `web/.env` 对齐 `local`（未入仓）**：主仓 `tapcanvas/apps/web/.env` 的 `VITE_OBJECT_STORAGE_PROVIDER` 由 `tos` 改为 `local`（该文件被 `tapcanvas/.gitignore` 的 `apps/**/.env` 忽略，不进暂存区与提交），`shouldUseDirectUpload` 在 `local` 下恒为 `false`，视频 / 音频上传不再先触发一次必然失败的 presign 再回退。
+- **发布方式**：本地打保护标签 `backup/pre-main-release-<shortsha>`（不推送）；`dev` 以 `--no-ff` 合并到 `main`（合并提交不触碰任何工作区文件），仅执行 `git push origin main`；推送后 `dev` 与 `main` 拉齐到最新已推送 SHA。
+- **安全体检范围**：`origin/main..dev` 的全部新 blob（不只是净 diff），避免「先加后删」的文件随中间提交公开。模式覆盖私钥、常见厂商与 muse2api API Key、JWT、Cookie / 会话 ID、Bearer / Basic、URL 与数据库连接串内嵌凭证、硬编码凭据赋值、环境变量赋值、中文凭证短语、高熵随机串与邮箱 / 手机号；文件名层面核对 `.env*`、数据库、密钥、截图、日志与构建产物。
+- **在线前端生效**：`41000` 托管栈的用户端是从主仓 `tapcanvas/apps/web` 启动的 Vite dev server，合入主仓 `dev` 后源码即时拾取，`.env` 变更触发 Vite 自动重载（同一 pid），全程不重启托管栈，无需等待 Redis 工作流租约。
+
+### 验收标准
+- [x] `web` `tsc --noEmit` 0 错误；`WorkspaceSessionGate.test.tsx` 4 项（Cookie 有效 + `tap_user` 清空留在画布、无 Cookie 与 Cookie 失效两种真实未登录回首页、已缓存身份不额外水合）与 auth、路由相关单测全过。
+- [x] `VITE_OBJECT_STORAGE_PROVIDER=local` `vite build --mode production` 通过。
+- [x] 主仓 `web/.env` 为 `local`，未被 git 跟踪或暂存。
+- [x] 无开放 PR、无远端冲突提交、主仓干净。
+- [x] 209 个新 blob 扫描：真实高危命中 0；无二进制；树内仅 5 个 `.env.example` 模板；低危命中均为 compose 变量插值、文档示例连接串、模板占位与测试夹具。
+- [x] 实测 `http://localhost:41000` 200；清空 `localStorage.tap_user` 保留 Cookie 直访 `/studio?projectId=…` 停留在画布不踢回 `/home`，游客直访仍回首页；`local` 模式视频上传 0 次 presign、直接 `/assets/upload` 200。
+- [x] 仅推送 `origin/main`；远端无 `dev` / `agent/*`；主仓 `git status` 干净；`origin/backup/muse2api-cdp` 与 `v1.0-cdp-headless` 未变动。
+- [x] 同步 `CHANGELOG.md` / `roadmap.md` / `README.md`。

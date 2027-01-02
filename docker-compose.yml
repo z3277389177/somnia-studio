@@ -9,10 +9,18 @@
 # 详细说明见 docs/docker-deploy.md
 name: somnia-studio
 
+# 所有容器统一使用 json-file 日志轮转，避免日志无限增长打满宿主机磁盘。
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "50m"
+    max-file: "5"
+
 services:
   # PostgreSQL 15 + pgvector，与宿主机 start.sh（postgresql@15）版本口径一致。
   postgres:
     image: ${POSTGRES_IMAGE:-${DOCKERHUB_REGISTRY:-docker.io}/pgvector/pgvector:pg15}
+    logging: *default-logging
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-tapcanvas}
       POSTGRES_USER: ${POSTGRES_USER:-tapcanvas}
@@ -35,6 +43,9 @@ services:
     image: ${TAPCANVAS_AGENTS_BRIDGE_IMAGE:-tapcanvas/agents-bridge:local}
     restart: unless-stopped
     init: true
+    logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
     build:
       context: ./tapcanvas/apps/hono-api
       dockerfile: Dockerfile.agents-bridge
@@ -51,6 +62,7 @@ services:
     env_file:
       - ${TAPCANVAS_ENV_FILE:-./.env}
     environment:
+      NODE_ENV: ${NODE_ENV:-production}
       # Dockerfile 默认的 /pnpm/store 没有挂载持久卷，会让每次 bridge 重启都从零下载。
       # 与本服务下方的 pnpm_store volume 保持同一路径，启动依赖校验才能真实复用缓存。
       npm_config_store_dir: /app/.pnpm-store
@@ -138,6 +150,7 @@ services:
   agents-bridge-lb:
     image: ${DOCKERHUB_REGISTRY:-docker.io}/haproxy:3.0-alpine
     restart: unless-stopped
+    logging: *default-logging
     depends_on:
       agents-bridge:
         condition: service_healthy
@@ -163,6 +176,9 @@ services:
     image: ${TAPCANVAS_API_IMAGE:-tapcanvas/api:local}
     restart: unless-stopped
     init: true
+    logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
     healthcheck:
       # 进程内硬超时避免服务阻塞时健康探针自身堆积。
       test: ["CMD", "node", "-e", "const t=setTimeout(()=>process.exit(1),2000);fetch('http://127.0.0.1:8788/health/version').then((r)=>{clearTimeout(t);process.exit(r.ok?0:1)}).catch(()=>process.exit(1))"]
@@ -193,13 +209,13 @@ services:
     environment:
       # 未配置完整 TOS/R2 契约时，API 自动写入 /app/assets/public 并通过
       # /assets/local/* 代理；配置不完整仍会显式失败。
-      NODE_ENV: development
+      NODE_ENV: ${NODE_ENV:-production}
       PORT: ${PORT:-8788}
       # API 只持有远程代理；ExecutionDO 与节点调度状态只存在于专用 Worker。
       WORKFLOW_RUNTIME_REMOTE_BASE_URL: http://workflow-runtime-worker:8790
       # 仅本地开发/Admin 工作流使用；执行器仍会逐节点校验 adminWorkflow 权限，
-      # 并在无网络、空环境的独立 Node 子进程内限制为 5 秒。生产 compose 不继承此默认值。
-      WORKFLOW_LOCAL_JAVASCRIPT_ENABLED: ${WORKFLOW_LOCAL_JAVASCRIPT_ENABLED:-true}
+      # 生产默认关闭本地 JavaScript 执行节点，确认可信后再显式开启。
+      WORKFLOW_LOCAL_JAVASCRIPT_ENABLED: ${WORKFLOW_LOCAL_JAVASCRIPT_ENABLED:-false}
       TAP_CREDITS_PER_CNY: ${TAP_CREDITS_PER_CNY:-100}
       NODE_OPTIONS: "--max-old-space-size=3500"
       # 画布 Yjs 实时层灰度开关（默认 off；`export CANVAS_YJS_WS=on` 才挂载 /yjs WebSocket 房间）
@@ -228,8 +244,7 @@ services:
       # Use an in-network DSN for containers. Do not reuse host-localhost DSN here.
       DATABASE_URL: ${DATABASE_URL_DOCKER:-postgresql://${POSTGRES_USER:-tapcanvas}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/${POSTGRES_DB:-tapcanvas}?schema=public}
       PG_BACKUP_DIR: /app/backups
-      REDIS_URL: ${REDIS_URL_DOCKER:-redis://redis:6379}
-      AUTH_PHONE_OTP_TRACE: "1"
+      REDIS_URL: ${REDIS_URL_DOCKER:-redis://:${REDIS_PASSWORD:-}@redis:6379}
       AGENTS_BRIDGE_AUTOSTART: "0"
       # 经 nginx 反代访问 bridge 多副本（直连 agents-bridge:8799 会被 undici keep-alive 钉死在单副本）
       AGENTS_BRIDGE_BASE_URL: http://agents-bridge-lb:8799
@@ -241,7 +256,8 @@ services:
       # 宿主机直跑使用 MUSE2API_BASE_URL=http://127.0.0.1:18610；容器内必须走 Compose 服务名。
       # 使用独立变量，避免同一 .env 的 host-local 地址污染容器网络。
       MUSE2API_BASE_URL: ${MUSE2API_BASE_URL_DOCKER:-http://muse2api:18610}
-      LOCAL_ASSET_PUBLIC_BASE_URL: ${LOCAL_ASSET_PUBLIC_BASE_URL:-http://127.0.0.1:${WEB_DEV_HOST_PORT:-5175}/assets/local}
+      # 浏览器可达的本地资产前缀（生产填 https://<域名>/assets/local；留空时按请求 Origin 推导）。
+      LOCAL_ASSET_PUBLIC_BASE_URL: ${LOCAL_ASSET_PUBLIC_BASE_URL:-}
       MUSE2API_API_KEY: ${MUSE2API_API_KEY:?MUSE2API_API_KEY is required}
       # [EXP-66 阶段1] 管理面 Key（/admin/* 转发专用），可选注入；生产强制双 Key 由 deploy.sh 校验承担。
       MUSE2API_ADMIN_KEY: ${MUSE2API_ADMIN_KEY:-}
@@ -262,10 +278,11 @@ services:
       # Ultra 账户当前提供 100 路并发；本地进程的全局容量仍独立受上面的
       # MAX_CONCURRENCY 约束，超过进程容量的请求进入队列而不是业务失败。
       AGENTS_BRIDGE_MAX_PER_USER: ${AGENTS_BRIDGE_MAX_PER_USER:-100}
-      AGENTS_BRIDGE_DEBUG_LOG: "1"
-      CONSULT_AGENTS_DOCS_ROOT: /runtime/workspace/docs
-      DEBUG_HTTP_LOG: "${DEBUG_HTTP_LOG:-1}"
+      AGENTS_BRIDGE_DEBUG_LOG: "${AGENTS_BRIDGE_DEBUG_LOG:-0}"
+      DEBUG_HTTP_LOG: "${DEBUG_HTTP_LOG:-0}"
       DEBUG_HTTP_LOG_BODY_LIMIT: "${DEBUG_HTTP_LOG_BODY_LIMIT:-32768}"
+      # 生产默认关闭无鉴权文档入口（/、/docs、/docs.md、/openapi.json）；需显式开启时设为 1。
+      PUBLIC_API_DOCS_ENABLED: "${PUBLIC_API_DOCS_ENABLED:-0}"
       TAPCANVAS_STARTUP_STATE_DIR: /app/.tapcanvas-startup
       TAPCANVAS_STARTUP_FORCE_RECONCILE: ${TAPCANVAS_STARTUP_FORCE_RECONCILE:-0}
       TASK_LOCAL_PROMPT_AGENT_TIMEOUT_MS: "300000"
@@ -341,6 +358,9 @@ services:
   web:
     image: ${TAPCANVAS_WEB_IMAGE:-tapcanvas/web:local}
     restart: unless-stopped
+    logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
     build:
       context: ./tapcanvas
       dockerfile: apps/web/Dockerfile
@@ -348,11 +368,15 @@ services:
         DOCKERHUB_REGISTRY: ${DOCKERHUB_REGISTRY:-docker.io}
         NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmmirror.com}
         VITE_API_BASE: /api
-        VITE_OBJECT_STORAGE_PROVIDER: ${VITE_OBJECT_STORAGE_PROVIDER:-tos}
-        VITE_TOS_PUBLIC_BASE_URL: ${VITE_TOS_PUBLIC_BASE_URL:-https://tanvas-ai.tos-cn-guangzhou.volces.com}
-        VITE_R2_PUBLIC_BASE_URL: ${VITE_R2_PUBLIC_BASE_URL:-https://assets.tapcanvas.uk}
+        VITE_OBJECT_STORAGE_PROVIDER: ${VITE_OBJECT_STORAGE_PROVIDER:-local}
+        VITE_TOS_PUBLIC_BASE_URL: ${VITE_TOS_PUBLIC_BASE_URL:-}
+        VITE_R2_PUBLIC_BASE_URL: ${VITE_R2_PUBLIC_BASE_URL:-}
+        VITE_ADMIN_PREVIEW_ORIGIN: ${VITE_ADMIN_PREVIEW_ORIGIN:-}
         VITE_GITHUB_CLIENT_ID: ${VITE_GITHUB_CLIENT_ID:-}
         VITE_GITHUB_REDIRECT_URI: ${VITE_GITHUB_REDIRECT_URI:-}
+    volumes:
+      # 与 api / workers 共享本地资产生成目录，nginx 直接静态直出 /assets/local/*（缺失时回退 API）。
+      - ${SOMNIA_DATA_DIR:-./data}/assets-public:/var/www/assets/local:ro
     ports:
       - "127.0.0.1:${WEB_DEV_HOST_PORT:-5175}:80"
     depends_on:
@@ -372,6 +396,9 @@ services:
   admin-web:
     image: ${SOMNIA_ADMIN_WEB_IMAGE:-somnia/admin-web:local}
     restart: unless-stopped
+    logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
     build:
       context: ./admin-web
       dockerfile: Dockerfile
@@ -379,6 +406,7 @@ services:
         DOCKERHUB_REGISTRY: ${DOCKERHUB_REGISTRY:-docker.io}
         NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmmirror.com}
         VITE_API_BASE: /api
+        VITE_PORTAL_BASE_URL: ${VITE_PORTAL_BASE_URL:-}
     ports:
       - "127.0.0.1:${ADMIN_WEB_HOST_PORT:-5176}:80"
     depends_on:
@@ -396,8 +424,15 @@ services:
 
   redis:
     image: ${DOCKERHUB_REGISTRY:-docker.io}/redis:7-alpine
-    command: ["redis-server", "--appendonly", "yes"]
     restart: unless-stopped
+    logging: *default-logging
+    # 可选密码鉴权：设置 REDIS_PASSWORD 后 redis 与所有 Node 服务自动启用 AUTH。
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+    command:
+      - sh
+      - -c
+      - exec redis-server --appendonly yes $${REDIS_PASSWORD:+--requirepass "$$REDIS_PASSWORD"}
     expose:
       - "6379"
     ports:
@@ -405,7 +440,9 @@ services:
     volumes:
       - hono_api_redis:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test:
+        - CMD-SHELL
+        - if [ -n "$$REDIS_PASSWORD" ]; then redis-cli --no-auth-warning -a "$$REDIS_PASSWORD" ping; else redis-cli ping; fi
       interval: 5s
       timeout: 3s
       retries: 12
@@ -419,6 +456,7 @@ services:
     image: ${SOMNIA_MUSE2API_IMAGE:-somnia/muse2api:local}
     restart: unless-stopped
     init: true
+    logging: *default-logging
     build:
       context: ./muse2api
       dockerfile: Dockerfile
@@ -474,6 +512,9 @@ services:
     restart: unless-stopped
     init: true
     stop_grace_period: 10m
+    logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
     image: ${TAPCANVAS_API_IMAGE:-tapcanvas/api:local}
     depends_on:
       api:
@@ -487,12 +528,13 @@ services:
     environment:
       # [EXP-66 阶段1] 非消费容器显式置空，防止 env_file 透传管理 Key。
       MUSE2API_ADMIN_KEY: ""
-      REDIS_URL: ${REDIS_URL_DOCKER:-redis://redis:6379}
+      NODE_ENV: ${NODE_ENV:-production}
+      REDIS_URL: ${REDIS_URL_DOCKER:-redis://:${REDIS_PASSWORD:-}@redis:6379}
       DATABASE_URL: ${DATABASE_URL_DOCKER:-postgresql://${POSTGRES_USER:-tapcanvas}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/${POSTGRES_DB:-tapcanvas}?schema=public}
       AGENTS_BRIDGE_BASE_URL: http://agents-bridge-lb:8799
       TAPCANVAS_API_INTERNAL_BASE: http://api:8788
       MUSE2API_BASE_URL: ${MUSE2API_BASE_URL_DOCKER:-http://muse2api:18610}
-      LOCAL_ASSET_PUBLIC_BASE_URL: ${LOCAL_ASSET_PUBLIC_BASE_URL:-http://127.0.0.1:${WEB_DEV_HOST_PORT:-5175}/assets/local}
+      LOCAL_ASSET_PUBLIC_BASE_URL: ${LOCAL_ASSET_PUBLIC_BASE_URL:-}
       # media-worker 已下线（B3）：与 api 保持一致，防止 env_file 透传旧值。
       MEDIA_WORKER_GRPC_ADDR: ""
       AGENTS_BRIDGE_TIMEOUT_MS: "1800000"
@@ -547,6 +589,9 @@ services:
     restart: unless-stopped
     init: true
     stop_grace_period: 30m
+    logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
     image: ${TAPCANVAS_API_IMAGE:-tapcanvas/api:local}
     depends_on:
       api:
@@ -562,9 +607,9 @@ services:
     environment:
       # [EXP-66 阶段1] 非消费容器显式置空，防止 env_file 透传管理 Key。
       MUSE2API_ADMIN_KEY: ""
-      NODE_ENV: development
+      NODE_ENV: ${NODE_ENV:-production}
       NODE_OPTIONS: "--max-old-space-size=3500"
-      REDIS_URL: ${REDIS_URL_DOCKER:-redis://redis:6379}
+      REDIS_URL: ${REDIS_URL_DOCKER:-redis://:${REDIS_PASSWORD:-}@redis:6379}
       DATABASE_URL: ${DATABASE_URL_DOCKER:-postgresql://${POSTGRES_USER:-tapcanvas}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/${POSTGRES_DB:-tapcanvas}?schema=public}
       AGENTS_BRIDGE_BASE_URL: http://agents-bridge-lb:8799
       AGENTS_BRIDGE_REPLICA_DNS_HOST: ${AGENTS_BRIDGE_REPLICA_DNS_HOST-agents-bridge}
@@ -572,15 +617,15 @@ services:
       AGENTS_BRIDGE_REPLICA_URLS: ${AGENTS_BRIDGE_REPLICA_URLS:-}
       TAPCANVAS_API_INTERNAL_BASE: http://api:8788
       MUSE2API_BASE_URL: ${MUSE2API_BASE_URL_DOCKER:-http://muse2api:18610}
-      LOCAL_ASSET_PUBLIC_BASE_URL: ${LOCAL_ASSET_PUBLIC_BASE_URL:-http://127.0.0.1:${WEB_DEV_HOST_PORT:-5175}/assets/local}
+      LOCAL_ASSET_PUBLIC_BASE_URL: ${LOCAL_ASSET_PUBLIC_BASE_URL:-}
       # media-worker 已下线（B3）：与 api 保持一致，防止 env_file 透传旧值。
       MEDIA_WORKER_GRPC_ADDR: ""
       AGENTS_BRIDGE_TIMEOUT_MS: "1800000"
       WORKFLOW_NODE_WORKER_CONCURRENCY: ${WORKFLOW_NODE_WORKER_CONCURRENCY:-8}
       WORKFLOW_RUNTIME_PORT: "8790"
       # Workflow node jobs (incl. Local JavaScript executor nodes) run in this
-      # worker process, not in `api`; the flag must be set here to take effect.
-      WORKFLOW_LOCAL_JAVASCRIPT_ENABLED: ${WORKFLOW_LOCAL_JAVASCRIPT_ENABLED:-true}
+      # worker process, not in `api`; 生产默认关闭本地 JS 节点。
+      WORKFLOW_LOCAL_JAVASCRIPT_ENABLED: ${WORKFLOW_LOCAL_JAVASCRIPT_ENABLED:-false}
       # 显式清空，防止 env_file 把 Worker 自身错误切成远程代理。
       WORKFLOW_RUNTIME_REMOTE_BASE_URL: ""
       HTTP_PROXY: ""
@@ -619,6 +664,9 @@ services:
     # 图片/视频供应商调用可持续到 25 分钟；Compose 默认 10 秒强杀会把已受理任务
     # 误判为 stalled。先让 BullMQ worker 停止取新任务，并给当前任务完整退出窗口。
     stop_grace_period: 30m
+    logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
     image: ${TAPCANVAS_API_IMAGE:-tapcanvas/api:local}
     depends_on:
       api:
@@ -634,8 +682,8 @@ services:
     environment:
       # [EXP-66 阶段1] 非消费容器显式置空，防止 env_file 透传管理 Key。
       MUSE2API_ADMIN_KEY: ""
-      NODE_ENV: development
-      REDIS_URL: ${REDIS_URL_DOCKER:-redis://redis:6379}
+      NODE_ENV: ${NODE_ENV:-production}
+      REDIS_URL: ${REDIS_URL_DOCKER:-redis://:${REDIS_PASSWORD:-}@redis:6379}
       DATABASE_URL: ${DATABASE_URL_DOCKER:-postgresql://${POSTGRES_USER:-tapcanvas}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/${POSTGRES_DB:-tapcanvas}?schema=public}
       AGENTS_BRIDGE_BASE_URL: http://agents-bridge-lb:8799
       AGENTS_BRIDGE_REPLICA_DNS_HOST: ${AGENTS_BRIDGE_REPLICA_DNS_HOST-agents-bridge}
@@ -643,7 +691,7 @@ services:
       AGENTS_BRIDGE_REPLICA_URLS: ${AGENTS_BRIDGE_REPLICA_URLS:-}
       TAPCANVAS_API_INTERNAL_BASE: http://api:8788
       MUSE2API_BASE_URL: ${MUSE2API_BASE_URL_DOCKER:-http://muse2api:18610}
-      LOCAL_ASSET_PUBLIC_BASE_URL: ${LOCAL_ASSET_PUBLIC_BASE_URL:-http://127.0.0.1:${WEB_DEV_HOST_PORT:-5175}/assets/local}
+      LOCAL_ASSET_PUBLIC_BASE_URL: ${LOCAL_ASSET_PUBLIC_BASE_URL:-}
       AGENTS_BRIDGE_TIMEOUT_MS: "1800000"
       HTTP_PROXY: ""
       HTTPS_PROXY: ""

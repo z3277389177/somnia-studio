@@ -1,16 +1,12 @@
 import { execFile } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import type { AppContext } from "../../types";
 import { AppError } from "../../middleware/error";
-import {
-  createObjectStorageClientFromConfig,
-  resolveObjectStorageConfig,
-  type ObjectStorageConfig,
-} from "../asset/rustfs.client";
+import { createObjectStorageClientFromConfig } from "../asset/rustfs.client";
 import { streamDownloadToFile } from "../asset/stream-download";
+import { resolveInternalAssetUrl, resolveReadableAssetUrl } from "../asset/asset.io";
+import { requireAssetIo } from "../asset/asset.store";
 import { FFMPEG_EXEC_OPTS } from "./subprocess-limits";
 import { mapFlowRowToDto, type FlowRow } from "../flow/flow.repo";
 import { sanitizeFlowDataForStorage } from "../flow/flow.service";
@@ -19,6 +15,7 @@ import { extractFramesAtForAgent } from "./agents-tool-bridge.extract-frames-at"
 import { analyzeImageForAgent } from "./agents-tool-bridge.analyze-image";
 import { DECOMPOSE_MAX_SEGMENT_SEC, needsSegmentSplit } from "./video-segment-plan";
 import { probeVideoDurationSec, splitVideoUrlToSegments } from "./agents-tool-bridge.video-split-io";
+import { createTaskWorkspace } from "../../platform/node/task-workspace";
 
 function readTrimmedString(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
@@ -428,21 +425,17 @@ export async function decomposeVideoForAgent(input: {
     };
   }
 
-  const storageConfig = resolveObjectStorageConfig(input.c.env);
-  if (!storageConfig) {
-    throw new AppError("Object storage is not configured", {
-      status: 500,
-      code: "agents_tool_decompose_video_storage_unconfigured",
-    });
-  }
-  const client = createObjectStorageClientFromConfig(storageConfig);
+  const io = requireAssetIo(input.c);
+  const storageConfig = io.kind === "object" ? io.config : null;
+  const client = storageConfig ? createObjectStorageClientFromConfig(storageConfig) : null;
 
-  const workDir = await mkdtemp(join(tmpdir(), "decompose-"));
+  const workspace = await createTaskWorkspace("decompose");
+  const workDir = workspace.path;
   let meta: VideoMeta;
   let scenes: DetectedScene[];
   try {
     const inFile = join(workDir, "in.mp4");
-    await streamDownloadToFile(videoUrl, inFile, storageConfig, client);
+    await streamDownloadToFile(resolveReadableAssetUrl(input.c, videoUrl), inFile, storageConfig, client);
     meta = await probeVideoMeta(inFile);
     // 时长闸：超上限直接快速失败（probe 后、重活前），不让逐镜抽帧+打标跑到 ~300s 工具超时。
     if (isVideoTooLongToDecompose(meta.durationSec)) {
@@ -466,7 +459,7 @@ export async function decomposeVideoForAgent(input: {
       details: { message: err instanceof Error ? err.message : String(err) },
     });
   } finally {
-    await rm(workDir, { recursive: true, force: true }).catch(() => {});
+    await workspace.cleanup().catch(() => {});
   }
 
   // Empty split degradation: treat the whole clip as a single shot so the ShotTable
@@ -540,7 +533,8 @@ export async function decomposeVideoForAgent(input: {
                 requestUserId: input.requestUserId,
                 row: input.row,
                 bodyArgs: { prompt: CAPTION_PROMPT },
-                internalImageUrl: representative,
+                // 本地模式产出的是相对 `/assets/local/...`，视觉侧要求绝对 http(s) 引用。
+                internalImageUrl: resolveInternalAssetUrl(input.c, representative),
               }),
               DECOMPOSE_CAPTION_TIMEOUT_MS,
               `decompose caption shot#${scene.index}`,

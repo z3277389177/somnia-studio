@@ -30,6 +30,11 @@ function makeApp() {
 	app.post("/public/agents/chat", (c) => c.json({ ok: true }));
 	app.post("/billing/orders/o1/refund-requests", (c) => c.json({ ok: true }));
 	app.post("/payments/notify", (c) => c.json({ ok: true }));
+	app.post("/assets/upload", (c) => c.json({ ok: true }));
+	app.post("/assets/upload/presign", (c) => c.json({ ok: true }));
+	app.post("/public/video/concat", (c) => c.json({ ok: true }));
+	app.post("/admin/pool/probes", (c) => c.json({ ok: true }));
+	app.get("/admin/pool/health", (c) => c.json({ ok: true }));
 	return app;
 }
 
@@ -119,6 +124,10 @@ describe("requestTraceMiddleware 落库策略（CESH-143）", () => {
 		["/public/agents/chat", "POST"],
 		["/billing/orders/o1/refund-requests", "POST"],
 		["/payments/notify", "POST"],
+		["/assets/upload", "POST"],
+		["/assets/upload/presign", "POST"],
+		["/public/video/concat", "POST"],
+		["/admin/pool/probes", "POST"],
 	])("关键业务写 %s %s 即使 200 也落库", async (path, method) => {
 		const res = await req(path, { method });
 		expect(res.status).toBe(200);
@@ -128,6 +137,12 @@ describe("requestTraceMiddleware 落库策略（CESH-143）", () => {
 
 	it("GET /tasks 非写请求 200 不落库", async () => {
 		const res = await req("/tasks");
+		expect(res.status).toBe(200);
+		expect(create).not.toHaveBeenCalled();
+	});
+
+	it("管理端只读 GET 不因 /admin 前缀落库", async () => {
+		const res = await req("/admin/pool/health");
 		expect(res.status).toBe(200);
 		expect(create).not.toHaveBeenCalled();
 	});
@@ -157,8 +172,17 @@ describe("requestTraceMiddleware 落库策略（CESH-143）", () => {
 		expect(isCriticalWriteRoute("POST", "/chapters/abc/film-spec")).toBe(true);
 		expect(isCriticalWriteRoute("POST", "/public/agents/chat")).toBe(true);
 		expect(isCriticalWriteRoute("POST", "/api/auth/login")).toBe(true);
+		expect(isCriticalWriteRoute("POST", "/assets/upload")).toBe(true);
+		expect(isCriticalWriteRoute("PUT", "/assets/upload/presign/abc")).toBe(true);
+		expect(isCriticalWriteRoute("POST", "/public/video/concat")).toBe(true);
+		expect(isCriticalWriteRoute("POST", "/public/video/mux-audio")).toBe(true);
+		expect(isCriticalWriteRoute("POST", "/admin/settings/publish")).toBe(true);
+		expect(isCriticalWriteRoute("DELETE", "/admin/incidents/x")).toBe(true);
 		expect(isCriticalWriteRoute("GET", "/auth/session")).toBe(false);
 		expect(isCriticalWriteRoute("GET", "/tasks")).toBe(false);
+		expect(isCriticalWriteRoute("GET", "/admin/pool/health")).toBe(false);
+		expect(isCriticalWriteRoute("POST", "/assets/local/gen/x.png")).toBe(false);
+		expect(isCriticalWriteRoute("POST", "/public/video/concat-preview")).toBe(false);
 		expect(isCriticalWriteRoute("POST", "/chapters/abc/filmmaker")).toBe(false);
 		expect(isCriticalWriteRoute("POST", "/public/agents/chat-history")).toBe(false);
 		expect(isCriticalWriteRoute("POST", "/health")).toBe(false);

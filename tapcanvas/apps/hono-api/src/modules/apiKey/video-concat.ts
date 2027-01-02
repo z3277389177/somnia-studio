@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { createWriteStream } from "node:fs";
-import { stat, writeFile } from "node:fs/promises";
+import { copyFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pipeline as streamPipeline } from "node:stream/promises";
 import { promisify } from "node:util";
@@ -10,8 +10,14 @@ import { GetObjectCommand } from "@aws-sdk/client-s3";
 
 import type { AppContext } from "../../types";
 import {
+	buildPublicAssetUrl,
+	resolveAssetIo,
+	resolveInternalAssetUrl,
+	resolveReadableAssetFilePath,
+} from "../asset/asset.io";
+import { writeLocalAssetFile } from "../asset/local-asset-storage";
+import {
 	createObjectStorageClientFromConfig,
-	resolveObjectStorageConfig,
 	type ObjectStorageConfig,
 } from "../asset/rustfs.client";
 import { putFileToStorage } from "../asset/asset.hosting.stream-upload";
@@ -167,18 +173,30 @@ async function mapWithConcurrency<T, R>(
 export async function downloadTo(
 	url: string,
 	dest: string,
-	storage: ObjectStorageConfig,
-	s3: S3Client,
+	storage: ObjectStorageConfig | null,
+	s3: S3Client | null,
 ): Promise<void> {
-	const publicBase = storage.publicBase.trim().replace(/\/+$/, "");
-	if (publicBase && url.startsWith(`${publicBase}/`)) {
-		const key = url.slice(publicBase.length + 1).split(/[?#]/)[0];
-		const out = await s3.send(
-			new GetObjectCommand({ Bucket: storage.bucket, Key: key }),
-		);
-		// Stream directly to disk — avoids loading the entire clip into a Buffer.
-		await streamPipeline((out.Body as any).transformToWebStream(), createWriteStream(dest));
-		return;
+	// 本机资产直接读磁盘，避免绕回环地址（127.0.0.1:5175 / API 自身）再经 HTTP 取回。
+	const localSourcePath = resolveReadableAssetFilePath(null, url);
+	if (localSourcePath) {
+		try {
+			await copyFile(localSourcePath, dest);
+			return;
+		} catch {
+			// 文件缺失时回退到网络下载，让调用方拿到明确的 HTTP 错误
+		}
+	}
+	if (storage && s3) {
+		const publicBase = storage.publicBase.trim().replace(/\/+$/, "");
+		if (publicBase && url.startsWith(`${publicBase}/`)) {
+			const key = url.slice(publicBase.length + 1).split(/[?#]/)[0];
+			const out = await s3.send(
+				new GetObjectCommand({ Bucket: storage.bucket, Key: key }),
+			);
+			// Stream directly to disk — avoids loading the entire clip into a Buffer.
+			await streamPipeline((out.Body as any).transformToWebStream(), createWriteStream(dest));
+			return;
+		}
 	}
 	const res = await fetch(url);
 	if (!res.ok) {
@@ -187,6 +205,37 @@ export async function downloadTo(
 	// Stream directly to disk — avoids loading the entire clip into a Buffer.
 	const { Readable } = await import("node:stream");
 	await streamPipeline(Readable.fromWeb(res.body as any), createWriteStream(dest));
+}
+
+function resolveConcatAssetUrl(c: AppContext, url: string): string {
+	const trimmed = (url || "").trim();
+	if (!trimmed.startsWith("/")) return trimmed;
+	if (resolveReadableAssetFilePath(c, trimmed)) return trimmed;
+	return resolveInternalAssetUrl(c, trimmed);
+}
+
+async function storeConcatOutput(input: {
+	io: NonNullable<ReturnType<typeof resolveAssetIo>>;
+	key: string;
+	filePath: string;
+}): Promise<string> {
+	if (input.io.kind === "object") {
+		const client = createObjectStorageClientFromConfig(input.io.config);
+		await putFileToStorage({
+			client,
+			bucket: input.io.config.bucket,
+			key: input.key,
+			filePath: input.filePath,
+			contentType: "video/mp4",
+		});
+	} else {
+		await writeLocalAssetFile({
+			config: input.io.config,
+			key: input.key,
+			filePath: input.filePath,
+		});
+	}
+	return buildPublicAssetUrl(input.io, input.key);
 }
 
 async function hasAudioStream(file: string): Promise<boolean> {
@@ -328,9 +377,10 @@ export async function muxAudioOntoVideo(
 		throw new Error("videoUrl and audioUrl are required");
 	}
 
-	const storageConfig = resolveObjectStorageConfig(c.env);
-	if (!storageConfig) throw new Error("Object storage is not configured");
-	const client = createObjectStorageClientFromConfig(storageConfig);
+	const io = resolveAssetIo(c);
+	if (!io) throw new Error("Asset storage is not configured");
+	const storageConfig = io.kind === "object" ? io.config : null;
+	const client = storageConfig ? createObjectStorageClientFromConfig(storageConfig) : null;
 
 	const clampVolume = (value: unknown, fallback: number, max: number): number => {
 		const n = typeof value === "number" ? value : Number.NaN;
@@ -345,8 +395,8 @@ export async function muxAudioOntoVideo(
 	try {
 		const videoFile = join(workDir, "video.mp4");
 		const audioFile = join(workDir, "audio.mp3");
-		await downloadTo(videoUrl, videoFile, storageConfig, client);
-		await downloadTo(audioUrl, audioFile, storageConfig, client);
+		await downloadTo(resolveConcatAssetUrl(c, videoUrl), videoFile, storageConfig, client);
+		await downloadTo(resolveConcatAssetUrl(c, audioUrl), audioFile, storageConfig, client);
 
 		const videoHasAudio = await hasAudioStream(videoFile);
 		const mode = input.mode === "mix" && videoHasAudio ? "mix" : "replace";
@@ -393,17 +443,8 @@ export async function muxAudioOntoVideo(
 		const safeUser = userId.replace(/[^a-zA-Z0-9_-]/g, "_");
 		const datePrefix = new Date().toISOString().slice(0, 10).replace(/-/g, "");
 		const key = `gen/videos/${safeUser}/${datePrefix}/${randomUUID()}.mp4`;
-		// Stream the on-disk output to storage — never readFile the whole mp4 into heap.
-		await putFileToStorage({
-			client,
-			bucket: storageConfig.bucket,
-			key,
-			filePath: outFile,
-			contentType: "video/mp4",
-		});
-
-		const publicBase = storageConfig.publicBase.trim().replace(/\/+$/, "");
-		const url = publicBase ? `${publicBase}/${key}` : `/${key}`;
+		// Stream the on-disk output to storage (or local asset root) — never readFile the whole mp4 into heap.
+		const url = await storeConcatOutput({ io, key, filePath: outFile });
 		return { url, key, bytes: sizeBytes, durationSec };
 	} finally {
 		await workspace.cleanup().catch((error: unknown) => {
@@ -508,17 +549,14 @@ export async function concatVideosFromUrls(
 		isSupportedTransition: (transition) => XFADE_TRANSITIONS.has(transition),
 	});
 
-	const storageConfig = resolveObjectStorageConfig(c.env);
-	if (!storageConfig) {
-		throw new Error("Object storage is not configured");
+	const io = resolveAssetIo(c);
+	if (!io) {
+		throw new Error("Asset storage is not configured");
 	}
-
 	// 拼接策略先由纯结构 policy 冻结；默认 hard_cut + 不自动平均调色。
-	if (options?.allowLocalMediaProcessing !== true) {
-		throw new Error("media_worker_video_concat_unavailable");
-	}
-
-	const client = createObjectStorageClientFromConfig(storageConfig);
+	// 本地/云端双模均支持本机 ffmpeg 处理；调用方传 allowLocalMediaProcessing 仅为兼容旧签名。
+	const storageConfig = io.kind === "object" ? io.config : null;
+	const client = storageConfig ? createObjectStorageClientFromConfig(storageConfig) : null;
 	const workspace = await createTaskWorkspace("video-concat");
 	const workDir = workspace.path;
 	try {
@@ -529,7 +567,7 @@ export async function concatVideosFromUrls(
 			uniqueUrls.map((url, i) => [url, join(workDir, `raw-${i}.mp4`)]),
 		);
 		await mapWithConcurrency(uniqueUrls, DOWNLOAD_CONCURRENCY, (url) =>
-			downloadTo(url, fileByUrl.get(url) as string, storageConfig, client),
+			downloadTo(resolveConcatAssetUrl(c, url), fileByUrl.get(url) as string, storageConfig, client),
 		);
 		const rawFiles = specs.map((s) => fileByUrl.get(s.url) as string);
 
@@ -654,22 +692,13 @@ export async function concatVideosFromUrls(
 			]);
 		}
 
-		// 3. upload to object storage — stream the assembled film straight from disk,
-		// never readFile the whole (often 100s-of-MB) output into the JS heap.
+		// 3. upload to storage (object storage or local asset root) — stream the assembled film
+		// straight from disk, never readFile the whole (often 100s-of-MB) output into the JS heap.
 		const sizeBytes = (await stat(outFile)).size;
 		const safeUser = userId.replace(/[^a-zA-Z0-9_-]/g, "_");
 		const datePrefix = new Date().toISOString().slice(0, 10).replace(/-/g, "");
 		const key = `gen/videos/${safeUser}/${datePrefix}/${randomUUID()}.mp4`;
-		await putFileToStorage({
-			client,
-			bucket: storageConfig.bucket,
-			key,
-			filePath: outFile,
-			contentType: "video/mp4",
-		});
-
-		const publicBase = storageConfig.publicBase.trim().replace(/\/+$/, "");
-		const url = publicBase ? `${publicBase}/${key}` : `/${key}`;
+		const url = await storeConcatOutput({ io, key, filePath: outFile });
 
 		return {
 			url,

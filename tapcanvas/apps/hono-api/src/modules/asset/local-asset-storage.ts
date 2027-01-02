@@ -8,7 +8,7 @@ import {
 	stat,
 } from "node:fs/promises";
 import path from "node:path";
-import { Readable } from "node:stream";
+import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
 import { resolveProjectDataRepoRoot } from "./project-data-root";
@@ -225,6 +225,72 @@ function parseRangeHeader(
 function detectContentType(filePath: string): string {
 	const extension = path.extname(filePath).slice(1).toLowerCase();
 	return MIME_TYPE_BY_EXTENSION[extension] ?? "application/octet-stream";
+}
+
+export function detectLocalAssetContentType(filePath: string): string {
+	return detectContentType(filePath);
+}
+
+export async function writeLocalAssetStream(input: {
+	config: LocalAssetStorageConfig;
+	key: string;
+	stream: ReadableStream<Uint8Array> | AsyncIterable<Uint8Array>;
+	maxBytes?: number;
+	beforeCommit?: (temporaryFilePath: string) => Promise<void>;
+}): Promise<{ filePath: string; bytes: number }> {
+	const filePath = resolveLocalAssetFilePath(input.config, input.key);
+	await ensureLocalAssetRoot(input.config);
+	await mkdir(path.dirname(filePath), { recursive: true });
+	await assertRealPathWithinRoot(input.config, path.dirname(filePath));
+	const temporaryFilePath = `${filePath}.${crypto.randomUUID()}.tmp`;
+	const maxBytes = input.maxBytes;
+	let bytes = 0;
+	const limiter = new Transform({
+		transform(chunk: Buffer, _encoding, callback) {
+			bytes += chunk.byteLength;
+			if (
+				typeof maxBytes === "number" &&
+				Number.isFinite(maxBytes) &&
+				maxBytes > 0 &&
+				bytes > maxBytes
+			) {
+				callback(new Error("file is too large"));
+				return;
+			}
+			callback(null, chunk);
+		},
+	});
+	const source =
+		typeof (input.stream as ReadableStream<Uint8Array>).getReader === "function"
+			? Readable.fromWeb(input.stream as Parameters<typeof Readable.fromWeb>[0])
+			: Readable.from(input.stream as AsyncIterable<Uint8Array>);
+	try {
+		await pipeline(source, limiter, createWriteStream(temporaryFilePath, { flags: "wx" }));
+		if (input.beforeCommit) {
+			await input.beforeCommit(temporaryFilePath);
+		}
+		await link(temporaryFilePath, filePath);
+		return { filePath, bytes };
+	} finally {
+		await rm(temporaryFilePath, { force: true }).catch(() => undefined);
+	}
+}
+
+export async function writeLocalAssetFile(input: {
+	config: LocalAssetStorageConfig;
+	key: string;
+	filePath: string;
+	beforeCommit?: (temporaryFilePath: string) => Promise<void>;
+}): Promise<string> {
+	const source = createReadStream(input.filePath);
+	const stream = Readable.toWeb(source) as ReadableStream<Uint8Array>;
+	const result = await writeLocalAssetStream({
+		config: input.config,
+		key: input.key,
+		stream,
+		beforeCommit: input.beforeCommit,
+	});
+	return result.filePath;
 }
 
 export async function readLocalAsset(input: {

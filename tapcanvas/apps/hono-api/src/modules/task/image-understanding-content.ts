@@ -1,4 +1,7 @@
 import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
+
+import { resolveReadableAssetFilePath } from "../asset/asset.io";
 
 export function requireVisionImageData(value: string): string {
   if (!/^data:image\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/]+={0,2}$/.test(value)) {
@@ -7,8 +10,30 @@ export function requireVisionImageData(value: string): string {
   return value;
 }
 
+const MIME_BY_IMAGE_EXTENSION: Readonly<Record<string, string>> = {
+  avif: "image/avif",
+  bmp: "image/bmp",
+  gif: "image/gif",
+  jpeg: "image/jpeg",
+  jpg: "image/jpeg",
+  png: "image/png",
+  webp: "image/webp",
+};
+
 /** Hash the exact bytes supplied to vision, independent of URL or filename. */
 export async function readImageUnderstandingContent(url: string): Promise<{ contentHash: string; imageData: string }> {
+  // 本机资产直接读盘内联，不再绕 HTTP 回环取回自己刚写出的文件。
+  const localPath = resolveReadableAssetFilePath(null, url);
+  if (localPath) {
+    const localBytes = await readFile(localPath);
+    if (!localBytes.byteLength) throw new Error("Image fingerprint input is empty");
+    const localMime = MIME_BY_IMAGE_EXTENSION[localPath.split(".").pop()?.toLowerCase() ?? ""];
+    if (!localMime) throw new Error("Image fingerprint requires an image file extension");
+    return {
+      contentHash: createHash("sha256").update(localBytes).digest("hex"),
+      imageData: `data:${localMime};base64,${localBytes.toString("base64")}`,
+    };
+  }
   const response = await fetch(url, { signal: AbortSignal.timeout(60_000) });
   if (!response.ok || !response.body) throw new Error(`Image fingerprint download failed: HTTP ${response.status}`);
   const mime = response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();

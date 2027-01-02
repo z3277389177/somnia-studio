@@ -50,6 +50,7 @@ import {
 import { openHomeConversation, touchHomeSessions, useHomeSessionsStore } from './homeSessionsStore'
 import { findPromptGenerationAssets, readPromptGenerationTaskFailure } from './promptGenerationTaskResult'
 import { traceIdFromError } from '../utils/traceCode'
+import { isTerminalChatStreamResult } from '../ui/chat/replyDisposition'
 
 export type TrackedTurnKind = 'chat' | 'image' | 'video'
 export type TrackedTurnStatus = HomeQueueTurnStatus
@@ -666,6 +667,8 @@ async function runChatTurn(turn: TrackedTurn, version: number): Promise<void> {
           return
         }
         if (event.event === 'result') {
+          // 物理窗口挂起等非终态 result 不结算本轮，继续等同一事件流的终态帧。
+          if (!isTerminalChatStreamResult(event.data.response)) return
           settled = true
           settleChatResponse(current, version, event.data.response, startedAt)
           return
@@ -689,6 +692,7 @@ async function runChatTurn(turn: TrackedTurn, version: number): Promise<void> {
           return
         }
         if (event.event === 'done') {
+          if (String(event.data.reason || '').trim() === 'physical_suspended') return
           const latest = getTrackedTurn(turn.sessionKey, turn.turnId)
           if (latest && latest.version === version && !settled && latest.status === 'running') {
             patchTurn(turn.sessionKey, turn.turnId, { statusMessage: HOME_CHAT_DISCONNECTED_MESSAGE }, version)

@@ -8,17 +8,34 @@ import { AppError } from "../../middleware/error";
 const sendMock = vi.fn().mockResolvedValue({});
 vi.mock("../asset/rustfs.client", () => ({
   resolveObjectStorageConfig: () => ({
+    provider: "r2",
     bucket: "test-bucket",
     publicBase: "https://cdn.test",
   }),
   createObjectStorageClientFromConfig: () => ({ send: sendMock }),
 }));
 
-// fs/promises — no real disk IO; readFile yields fake mp4 bytes.
+// fs/promises — no real disk IO; readFile/stat yield fake mp4 bytes/size.
 vi.mock("node:fs/promises", () => ({
   mkdtemp: async () => "/tmp/fetchvid-test",
   readFile: async () => Buffer.from("fake-mp4-bytes"),
+  stat: async () => ({ size: 1234 }),
   rm: async () => undefined,
+}));
+
+// 任务临时工作区：与 fetchvid 旧目录口径一致，避免真实 statfs/mkdir。
+vi.mock("../../platform/node/task-workspace", () => ({
+  createTaskWorkspace: async () => ({
+    path: "/tmp/fetchvid-test",
+    freeBytesBeforeCreate: 1024 * 1024 * 1024,
+    cleanup: async () => undefined,
+  }),
+}));
+
+// 文件上传走流式 PutObject（createReadStream 真实打开文件），这里替换为断言桩。
+const putFileToStorageMock = vi.fn().mockResolvedValue(undefined);
+vi.mock("../asset/asset.hosting.stream-upload", () => ({
+  putFileToStorage: (...args: unknown[]) => putFileToStorageMock(...args),
 }));
 
 // child_process.execFile is driven per-test via this programmable handler so we can
@@ -52,6 +69,7 @@ function ctx(): AppContext {
 
 beforeEach(() => {
   sendMock.mockClear();
+  putFileToStorageMock.mockClear();
   execHandler = () => ({ error: null, stdout: "", stderr: "" });
 });
 
@@ -77,10 +95,12 @@ describe("fetchVideoFromUrlForAgent success", () => {
     expect(result.videoUrl.endsWith(".mp4")).toBe(true);
     expect(result.title).toBe("万妖图录传 第一集");
     expect(result.durationSec).toBe(183);
-    // exactly one PutObject (the fetched mp4)
-    expect(sendMock).toHaveBeenCalledTimes(1);
-    const putArg = sendMock.mock.calls[0]![0] as { input: Record<string, unknown> };
-    expect(putArg.input.ContentType).toBe("video/mp4");
+    // exactly one streamed upload (the fetched mp4), never readFile'd into the heap
+    expect(putFileToStorageMock).toHaveBeenCalledTimes(1);
+    const putArg = putFileToStorageMock.mock.calls[0]![0] as Record<string, unknown>;
+    expect(putArg.contentType).toBe("video/mp4");
+    expect(String(putArg.bucket)).toBe("test-bucket");
+    expect(String(putArg.filePath)).toBe("/tmp/fetchvid-test/v.mp4");
   });
 
   it("still succeeds (omitting metadata) when the probe fails", async () => {
@@ -95,7 +115,7 @@ describe("fetchVideoFromUrlForAgent success", () => {
     expect(result.ok).toBe(true);
     expect(result.title).toBeUndefined();
     expect(result.durationSec).toBeUndefined();
-    expect(sendMock).toHaveBeenCalledTimes(1);
+    expect(putFileToStorageMock).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -105,7 +125,7 @@ describe("fetchVideoFromUrlForAgent failures", () => {
     expect(err).toBeInstanceOf(AppError);
     expect((err as AppError).code).toBe("agents_tool_fetch_video_missing_url");
     expect((err as AppError).status).toBe(400);
-    expect(sendMock).not.toHaveBeenCalled();
+    expect(putFileToStorageMock).not.toHaveBeenCalled();
   });
 
   it("does not infer DRM from members-only or sign-in stderr", async () => {
@@ -121,7 +141,7 @@ describe("fetchVideoFromUrlForAgent failures", () => {
     expect((err as AppError).details).toEqual({
       stderr: "ERROR: This video is only available to members-only. Please sign in.",
     });
-    expect(sendMock).not.toHaveBeenCalled();
+    expect(putFileToStorageMock).not.toHaveBeenCalled();
   });
 
   it("maps ENOENT (yt-dlp missing) to 500 ytdlp_missing", async () => {

@@ -24,7 +24,11 @@ function isExplicitlyDisabled(val: unknown): boolean {
 
 function readDebugEnv(
 	c: AppContext | null | undefined,
-	key: "DEBUG_HTTP_LOG" | "DEBUG_HTTP_LOG_UNSAFE" | "DEBUG_HTTP_LOG_BODY_LIMIT",
+	key:
+		| "DEBUG_HTTP_LOG"
+		| "DEBUG_HTTP_LOG_UNSAFE"
+		| "DEBUG_HTTP_LOG_BODY_LIMIT"
+		| "NODE_ENV",
 ): unknown {
 	if (c && typeof c === "object" && "env" in c) {
 		const env = (c as { env?: Record<string, unknown> }).env;
@@ -48,9 +52,14 @@ function readDebugEnv(
 	return undefined;
 }
 
-// Enabled by default in all environments; set DEBUG_HTTP_LOG=0 to disable.
+// 显式 DEBUG_HTTP_LOG=0 关闭；未显式配置时生产环境默认关闭，其它环境默认开启。
 export function isHttpDebugLogEnabled(c: AppContext): boolean {
-	return !isExplicitlyDisabled(readDebugEnv(c, "DEBUG_HTTP_LOG"));
+	const raw = readDebugEnv(c, "DEBUG_HTTP_LOG");
+	if (raw !== undefined && String(raw).trim() !== "") {
+		return !isExplicitlyDisabled(raw);
+	}
+	const nodeEnv = String(readDebugEnv(c, "NODE_ENV") ?? "").trim().toLowerCase();
+	return nodeEnv !== "production";
 }
 
 // Unsafe mode (no redaction) must be explicitly opted in; never defaults on.
@@ -88,7 +97,7 @@ function safeUrlForLog(c: AppContext | null, input: string): string {
 	}
 }
 
-function safeJsonForLog(c: AppContext | null, value: unknown): unknown {
+function safeJsonForLog(c: AppContext | null, value: unknown, redactCode = false): unknown {
 	if (!c || isHttpDebugLogUnsafeEnabled(c)) return value;
 	const seen = new WeakSet<object>();
 	const walk = (v: any): any => {
@@ -98,7 +107,8 @@ function safeJsonForLog(c: AppContext | null, value: unknown): unknown {
 		if (Array.isArray(v)) return v.map(walk);
 		const out: Record<string, any> = {};
 		for (const [key, val] of Object.entries(v)) {
-			if (isCredentialField(key) || SENSITIVE_JSON_KEYS.has(key.toLowerCase())) {
+			const lower = key.toLowerCase();
+			if (isCredentialField(key) || SENSITIVE_JSON_KEYS.has(lower) || (redactCode && lower === "code")) {
 				out[key] = "***";
 				continue;
 			}
@@ -193,6 +203,8 @@ export async function readBodySnippetForLog(
 	c: AppContext | null,
 	message: Request | Response,
 	limitBytes: number,
+	// 入站请求体里的 `code` 是邮箱验证码 / OAuth 授权码，需要遮盖；上游响应的同名字段是错误码，保留。
+	redactCode = false,
 ): Promise<
 	| { body: unknown; truncated: boolean; contentType: string | null }
 	| null
@@ -221,7 +233,7 @@ export async function readBodySnippetForLog(
 		try {
 			const parsed = JSON.parse(text);
 			return {
-				body: safeJsonForLog(c, parsed),
+				body: safeJsonForLog(c, parsed, redactCode),
 				truncated: snippet.truncated,
 				contentType: ct,
 			};
@@ -231,7 +243,7 @@ export async function readBodySnippetForLog(
 	}
 
 	return {
-		body: !c || isHttpDebugLogUnsafeEnabled(c) ? text : safeJsonForLog(c, text),
+		body: !c || isHttpDebugLogUnsafeEnabled(c) ? text : safeJsonForLog(c, text, redactCode),
 		truncated: snippet.truncated,
 		contentType: ct,
 	};

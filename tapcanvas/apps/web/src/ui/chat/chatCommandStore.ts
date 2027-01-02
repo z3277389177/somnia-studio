@@ -125,6 +125,13 @@ export const useChatCommandStore = create<ChatCommandState>((set, get) => ({
     }
   },
   enqueueUntilFlow: (cmd) => {
+    const normalizedText = String(cmd.text || '').trim()
+    const duplicate = get().deferredUntilFlow.find((item) => (
+      String(item.text || '').trim() === normalizedText
+      && (item.queuedProjectId || '') === (cmd.queuedProjectId || '')
+      && (item.queuedChapterId || '') === (cmd.queuedChapterId || '')
+    ))
+    if (duplicate) return duplicate
     seq += 1
     const next = {
       attachCanvasContext: true,

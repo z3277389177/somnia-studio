@@ -1,6 +1,16 @@
+import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
+import { promisify } from "node:util";
+import type { AppContext } from "../../types";
+import {
+	resolveInternalAssetUrl,
+	resolveReadableAssetFilePath,
+} from "../asset/asset.io";
 import type { ProbeMediaResult } from "../execution/execution.media-probe";
+import { FFMPEG_EXEC_OPTS } from "./subprocess-limits";
 import type { VideoFinishingContract } from "./video-orchestrator.finishing-contract";
+
+const execFileAsync = promisify(execFile);
 
 export type VideoFinishingMediaFacts = {
 	durationSeconds: number;
@@ -121,9 +131,96 @@ type ProbeMedia = (input: {
 	timeoutMs?: number;
 }) => Promise<ProbeMediaResult | null>;
 
-// 远程 ffprobe 探测器已随 media-worker 下线（CESH-98），当前没有本地实现；未显式注入时探测恒不可用，
-// 各 inspect 维持 pending 语义（与下线前 MEDIA_WORKER_GRPC_ADDR 未配置时的运行时行为一致）。
-const unavailableProbe: ProbeMedia = async () => null;
+type ProbeMediaContext = Pick<AppContext, "env"> & Partial<Pick<AppContext, "req">>;
+
+function parseFrameRate(value: unknown): number {
+	if (typeof value !== "string" || !value.trim()) return 0;
+	const [numerator, denominator] = value.split("/").map((part) => Number(part));
+	if (
+		Number.isFinite(numerator) &&
+		Number.isFinite(denominator) &&
+		denominator > 0
+	) {
+		return numerator / denominator;
+	}
+	const numeric = Number(value);
+	return Number.isFinite(numeric) ? numeric : 0;
+}
+
+/** 解析 `ffprobe -print_format json -show_format -show_streams` 的输出。 */
+export function parseFfprobeJson(stdout: string): ProbeMediaResult | null {
+	let parsed: unknown;
+	try {
+		parsed = JSON.parse(stdout);
+	} catch {
+		return null;
+	}
+	if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+	const record = parsed as Record<string, unknown>;
+	const streams = Array.isArray(record.streams)
+		? (record.streams as Array<Record<string, unknown>>)
+		: [];
+	const format =
+		record.format && typeof record.format === "object" && !Array.isArray(record.format)
+			? (record.format as Record<string, unknown>)
+			: {};
+	const video = streams.find((stream) => stream?.codec_type === "video");
+	const audio = streams.find((stream) => stream?.codec_type === "audio");
+	if (!video && !audio && !Object.keys(format).length) return null;
+	const videoWidth = Number(video?.width);
+	const videoHeight = Number(video?.height);
+	const duration = Number(format.duration ?? video?.duration ?? audio?.duration);
+	const sizeBytes = Number(format.size);
+	return {
+		durationSeconds: Number.isFinite(duration) && duration > 0 ? duration : 0,
+		width: Number.isInteger(videoWidth) && videoWidth > 0 ? videoWidth : 0,
+		height: Number.isInteger(videoHeight) && videoHeight > 0 ? videoHeight : 0,
+		videoCodec: typeof video?.codec_name === "string" ? video.codec_name : "",
+		audioCodec: typeof audio?.codec_name === "string" ? audio.codec_name : "",
+		fps: parseFrameRate(video?.avg_frame_rate) || parseFrameRate(video?.r_frame_rate),
+		sizeBytes: Number.isFinite(sizeBytes) && sizeBytes > 0 ? sizeBytes : 0,
+	};
+}
+
+/** 本地 ffprobe 探测：本机资产直接读磁盘路径，其余地址交给 ffprobe 读取。 */
+export async function probeMediaWithLocalFfprobe(
+	input: { url: string; timeoutMs?: number },
+	c?: ProbeMediaContext | null,
+): Promise<ProbeMediaResult | null> {
+	const raw = (input.url || "").trim();
+	if (!raw) return null;
+	const localFilePath = resolveReadableAssetFilePath(c ?? null, raw);
+	let target = localFilePath ?? raw;
+	if (!localFilePath && target.startsWith("/")) {
+		target = resolveInternalAssetUrl(c ?? null, target);
+	}
+	const timeoutMs =
+		typeof input.timeoutMs === "number" && input.timeoutMs > 0
+			? input.timeoutMs
+			: 30_000;
+	try {
+		const { stdout } = await execFileAsync(
+			"ffprobe",
+			[
+				"-v",
+				"error",
+				"-print_format",
+				"json",
+				"-show_format",
+				"-show_streams",
+				target,
+			],
+			{ ...FFMPEG_EXEC_OPTS, timeout: Math.min(FFMPEG_EXEC_OPTS.timeout, timeoutMs) },
+		);
+		return parseFfprobeJson(stdout);
+	} catch {
+		return null;
+	}
+}
+
+function defaultProbe(c?: ProbeMediaContext | null): ProbeMedia {
+	return (input) => probeMediaWithLocalFfprobe(input, c);
+}
 
 function finiteNonNegative(value: unknown): number {
 	const numeric = Number(value);
@@ -448,8 +545,9 @@ export async function inspectVideoFinishingOutput(input: {
 	clips: VideoFinishingClipInput[];
 	verifiedAt: string;
 	probe?: ProbeMedia;
+	c?: ProbeMediaContext | null;
 }): Promise<VideoFinishingInspectionResult> {
-	const probe = input.probe ?? unavailableProbe;
+	const probe = input.probe ?? defaultProbe(input.c);
 	const [source, master, ...clipProbes] = await Promise.all([
 		probe({ url: input.sourceVideoUrl, timeoutMs: 30_000 }),
 		probe({ url: input.masterVideoUrl, timeoutMs: 30_000 }),
@@ -490,8 +588,9 @@ export async function inspectVideoFinishingPreSubmission(input: {
 	sourceVideoUrl: string;
 	clips: VideoFinishingClipInput[];
 	probe?: ProbeMedia;
+	c?: ProbeMediaContext | null;
 }): Promise<VideoFinishingPreSubmissionInspectionResult> {
-	const probe = input.probe ?? unavailableProbe;
+	const probe = input.probe ?? defaultProbe(input.c);
 	const [source, ...clipProbes] = await Promise.all([
 		probe({ url: input.sourceVideoUrl, timeoutMs: 30_000 }),
 		...input.clips.map((clip) => probe({ url: clip.videoUrl, timeoutMs: 30_000 })),
@@ -584,8 +683,9 @@ export async function inspectVideoFinishingSource(input: {
 	sourceVideoUrl: string;
 	expectedDurationSeconds: number;
 	probe?: ProbeMedia;
+	c?: ProbeMediaContext | null;
 }): Promise<VideoFinishingSourceInspectionResult> {
-	const probe = input.probe ?? unavailableProbe;
+	const probe = input.probe ?? defaultProbe(input.c);
 	const source = await probe({ url: input.sourceVideoUrl, timeoutMs: 30_000 });
 	if (!source) return { state: "pending", reason: "source_media_probe_unavailable" };
 	return verifyVideoFinishingSourceDuration({

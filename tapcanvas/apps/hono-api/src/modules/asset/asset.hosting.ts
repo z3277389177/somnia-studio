@@ -12,11 +12,11 @@ import {
 	findGeneratedAssetBySourceUrl,
 	updateAssetDataRow,
 } from "./asset.repo";
+import { resolveAssetIo, resolveOwnAssetFetchUrl } from "./asset.io";
 import { resolvePublicAssetBaseUrl } from "./asset.publicBase";
 import {
 	createObjectStorageClientFromConfig,
 	extractObjectStorageErrorDetails,
-	resolveObjectStorageConfig,
 	toObjectStorageConfigDiagnostics,
 	type ObjectStorageConfig,
 } from "./rustfs.client";
@@ -29,7 +29,6 @@ import {
 } from "./asset.video-poster";
 import type { GenerationAssetContext } from "../task/generation-asset-context";
 import {
-	resolveLocalAssetStorageConfig,
 	type LocalAssetStorageConfig,
 	writeLocalAssetBytes,
 	writeLocalAssetResponse,
@@ -267,16 +266,17 @@ const SOURCE_FETCH_RETRY_DELAYS_MS = [1_000, 3_000];
 async function fetchSourceWithRetry(
 	c: AppContext,
 	sourceUrl: string,
+	maxAttempts: number = SOURCE_FETCH_ATTEMPTS,
 ): Promise<Response> {
 	let lastErr: unknown;
-	for (let attempt = 1; attempt <= SOURCE_FETCH_ATTEMPTS; attempt += 1) {
+	for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
 		try {
 			return await fetchWithHttpDebugLog(c, sourceUrl, undefined, {
 				tag: "asset:fetchSource",
 			});
 		} catch (err: any) {
 			lastErr = err;
-			if (attempt >= SOURCE_FETCH_ATTEMPTS) break;
+			if (attempt >= maxAttempts) break;
 			const delay =
 				SOURCE_FETCH_RETRY_DELAYS_MS[attempt - 1] ??
 				SOURCE_FETCH_RETRY_DELAYS_MS[SOURCE_FETCH_RETRY_DELAYS_MS.length - 1];
@@ -303,6 +303,8 @@ async function uploadToStorageFromUrl(options: {
 	// Video-only: extract a first-frame poster while the bytes are on the hosting temp file
 	// (Node runtime only; best-effort — never fails the upload).
 	capturePoster?: boolean;
+	// 可覆盖源地址拉取的重试次数（本机号池代理转存失败时不需要等 4s 重试退避）。
+	sourceFetchAttempts?: number;
 }): Promise<{ key: string; url: string; thumbnailUrl?: string | null; posterInline?: string | null }> {
 	const { c, userId } = options;
 	const publicBase = options.publicBase.trim().replace(/\/+$/, "");
@@ -325,8 +327,12 @@ async function uploadToStorageFromUrl(options: {
 	// generation the user already paid for gets marked `error`, even though the upstream
 	// asset exists and a second attempt usually succeeds. Retry the fetch before failing.
 	let res: Response;
+	const sourceFetchAttempts = Math.max(
+		1,
+		Math.min(SOURCE_FETCH_ATTEMPTS, options.sourceFetchAttempts ?? SOURCE_FETCH_ATTEMPTS),
+	);
 	try {
-		res = await fetchSourceWithRetry(c, sourceUrl);
+		res = await fetchSourceWithRetry(c, sourceUrl, sourceFetchAttempts);
 	} catch (err: unknown) {
 		throw new AppError("资产托管失败：拉取生成结果失败", {
 			status: 502,
@@ -334,7 +340,7 @@ async function uploadToStorageFromUrl(options: {
 			details: {
 				message: err instanceof Error ? err.message : String(err),
 				sourceUrl,
-				attempts: SOURCE_FETCH_ATTEMPTS,
+				attempts: sourceFetchAttempts,
 			},
 		});
 	}
@@ -682,10 +688,13 @@ export async function stageTaskAssetsForAsyncHosting(options: {
 	if (!normalized.length) return [];
 
 	const publicBase = resolvePublicAssetBaseUrl(c).trim().replace(/\/+$/, "");
+	// 本地模式下 /assets/muse/* 只是临时同源代理（号池清理媒体后会 404），需要转存进 assets/public。
+	const localAssetIo = resolveAssetIo(c);
+	const museProxyIsHosted = localAssetIo?.kind !== "local";
 	const isHostedUrl = (url: string): boolean => {
 		const trimmed = (url || "").trim();
 		if (!trimmed) return false;
-		if (isMuseMediaProxyUrl(c, trimmed)) return true;
+		if (isMuseMediaProxyUrl(c, trimmed)) return museProxyIsHosted;
 		if (publicBase) return trimmed.startsWith(`${publicBase}/`);
 		return /^\/?gen\//.test(trimmed);
 	};
@@ -866,15 +875,13 @@ export async function hostTaskAssetsInWorker(options: {
 	let cachedStorage: StorageTarget | null = null;
 	const getStorageOrThrow = (): StorageTarget => {
 		if (cachedStorage) return cachedStorage;
-		const storage = resolveObjectStorageConfig(c.env);
-		if (storage) {
-			cachedStorage = { kind: storage.provider, config: storage };
-			return cachedStorage;
-		}
-		const localStorage = resolveLocalAssetStorageConfig();
-		if (localStorage) {
-			cachedStorage = localStorage;
-			return cachedStorage;
+		const io = resolveAssetIo(c);
+		if (io) {
+			const storage: StorageTarget = io.kind === "object"
+				? { kind: io.config.provider, config: io.config }
+				: io.config;
+			cachedStorage = storage;
+			return storage;
 		}
 		throw new AppError("Asset hosting is unavailable in this runtime", {
 			status: 500,
@@ -898,10 +905,11 @@ export async function hostTaskAssetsInWorker(options: {
 			},
 		});
 	};
+	const localStorageMode = resolveAssetIo(c)?.kind === "local";
 	const isHostedUrl = (url: string): boolean => {
 		const trimmed = (url || "").trim();
 		if (!trimmed) return false;
-		if (isMuseMediaProxyUrl(c, trimmed)) return true;
+		if (isMuseMediaProxyUrl(c, trimmed)) return !localStorageMode;
 		if (publicBase) return trimmed.startsWith(`${publicBase}/`);
 		return /^\/?gen\//.test(trimmed);
 	};
@@ -998,26 +1006,43 @@ export async function hostTaskAssetsInWorker(options: {
 					const wantsPoster =
 						value.type === "video" &&
 						!(typeof value.thumbnailUrl === "string" && value.thumbnailUrl.trim());
-					const uploaded = await uploadToStorageFromUrl({
-						c,
-						userId,
-						sourceUrl: originalUrl,
-						prefix: resolveGeneratedAssetStoragePrefix(value.type),
-						storage: getStorageOrThrow(),
-						publicBase,
-						capturePoster: wantsPoster,
-					});
-					value = TaskAssetSchema.parse({
-						...value,
-						url: uploaded.url,
-						...(wantsPoster && uploaded.thumbnailUrl
-							? { thumbnailUrl: uploaded.thumbnailUrl }
-							: {}),
-						...(wantsPoster && uploaded.posterInline
-							? { posterInline: uploaded.posterInline }
-							: {}),
-					});
-					didUpload = true;
+					const museProxyUrl = isMuseMediaProxyUrl(c, originalUrl);
+					const sourceForUpload = museProxyUrl
+						? resolveOwnAssetFetchUrl(c, originalUrl)
+						: originalUrl;
+					let uploaded: Awaited<ReturnType<typeof uploadToStorageFromUrl>> | null = null;
+					try {
+						uploaded = await uploadToStorageFromUrl({
+							c,
+							userId,
+							sourceUrl: sourceForUpload,
+							prefix: resolveGeneratedAssetStoragePrefix(value.type),
+							storage: getStorageOrThrow(),
+							publicBase,
+							capturePoster: wantsPoster,
+							...(museProxyUrl ? { sourceFetchAttempts: 1 } : {}),
+						});
+					} catch (err: any) {
+						// 本地模式转存号池代理媒体失败时保留原代理 URL（至少号池仍在线时可访问），不阻断任务。
+						if (!(localStorageMode && museProxyUrl)) throw err;
+						console.warn(
+							"[asset-hosting] muse media local persistence failed; keeping proxy URL",
+							err?.message || err,
+						);
+					}
+					if (uploaded) {
+						value = TaskAssetSchema.parse({
+							...value,
+							url: uploaded.url,
+							...(wantsPoster && uploaded.thumbnailUrl
+								? { thumbnailUrl: uploaded.thumbnailUrl }
+								: {}),
+							...(wantsPoster && uploaded.posterInline
+								? { posterInline: uploaded.posterInline }
+								: {}),
+						});
+						didUpload = true;
+					}
 				}
 			}
 
@@ -1045,18 +1070,34 @@ export async function hostTaskAssetsInWorker(options: {
 							thumbnailUrl: uploadedThumb.url,
 						});
 					} else {
-						const uploadedThumb = await uploadToStorageFromUrl({
-							c,
-							userId,
-							sourceUrl: thumbRaw,
-							prefix: "gen/thumbnails",
-							storage: getStorageOrThrow(),
-							publicBase,
-						});
-						value = TaskAssetSchema.parse({
-							...value,
-							thumbnailUrl: uploadedThumb.url,
-						});
+						const museProxyThumb = isMuseMediaProxyUrl(c, thumbRaw);
+						const thumbSource = museProxyThumb
+							? resolveOwnAssetFetchUrl(c, thumbRaw)
+							: thumbRaw;
+						let uploadedThumb: Awaited<ReturnType<typeof uploadToStorageFromUrl>> | null = null;
+						try {
+							uploadedThumb = await uploadToStorageFromUrl({
+								c,
+								userId,
+								sourceUrl: thumbSource,
+								prefix: "gen/thumbnails",
+								storage: getStorageOrThrow(),
+								publicBase,
+								...(museProxyThumb ? { sourceFetchAttempts: 1 } : {}),
+							});
+						} catch (err: any) {
+							if (!(localStorageMode && museProxyThumb)) throw err;
+							console.warn(
+								"[asset-hosting] muse thumbnail local persistence failed; keeping proxy URL",
+								err?.message || err,
+							);
+						}
+						if (uploadedThumb) {
+							value = TaskAssetSchema.parse({
+								...value,
+								thumbnailUrl: uploadedThumb.url,
+							});
+						}
 					}
 				}
 			}

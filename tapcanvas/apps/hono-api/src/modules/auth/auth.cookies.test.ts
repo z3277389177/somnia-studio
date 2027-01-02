@@ -19,6 +19,35 @@ describe("browser auth cookies", () => {
 		expect(resolveCookieOptions("localhost.attacker.example").secure).toBe(true);
 	});
 
+	it("always sets Secure in production even when Host claims to be localhost", () => {
+		expect(resolveCookieOptions("localhost", 3600, { nodeEnv: "production" }).secure).toBe(true);
+		expect(resolveCookieOptions("127.0.0.1:5175", 3600, { nodeEnv: "production" }).secure).toBe(true);
+	});
+
+	it("does not downgrade Secure for HTTPS or for a non-local forwarded host", () => {
+		expect(resolveCookieOptions("localhost:5175", 3600, {
+			forwardedProto: "https",
+			forwardedHost: "localhost:5175",
+			nodeEnv: "development",
+		}).secure).toBe(true);
+		expect(resolveCookieOptions("localhost:5175", 3600, {
+			requestUrl: "https://localhost:5175/",
+			nodeEnv: "development",
+		}).secure).toBe(true);
+		expect(resolveCookieOptions("localhost", 3600, {
+			forwardedHost: "evil.example",
+			forwardedProto: "http",
+			nodeEnv: "development",
+		}).secure).toBe(true);
+	});
+
+	it("allows non-Secure cookies only for plain-http local development", () => {
+		expect(resolveCookieOptions("localhost:5175", 3600, {
+			forwardedProto: "http",
+			nodeEnv: "development",
+		}).secure).toBe(false);
+	});
+
 	it("only exposes a non-secret presence marker to browser JavaScript", async () => {
 		const app = new Hono<AppEnv>();
 		app.get("/", (c) => {

@@ -1,5 +1,6 @@
 import type { AppContext } from "../../types";
 import { execute, queryAll, queryOne } from "../../db/db";
+import { tracedFetch } from "../../outbound-trace";
 import { audit, confirm, fail, once, type Confirmation } from "./security";
 import { effective } from "./settings.service";
 import { schemas } from "./settings-schema";
@@ -159,7 +160,7 @@ export async function runPoolProbe(c: AppContext, raw: Record<string, unknown>) 
 		if ((used?.n || 0) >= settings.dailyProbeBudget) fail("PROBE_BUDGET_EXHAUSTED", "今日探测预算已用完", 429);
 		try {
 			const relayBase = node.baseUrl.toString().replace(/\/+$/, "");
-			const response = await fetch(`${relayBase}/v1/chat/completions`, {
+			const response = await tracedFetch("muse2api", `${relayBase}/v1/chat/completions`, {
 				method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${node.apiKey}` },
 				body: JSON.stringify({ model: modelKey, stream: true, messages: [{ role: "user", content: "仅回复 OK，用于服务探活。" }] }),
 				signal: AbortSignal.timeout(Math.min(settings.browserTimeoutSeconds, 60) * 1000),

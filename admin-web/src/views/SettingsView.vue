@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { Refresh } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
@@ -23,12 +23,18 @@ const scopeLabels: Record<string, string> = {
 }
 const scopeNotices: Record<string, string> = {
   auth: '第三方登录（GitHub / 公众号）暂未启用，无需配置；邮箱验证码与账号密码相关开关保存并发布后立即生效。',
-  storage: '对象存储暂未启用、无需配置：生成的图片和视频经后端同源代理直连号池媒体，上传文件写入本地磁盘。',
+  storage: '本地模式写入本机磁盘并由 /assets/local/* 提供访问；切换为 TOS / R2 / 通用 S3 后填写对应端点与凭据，保存并发布立即生效。',
 }
 const HIDDEN_SECRET_FIELDS: Record<string, string[]> = {
   auth: ['github.secret', 'wechat.secret', 'wechat.token'],
-  storage: ['tos.accessKeyId', 'tos.secretAccessKey', 'tos.sessionToken', 'r2.accessKeyId', 'r2.secretAccessKey', 'r2.sessionToken', 'oss.accessKeyId', 'oss.secretAccessKey', 'oss.sessionToken'],
 }
+const storageProviderFields: FieldDef[] = [
+  { key: 'endpoint', label: '端点 Endpoint', type: 'text', placeholder: 'https://s3.example.com 或 http://127.0.0.1:9000' },
+  { key: 'region', label: '区域 Region', type: 'text', placeholder: 's3 留空默认 us-east-1；R2 须为 auto' },
+  { key: 'bucket', label: '存储桶 Bucket', type: 'text' },
+  { key: 'publicBaseUrl', label: '公开访问前缀', type: 'text', placeholder: 's3 留空按端点与桶名推导' },
+  { key: 'forcePathStyle', label: '路径风格 Path Style', type: 'switch' },
+]
 const fieldDefs: Record<string, FieldDef[]> = {
   site: [
     { key: 'name', label: '站点名称', type: 'text' }, { key: 'maintenance', label: '维护模式', type: 'switch' },
@@ -89,11 +95,7 @@ const fieldDefs: Record<string, FieldDef[]> = {
     { key: 'dailyLimitFen', label: '日限额（分）', type: 'number' }, { key: 'orderTimeoutMinutes', label: '订单超时（分钟）', type: 'number' },
   ],
   storage: [
-    { key: 'provider', label: '存储类型（暂未启用对象存储）', type: 'select', options: ['local', 'tos', 'r2', 'oss'], disabled: true },
-    { key: 'localPublicBaseUrl', label: '本地公开前缀', type: 'text' }, { key: 'directUploadEnabled', label: '开启直传', type: 'switch' },
-    { key: 'imageMaxMb', label: '图片上限（MB）', type: 'number' }, { key: 'audioMaxMb', label: '音频上限（MB）', type: 'number' },
-    { key: 'videoMaxMb', label: '视频上限（MB）', type: 'number' }, { key: 'bookChunkMb', label: '书籍分片（MB）', type: 'number' },
-    { key: 'allowedMime', label: '允许 MIME', type: 'text' }, { key: 'tempRetentionHours', label: '临时文件保留（小时）', type: 'number' },
+    { key: 'provider', label: '存储类型', type: 'select', options: ['local', 'tos', 'r2', 's3'] },
   ],
   content: [
     { key: 'interactionWeight', label: '互动权重', type: 'number' }, { key: 'freshnessWeight', label: '新鲜度权重', type: 'number' },
@@ -141,7 +143,7 @@ const secretLabels: Record<string, Record<string, string>> = {
   storage: {
     'tos.accessKeyId': 'TOS AccessKey ID', 'tos.secretAccessKey': 'TOS Secret', 'tos.sessionToken': 'TOS 临时令牌',
     'r2.accessKeyId': 'R2 AccessKey ID', 'r2.secretAccessKey': 'R2 Secret', 'r2.sessionToken': 'R2 临时令牌',
-    'oss.accessKeyId': 'OSS AccessKey ID', 'oss.secretAccessKey': 'OSS Secret', 'oss.sessionToken': 'OSS 临时令牌',
+    's3.accessKeyId': 'S3 AccessKey ID', 's3.secretAccessKey': 'S3 Secret', 's3.sessionToken': 'S3 临时令牌',
   },
   muse: { apiKey: '模型鉴权密钥', adminKey: '管理鉴权密钥' },
   'payment-zpay': { key: '商户签名密钥 KEY' },
@@ -168,16 +170,40 @@ const currentSecrets = computed(() => {
   const scope = currentScope.value
   const labels = secretLabels[scope] || {}
   const hidden = new Set(HIDDEN_SECRET_FIELDS[scope] || [])
-  return Object.keys(labels).filter((field) => !hidden.has(field)).map((field) => ({
-    field, label: labels[field], state: currentState.value?.secrets?.[field],
-  }))
+  const storageProvider = scope === 'storage' ? String(form.provider || 'local') : ''
+  return Object.keys(labels)
+    .filter((field) => !hidden.has(field))
+    .filter((field) => scope !== 'storage' || field.startsWith(`${storageProvider}.`))
+    .map((field) => ({
+      field, label: labels[field], state: currentState.value?.secrets?.[field],
+    }))
 })
 
+const storageProvider = computed(() => String(form.provider || 'local'))
+const storageSection = computed<Record<string, any>>(() => (form[storageProvider.value] as Record<string, any>) || {})
+
 function clone<T>(value: T): T { return JSON.parse(JSON.stringify(value)) as T }
+
+function normalizeStorageForm() {
+  const provider = String(form.provider || 'local')
+  form.provider = provider
+  if (provider === 'local') return
+  const defaultsByProvider: Record<string, Record<string, any>> = {
+    tos: { endpoint: '', region: '', bucket: '', publicBaseUrl: '', forcePathStyle: false },
+    r2: { endpoint: '', region: 'auto', bucket: '', publicBaseUrl: '', forcePathStyle: false },
+    s3: { endpoint: '', region: '', bucket: '', publicBaseUrl: '', forcePathStyle: true },
+  }
+  const current = form[provider] && typeof form[provider] === 'object' ? form[provider] : {}
+  const merged = { ...(defaultsByProvider[provider] || defaultsByProvider.s3), ...current }
+  if (provider === 'r2' && !merged.region) merged.region = 'auto'
+  if (typeof merged.forcePathStyle !== 'boolean') merged.forcePathStyle = provider === 's3'
+  form[provider] = merged
+}
 
 function fillForm(values: Record<string, unknown>) {
   for (const key of Object.keys(form)) delete form[key]
   Object.assign(form, clone(values))
+  if (typeof form.provider === 'string') normalizeStorageForm()
   for (const key of Object.keys(secretInputs)) delete secretInputs[key]
 }
 function restoreForm(state: SettingState) {
@@ -397,6 +423,10 @@ async function suspendFlow(scope: 'global' | 'channel', action: 'suspend' | 'res
   }
 }
 
+watch(() => form.provider, (provider, previous) => {
+  if (currentScope.value === 'storage' && typeof provider === 'string' && provider !== previous) normalizeStorageForm()
+})
+
 onMounted(loadSettings)
 </script>
 
@@ -435,7 +465,8 @@ onMounted(loadSettings)
             <el-button size="small" @click="validateForm">校验</el-button>
             <el-button size="small" type="primary" :loading="saving" @click="saveDraft">保存草稿</el-button>
             <el-button size="small" type="success" :disabled="!draftVersion" @click="publishDraft">发布</el-button>
-            <el-button v-if="currentScope === 'storage' || currentScope === 'muse'" size="small" @click="runScopeTest(currentScope === 'storage' ? 'STORAGE' : 'CONNECTION')">通道测试</el-button>
+            <el-button v-if="currentScope === 'storage'" size="small" @click="runScopeTest('STORAGE')">测试连接</el-button>
+            <el-button v-else-if="currentScope === 'muse'" size="small" @click="runScopeTest('CONNECTION')">通道测试</el-button>
             <el-button size="small" @click="openHistory">历史</el-button>
             <el-button size="small" @click="resetDefaults">恢复默认</el-button>
             <el-button size="small" :icon="Refresh" @click="loadSettings" />
@@ -491,10 +522,20 @@ onMounted(loadSettings)
                 <el-input-number v-else-if="field.type === 'number'" v-model="form[field.key]" :controls="true" :disabled="field.disabled" />
                 <el-input v-else v-model="form[field.key]" :placeholder="field.placeholder" :disabled="field.disabled" />
               </el-form-item>
+              <template v-if="currentScope === 'storage'">
+                <el-form-item v-if="storageProvider === 'local'" label="本地公开前缀">
+                  <el-input v-model="form.localPublicBaseUrl" placeholder="http://127.0.0.1:8788/assets/local" />
+                </el-form-item>
+                <template v-else>
+                  <el-form-item v-for="field in storageProviderFields" :key="field.key" :label="field.label">
+                    <el-switch v-if="field.type === 'switch'" v-model="storageSection[field.key]" />
+                    <el-input v-else v-model="storageSection[field.key]" :placeholder="field.placeholder" />
+                  </el-form-item>
+                </template>
+              </template>
               <el-form-item v-for="item in currentSecrets" :key="item.field" :label="item.label">
                 <el-input v-model="secretInputs[item.field]" type="password" show-password :placeholder="item.state?.configured ? `已配置 ${item.state.mask || ''}` : '未配置（留空保持原值）'" />
               </el-form-item>
-              <p v-if="currentScope === 'storage'" class="kpi-card__meta">对象存储凭据暂未启用，无需填写。</p>
             </el-form>
             <div v-if="currentScope === 'payment-zpay'" class="surface-card">
               <div class="section-header">

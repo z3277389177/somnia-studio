@@ -19,7 +19,7 @@ pnpm dev
 
 - `VITE_API_BASE`：接口前缀，默认 `/api`（同源反代部署推荐）
 - `VITE_API_PROXY_TARGET`：开发期 Vite 反向代理目标，默认 `http://127.0.0.1:8788`；仅 `vite.config.ts` 读取，也可用同名进程环境变量覆盖（`.multica/environments.toml` 的 `admin` 环境即由此注入动态端口）
-- `VITE_PORTAL_BASE_URL`：用户端门户地址，供「首页装修」实时预览 iframe 使用，默认 `http://localhost:5175`
+- `VITE_PORTAL_BASE_URL`：用户端门户地址，供「首页装修」实时预览 iframe 与提示词库相对封面使用；开发态默认 `http://localhost:5175`，生产构建未配置时回退当前站点 origin 并在页面提示
 
 ## 常用脚本
 

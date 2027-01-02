@@ -54,6 +54,19 @@ describe("HTTP debug log credential redaction", () => {
 		});
 	});
 
+	it("入站请求体遮盖验证码 code，上游响应保留错误码 code", async () => {
+		const inbound = new Request("https://example.invalid/auth/email-codes/verify", {
+			method: "POST",
+			body: JSON.stringify({ code: "123456", emailCode: "654321", inviteCode: "private" }),
+		});
+		const inboundResult = await readBodySnippetForLog({ env: {} } as AppContext, inbound, 16_384, true);
+		expect(inboundResult?.body).toEqual({ code: "***", emailCode: "***", inviteCode: "***" });
+
+		const upstream = new Response(JSON.stringify({ error: { code: "no_healthy_account", otp: "private" } }));
+		const upstreamResult = await readBodySnippetForLog({ env: {} } as AppContext, upstream, 16_384);
+		expect(upstreamResult?.body).toEqual({ error: { code: "no_healthy_account", otp: "***" } });
+	});
+
 	it("redacts public and service-to-service credentials through one header policy", () => {
 		const headers = new Headers({
 			Authorization: "Bearer public-secret",
@@ -76,5 +89,31 @@ describe("HTTP debug log credential redaction", () => {
 			"x-api-key": "***",
 			"x-internal-token": "***",
 		});
+	});
+});
+
+describe("HTTP debug log production default", () => {
+	it("stays off in production unless DEBUG_HTTP_LOG is explicitly enabled", async () => {
+		const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+		try {
+			const raw = new Request("https://example.invalid/test");
+			const production = {
+				env: { NODE_ENV: "production", DEBUG_HTTP_LOG: undefined },
+				req: { raw },
+				res: new Response(),
+			} as unknown as AppContext;
+			await logDownstreamHttpTransaction({ c: production, startedAt: Date.now() });
+			expect(log).not.toHaveBeenCalled();
+
+			const enabled = {
+				env: { NODE_ENV: "production", DEBUG_HTTP_LOG: "1" },
+				req: { raw },
+				res: new Response(),
+			} as unknown as AppContext;
+			await logDownstreamHttpTransaction({ c: enabled, startedAt: Date.now() });
+			expect(log).toHaveBeenCalledTimes(1);
+		} finally {
+			log.mockRestore();
+		}
 	});
 });

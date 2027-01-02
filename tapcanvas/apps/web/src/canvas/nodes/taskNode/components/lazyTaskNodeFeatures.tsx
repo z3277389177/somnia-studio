@@ -150,11 +150,6 @@ export const LazyIntentConfigModal = createLazyTaskNodeComponent(async () => {
   return { default: module.IntentConfigModal }
 })
 
-export const LazyDoubaoVoicePicker = createLazyTaskNodeComponent(async () => {
-  const module = await import('./DoubaoVoicePicker')
-  return { default: module.default }
-})
-
 export const LazyGridCustomPicker = createLazyTaskNodeComponent(async () => {
   const module = await import('./GridSplitView')
   return { default: module.GridCustomPicker }

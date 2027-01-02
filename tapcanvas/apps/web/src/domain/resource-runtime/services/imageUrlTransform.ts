@@ -17,7 +17,10 @@ export type ImageDeliveryTransformOptions = {
   fit?: 'cover' | 'contain' | 'fill' | 'scale-down' | 'crop'
 }
 
-const TOS_IMAGE_HOST = new URL(OBJECT_STORAGE_PUBLIC_BASES.tos).hostname.toLowerCase()
+// local 模式未配置 TOS 域名时为空串，不会命中任何 host。
+const TOS_IMAGE_HOST = OBJECT_STORAGE_PUBLIC_BASES.tos
+  ? new URL(OBJECT_STORAGE_PUBLIC_BASES.tos).hostname.toLowerCase()
+  : ''
 const TOS_TRANSFORMABLE_IMAGE_PATH = /\.(?:png|jpe?g|webp|bmp|tiff?)$/i
 // Aliyun OSS endpoint hosts (`<bucket>.oss-<region|accelerate>.aliyuncs.com`).
 // Without a bounded WebP variant, overview shells decode full multi-MB originals.

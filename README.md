@@ -1,6 +1,6 @@
 # Somnia Studio（织梦工坊）
 
-> **第一次上手？** 先读 [上手手册（docs/QUICKSTART.md）](docs/QUICKSTART.md)：环境准备、端口一览、默认管理员 `admin / 123456` 与改密、管理端零代码填 Key（Resend/SMTP、Muse 号池、ZPAY）、建库迁移启动与常见报错排查。
+> **第一次上手？** 先读 [上手手册（docs/QUICKSTART.md）](docs/QUICKSTART.md)：环境准备、端口一览、管理员随机强口令的生成与查看、管理端零代码填 Key（Resend/SMTP、Muse 号池、ZPAY）、建库迁移启动与常见报错排查。
 
 AI 无限画布、对话、生图与生视频创作中转平台。本仓库为当前 Git 版本目录，采用 worktree 并发开发模式。`tapcanvas/` 源自开源项目 TapCanvas 的 fork，`muse2api/` 源自 HadesDev99/muse2api，两者均为 MIT 许可并保留原作者版权声明（见「许可证」）；本项目在其上做了品牌收口、直连号池、商业化与清理改造。
 
@@ -44,7 +44,7 @@ scripts/docker-deploy.sh down        # 停止（保留数据卷）
 用户端为 `http://localhost:5175`，独立管理端为 `http://localhost:5176`。hono-api 的对话、生图、生视频与模型目录均直连号池，模型启停与积分定价在管理端「模型与定价」中维护，号池账号与接入 Key 在管理端「号池与告警」「服务接入 / Key 管理」中维护。
 管理端「Muse 号池」已适配 HadesDev99/muse2api 纯协议节点（CESH-54）：状态标签按节点 `transport` 显示 `Noise 纯协议` 或 `CDP 浏览器`，账号表兼容熔断列与扩展额度字段。默认生产 `muse2api/` 已于 CESH-64 切换为纯协议引擎（HadesDev99/muse2api v2.1.3 + 双 Key 严格隔离 + 并行取片；`start.sh` 以 `MUSE2API_TRANSPORT=noise` 启动并自动拉起 Rust Noise worker `:18619`，热路径不再启动 Chromium）。
 
-未配置云端对象存储（`OBJECT_STORAGE_PROVIDER`）时，hono-api 在 Node 运行时把上传文件写入本地 `tapcanvas/assets/public/`，由 `GET /assets/local/*` 提供访问；`LOCAL_ASSET_PUBLIC_BASE_URL` 指定写进资产记录的访问前缀。Muse 生图、生视频结果不再尝试上传对象存储，直接由 hono-api 的同源流式代理 `GET /assets/muse/*` 转发号池媒体（支持 Range 拖动播放视频与 `?download=1` 附件下载，绝不向前端暴露 `MUSE2API_API_KEY`）；用户端开发代理与 nginx 都把 `/assets/local`、`/assets/muse` 同源反代到 API。媒体链接有时效，用户端生成结果卡片提供一键下载并提示尽快保存。画布上传音视频与大图走的直传接口（`/assets/upload/presign`、`/commit`）仍要求对象存储。
+未配置云端对象存储（`OBJECT_STORAGE_PROVIDER`）时，hono-api 在 Node 运行时把上传文件写入本地 `tapcanvas/assets/public/`，由 `GET /assets/local/*` 提供访问；`LOCAL_ASSET_PUBLIC_BASE_URL` 指定写进资产记录的访问前缀。本地 `/assets/upload` 采用流式管道写盘，默认上限 200MB（`ASSET_UPLOAD_MAX_BYTES` 可配）；参考图传输与 ffmpeg / ffprobe 直接读本机磁盘，不再绕回环地址。Muse 生图、生视频结果先经 hono-api 的同源流式代理 `GET /assets/muse/*` 转发号池媒体（支持 Range 拖动播放视频与 `?download=1` 附件下载，绝不向前端暴露 `MUSE2API_API_KEY`），并在本地模式下自动转存进 `assets/public`（落 `/assets/local/*`）避免号池清理媒体后裂图；用户端开发代理与 nginx 都把 `/assets/local`、`/assets/muse` 同源反代到 API。`GET /public/asset-download` 对自家本地资产直接流式读盘返回；画布上传音视频与大图仍可走直传接口（`/assets/upload/presign`、`/commit`，要求对象存储）。
 
 Agents Bridge 自身的兜底模型网关由 `AGENTS_API_BASE_URL` / `AGENTS_API_KEY` 指定，本地同样指向 Muse 号池（`http://127.0.0.1:18610/v1`，密钥与 `MUSE2API_API_KEY` 相同）；正常对话时 hono-api 每轮都会下发用户级的网关地址与短期凭据，不走这组兜底值。
 
@@ -52,7 +52,7 @@ Agents Bridge 自身的兜底模型网关由 `AGENTS_API_BASE_URL` / `AGENTS_API
 
 仓库同时提供两条部署路线：Docker 统一栈（根目录 `docker-compose.yml` + `scripts/docker-deploy.sh`，环境变量模板为根目录 `.env.example`）与宿主机直跑（根目录 `start.sh` / `status.sh` / `stop.sh` 或 `.multica/environments.toml`，环境变量模板为 `tapcanvas/apps/hono-api/.env.example`）。`tapcanvas/` 下的 `pnpm dev`、`compose:*`、`deploy` 脚本已移除（CESH-30）；根级统一栈所需的 Dockerfile 与 HAProxy/nginx 配置于 CESH-94 恢复。
 
-`apps/hono-api/.env.example` 与 `apps/web/.env.example` 只给占位值：`TAPCANVAS_ADMIN_PASSWORD` 默认 `123456`（首次登录后请立即改密）；`JWT_SECRET` 与 `SETTINGS_ENCRYPTION_KEY` 留空或保持占位值时，`start.sh` 首次启动会自动生成强随机值写回本机未追踪 `.env`（`chmod 600`，不打印原文）。对象存储与第三方登录当前版本暂未启用，无需配置。管理端「系统设置与渠道配置」保存并发布后立即生效（未发布的配置组回退 `.env`）。
+`apps/hono-api/.env.example` 与 `apps/web/.env.example` 只给占位值：`TAPCANVAS_ADMIN_PASSWORD` 留空或为弱口令时，`start.sh` 首次启动会自动生成随机强口令写回本机 `.env`（`chmod 600`，不打印原文，用 `grep '^TAPCANVAS_ADMIN_PASSWORD=' tapcanvas/apps/hono-api/.env` 查看），`NODE_ENV=production` 下 API 会拒绝默认/弱口令启动；`JWT_SECRET` 与 `SETTINGS_ENCRYPTION_KEY` 留空或保持占位值时同样自动生成强随机值写回（`chmod 600`，不打印原文）。对象存储默认本地盘模式，可在管理端「G06 存储与媒体」切换通用 S3/MinIO/OSS；第三方登录当前版本暂未启用。管理端「系统设置与渠道配置」保存并发布后立即生效（未发布的配置组回退 `.env`）。
 
 ### muse2api 双 Key 管理面
 
@@ -73,7 +73,7 @@ Agents Bridge 自身的兜底模型网关由 `AGENTS_API_BASE_URL` / `AGENTS_API
 
 ### 用户端界面
 
-用户端沿用中性科技灰暗色界面。左侧导航栏自上而下是「+ 新建对话」、按「创作（创作对话 / 我的画布 / 我的资产库 / 角色与世界 / 音色库 / 创作记忆）」「社区（作品广场）」「灵感（提示词灵感 / 技能与模板）」分区的主导航和底部的「领积分」。登录后导航下方常驻「最近对话」，可切换、重命名与删除；有回合正在进行时暂不可切换或新建。再往下是只记在本机浏览器的「启航进度 0/4」（首次对话 / 创建画布 / 生成一张图 / 上传资产），可折叠、可关闭，做过的步骤自动打勾。
+用户端沿用中性科技灰暗色界面。左侧导航栏自上而下是「+ 新建对话」、按「创作（创作对话 / 我的画布 / 我的资产库 / 角色与世界 / 创作记忆）」「社区（作品广场）」「灵感（提示词灵感 / 技能与模板）」分区的主导航和底部的「领积分」。登录后导航下方常驻「最近对话」，可切换、重命名与删除；有回合正在进行时暂不可切换或新建。再往下是只记在本机浏览器的「启航进度 0/4」（首次对话 / 创建画布 / 生成一张图 / 上传资产），可折叠、可关闭，做过的步骤自动打勾。
 
 未登录访问 `/` 先进入游客官网首屏（CESH-128），页内「登录」「免费开始」呼起登录 / 注册浮层，已登录访问 `/` 自动进入 `/home`；门户各页右上角未登录并排「登录」「注册」；`/login`、`/register`、`/forgot-password` 分别直达登录、注册与忘记密码。登录后账户入口统一在右上角的账户菜单（移动端为顶栏账户菜单）：个人中心、签到、切换账号与退出登录都从这里进入。左下角的「领积分」未登录呼起登录，已登录打开个人中心的「赚取积分」页（签到与邀请）。账号密码登录失败时统一提示「账号或密码错误」。
 
@@ -126,7 +126,7 @@ Hono 默认关闭自助注册。在管理端「系统设置与渠道配置 → G
 
 ### 本机调试账号
 
-本机管理员为 `admin` / `123456`（`TAPCANVAS_ADMIN_USERNAME` / `TAPCANVAS_ADMIN_PASSWORD` 只在空库首次启动时建号，已有库需另行重置密码），可同时登录用户端与管理端。
+本机管理员登录名为 `TAPCANVAS_ADMIN_USERNAME`（默认 `admin`），密码为 `TAPCANVAS_ADMIN_PASSWORD`——首次启动若为空或弱口令会自动生成随机强口令写回 `.env`（查看：`grep '^TAPCANVAS_ADMIN_PASSWORD=' tapcanvas/apps/hono-api/.env`），只传 `TAPCANVAS_ADMIN_*` 不会重置已有账号；已有库改密用 `scripts/reset-admin-password.mjs`（见上手手册）。该账号可同时登录用户端与管理端。
 
 ### 已下线的上游遗留模块
 
@@ -160,7 +160,7 @@ Hono 默认关闭自助注册。在管理端「系统设置与渠道配置 → G
 
 ## 文档
 
-- [更新日志（CHANGELOG）](CHANGELOG.md)（公开仓库 `main` 各发布批次的内容，按时间倒序；2026-12-31 大版本收口发布见首条）
+- [更新日志（CHANGELOG）](CHANGELOG.md)（公开仓库 `main` 各发布批次的内容，按时间倒序；2027-01-02 增量发布见首条）
 - [上手手册（QUICKSTART）](docs/QUICKSTART.md)（环境准备、端口、默认管理员、后台填 Key、建库迁移启动与常见报错）
 - [Docker 部署说明](docs/docker-deploy.md)（统一栈服务清单、环境变量、健康检查、数据卷、与宿主机路线对照）
 - [管理端 API 契约](docs/admin-api-contract.md)（鉴权约定、号池、用户与积分、商品与团队、统计、商业化 Phase A/B 全部路由）
@@ -205,6 +205,8 @@ Hono 默认关闭自助注册。在管理端「系统设置与渠道配置 → G
 
 ## 音色库、创作记忆与导演台深化（CESH-131）
 
+> 音色库（`/voices` 页面、导航入口与画布豆包选音 / 克隆 UI）已随 CESH-161 整体下线，本段仅作历史记录。
+
 门户新增两页「创作工具」：音色库 `/voices` 可按场景、性别、风格筛选并试听豆包在线音色，一键带进画布配音，或上传 10–45 秒参考音频克隆自己的声音；创作记忆 `/memory` 集中浏览、搜索、编辑、归档、删除 Somnia 在对话与画布里沉淀的记忆，并一键引用到新对话或新画布。画布音频节点的音色芯片可直接打开音色库大面板选用，或把参考音频节点连到 `in-audio` 走声音复刻；3D 导演台顶部新增运镜 / 光影预设快捷菜单，成片上传与工程下载在导演台内显示宿主进度与可行动的错误说明。后端为记忆补 `PATCH` / `DELETE /memory/entries/:id`，详见 [规格说明](spec.md)「音色库浏览试听/克隆选择、创作记忆页面化与 3D 导演台 web-native 深化（CESH-131）」。
 
 ## 游客轻量官网首屏（CESH-128）
@@ -240,3 +242,26 @@ Hono 默认关闭自助注册。在管理端「系统设置与渠道配置 → G
 ## 全链路追踪前端 / 管理端对接与联合验收（CESH-141）
 
 用户端报错统一露出可读追踪码并支持一键复制完整 ID 到剪贴板：通用 API 报错 Toast 自动识别追踪码并附复制按钮（复制后提示「追踪码已复制」），登录 / 注册 / 找回密码与支付弹窗行内错误使用统一追踪码组件，画布小T失败卡片底部常显追踪码与回合 ID。管理端「日志与排障 → 请求追踪」改接 `GET /admin/request-logs/lookup`，支持输入 requestId / `public-chat-turn:*` / taskId 分块还原请求概况与异常、阶段 / 慢或错 SQL / 第三方外调时间线、小T工具调用与判决详情及关联生成任务状态，移除旧的 stdout grep 提示。已在重建重启后的唯一托管全栈上完成 CESH-138 / 140 / 142 / 143+141 真实联合验收（含真实批量生图 3 张 `tool_delivery_verified`、401 追踪码复制还原、AppError 400 异常快照与真实小T回合外调链路）并附实机截图。详见 [规格说明](spec.md)「全链路追踪前端 / 管理端对接与联合验收（CESH-141）」。本批次（CESH-138 / 140 / 142 / 143 / 141）已随 CESH-149 推送公开仓库 `main`，详见 [更新日志](CHANGELOG.md)。
+
+## 双模型盲审毛刺根治与能力门禁（CESH-157）
+
+根治三条高频体验毛刺并收敛死入口：`openCanvas` 首轮对话不再卡「任务处理中」（非终态 `result` 不提前结束流、持续对账，`finally` 解锁发送态，本机会话作用域统一真源）；首页直连与 Agent Harness 不再自称「我是 Muse」（自称拦截与身份问句改写、每轮平台身份强化、Harness 最终文本兜底、`muse2api` 增量续聊保留 system 约束）；音色库与节点面板按模型目录能力位收敛（无 TTS 时提示「当前环境暂未接入语音合成引擎，仅可浏览音色参数」并禁用配音按钮，无可用模型时隐藏音频/视频分析/智能字幕入口），同时修正豆包语音计费为 2 积分/秒。详见 [规格说明](spec.md)「双模型盲审毛刺根治与能力门禁（CESH-157）」。
+
+## 前端 P0 踩空修复：图片编辑模型硬编码、上传回退与构建去上游域名（CESH-156）
+
+图片节点的编辑类操作（运镜打光、人像质感、角色裂变、高清宫格、擦除重绘、元素编辑、高清增强、情绪调节、扩图）不再写死 `gpt-image-2`，改为使用节点当前图片模型 / 目录首个可用模型；新账号默认偏好改为 `muse-image` / `muse-video` / `720p`。免对象存储部署下视频 / 音频 / 大文件上传在 presign 失败时自动回退服务端流式上传，浏览器合成成片持久化失败时节点内常驻「未持久化 + 重试」入口；同源 `/assets/(storage|local|muse)/` 资产不再被当作外站图反复转存，站内根路径在首页参考图、画布持久化与视频封面中均可直接使用。前端 `VITE_OBJECT_STORAGE_PROVIDER` 新增 `local`，零云存储域名即可完成生产构建。详见 [规格说明](spec.md)「前端 P0 踩空修复：图片编辑模型硬编码、上传回退与构建去上游域名（CESH-156）」。
+
+## 产品瘦身：彻底下线用户端音色库与豆包选音/克隆 UI（CESH-161）
+
+当前平台走 `muse2api`（对话 / 生图 / 生视频），未接入语音合成引擎，按负责人决策彻底删除用户端「音色库」：门户侧栏「音色库」导航与 `/voices` 页面、音色目录浏览器、声音克隆选择器、画布音频节点的豆包音色 / 语速 / 音调 / 响度芯片与「浏览音色库」「克隆我的声音」入口一并移除，`/public/audio/doubao-voices` 前端封装随之下线；历史书签访问 `/voices` 回退门户首页并把地址栏落到 `/home`，不再落入 404。音频节点的模型芯片、音频上传与参考音频收集链路保持不变，历史画布 JSON 中的 `doubaoVoiceId` / `speechRate` 等字段原样保留、打开与反序列化不受影响；`hono-api` 侧 `/public/audio/speech` 的 `503 tts_unavailable` 门禁与 `/public/audio/doubao-voices` 端点未改动。详见 [规格说明](spec.md)「产品瘦身：彻底下线用户端音色库与豆包选音/克隆 UI（CESH-161）」。
+## 媒体工具本地降级、资产 GC、号池临期告警与追踪补盲（CESH-159）
+
+小T 的运镜标注、俯视站位图、视频拆解、按时间戳 / 尾帧抽帧、从链接抓取视频、长视频切段、邀请海报与视频封面在免对象存储部署下全部直接落本地盘并返回 `/assets/local` 可读地址，源片命中本机资产时直接读盘；视频理解在本地模式下改为读盘抽关键帧交视觉模型，一键成片在号池没有可用 TTS 时自动跳过配音轨继续出片。服务端新增资产删盘（删除资产同步清理 `gen/` 后端文件，无共享引用才删）、每小时孤儿 GC（默认 24h 宽限的中转产物与无引用本地文件、启动清扫超 1h 的残留任务目录）、按 `probeIntervalSeconds` 的号池定时探活与 Cookie 临期（<12h）/ `OPEN` / `ISOLATED` 事件告警（`quietWindowSeconds` 防抖，`alertChannels` 含 `email` 且配置 `ADMIN_ALERT_EMAIL` 时发信）。请求追踪白名单补齐资产上传、服务端拼接 / 混音与全部管理端写操作，资产存储与号池探活出站调用统一进 trace；计费预占释放失败不再静默，悬挂冻结 sweep 扩展到全部 reserve 类型（>6h）。详见 [规格说明](spec.md)「媒体工具本地降级、资产 GC、号池临期告警与追踪补盲（CESH-159）」。
+
+## 联合验收：重建重启唯一在线全栈与端到端真实联合验收（CESH-160）
+
+Stage 1（CESH-154~158）与 Stage 2（CESH-159 / 161）全部合入后重建并重启唯一在线托管全栈，对带参考图分镜、服务端视频拼接、上传回退、首页身份与 `openCanvas` 收敛、能力门禁、管理端存储探活与请求追踪做无 Mock 的真实端到端验收。顺手收窄日志脱敏：`AppError` / 上游响应的错误码 `code` 不再被 `logRedaction` 误打成 `***`，管理端「日志与排障 → 请求追踪」的 `request:error` 事件可直接看到 `asset_storage_unconfigured` 等错误码；邮箱验证码 / OAuth 授权码所在的入站请求体 `code` 仍由 HTTP 调试日志单独遮盖，`otp` / `verificationCode` / `inviteCode` / `smsCode` / `emailCode` / `authCode` 照旧脱敏。详见 [规格说明](spec.md)「联合验收：重建重启唯一在线全栈与端到端真实联合验收（CESH-160）」。本批次（CESH-154 ～ 161）已随 CESH-162 推送公开仓库 `main`，详见 [更新日志](CHANGELOG.md)。
+
+## /studio 深链会话水合（CESH-162）
+
+HttpOnly 会话 Cookie 仍在但本地缓存身份 `localStorage.tap_user` 缺失（清过站点数据、换浏览器）时，直访 `/studio?projectId=…` 不再被误踢回首页：需要登录的工作台路由由 `WorkspaceSessionGate` 把关，先完成一次 Cookie 会话水合，水合通过直接进入目标画布，确认未登录才回首页；已缓存身份的正常加载不增加请求，分享 / MCP 文档等公共路由不受影响。免对象存储的本机部署建议把未入仓的 `tapcanvas/apps/web/.env` 设为 `VITE_OBJECT_STORAGE_PROVIDER=local`，视频 / 音频上传会跳过必然失败的 presign 直接走 `/assets/upload`。详见 [规格说明](spec.md)「收口与发布：/studio 深链水合修复、本机 web/.env 对齐、安全体检与推送 origin/main（CESH-162）」。

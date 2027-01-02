@@ -93,8 +93,6 @@ type ControlChipsProps = {
     summary: string
     options: ReadonlyArray<{ value: string; label: string; disabled?: boolean }>
     onChange: (value: string) => void
-    /** 自定义渲染（提供时不渲染默认下拉芯片，直接渲染该节点，如富音色选择器）。 */
-    render?: React.ReactNode
   }>
   showStyleChip?: boolean
   styleImageCount?: number
@@ -246,10 +244,7 @@ function ControlChips({
           {...generationSettings}
         />
       ) : null}
-      {!generationSettings && mappedControls.map((control) =>
-        control.render ? (
-          <React.Fragment key={control.key}>{control.render}</React.Fragment>
-        ) : (
+      {!generationSettings && mappedControls.map((control) => (
         <Menu
           className="control-chips-menu"
           key={control.key}
@@ -288,8 +283,7 @@ function ControlChips({
             ))}
           </Menu.Dropdown>
         </Menu>
-        ),
-      )}
+      ))}
       {!generationSettings && showTimeMenu && (
         <Menu className="control-chips-menu" withinPortal position="bottom-start" transition="pop-top-left">
           <Menu.Target className="control-chips-menu-target">

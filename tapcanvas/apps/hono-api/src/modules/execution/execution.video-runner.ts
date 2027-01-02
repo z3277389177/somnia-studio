@@ -25,6 +25,7 @@ import {
 } from "../task/video-orchestrator.generation-contract";
 import { listDoubaoSeedAudioVoices } from "../apiKey/seed-audio-voices";
 import { generateAudioToCanvas } from "../task/agents-tool-bridge.generate-audio-to-canvas";
+import { isSelectableMuseModel, listMuseModels } from "../muse-pool/muse-models.service";
 import { sha256Hex } from "../asset/book-content-hash";
 import { workflowVideoSemanticLabel } from "./execution.media-label";
 import { matchesWorkflowMediaItemRuntimeNodeId } from "./execution.media-retry";
@@ -354,6 +355,24 @@ export async function readWorkflowVoicePlanningFacts(
 	};
 }
 
+/**
+ * 号池里是否存在「已启用且已定价」的豆包 TTS 语音模型（配音卡唯一合法引擎）。没有就不该
+ * 把整条一键成片卡在配音卡物化上——由调用方跳过配音轨继续出片。
+ */
+export async function hasWorkflowVoiceCardTtsModel(c: AppContext): Promise<boolean> {
+	let models;
+	try {
+		models = await listMuseModels(c.env, { enabled: true, kind: "audio" });
+	} catch {
+		return false;
+	}
+	return models.some((model) => {
+		if (!isSelectableMuseModel(model)) return false;
+		const tags = model.tags.map((tag) => tag.trim().toLowerCase());
+		return tags.includes("tapcanvas:audio-type=speech") && tags.includes("tapcanvas:audio-engine=doubao");
+	});
+}
+
 export async function prepareWorkflowVideoProductionAssets(
 	env: WorkerEnv,
 	request: Readonly<{
@@ -375,6 +394,16 @@ export async function prepareWorkflowVideoProductionAssets(
 		return { protocolVersion: "tapcanvas.voice-manifest/v1", entries: [] };
 	}
 	const context = createWorkflowInternalContext(env, request);
+	if (!(await hasWorkflowVoiceCardTtsModel(context))) {
+		// 无真实 TTS：跳过配音轨，成片按无参考音频继续（下游 handoff 据此降级为 optional）。
+		console.warn(JSON.stringify({
+			event: "workflow_voice_manifest_skipped",
+			reason: "tts_unavailable",
+			executionId: request.executionId,
+			speakerCount: speakerNames.length,
+		}));
+		return { protocolVersion: "tapcanvas.voice-manifest/v1", entries: [], skippedReason: "tts_unavailable" };
+	}
 	if (request.projectId) {
 		context.set("activeTeamId", await resolveProjectBillingTeamId(env.DB, {
 			projectId: request.projectId,

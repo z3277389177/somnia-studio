@@ -48,4 +48,10 @@ describe('resolvePortalPageRoute', () => {
     }
     expect(resolvePortalPageRoute('/login/other')).toBeNull()
   })
+
+  it('falls back to the portal home for the retired /voices bookmark instead of a 404', () => {
+    expect(resolvePortalPageRoute('/voices')).toBe('home')
+    expect(resolvePortalPageRoute('/voices/')).toBe('home')
+    expect(resolvePortalPageRoute('/voices/other')).toBeNull()
+  })
 })

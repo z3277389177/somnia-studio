@@ -179,6 +179,8 @@ function prepareDatabaseAndCatalog() {
     return false;
   }
 
+  // 任何 schema/migration 变更前先真实执行 pg_dump 备份（保留最近 PG_BACKUP_KEEP_LATEST 份）。
+  run("pre-migration database backup", "pnpm", ["db:pg:backup"]);
   run("Prisma client generation", "pnpm", ["prisma:generate"]);
   run("database schema bootstrap", "pnpm", ["db:pg:schema"]);
   run("database migrations", "pnpm", ["db:pg:migrate"]);

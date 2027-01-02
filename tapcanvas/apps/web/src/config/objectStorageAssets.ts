@@ -1,16 +1,20 @@
-export type WebObjectStorageProvider = 'tos' | 'r2'
+export type WebObjectStorageProvider = 'local' | 'tos' | 'r2'
 
-type ObjectStoragePublicBases = Record<WebObjectStorageProvider, string>
+type CloudObjectStorageProvider = Exclude<WebObjectStorageProvider, 'local'>
+type ObjectStoragePublicBases = Record<CloudObjectStorageProvider, string>
 
 function requireProvider(value: string | undefined): WebObjectStorageProvider {
   const provider = value?.trim().toLowerCase()
-  if (provider === 'tos' || provider === 'r2') return provider
-  throw new Error('VITE_OBJECT_STORAGE_PROVIDER must be either tos or r2')
+  if (provider === 'local' || provider === 'tos' || provider === 'r2') return provider
+  throw new Error('VITE_OBJECT_STORAGE_PROVIDER must be one of local, tos or r2')
 }
 
-function requirePublicBase(value: string | undefined, envKey: string): string {
+function parsePublicBase(value: string | undefined, envKey: string, required: boolean): string {
   const normalized = value?.trim().replace(/\/+$/, '') ?? ''
-  if (!normalized) throw new Error(`${envKey} is required`)
+  if (!normalized) {
+    if (required) throw new Error(`${envKey} is required`)
+    return ''
+  }
   let parsed: URL
   try {
     parsed = new URL(normalized)
@@ -22,7 +26,7 @@ function requirePublicBase(value: string | undefined, envKey: string): string {
 }
 
 export function buildObjectStorageAssetUrl(input: {
-  provider: WebObjectStorageProvider
+  provider: CloudObjectStorageProvider
   publicBases: ObjectStoragePublicBases
   key: string
 }): string {
@@ -36,11 +40,16 @@ export const OBJECT_STORAGE_PROVIDER = requireProvider(
   import.meta.env.VITE_OBJECT_STORAGE_PROVIDER,
 )
 
+// local 模式没有云存储，公开域名可省略；填写了仍按 https 校验，用于识别切到 local 之前持久化的云存储地址。
+const requireCloudPublicBases = OBJECT_STORAGE_PROVIDER !== 'local'
+
 export const OBJECT_STORAGE_PUBLIC_BASES: ObjectStoragePublicBases = {
-  tos: requirePublicBase(import.meta.env.VITE_TOS_PUBLIC_BASE_URL, 'VITE_TOS_PUBLIC_BASE_URL'),
-  r2: requirePublicBase(import.meta.env.VITE_R2_PUBLIC_BASE_URL, 'VITE_R2_PUBLIC_BASE_URL'),
+  tos: parsePublicBase(import.meta.env.VITE_TOS_PUBLIC_BASE_URL, 'VITE_TOS_PUBLIC_BASE_URL', requireCloudPublicBases),
+  r2: parsePublicBase(import.meta.env.VITE_R2_PUBLIC_BASE_URL, 'VITE_R2_PUBLIC_BASE_URL', requireCloudPublicBases),
 }
 
 export const OBJECT_STORAGE_HOSTS = new Set(
-  Object.values(OBJECT_STORAGE_PUBLIC_BASES).map((base) => new URL(base).hostname.toLowerCase()),
+  Object.values(OBJECT_STORAGE_PUBLIC_BASES)
+    .filter(Boolean)
+    .map((base) => new URL(base).hostname.toLowerCase()),
 )

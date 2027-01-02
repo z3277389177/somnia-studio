@@ -255,8 +255,19 @@ async function releaseReservationOnThrow(
 				modelKey: reservation.modelKey ?? null,
 				specKey: reservation.specKey ?? null,
 			});
-		} catch {
-			// ignore
+		} catch (releaseError) {
+			// 释放失败意味着用户积分可能卡在冻结：必须留下可检索的结构化告警，交给 sweep 兜底。
+			console.error(JSON.stringify({
+				event: "billing_reserve_release_failed",
+				userId,
+				taskId: reservation.reservationTaskId,
+				taskKind: reservation.taskKind,
+				vendor: reservation.vendor,
+				modelKey: reservation.modelKey ?? null,
+				amount: reservation.amount,
+				stage: "release_on_throw",
+				reason: releaseError instanceof Error ? releaseError.message : String(releaseError),
+			}));
 		}
 	}
 	throw err;
@@ -277,8 +288,16 @@ async function bindReservationToTaskId(
 			reservationTaskId: reservation.reservationTaskId,
 			taskId: toTaskId,
 		});
-	} catch {
-		// ignore
+	} catch (bindError) {
+		// 绑定失败不阻断任务，但 reserve 仍挂在 reservationTaskId 上；留痕便于对账与 sweep。
+		console.warn(JSON.stringify({
+			event: "billing_reserve_bind_failed",
+			userId,
+			reservationTaskId: reservation.reservationTaskId,
+			taskId: toTaskId,
+			taskKind: reservation.taskKind,
+			reason: bindError instanceof Error ? bindError.message : String(bindError),
+		}));
 	}
 }
 
@@ -1004,6 +1023,16 @@ export function buildMuseImageGenerationBody(input: {
 }
 
 
+function isSupportedTaskReferenceImageUrl(trimmed: string): boolean {
+	// 接受 http(s)、asset://（ARK 审核后素材引用）、本地降级参考图（/assets/local*、/assets/muse*
+	// 以及本地模式转交上游的 data:image/* URI）。
+	return (
+		/^(?:https?|asset):\/\//i.test(trimmed) ||
+		/^data:image\//i.test(trimmed) ||
+		/^\/assets\/(?:local|muse)\//i.test(trimmed)
+	);
+}
+
 export function collectTaskReferenceImageUrls(extras: Record<string, unknown>): string[] {
 	const out: string[] = [];
 	const seen = new Set<string>();
@@ -1012,8 +1041,7 @@ export function collectTaskReferenceImageUrls(extras: Record<string, unknown>): 
 		for (const item of items) {
 			if (typeof item !== "string") continue;
 			const trimmed = item.trim();
-			// 接受 http(s) 和 asset://（ARK 审核后的素材引用）；后者用于 ark seedance2 审核闭环。
-			if (!trimmed || !/^(?:https?|asset):\/\//i.test(trimmed)) continue;
+			if (!trimmed || !isSupportedTaskReferenceImageUrl(trimmed)) continue;
 			if (seen.has(trimmed)) continue;
 			seen.add(trimmed);
 			out.push(trimmed);
@@ -1048,7 +1076,7 @@ export function collectTaskAssetInputImageUrls(extras: Record<string, unknown>):
 		const url = typeof (item as Record<string, unknown>).url === "string"
 			? ((item as Record<string, unknown>).url as string).trim()
 			: "";
-		if (!url || !/^(?:https?|asset):\/\//i.test(url)) continue;
+		if (!url || !isSupportedTaskReferenceImageUrl(url)) continue;
 		if (seen.has(url)) continue;
 		seen.add(url);
 		out.push(url);
@@ -1063,7 +1091,7 @@ export function collectTaskImageOperationReferenceUrls(extras: Record<string, un
 	const urls: string[] = [];
 	for (const input of operationSpec.inputs) {
 		if (input.role !== "source" && input.role !== "reference") continue;
-		if (!/^(?:https?|asset):\/\//i.test(input.url) || seen.has(input.url)) continue;
+		if (!isSupportedTaskReferenceImageUrl(input.url) || seen.has(input.url)) continue;
 		seen.add(input.url);
 		urls.push(input.url);
 	}

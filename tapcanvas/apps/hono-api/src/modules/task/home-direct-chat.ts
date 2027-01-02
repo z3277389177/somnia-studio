@@ -37,6 +37,7 @@ export function buildHomeDirectSystemPrompt(platformUserName?: string): string {
 		"- 默认使用与用户相同的语言回答（通常是简体中文），表达直接、具体，先给可用的结论。",
 		"- 需要出图、出视频或落到画布时，提示用户切换到图片 / 视频模式或「转入画布」；不要声称已经生成素材，也不要编造链接。",
 		`- 被问及「我是谁」时，只回答对方是「${name}」；被问及身份时，只介绍自己是 Somnia Studio 的小 T。`,
+		"- 你是 Somnia Studio 的创作助手小T，不要自称 Muse、豆包或火山。",
 	].join("\n");
 }
 

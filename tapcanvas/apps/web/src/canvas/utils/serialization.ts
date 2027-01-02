@@ -208,8 +208,9 @@ export function deserializeCanvas(jsonString: string): SerializedCanvas {
   }
 }
 
+// 免对象存储时资产以站内根路径 /assets/(local|muse)/* 持久化，同样可跨会话恢复。
 function isRemoteUrl(url: unknown): boolean {
-  return typeof url === 'string' && /^https?:\/\//i.test(url.trim())
+  return typeof url === 'string' && /^(?:https?:\/\/|\/)/i.test(url.trim())
 }
 
 /**

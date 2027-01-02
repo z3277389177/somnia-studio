@@ -1,6 +1,6 @@
 import React from 'react'
 import { Button, Text, Stack, Group, Box, ActionIcon, Tooltip, Textarea } from '@mantine/core'
-import { IconScissors, IconDownload, IconRefresh, IconPlus, IconArrowsMaximize } from '@tabler/icons-react'
+import { IconScissors, IconDownload, IconRefresh, IconPlus, IconArrowsMaximize, IconAlertTriangle } from '@tabler/icons-react'
 import { ManagedImage } from '../../../../domain/resource-runtime/components/ManagedImage'
 
 type VideoComposeContentProps = {
@@ -19,6 +19,8 @@ type VideoComposeContentProps = {
   prompt?: string
   onPromptChange?: (value: string) => void
   onAddReference?: () => void
+  /** 成片仍在 blob: 临时地址、后台持久化失败时，节点内常驻「未持久化 + 重试」入口。 */
+  persistFailure?: { message: string; retrying: boolean; onRetry: () => void }
 }
 
 export function VideoComposeContent({
@@ -34,6 +36,7 @@ export function VideoComposeContent({
   prompt = '',
   onPromptChange,
   onAddReference,
+  persistFailure,
 }: VideoComposeContentProps): JSX.Element {
   const ready = upstreamVideos.length >= 1
   const durationSec = Math.max(0, ...upstreamVideos.map((source) => source.durationSec || 0))
@@ -80,6 +83,28 @@ export function VideoComposeContent({
             style={{ width: '100%', height: '100%', display: 'block', objectFit: 'contain' }}
           />
         </Box>
+        {persistFailure ? (
+          <Group
+            className="tc-video-compose-content__persist-failure"
+            gap={8}
+            wrap="nowrap"
+            style={{ flexShrink: 0, padding: '4px 8px', borderRadius: 6, background: 'rgba(255, 152, 0, 0.12)' }}
+          >
+            <IconAlertTriangle size={14} color="var(--mantine-color-orange-filled)" style={{ flexShrink: 0 }} />
+            <Text size="xs" c="orange" style={{ flex: 1, minWidth: 0 }} title={persistFailure.message}>
+              成片未持久化，刷新后会丢失
+            </Text>
+            <Button
+              size="compact-xs"
+              variant="default"
+              leftSection={<IconRefresh size={12} />}
+              loading={persistFailure.retrying}
+              onClick={persistFailure.onRetry}
+            >
+              重试
+            </Button>
+          </Group>
+        ) : null}
         <Textarea
           className="nodrag"
           value={prompt}

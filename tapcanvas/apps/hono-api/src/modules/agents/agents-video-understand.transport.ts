@@ -1,33 +1,51 @@
 import { GetObjectCommand } from "@aws-sdk/client-s3";
 
-import type { WorkerEnv } from "../../types";
+import type { AppContext, WorkerEnv } from "../../types";
 import type { ProbeMediaResult } from "../execution/execution.media-probe";
+import { resolveAssetIo, resolveReadableAssetUrl } from "../asset/asset.io";
 import {
 	createObjectStorageClientFromConfig,
 	createObjectStorageSignedUrl,
-	resolveObjectStorageConfig,
 } from "../asset/rustfs.client";
+import {
+	probeVideoDurationSec,
+	transcodeToUnderstandingProxy,
+} from "../task/agents-tool-bridge.video-split-io";
 
 const MODEL_INPUT_URL_TTL_SECONDS = 3_600;
 
 /**
- * 视频理解前置预处理：生成降分辨率代理片并实测时长，供前置计价校验。
- * 原由 media-worker（gRPC）承担，已随 CESH-98 下线；当前没有本地替代实现，
- * 在预占额度前显式失败，由调用方统一转为 video_analysis_proxy_failed。
+ * 视频理解前置预处理：本机 ffmpeg 生成降分辨率代理片并实测时长，供前置计价校验。
+ * 原 media-worker（gRPC）已随 CESH-98 下线；这里直接复用切段 IO 的代理转码
+ * （本地/S3 双模落盘），不再恒抛「已下线」。
  */
 export async function prepareVideoUnderstandingProxy(input: {
+	c: AppContext;
 	videoUrl: string;
 }): Promise<{
 	proxy: { key: string; url: string; sizeBytes: number };
 	mediaProbe: ProbeMediaResult | null;
 }> {
-	void input.videoUrl;
-	throw new Error("视频理解预处理不可用：media-worker 已下线");
+	const proxy = await transcodeToUnderstandingProxy({
+		c: input.c,
+		sourceUrl: input.videoUrl,
+	});
+	const durationSeconds = await probeVideoDurationSec(
+		resolveReadableAssetUrl(input.c, proxy.url),
+	);
+	return {
+		proxy,
+		mediaProbe: {
+			durationSeconds: durationSeconds > 0 ? durationSeconds : undefined,
+			sizeBytes: proxy.sizeBytes,
+		},
+	};
 }
 
 /**
- * 为模型读取代理片生成对象存储数据面的短期 URL。正式画布资产仍使用 publicBase URL；
- * 这个带签名地址只存在于单次上游请求内，禁止写入节点、trace 或返回给浏览器。
+ * 为模型读取代理片生成数据面的短期 URL。对象存储走带签名地址；本地模式没有签名能力，
+ * 直接给本机资产的公开地址（需 `LOCAL_ASSET_PUBLIC_BASE_URL` 对上游可达）。
+ * 正式画布资产仍使用 publicBase URL；签名地址只存在于单次上游请求内，禁止写入节点、trace 或返回给浏览器。
  */
 export async function createVideoUnderstandingModelInputUrl(input: {
 	env: WorkerEnv;
@@ -35,11 +53,18 @@ export async function createVideoUnderstandingModelInputUrl(input: {
 }): Promise<string> {
 	const objectKey = input.objectKey.trim();
 	if (!objectKey) throw new Error("视频理解代理缺少对象存储 key");
-	const storage = resolveObjectStorageConfig(input.env);
-	if (!storage) throw new Error("对象存储未配置，无法签发视频理解读取地址");
+	const io = resolveAssetIo({ env: input.env });
+	if (!io) throw new Error("对象存储未配置，无法签发视频理解读取地址");
+	if (io.kind === "local") {
+		const localUrl = `${io.publicBase.replace(/\/+$/, "")}/${objectKey}`;
+		if (!/^https?:\/\//i.test(localUrl)) {
+			throw new Error("本地模式视频理解需要配置对上游可达的 LOCAL_ASSET_PUBLIC_BASE_URL");
+		}
+		return localUrl;
+	}
 	const signedUrl = await createObjectStorageSignedUrl(
-		createObjectStorageClientFromConfig(storage),
-		new GetObjectCommand({ Bucket: storage.bucket, Key: objectKey }),
+		createObjectStorageClientFromConfig(io.config),
+		new GetObjectCommand({ Bucket: io.config.bucket, Key: objectKey }),
 		MODEL_INPUT_URL_TTL_SECONDS,
 	);
 	let parsed: URL;

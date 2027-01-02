@@ -57,6 +57,36 @@ describe("配置加密与校验", () => {
 		expect(defaults("rewards").checkInCredits).toBe(20);
 		expect(() => validateValues("site", { arbitraryCommand: "bad" }, {})).toThrow();
 	});
+	it("storage 契约收敛为 local/tos/r2/s3，并兼容旧 oss 与死字段归一", () => {
+		const parsedDefaults = defaults("storage") as Record<string, unknown>;
+		expect(parsedDefaults.provider).toBe("local");
+		expect(parsedDefaults).not.toHaveProperty("oss");
+		expect(parsedDefaults).not.toHaveProperty("imageMaxMb");
+		expect((parsedDefaults.s3 as Record<string, unknown>).forcePathStyle).toBe(true);
+		expect((parsedDefaults.tos as Record<string, unknown>).forcePathStyle).toBe(false);
+
+		const migrated = validateValues("storage", {
+			provider: "oss",
+			oss: { endpoint: "http://127.0.0.1:9000", region: "cn-test", bucket: "assets", publicBaseUrl: "http://127.0.0.1:9000/assets", cdnUrl: "", prefix: "", signedUrlTtlSeconds: 900 },
+			imageMaxMb: 30,
+			allowedMime: "image/*",
+		}, {}) as Record<string, unknown>;
+		expect(migrated.provider).toBe("s3");
+		expect((migrated.s3 as Record<string, unknown>).endpoint).toBe("http://127.0.0.1:9000");
+		expect(migrated).not.toHaveProperty("oss");
+		expect(migrated).not.toHaveProperty("imageMaxMb");
+
+		const s3 = validateValues("storage", {
+			provider: "s3",
+			s3: { endpoint: "http://127.0.0.1:9000", region: "", bucket: "assets", publicBaseUrl: "", forcePathStyle: true },
+		}, {}) as Record<string, unknown>;
+		expect(s3.provider).toBe("s3");
+		expect(() => validateValues("storage", { provider: "s3", s3: { endpoint: "", bucket: "" } }, {})).toThrow();
+		expect(() => validateValues("storage", {
+			provider: "r2",
+			r2: { endpoint: "https://r2.example.com", region: "us-east-1", bucket: "b", publicBaseUrl: "https://cdn.example.com" },
+		}, {})).toThrow();
+	});
 });
 
 describe("支付渠道状态与防误扣", () => {

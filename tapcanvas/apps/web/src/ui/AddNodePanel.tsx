@@ -29,6 +29,11 @@ import {
 import { useUIStore } from './uiStore'
 import { useRFStore } from '../canvas/store'
 import { $ } from '../canvas/i18n'
+import { useModelOptionsState } from '../config/useModelOptions'
+import {
+  VIDEO_ANALYSIS_CAPABILITY_TAG,
+  videoAnalysisModelHasTag,
+} from '../canvas/nodes/taskNode/videoAnalysis/videoAnalysisRuntime'
 import {
   BOTTOM_BAR_PANEL_WIDTH,
   bottomBarPanelMetrics,
@@ -146,15 +151,35 @@ export default function AddNodePanel({ className }: { className?: string }): JSX
   const isAdmin = useIsAdmin()
   const [activeCategoryId, setActiveCategoryId] = React.useState<AddNodeCategory['id']>('creation')
   const [query, setQuery] = React.useState('')
+  const modelCatalogEnabled = active === 'add'
+  const audioModelState = useModelOptionsState('audio', { enabled: modelCatalogEnabled })
+  const textModelState = useModelOptionsState('text', { enabled: modelCatalogEnabled })
+  const videoAnalysisModels = React.useMemo(
+    () => textModelState.options.filter((option) => (
+      videoAnalysisModelHasTag(option, VIDEO_ANALYSIS_CAPABILITY_TAG)
+      && option.videoAnalysisPricing?.enabled === true
+      && option.videoAnalysisPricing.mode === 'duration_metered'
+      && option.videoAnalysisPricing.priceCnyPerSecond > 0
+    )),
+    [textModelState.options],
+  )
+  const optionCapabilityAvailable = React.useCallback((option: AddNodeOption): boolean => {
+    // 模型目录里没有可执行模型时，音频与视频分析节点是无落点的死入口。
+    if (option.kind === 'audio') return audioModelState.options.length > 0
+    if (option.kind === 'videoAnalysis') return videoAnalysisModels.length > 0
+    return true
+  }, [audioModelState.options.length, videoAnalysisModels.length])
   const categories = React.useMemo(
     () => ADD_NODE_CATEGORIES
       .filter((category) => !category.adminOnly || isAdmin)
       .map((category) => ({
         ...category,
-        options: category.options.filter((option) => isAdmin || option.badge !== 'Admin'),
+        options: category.options.filter((option) => (
+          (isAdmin || option.badge !== 'Admin') && optionCapabilityAvailable(option)
+        )),
       }))
       .filter((category) => category.options.length > 0),
-    [isAdmin],
+    [isAdmin, optionCapabilityAvailable],
   )
   const activeCategory = categories.find((category) => category.id === activeCategoryId) ?? categories[0]
   const normalizedQuery = query.trim().toLocaleLowerCase()

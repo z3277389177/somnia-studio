@@ -6,12 +6,7 @@ import type { Prisma } from "@prisma/client";
 type Tx = Prisma.TransactionClient;
 import type { AppContext } from "../../types";
 import { muse2apiFetch } from "../../muse2apiRequest"; // EXP-84 P0-3.4
-import { PutObjectCommand } from "@aws-sdk/client-s3";
-import {
-	createObjectStorageClientFromConfig,
-	resolveObjectStorageConfig,
-} from "../asset/rustfs.client";
-import { resolvePublicAssetBaseUrl } from "../asset/asset.publicBase";
+import { putAssetBytes, requireAssetIo } from "../asset/asset.store";
 import * as repo from "./referral.repo";
 import { topUpTeamCredits } from "../team/team.repo";
 import {
@@ -311,7 +306,7 @@ async function generateAndHostCampaignImage(
 	};
 	const payload = pickFirstImagePayload(data.data ?? []);
 	if (!payload) return null;
-	return await uploadCampaignImageToObjectStorage(c, payload);
+	return await uploadCampaignImageToAssetStore(c, payload);
 }
 
 type CampaignImagePayload =
@@ -374,15 +369,11 @@ function detectImageExtension(contentType: string, fallbackUrl?: string): string
 	return "png";
 }
 
-async function uploadCampaignImageToObjectStorage(
+async function uploadCampaignImageToAssetStore(
 	c: AppContext,
 	payload: CampaignImagePayload,
 ): Promise<string> {
-	const storage = resolveObjectStorageConfig(c.env);
-	if (!storage) {
-		throw new Error("Object storage is not configured");
-	}
-	const publicBase = resolvePublicAssetBaseUrl(c).trim().replace(/\/+$/, "");
+	const io = requireAssetIo(c);
 
 	let body: Uint8Array;
 	let contentType = "image/png";
@@ -411,17 +402,6 @@ async function uploadCampaignImageToObjectStorage(
 	).padStart(2, "0")}${String(date.getUTCDate()).padStart(2, "0")}`;
 	const key = `gen/referral/${datePrefix}/${crypto.randomUUID()}.${ext}`;
 
-	const client = createObjectStorageClientFromConfig(storage);
-	await client.send(
-		new PutObjectCommand({
-			Bucket: storage.bucket,
-			Key: key,
-			Body: body,
-			ContentType: contentType,
-			CacheControl: "public, max-age=31536000, immutable",
-			ContentLength: body.byteLength,
-		}),
-	);
-
-	return publicBase ? `${publicBase}/${key}` : `/${key}`;
+	const { url } = await putAssetBytes({ io, key, bytes: body, contentType });
+	return url;
 }

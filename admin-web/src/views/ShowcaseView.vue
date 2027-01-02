@@ -15,6 +15,7 @@ import {
   type HomepageSkillCardDto,
 } from '@/api/content'
 import { formatDateTime } from '@/utils/format'
+import { isPortalBaseUrlConfigured, resolvePortalBaseUrl } from '@/utils/portalBase'
 
 const activeTab = ref<'versions' | 'decoration'>('versions')
 
@@ -88,7 +89,8 @@ async function rollback(row: Record<string, any>) {
 }
 
 // ---- 首页装修 ----
-const portalBase = (import.meta.env.VITE_PORTAL_BASE_URL || 'http://localhost:5175').replace(/\/+$/, '')
+const portalBase = resolvePortalBaseUrl()
+const portalBaseConfigured = isPortalBaseUrlConfigured()
 const previewUrl = `${portalBase}/neo-tv?tcHomepagePreview=1`
 const portalOrigin = (() => {
   try { return new URL(portalBase).origin } catch { return window.location.origin }
@@ -359,6 +361,14 @@ onMounted(() => {
               </div>
             </div>
             <div class="section-body preview-body">
+              <el-alert
+                v-if="!portalBaseConfigured"
+                type="warning"
+                :closable="false"
+                show-icon
+                title="未配置 VITE_PORTAL_BASE_URL，预览基址回退为当前站点"
+                class="preview-alert"
+              />
               <iframe
                 ref="previewFrame"
                 :src="previewUrl"
@@ -384,5 +394,6 @@ onMounted(() => {
 .link-row { display: flex; align-items: center; gap: 8px; }
 .empty-tip { font-size: 12px; color: var(--text-muted); padding: 8px 0; }
 .preview-body { padding: 0; }
+.preview-alert { margin: 12px; width: auto; }
 .preview-frame { display: block; width: 100%; height: clamp(480px, calc(100dvh - 214px), 800px); border: none; border-radius: 0 0 12px 12px; background: #0a0a0b; }
 </style>

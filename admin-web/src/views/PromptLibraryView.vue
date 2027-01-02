@@ -13,6 +13,7 @@ import {
   type PromptLibraryAdminEntryInput,
 } from '@/api/content'
 import { formatDateTime } from '@/utils/format'
+import { isPortalBaseUrlConfigured, resolvePortalBaseUrl } from '@/utils/portalBase'
 
 const loading = ref(false)
 const saving = ref(false)
@@ -225,7 +226,8 @@ function removeMedia(index: number) {
   if (form.media.length === 0) form.media.push({ kind: form.mediaType, url: '', thumbnailUrl: '' })
 }
 
-const portalBase = (import.meta.env.VITE_PORTAL_BASE_URL || 'http://localhost:5175').replace(/\/+$/, '')
+const portalBase = resolvePortalBaseUrl()
+const portalBaseConfigured = isPortalBaseUrlConfigured()
 
 function resolveMediaUrl(url: string): string {
   if (!url) return ''
@@ -262,6 +264,14 @@ onMounted(() => load(1))
         </div>
       </div>
       <div class="section-body">
+        <el-alert
+          v-if="!portalBaseConfigured"
+          type="warning"
+          :closable="false"
+          show-icon
+          title="未配置 VITE_PORTAL_BASE_URL，相对封面地址按当前站点解析"
+          class="portal-alert"
+        />
         <el-table :data="items" row-key="id" stripe>
           <el-table-column label="封面" width="92">
             <template #default="{ row }">
@@ -405,6 +415,7 @@ onMounted(() => load(1))
 .prompt-desc { font-size: 12px; color: var(--text-secondary); margin-top: 2px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .tag-gap { margin-right: 4px; margin-bottom: 2px; }
 .pager-row { display: flex; justify-content: flex-end; margin-top: 14px; }
+.portal-alert { margin-bottom: 12px; }
 .sub-section { border-top: 1px solid var(--border-subtle); padding-top: 12px; margin-bottom: 12px; }
 .sub-section__head { display: flex; align-items: center; justify-content: space-between; font-size: 13px; font-weight: 600; margin-bottom: 8px; }
 .row-line { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; align-items: center; margin-bottom: 8px; }

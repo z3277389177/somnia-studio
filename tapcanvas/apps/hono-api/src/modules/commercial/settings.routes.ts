@@ -8,7 +8,7 @@ import { defaults, scopeOf, schemas } from "./settings-schema";
 import { sendAuthEmail } from "../auth/email-channel";
 import { ZpayGateway } from "./zpay-gateway";
 import { outTradeNo, protocolEnum } from "./zpay-protocol";
-import { applyRuntimeSettings } from "./settings-runtime";
+import { applyRuntimeSettings, probeStorageChannel } from "./settings-runtime";
 import { authMiddleware } from "../../middleware/auth";
 
 const draftSchema = z.object({ baseRevision: z.number().int().nonnegative(), patch: z.record(z.unknown()), secretOps: z.record(z.object({ op: z.enum(["keep", "replace", "clear"]), value: z.string().max(8192).optional() }).strict()).optional() }).strict();
@@ -120,19 +120,22 @@ settingsRouter.post("/:scope/test", async c => {
 	let outcome = "UNSUPPORTED";
 	let stage = "not_connected";
 	let latencyMs = 0;
+	const extraResult: Record<string, unknown> = {};
 	const started = Date.now();
 	if (scope === "storage") {
 		const st = schemas.storage.parse(v.values_json);
-		const kind = String(input.kind || "STORAGE").toUpperCase();
 		if (!st.provider) fail("STORAGE_PROVIDER_REQUIRED", "请选择存储类型");
-		if (st.provider === "local") {
-			outcome = st.localPublicBaseUrl ? "CONFIGURED" : "CONFIG_INVALID";
-			stage = st.localPublicBaseUrl ? "local_prefix" : "validation";
-		} else {
-			const need = [`${st.provider}.accessKeyId`, `${st.provider}.secretAccessKey`];
-			if (need.some(field => !v.secret_refs[field])) { outcome = "CONFIG_INVALID"; stage = "credentials"; }
-			else { outcome = "CONFIGURED"; stage = kind === "STORAGE" ? "isolated_prefix_ready" : "validation"; }
-		}
+		const probe = await probeStorageChannel({
+			env: c.env,
+			values: st,
+			refs: v.secret_refs,
+			readSecret: (field, ref) => secret(c.env.DB, c, ref, "storage", field),
+		});
+		outcome = probe.outcome;
+		stage = probe.stage;
+		latencyMs = probe.latencyMs;
+		if (probe.httpStatus) extraResult.httpStatus = probe.httpStatus;
+		if (probe.errorCode) extraResult.errorCode = probe.errorCode;
 	} else if (scope === "muse") {
 		const kind = String(input.kind || "CONNECTION").toUpperCase();
 		if (kind === "SCHEDULE") { outcome = "CONFIGURED"; stage = "schedule"; }
@@ -150,7 +153,7 @@ settingsRouter.post("/:scope/test", async c => {
 		}
 	} else fail("TEST_UNSUPPORTED", "该配置组不支持在线测试", 422);
 	latencyMs = Date.now() - started;
-	const result = { testId: id, status: outcome, stage, latencyMs, checkedAt };
+	const result = { testId: id, status: outcome, stage, latencyMs, checkedAt, ...extraResult };
 	await execute(c.env.DB, `INSERT INTO setting_tests(id,scope,version,kind,outcome,safe_result,checked_at) VALUES(?,?,?,?,?,?::jsonb,now())`, [id, scope, v.version, String(input.kind || "STORAGE"), outcome, JSON.stringify(result)]);
 	return c.json(result);
 });

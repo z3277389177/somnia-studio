@@ -6,10 +6,10 @@ import { getGenerationPreferences, putGenerationPreferences, type UserGeneration
 export const GENERATION_PREFS_EVENT = 'tapcanvas-generation-prefs-changed'
 
 export const DEFAULT_GENERATION_PREFS: Readonly<Required<Pick<UserGenerationPrefsDto, 'imageModel' | 'imageSize' | 'videoModel' | 'videoResolution' | 'videoAspect'>>> = {
-  imageModel: 'gpt-image-2',
+  imageModel: 'muse-image',
   imageSize: '1K',
-  videoModel: 'minimax-h3',
-  videoResolution: '768p',
+  videoModel: 'muse-video',
+  videoResolution: '720p',
   videoAspect: '16:9',
 }
 

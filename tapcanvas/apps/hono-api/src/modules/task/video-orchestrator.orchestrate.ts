@@ -2184,7 +2184,8 @@ type VideoFinishingDriveResult =
       action: "noop";
       sourceVideoUrl: string;
       masterVideoUrl: string;
-      verification: VideoFinishingTechnicalVerification;
+      verification?: VideoFinishingTechnicalVerification;
+      verificationWarning?: string;
     }
   | { state: "failed"; action: "noop"; sourceVideoUrl: string; error: string };
 
@@ -2385,13 +2386,21 @@ async function driveVideoFinishing(input: {
       masterVideoUrl,
       clips: finishingClips,
       verifiedAt: new Date().toISOString(),
+      c: input.c,
     });
     if (inspected.state === "pending") {
-      console.warn("[video-finishing-verification] media probe unavailable", {
+      // 探测确实失败时显式降级为非阻塞告警，避免母版已生成却永久停在 finishing_running。
+      console.warn("[video-finishing-verification] media probe unavailable; degrading to non-blocking warning", {
         runId: input.plan.runId,
         reason: inspected.reason,
       });
-      return { state: "running", action: "verify", sourceVideoUrl };
+      return {
+        state: "success",
+        action: "noop",
+        sourceVideoUrl,
+        masterVideoUrl,
+        verificationWarning: inspected.reason,
+      };
     }
     await persistFlowPatch({
       c: input.c,
@@ -2490,15 +2499,15 @@ async function driveVideoFinishing(input: {
     expectedSourceDurationSeconds: input.plan.targetDurationSeconds,
     sourceResolution,
     clips: finishingClips,
+    c: input.c,
   });
   if (sourceInspection.state === "pending") {
-    console.warn("[video-finishing-source-verification] media probe unavailable", {
+    // 本地 ffprobe 不可用或源片无法探测时降级为非阻塞告警，继续按既有提交路径推进。
+    console.warn("[video-finishing-source-verification] media probe unavailable; proceeding with non-blocking warning", {
       runId: input.plan.runId,
       reason: sourceInspection.reason,
     });
-    return { state: "running", action: "verify", sourceVideoUrl };
-  }
-  if (!sourceInspection.satisfied) {
+  } else if (!sourceInspection.satisfied) {
     return {
       state: "failed",
       action: "noop",
@@ -4315,9 +4324,11 @@ async function orchestrateVideoRunUnlocked(input: {
       masterVideoUrl = finishing.masterVideoUrl;
       finishingVerification = finishing.verification;
       driveAction = "noop";
-      nextStep = finishing.verification.satisfied
-        ? "commercial finishing master completed and technical contract verified"
-        : `commercial finishing master generated and preserved; technical verification reported ${finishing.verification.missingCriteria.join(",")}`;
+      nextStep = finishing.verification
+        ? finishing.verification.satisfied
+          ? "commercial finishing master completed and technical contract verified"
+          : `commercial finishing master generated and preserved; technical verification reported ${finishing.verification.missingCriteria.join(",")}`
+        : `commercial finishing master generated and preserved; technical verification degraded to non-blocking warning: ${finishing.verificationWarning || "media_probe_unavailable"}`;
     } else if (finishing.state === "failed") {
       state = "finishing_failed";
       driveAction = "noop";

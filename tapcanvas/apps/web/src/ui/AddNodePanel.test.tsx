@@ -11,10 +11,43 @@ import { useUIStore } from './uiStore'
 import AddNodePanel from './AddNodePanel'
 import { BOTTOM_BAR_PANEL_WIDTH, bottomBarPanelMetrics } from './utils/panelPosition'
 
+const modelCatalog = vi.hoisted(() => ({
+  audioOptions: [] as unknown[],
+  textOptions: [] as unknown[],
+}))
+
+vi.mock('../config/useModelOptions', () => ({
+  useModelOptionsState: (kind?: string) => ({
+    options: kind === 'audio' ? modelCatalog.audioOptions : kind === 'text' ? modelCatalog.textOptions : [],
+    loading: false,
+    error: null,
+    retry: vi.fn(),
+  }),
+}))
+
 describe('AddNodePanel admin workflow catalog', () => {
   afterEach(() => cleanup())
 
   beforeEach(() => {
+    modelCatalog.audioOptions = [{
+      value: 'doubao-speech',
+      label: '豆包语音',
+      vendor: 'muse_pool',
+      modelKey: 'doubao-seed-audio',
+      modelAlias: null,
+      routingAliases: [],
+      meta: { tags: ['tapcanvas:audio-type=speech', 'tapcanvas:audio-engine=doubao'] },
+    }]
+    modelCatalog.textOptions = [{
+      value: 'video-understand',
+      label: '视频理解',
+      vendor: 'muse_pool',
+      modelKey: 'video-understand',
+      modelAlias: null,
+      routingAliases: [],
+      meta: { tags: ['tapcanvas:capability=video-analysis'] },
+      videoAnalysisPricing: { enabled: true, mode: 'duration_metered', priceCnyPerSecond: 0.1 },
+    }]
     vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({
       matches: false,
       media: '',
@@ -65,13 +98,24 @@ describe('AddNodePanel admin workflow catalog', () => {
   it('merges creation and media nodes into one creation category', () => {
     render(<MantineProvider><AddNodePanel /></MantineProvider>)
 
-    expect(screen.getByRole('button', { name: /^创作\s*9$/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^创作\s*10$/ })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /创作素材/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /媒体处理/ })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^(文本|Text)$/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^(图像|Image)$/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^(视频|Video)$/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^(音频|Audio) Beta$/ })).toBeInTheDocument()
+  })
+
+  it('hides audio and video analysis entries when the model catalog has no executable model', () => {
+    modelCatalog.audioOptions = []
+    modelCatalog.textOptions = []
+    render(<MantineProvider><AddNodePanel /></MantineProvider>)
+
+    expect(screen.getByRole('button', { name: /^创作\s*8$/ })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^(音频|Audio) Beta$/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /视频分析/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^(视频|Video)$/ })).toBeInTheDocument()
   })
 
   it('keeps the shell size stable while category content scrolls internally', () => {

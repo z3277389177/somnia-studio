@@ -1,7 +1,7 @@
 import React from 'react'
 import { useAuth } from './auth/store'
 import type { LoginView } from './auth/LoginOverlay'
-import { PortalNotFoundPage, PortalRouter, resolvePortalAuthEntry, resolvePortalPageRoute } from './portal/PortalRouter'
+import { PortalNotFoundPage, PortalRouter, isRetiredPortalPath, resolvePortalAuthEntry, resolvePortalPageRoute } from './portal/PortalRouter'
 import { CanvasLoadingScreen } from './ui/CanvasLoadingScreen'
 import { installPageMediaLifecycle } from './utils/mediaPlayback'
 import { isPricingPath, spaReplace } from './utils/spaNavigate'
@@ -24,10 +24,11 @@ function isKnownWorkspacePath(pathname: string): boolean {
   return /^\/projects\/[^/]+\/(chapters|books)\//.test(pathname)
 }
 
-/** 官网根路径只面向未登录游客；已登录直接进入工作台，并把地址栏落到 /home。 */
+/** 官网根路径只面向未登录游客；已登录直接进入工作台，并把地址栏落到 /home。已下线路径的历史书签同样落到 /home。 */
 function HomeRoute({ authEntry }: { authEntry: LoginView | null }): JSX.Element {
   React.useEffect(() => {
-    if (window.location.pathname === '/') spaReplace('/home')
+    const pathname = window.location.pathname
+    if (pathname === '/' || isRetiredPortalPath(pathname)) spaReplace('/home')
   }, [])
 
   return <PortalRouter route="home" authEntry={authEntry} />

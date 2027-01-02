@@ -32,6 +32,31 @@ describe("bootstrap administrator", () => {
 		});
 	});
 
+	it("rejects default or weak passwords in production", () => {
+		for (const env of [
+			{ NODE_ENV: "production" },
+			{ NODE_ENV: "production", TAPCANVAS_ADMIN_PASSWORD: "" },
+			{ NODE_ENV: "production", TAPCANVAS_ADMIN_PASSWORD: "123456" },
+			{ NODE_ENV: "production", TAPCANVAS_ADMIN_PASSWORD: "change-me-admin-password" },
+			{ NODE_ENV: "production", TAPCANVAS_ADMIN_PASSWORD: "short" },
+		]) {
+			expect(() => resolveBootstrapAdminCredentials(env)).toThrow(
+				"TAPCANVAS_ADMIN_PASSWORD must be a non-default password",
+			);
+		}
+	});
+
+	it("accepts a strong password in production", () => {
+		expect(resolveBootstrapAdminCredentials({
+			NODE_ENV: "production",
+			TAPCANVAS_ADMIN_USERNAME: "admin",
+			TAPCANVAS_ADMIN_PASSWORD: "Str0ng-Admin-Pass",
+		})).toEqual({
+			username: "admin",
+			password: "Str0ng-Admin-Pass",
+		});
+	});
+
 	it("creates an administrator only when the login is absent", async () => {
 		const prisma = createPrismaMock();
 		prisma.users.findMany.mockResolvedValue([]);

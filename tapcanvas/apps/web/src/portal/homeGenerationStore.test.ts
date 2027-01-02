@@ -203,6 +203,85 @@ describe('home generation store', () => {
     expect(streams.get(SESSION_B)?.release).not.toHaveBeenCalled()
   })
 
+  it('keeps a chat turn running until a terminal result arrives', async () => {
+    const streams = new Map<string, {
+      onEvent: (event: { event: string; data: Record<string, unknown> }) => void
+      release: ReturnType<typeof vi.fn>
+    }>()
+    mocks.agentsChatStream.mockImplementation(async (
+      payload: { sessionKey: string },
+      handlers: {
+        onOpen?: (context: { turnId: string }) => void
+        onEvent: (event: { event: string; data: Record<string, unknown> }) => void
+      },
+    ) => {
+      const release = vi.fn()
+      streams.set(payload.sessionKey, { onEvent: handlers.onEvent, release })
+      handlers.onOpen?.({ turnId: 'turn:chat-suspended' })
+      return release
+    })
+    enqueueHomeTurn({
+      sessionKey: SESSION,
+      turnId: 'chat-suspended',
+      request: { mode: 'chat', prompt: '你好', referenceUrls: [], modelKey: 'muse-spark' },
+    })
+    for (let i = 0; i < 8; i += 1) await Promise.resolve()
+
+    const stream = streams.get(SESSION)
+    expect(stream).toBeDefined()
+    const baseState = {
+      version: 1,
+      logicalTaskId: 'turn:chat-suspended',
+      taskNodeId: 'root',
+      taskRevision: 0,
+      updatedAt: '2027-01-02T00:00:00.000Z',
+      continuationTicket: null,
+    }
+    stream?.onEvent({
+      event: 'result',
+      data: {
+        response: {
+          id: 'result-suspended',
+          vendor: 'agents',
+          text: '',
+          trace: {
+            logicalTaskState: {
+              ...baseState,
+              status: 'waiting_external',
+              reasonCode: 'physical_window_suspended',
+              physicalRunStatus: 'handed_off',
+              deliveryStatus: 'pending',
+            },
+          },
+        },
+      },
+    })
+    stream?.onEvent({ event: 'done', data: { reason: 'physical_suspended' } })
+    expect(getTrackedTurn(SESSION, 'chat-suspended')?.status).toBe('running')
+    expect(stream?.release).not.toHaveBeenCalled()
+
+    stream?.onEvent({
+      event: 'result',
+      data: {
+        response: {
+          id: 'result-done',
+          vendor: 'agents',
+          text: '完成了',
+          trace: {
+            logicalTaskState: {
+              ...baseState,
+              status: 'succeeded',
+              reasonCode: 'delivery_verified',
+              physicalRunStatus: 'completed',
+              deliveryStatus: 'satisfied',
+            },
+          },
+        },
+      },
+    })
+    expect(getTrackedTurn(SESSION, 'chat-suspended')).toMatchObject({ status: 'succeeded', content: '完成了' })
+  })
+
   it('marks a running chat turn stop as a logical user interrupt for billing', async () => {
     mocks.agentsChatStream.mockImplementation(async () => () => {})
     mocks.interruptAgentsChatTurn.mockResolvedValue({})

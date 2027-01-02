@@ -23,10 +23,10 @@ export type UserGenerationPrefs = {
 };
 
 export const DEFAULT_USER_GENERATION_PREFS: Readonly<Required<Pick<UserGenerationPrefs, "imageModel" | "imageSize" | "videoModel" | "videoResolution" | "videoAspect">>> = {
-	imageModel: "gpt-image-2",
+	imageModel: "muse-image",
 	imageSize: "1K",
-	videoModel: "minimax-h3",
-	videoResolution: "768p",
+	videoModel: "muse-video",
+	videoResolution: "720p",
 	videoAspect: "16:9",
 };
 

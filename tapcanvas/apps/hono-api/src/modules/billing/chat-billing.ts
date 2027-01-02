@@ -146,17 +146,19 @@ export async function releaseChatBilling(
  * 清理悬挂冻结：AI 对话计费的 reserve 若因异常未结算也未解冻，会把积分卡在冻结。扫出超过
  * minAgeMs(默认 30min，远超 agents-bridge 10min 回合上限)仍有未结算 allocation 的聊天 reserve，
  * 按剩余 allocation 逐条解冻。幂等(tryReleaseTeamCreditsOnce 按唯一任务键复用并追加)。由 main.ts 每小时调度。
+ * 传 `taskKinds: null` 时覆盖全部 reserve 类型（生图/生视频/音频等），调用方应同时放宽 minAgeMs
+ * 以免误释放在途长任务。
  */
 export async function sweepDanglingChatReservations(
 	db: PrismaClient,
-	opts?: { minAgeMs?: number; limit?: number; nowMs?: number },
+	opts?: { minAgeMs?: number; limit?: number; nowMs?: number; taskKinds?: readonly string[] | null },
 ): Promise<{ scanned: number; released: number }> {
 	const minAgeMs = opts?.minAgeMs ?? 30 * 60_000;
 	const limit = opts?.limit ?? 500;
 	const nowMs = opts?.nowMs ?? Date.now();
 	const olderThanIso = new Date(nowMs - minAgeMs).toISOString();
 	const nowIso = new Date(nowMs).toISOString();
-	const dangling = await findDanglingChatReservations(db, { olderThanIso, limit });
+	const dangling = await findDanglingChatReservations(db, { olderThanIso, limit, taskKinds: opts?.taskKinds });
 	let released = 0;
 	for (const d of dangling) {
 		if (d.amount <= 0 || !d.actorUserId) continue;

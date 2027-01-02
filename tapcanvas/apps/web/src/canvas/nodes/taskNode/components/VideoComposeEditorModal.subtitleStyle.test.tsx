@@ -13,7 +13,20 @@ vi.mock('./subtitles/drawSubtitle', () => ({ drawSubtitleOverlay: vi.fn() }))
 vi.mock('./reliableClipFetch', () => ({ fetchClip: vi.fn(async () => ({ body: new ReadableStream() })) }))
 vi.mock('../../../../api/server', () => ({ analyzeVideoToSpeechTranscript: vi.fn() }))
 vi.mock('../../../../config/useModelOptions', () => ({
-  useModelOptionsState: () => ({ options: [], loading: false, error: null }),
+  useModelOptionsState: () => ({
+    options: [{
+      value: 'video-understand',
+      label: '视频理解',
+      vendor: 'muse_pool',
+      modelKey: 'video-understand',
+      modelAlias: null,
+      routingAliases: [],
+      meta: { tags: ['tapcanvas:capability=video-analysis'] },
+      videoAnalysisPricing: { enabled: true, mode: 'duration_metered', priceCnyPerSecond: 0.1 },
+    }],
+    loading: false,
+    error: null,
+  }),
   findModelOptionByIdentifier: () => null,
   getModelOptionRequestAlias: vi.fn(),
 }))

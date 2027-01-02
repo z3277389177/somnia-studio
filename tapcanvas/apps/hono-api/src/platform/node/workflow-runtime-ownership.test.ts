@@ -89,4 +89,81 @@ describe("workflow runtime ownership", () => {
 			vi.useRealTimers();
 		}
 	});
+
+	it("tolerates transient renewal failures and recovers on the next successful renew", async () => {
+		vi.useFakeTimers();
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+		try {
+			const evalMock = vi.fn()
+				.mockRejectedValueOnce(new Error("redis blip"))
+				.mockRejectedValueOnce(new Error("redis blip"))
+				.mockResolvedValueOnce(1);
+			const redis = {
+				set: vi.fn(async () => "OK"),
+				eval: evalMock,
+			};
+			const ownership = await acquireWorkflowRuntimeOwnership({
+				redis,
+				databaseUrl: databaseUrl("postgres"),
+				leaseMs: 3_000,
+				renewIntervalMs: 1_000,
+				token: "runtime-a",
+			});
+			let lost: unknown = null;
+			void ownership.lost.then((loss) => {
+				lost = loss;
+			});
+			await vi.advanceTimersByTimeAsync(1_000);
+			await vi.advanceTimersByTimeAsync(1_000);
+			expect(lost).toBeNull();
+			expect(evalMock).toHaveBeenCalledTimes(2);
+			ownership.assertOwned();
+			await vi.advanceTimersByTimeAsync(1_000);
+			expect(evalMock).toHaveBeenCalledTimes(3);
+			expect(lost).toBeNull();
+			ownership.assertOwned();
+			await ownership.release();
+		} finally {
+			warn.mockRestore();
+			vi.useRealTimers();
+		}
+	});
+
+	it("loses ownership only after three consecutive renewal failures", async () => {
+		vi.useFakeTimers();
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+		try {
+			const evalMock = vi.fn()
+				.mockRejectedValueOnce(new Error("redis down"))
+				.mockRejectedValueOnce(new Error("redis down"))
+				.mockRejectedValueOnce(new Error("redis down"))
+				.mockResolvedValue(0);
+			const redis = {
+				set: vi.fn(async () => "OK"),
+				eval: evalMock,
+			};
+			const ownership = await acquireWorkflowRuntimeOwnership({
+				redis,
+				databaseUrl: databaseUrl("postgres"),
+				leaseMs: 3_000,
+				renewIntervalMs: 1_000,
+				token: "runtime-a",
+			});
+			let lost: { code?: string } | null = null;
+			void ownership.lost.then((loss) => {
+				lost = loss;
+			});
+			await vi.advanceTimersByTimeAsync(2_000);
+			expect(lost).toBeNull();
+			ownership.assertOwned();
+			await vi.advanceTimersByTimeAsync(1_000);
+			expect(evalMock).toHaveBeenCalledTimes(3);
+			expect(lost).toMatchObject({ code: "workflow_runtime_ownership_renewal_failed" });
+			expect(() => ownership.assertOwned()).toThrow("workflow_runtime_ownership_renewal_failed");
+			await ownership.release();
+		} finally {
+			warn.mockRestore();
+			vi.useRealTimers();
+		}
+	});
 });

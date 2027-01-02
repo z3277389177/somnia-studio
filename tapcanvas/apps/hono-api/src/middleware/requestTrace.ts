@@ -31,7 +31,7 @@ export function getDbSlowThresholdMs(c: AppContext): number {
 }
 
 // 关键业务写白名单：即使 200 也落 api_request_logs（登录注册、下单支付/退款、
-// 生图/生视频/成片、小T对话）。反代误留 /api 前缀时先剥离再匹配。
+// 生图/生视频/成片、小T对话、资产上传与服务端拼接/混音、全部管理端写操作）。反代误留 /api 前缀时先剥离再匹配。
 export function isCriticalWriteRoute(method: string, path: string): boolean {
 	const m = String(method || "").toUpperCase();
 	if (!WRITE_METHODS.has(m)) return false;
@@ -52,6 +52,11 @@ export function isCriticalWriteRoute(method: string, path: string): boolean {
 	if (p === "/tasks" || p.startsWith("/tasks/")) return true;
 	if (/^\/chapters\/[^/]+\/film(?:[/-]|$)/i.test(p)) return true;
 	if (p === "/public/agents/chat" || p.startsWith("/public/agents/chat/")) return true;
+	// 资产上传（流式 / presign）与服务端视频拼接、混音：大文件链路必须可按追踪码还原。
+	if (p === "/assets/upload" || p.startsWith("/assets/upload/")) return true;
+	if (p === "/public/video/concat" || p === "/public/video/mux-audio") return true;
+	// 管理端全部写操作（设置发布、内容审核、号池处置、公告通知等）。
+	if (p === "/admin" || p.startsWith("/admin/")) return true;
 	return false;
 }
 

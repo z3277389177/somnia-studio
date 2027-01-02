@@ -210,16 +210,22 @@ export function getHomeModeDefinition(mode: HomeCreationMode): HomeModeDefinitio
   return HOME_CREATION_MODES.find((item) => item.key === mode) ?? HOME_CREATION_MODES[0]
 }
 
-export function isHttpAssetUrl(value: string): boolean {
+/** 绝对 HTTP(S) 地址原样返回；站内根路径（/assets/muse/*）补当前站点 origin；data:/blob:/非 HTTP 返回 null。 */
+export function resolveHttpAssetUrl(value: string): string | null {
   const trimmed = value.trim()
-  if (!trimmed) return false
-  if (/^(?:data:|blob:)/i.test(trimmed)) return false
+  if (!trimmed || /^(?:data:|blob:)/i.test(trimmed)) return null
+  const isRootRelative = trimmed.startsWith('/')
   try {
-    const parsed = new URL(trimmed)
-    return parsed.protocol === 'http:' || parsed.protocol === 'https:'
+    const parsed = new URL(trimmed, isRootRelative ? window.location.origin : undefined)
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null
+    return isRootRelative ? parsed.toString() : trimmed
   } catch {
-    return false
+    return null
   }
+}
+
+export function isHttpAssetUrl(value: string): boolean {
+  return resolveHttpAssetUrl(value) !== null
 }
 
 export function extractUploadedAssetUrl(data: unknown): string | null {
@@ -227,8 +233,9 @@ export function extractUploadedAssetUrl(data: unknown): string | null {
   const record = data as Record<string, unknown>
   const candidates = [record.url, record.imageUrl, record.assetUrl, record.publicUrl]
   for (const candidate of candidates) {
-    if (typeof candidate === 'string' && isHttpAssetUrl(candidate)) {
-      return candidate.trim()
+    if (typeof candidate === 'string') {
+      const resolved = resolveHttpAssetUrl(candidate)
+      if (resolved) return resolved
     }
   }
   return null
@@ -237,6 +244,7 @@ export function extractUploadedAssetUrl(data: unknown): string | null {
 /**
  * 严格校验参考图 URL 列表，禁止 data: Base64 / blob: 临时地址进入生图与图生视频请求，
  * 避免上游接口（如 muse-video-2.0 / openai-video）因 Base64 负载返回 422。
+ * 站内根路径统一补成绝对地址后再交给服务端。
  */
 export function sanitizeReferenceImageUrls(urls: readonly string[]): string[] {
   const result: string[] = []
@@ -247,12 +255,13 @@ export function sanitizeReferenceImageUrls(urls: readonly string[]): string[] {
     if (/^data:/i.test(trimmed)) {
       throw new Error('参考图不支持 Base64 数据格式，请通过上传获取托管 URL 后再试')
     }
-    if (!isHttpAssetUrl(trimmed)) {
+    const resolved = resolveHttpAssetUrl(trimmed)
+    if (!resolved) {
       throw new Error('参考图地址无效，仅支持可访问的 HTTP(S) 图片链接')
     }
-    if (!seen.has(trimmed)) {
-      seen.add(trimmed)
-      result.push(trimmed)
+    if (!seen.has(resolved)) {
+      seen.add(resolved)
+      result.push(resolved)
     }
   }
   return result

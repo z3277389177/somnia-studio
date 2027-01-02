@@ -8,8 +8,17 @@ import { AppError } from "../../middleware/error";
 // Object storage: always "configured".
 const sendMock = vi.fn().mockResolvedValue({});
 vi.mock("../asset/rustfs.client", () => ({
-  resolveObjectStorageConfig: () => ({ bucket: "test-bucket", publicBase: "https://cdn.test" }),
+  resolveObjectStorageConfig: () => ({ provider: "r2", bucket: "test-bucket", publicBase: "https://cdn.test" }),
   createObjectStorageClientFromConfig: () => ({ send: sendMock }),
+}));
+
+// 任务临时工作区：与 decompose 旧目录口径一致，避免真实 statfs/mkdir。
+vi.mock("../../platform/node/task-workspace", () => ({
+  createTaskWorkspace: async () => ({
+    path: "/tmp/decompose-test",
+    freeBytesBeforeCreate: 1024 * 1024 * 1024,
+    cleanup: async () => undefined,
+  }),
 }));
 
 // child_process.execFile — only ffprobe is invoked by decompose itself (download +

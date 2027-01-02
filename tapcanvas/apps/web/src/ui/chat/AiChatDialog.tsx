@@ -115,7 +115,6 @@ import { resolveChatCanvasInsertionScope } from './canvasInsertion'
 import { resolveLiveCanvasBinding } from './canvasBinding'
 import {
   buildEffectiveChatSessionKey,
-  buildProjectScopedChatSessionBaseKey,
   createChatSessionBaseKey,
   getChatSessionConversationScope,
   isProjectOnlyChatSessionScope,
@@ -139,6 +138,7 @@ import {
   formatTurnVerdictSummary,
   isFailedChatTurn,
   isRunningPlaceholderSummary,
+  isTerminalChatStreamResult,
   projectTerminalTurnVerdict,
   resolveAssistantReplyText,
   readChatTurnVerdict,
@@ -177,7 +177,7 @@ import {
 import { ManagedImage } from '../../domain/resource-runtime/components/ManagedImage'
 import { HOSTED_IMAGE_HOSTS } from '../../domain/resource-runtime/services/imageUrlTransform'
 import { useSseChatStore } from '../../canvas/sync/sseChatStore'
-import { takeHomePendingPrompt } from '../../utils/homePendingPrompt'
+import { takeHomePendingPrompt, writeHomePendingPrompt } from '../../utils/homePendingPrompt'
 import { useAuth } from '../../auth/store'
 import type { ContentBlock } from './blocks/types'
 import { emptyBlockState, reconcileBlocks, toOrderedBlocks } from './blocks/reconcile'
@@ -754,9 +754,7 @@ function isPlaceholderAssetUrl(rawUrl: string): boolean {
       host === 'example.org' ||
       host === 'www.example.org' ||
       host === 'example.net' ||
-      host === 'www.example.net' ||
-      host === 'localhost' ||
-      host === '127.0.0.1'
+      host === 'www.example.net'
     )
   } catch {
     return true
@@ -2921,18 +2919,30 @@ export default function AiChatDialog({ className }: { className?: string }): JSX
   const [titleHistoryReadyScope, setTitleHistoryReadyScope] = React.useState<string>('')
   const titleGenRef = React.useRef<ChatSessionTitleGenerationState>({ key: '', state: 'idle' })
   const activePanel = useUIStore((s) => s.activePanel)
-  const currentProjectId = useUIStore((s) => (s.currentProject?.id ? String(s.currentProject.id).trim() : ''))
-  const currentProjectName = useUIStore((s) => (s.currentProject?.name ? String(s.currentProject.name).trim() : ''))
-  const currentFlowId = useUIStore((s) => (s.currentFlow?.id ? String(s.currentFlow.id).trim() : ''))
+  const currentProject = useUIStore((s) => s.currentProject)
+  const currentFlow = useUIStore((s) => s.currentFlow)
   // 章节画布权威上下文（ChapterCanvasPage 设置）。存在时聊天会话按 project+chapter 隔离，
   // 取代滞后的 currentProject/currentFlow，根治跨项目/章节对话与记忆串台。
   const currentChapter = useUIStore((s) => s.currentChapter)
   const currentChapterCreativeOverride = useUIStore((s) => s.currentChapterCreativeOverride)
-  const sessionScopeProjectId =
-    (currentChapter?.projectId ? String(currentChapter.projectId).trim() : '') || currentProjectId
-  const sessionScopeChapterId = currentChapter?.chapterId ? String(currentChapter.chapterId).trim() : ''
-  // 章节画布不落 flow 维度（章节会话以 chapterId 为准）。
-  const sessionScopeFlowId = sessionScopeChapterId ? '' : currentFlowId
+  const directorChatScopeNodeId = useUIStore((s) => s.directorChatScopeNodeId)
+  const currentProjectId = currentProject?.id ? String(currentProject.id).trim() : ''
+  const currentProjectName = currentProject?.name ? String(currentProject.name).trim() : ''
+  const currentFlowId = currentFlow?.id ? String(currentFlow.id).trim() : ''
+  // 渲染期会话作用域与发送瞬间的 resolveLiveChatSessionScope 共用同一真源：
+  // 章节 project 权威、flow 归属校验与 director 锚点只在 chatSessionKey 一处解析。
+  const liveChatSessionScope = React.useMemo(
+    () => resolveLiveChatSessionScope({
+      currentChapter,
+      currentProject,
+      currentFlow,
+      directorChatScopeNodeId,
+    }),
+    [currentChapter, currentFlow, currentProject, directorChatScopeNodeId],
+  )
+  const sessionScopeProjectId = liveChatSessionScope.projectId
+  const sessionScopeChapterId = liveChatSessionScope.chapterId
+  const sessionScopeFlowId = liveChatSessionScope.flowId
   const deferredChatCommands = useChatCommandStore((state) => state.deferredUntilFlow)
   const displayMessages = React.useMemo<ChatMessage[]>(() => {
     if (archivedConversation) return archivedConversation.messages
@@ -2955,11 +2965,7 @@ export default function AiChatDialog({ className }: { className?: string }): JSX
     ]
   }, [archivedConversation, deferredChatCommands, messages, sessionScopeChapterId, sessionScopeProjectId])
   // 会话作用域标识（project / project:flow / project:chapter），也是 base 槽位的 key。
-  const conversationScopeKey = buildProjectScopedChatSessionBaseKey({
-    projectId: sessionScopeProjectId,
-    flowId: sessionScopeFlowId,
-    chapterId: sessionScopeChapterId,
-  })
+  const conversationScopeKey = liveChatSessionScope.scopeKey
   const conversationResolutionIdentity = conversationScopeKey || '__global_chat_scope__'
   const [resolvedConversationIdentity, setResolvedConversationIdentity] = React.useState('')
 
@@ -3160,7 +3166,6 @@ export default function AiChatDialog({ className }: { className?: string }): JSX
   const hasExplicitTargetImage = Boolean(String(replicateTargetImage || '').trim())
   // 导演台打开时（Modal 写入其 nodeId），强制切到 director lane → 会话与项目主对话隔离、按节点独立线程。
   // 用「派生」覆盖而非改 chatSessionLane state，避免与新对话/作用域切换的 setChatSessionLane('general') 打架。
-  const directorChatScopeNodeId = useUIStore((s) => s.directorChatScopeNodeId)
   const effectiveChatSessionLane: ChatSessionLane = directorChatScopeNodeId
     ? (`director:${directorChatScopeNodeId}` as ChatSessionLane)
     : chatSessionLane
@@ -5695,6 +5700,9 @@ export default function AiChatDialog({ className }: { className?: string }): JSX
               return
             }
             if (event.event === 'result') {
+              // 非终态 result（物理窗口挂起等）只是持久回合的中间帧：不 abort 流、
+              // 保留 activePublicTurnId 继续对账，等待同一回合的终态 result。
+              if (!isTerminalChatStreamResult(event.data.response)) return
               resultReceived = true
               finalize(() => resolve(event.data.response))
               return
@@ -5722,6 +5730,8 @@ export default function AiChatDialog({ className }: { className?: string }): JSX
             if (event.event === 'done') {
               if (resultReceived) return
               const reason = String(event.data.reason || '').trim()
+              // 物理窗口挂起后服务端会继续在同一事件流上补发终态帧，不能按缺结果拒收。
+              if (reason === 'physical_suspended') return
               if (reason === 'error' && lastStreamError) {
                 const terminalStreamError = lastStreamError
                 finalize(() => reject(terminalStreamError))
@@ -6139,12 +6149,15 @@ export default function AiChatDialog({ className }: { className?: string }): JSX
       const ownsCurrentTurn = !acceptedTransportTurnId
         || !activePublicTurnIdRef.current
         || activePublicTurnIdRef.current === acceptedTransportTurnId
+      // 本浏览器的发送生命周期结束即解除 sending 锁，避免旧闭包的 finally 被
+      // activePublicTurnId 归属判断挡住后把输入框永久留在「任务处理中」；
+      // ownsCurrentTurn 只决定是否清掉当前回合身份与执行态投影。
+      setSending(false)
       if (ownsCurrentTurn) {
         activeStreamInterruptRef.current = null
         activePendingIdRef.current = ''
         activePublicTurnIdRef.current = ''
         setActivePublicTurnId('')
-        setSending(false)
         setAgentExecutionAccepted(false)
       }
       // A provider can emit a partial result (or close after content) while the
@@ -6554,21 +6567,64 @@ export default function AiChatDialog({ className }: { className?: string }): JSX
   // 从首页携带过来的挂起 prompt：进入画布后自动发送。
   // SPA 导航后 uiStore.currentProject 短暂滞留为上次打开的旧项目，
   // takeHomePendingPrompt 内部校验目标 projectId 一致才取走，防止旧项目抢跑消费、消息串进旧会话。
-  const homePendingPromptConsumedRef = React.useRef(false)
+  const homePendingPromptSendRef = React.useRef(send)
   React.useEffect(() => {
-    if (homePendingPromptConsumedRef.current) return
+    homePendingPromptSendRef.current = send
+  }, [send])
+  const homePendingPromptConsumedProjectsRef = React.useRef<Set<string>>(new Set())
+  const homePendingPromptPendingRef = React.useRef<{
+    projectId: string
+    text: string
+    requiredSkills: string[]
+    referenceUrls: string[]
+  } | null>(null)
+  const homePendingPromptTimerRef = React.useRef<number | null>(null)
+  React.useEffect(() => {
     if (!currentProjectId) return
+    if (homePendingPromptConsumedProjectsRef.current.has(currentProjectId)) return
     const pending = takeHomePendingPrompt(currentProjectId)
     if (pending == null) return
-    homePendingPromptConsumedRef.current = true
-    setTimeout(() => {
-      void send({
-        text: pending.text,
-        requiredSkills: pending.requiredSkills,
-        referenceUrls: pending.referenceUrls,
+    homePendingPromptConsumedProjectsRef.current.add(currentProjectId)
+    homePendingPromptPendingRef.current = {
+      projectId: currentProjectId,
+      text: pending.text,
+      requiredSkills: pending.requiredSkills,
+      referenceUrls: pending.referenceUrls,
+    }
+    homePendingPromptTimerRef.current = window.setTimeout(() => {
+      homePendingPromptTimerRef.current = null
+      const queued = homePendingPromptPendingRef.current
+      homePendingPromptPendingRef.current = null
+      if (!queued || queued.projectId !== currentProjectId) return
+      void homePendingPromptSendRef.current({
+        text: queued.text,
+        requiredSkills: queued.requiredSkills,
+        referenceUrls: queued.referenceUrls,
       })
     }, 800)
-  }, [currentProjectId, send])
+    return () => {
+      if (homePendingPromptTimerRef.current !== null) {
+        window.clearTimeout(homePendingPromptTimerRef.current)
+        homePendingPromptTimerRef.current = null
+      }
+      // 定时器触发前卸载/切换项目：把尚未发送的请求写回，重挂载后仍可消费。
+      const restored = homePendingPromptPendingRef.current
+      if (restored) {
+        homePendingPromptPendingRef.current = null
+        homePendingPromptConsumedProjectsRef.current.delete(restored.projectId)
+        try {
+          writeHomePendingPrompt(
+            restored.projectId,
+            restored.text,
+            restored.requiredSkills,
+            restored.referenceUrls,
+          )
+        } catch {
+          // sessionStorage 不可用时静默放弃回写，不阻断画布渲染。
+        }
+      }
+    }
+  }, [currentProjectId])
 
   React.useEffect(() => {
     const handler = (e: Event) => {

@@ -1,4 +1,4 @@
-// CESH-131 实机截图：音色库 / 创作记忆门户页。
+// CESH-131 实机截图：创作记忆门户页（音色库页已随 CESH-161 下线）。
 // 前置：web dev server（默认 http://127.0.0.1:5275）已启动并代理到 hono-api。
 // 用法：node scripts/cesh131-ui-screenshots.mjs   （输出目录 SHOT_DIR，默认 /tmp/cesh131-shots）
 //
@@ -60,50 +60,13 @@ async function main() {
     args: executablePath ? ["--no-sandbox", "--disable-gpu"] : undefined,
   });
 
-  // 1) 游客态（真实后端）
-  {
-    const { context, page } = await newPage(browser);
-    await page.goto("/voices", { waitUntil: "domcontentloaded", timeout: 60_000 });
-    await page.getByRole("heading", { name: "音色库" }).waitFor({ timeout: 30_000 });
-    await page.locator(".voice-card").first().waitFor({ timeout: 30_000 });
-    await page.waitForTimeout(800);
-    await shot(page, "01-voices-guest");
-    await page.getByRole("tab", { name: /克隆我的声音/ }).click();
-    await page.getByText("用你自己的声音配音").waitFor({ timeout: 10_000 });
-    await shot(page, "02-voices-clone-tab-guest");
-    await context.close();
-  }
-
-  // 2) 登录态：音色库筛选 / 去画布配音入口 / 克隆 tab
-  {
-    const { context, page } = await newPage(browser, { authed: true });
-    await page.goto("/voices", { waitUntil: "domcontentloaded", timeout: 60_000 });
-    await page.locator(".voice-card__use").first().waitFor({ timeout: 30_000 });
-    await page.waitForTimeout(800);
-    await shot(page, "03-voices-authed");
-    const sceneChip = page.getByRole("group", { name: "场景" }).getByRole("button", { name: "角色扮演" });
-    if (await sceneChip.count()) {
-      await sceneChip.click();
-      await page.waitForTimeout(400);
-      await page.getByRole("group", { name: "风格" }).getByRole("button", { name: "温柔" }).click().catch(() => {});
-      await page.waitForTimeout(400);
-      await shot(page, "04-voices-filtered");
-    }
-    await page.getByRole("group", { name: "风格" }).getByRole("button", { name: "全部" }).click().catch(() => {});
-    await page.getByRole("group", { name: "场景" }).getByRole("button", { name: "全部场景" }).click().catch(() => {});
-    await page.getByRole("tab", { name: /克隆我的声音/ }).click();
-    await page.getByText("用你自己的声音配音").waitFor({ timeout: 10_000 });
-    await shot(page, "05-voices-clone-tab-authed");
-    await context.close();
-  }
-
-  // 3) 创作记忆：真实后端（通常为空）+ 注入样例后的有数据态
+  // 1) 创作记忆：真实后端（通常为空）+ 注入样例后的有数据态
   {
     const { context, page } = await newPage(browser, { authed: true });
     await page.goto("/memory", { waitUntil: "domcontentloaded", timeout: 60_000 });
     await page.getByRole("heading", { name: "创作记忆" }).waitFor({ timeout: 30_000 });
     await page.waitForTimeout(1500);
-    await shot(page, "06-memory-real-backend");
+    await shot(page, "01-memory-real-backend");
     console.log(`[info] memory cards (real backend): ${await page.locator(".memory-card").count()}`);
 
     await page.route("**/api/memory/search", (route) => route.fulfill({
@@ -112,21 +75,21 @@ async function main() {
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.locator(".memory-card").first().waitFor({ timeout: 15_000 });
     await page.waitForTimeout(600);
-    await shot(page, "07-memory-with-entries");
+    await shot(page, "02-memory-with-entries");
     await page.locator(".memory-card").nth(2).locator(".memory-card__headline").click();
     await page.waitForTimeout(300);
-    await shot(page, "08-memory-expanded");
+    await shot(page, "03-memory-expanded");
     await page.locator(".memory-library__filter-row").first().getByRole("button", { name: "项目" }).click();
     await page.waitForTimeout(400);
-    await shot(page, "09-memory-filtered-project");
+    await shot(page, "04-memory-filtered-project");
     await page.locator(".memory-library__filter-row").first().getByRole("button", { name: "全部" }).click();
     await page.locator(".memory-card").first().getByRole("button", { name: "编辑记忆" }).click();
     await page.waitForTimeout(400);
-    await shot(page, "10-memory-edit-dialog");
+    await shot(page, "05-memory-edit-dialog");
     await page.getByRole("dialog", { name: "编辑记忆" }).getByRole("button", { name: "关闭" }).click();
     await page.locator(".memory-card").first().getByRole("button", { name: "删除记忆" }).click();
     await page.waitForTimeout(400);
-    await shot(page, "11-memory-delete-confirm");
+    await shot(page, "06-memory-delete-confirm");
     await page.getByRole("dialog", { name: "删除记忆" }).getByRole("button", { name: "取消" }).click();
     await context.close();
   }

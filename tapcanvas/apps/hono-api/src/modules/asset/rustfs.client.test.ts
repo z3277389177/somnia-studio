@@ -110,16 +110,28 @@ describe("resolveObjectStorageConfig", () => {
 		)).toThrow(/TOS object storage env is incomplete/);
 	});
 
-	it("rejects the native TOS endpoint because S3 signing requires tos-s3", () => {
-		expect(() => resolveObjectStorageConfig(createEnv({
+	it("removes hardcoded TOS/R2 endpoint domain whitelists", () => {
+		const customTos = resolveObjectStorageConfig(createEnv({
 			OBJECT_STORAGE_PROVIDER: "tos",
 			TOS_ACCESS_KEY_ID: "tos-ak",
 			TOS_SECRET_ACCESS_KEY: "tos-sk",
-			TOS_ENDPOINT_URL: "https://tos-cn-guangzhou.volces.com",
+			TOS_ENDPOINT_URL: "https://s3-compatible.internal.example.com",
 			TOS_REGION: "cn-guangzhou",
 			TOS_BUCKET: "tanvas-ai",
-			TOS_PUBLIC_BASE_URL: "https://tanvas-ai.tos-cn-guangzhou.volces.com",
-		}))).toThrow(/S3-compatible endpoint/);
+			TOS_PUBLIC_BASE_URL: "https://file.internal.example.com",
+		}));
+		expect(customTos?.endpoint).toBe("https://s3-compatible.internal.example.com");
+
+		const customR2 = resolveObjectStorageConfig(createEnv({
+			OBJECT_STORAGE_PROVIDER: "r2",
+			R2_ACCESS_KEY_ID: "r2-ak",
+			R2_SECRET_ACCESS_KEY: "r2-sk",
+			R2_ENDPOINT_URL: "https://r2-gateway.internal.example.com",
+			R2_REGION: "auto",
+			R2_BUCKET: "canvas-pro",
+			R2_PUBLIC_BASE_URL: "https://file.internal.example.com",
+		}));
+		expect(customR2?.endpoint).toBe("https://r2-gateway.internal.example.com");
 	});
 
 	it("requires the Cloudflare R2 S3 region to be auto", () => {
@@ -132,6 +144,114 @@ describe("resolveObjectStorageConfig", () => {
 			R2_BUCKET: "canvas-pro",
 			R2_PUBLIC_BASE_URL: "https://file.beqlee.icu",
 		}))).toThrow(/R2_REGION must be auto/);
+	});
+
+	it("resolves generic s3 with intranet http endpoint and path style by default", () => {
+		const config = resolveObjectStorageConfig(createEnv({
+			OBJECT_STORAGE_PROVIDER: "s3",
+			S3_ACCESS_KEY_ID: "s3-ak",
+			S3_SECRET_ACCESS_KEY: "s3-sk",
+			S3_ENDPOINT_URL: "http://127.0.0.1:9000/",
+			S3_BUCKET: "somnia-assets",
+			S3_PUBLIC_BASE_URL: "http://127.0.0.1:9000/somnia-assets/",
+		}));
+
+		expect(config).toEqual({
+			provider: "s3",
+			accessKeyId: "s3-ak",
+			secretAccessKey: "s3-sk",
+			endpoint: "http://127.0.0.1:9000",
+			region: "us-east-1",
+			bucket: "somnia-assets",
+			publicBase: "http://127.0.0.1:9000/somnia-assets",
+			forcePathStyle: true,
+		});
+	});
+
+	it("derives the generic s3 public base and supports disabling path style", () => {
+		const pathStyle = resolveObjectStorageConfig(createEnv({
+			OBJECT_STORAGE_PROVIDER: "s3",
+			S3_ACCESS_KEY_ID: "s3-ak",
+			S3_SECRET_ACCESS_KEY: "s3-sk",
+			S3_ENDPOINT_URL: "http://minio.local:9000",
+			S3_REGION: "cn-test-1",
+			S3_BUCKET: "assets",
+		}));
+		expect(pathStyle?.publicBase).toBe("http://minio.local:9000/assets");
+		expect(pathStyle?.region).toBe("cn-test-1");
+		expect(pathStyle?.forcePathStyle).toBe(true);
+
+		const virtualHosted = resolveObjectStorageConfig(createEnv({
+			OBJECT_STORAGE_PROVIDER: "s3",
+			S3_ACCESS_KEY_ID: "s3-ak",
+			S3_SECRET_ACCESS_KEY: "s3-sk",
+			S3_ENDPOINT_URL: "https://oss-cn-hangzhou.aliyuncs.com",
+			S3_BUCKET: "assets",
+			OBJECT_STORAGE_FORCE_PATH_STYLE: "false",
+		}));
+		expect(virtualHosted?.publicBase).toBe("https://assets.oss-cn-hangzhou.aliyuncs.com");
+		expect(virtualHosted?.forcePathStyle).toBe(false);
+	});
+
+	it("allows overriding forcePathStyle for existing providers", () => {
+		const config = resolveObjectStorageConfig(createEnv({
+			OBJECT_STORAGE_PROVIDER: "tos",
+			TOS_ACCESS_KEY_ID: "tos-ak",
+			TOS_SECRET_ACCESS_KEY: "tos-sk",
+			TOS_ENDPOINT_URL: "https://tos-s3-cn-guangzhou.volces.com",
+			TOS_REGION: "cn-guangzhou",
+			TOS_BUCKET: "tanvas-ai",
+			TOS_PUBLIC_BASE_URL: "https://tanvas-ai.tos-cn-guangzhou.volces.com",
+			OBJECT_STORAGE_FORCE_PATH_STYLE: "true",
+		}));
+		expect(config?.forcePathStyle).toBe(true);
+	});
+
+	it("accepts http endpoints only for generic s3", () => {
+		expect(() => resolveObjectStorageConfig(createEnv({
+			OBJECT_STORAGE_PROVIDER: "tos",
+			TOS_ACCESS_KEY_ID: "tos-ak",
+			TOS_SECRET_ACCESS_KEY: "tos-sk",
+			TOS_ENDPOINT_URL: "http://tos-s3-cn-guangzhou.volces.com",
+			TOS_REGION: "cn-guangzhou",
+			TOS_BUCKET: "tanvas-ai",
+			TOS_PUBLIC_BASE_URL: "https://tanvas-ai.tos-cn-guangzhou.volces.com",
+		}))).toThrow(/https/);
+	});
+
+	it("treats object storage provider local as disabled and ignores residual provider env", () => {
+		expect(resolveObjectStorageConfig(createEnv({
+			OBJECT_STORAGE_PROVIDER: "local",
+			TOS_ACCESS_KEY_ID: "tos-ak",
+			TOS_SECRET_ACCESS_KEY: "tos-sk",
+			TOS_ENDPOINT_URL: "https://tos-s3-cn-guangzhou.volces.com",
+			TOS_REGION: "cn-guangzhou",
+			TOS_BUCKET: "tanvas-ai",
+			TOS_PUBLIC_BASE_URL: "https://tanvas-ai.tos-cn-guangzhou.volces.com",
+			S3_ACCESS_KEY_ID: "s3-ak",
+			S3_SECRET_ACCESS_KEY: "s3-sk",
+			S3_ENDPOINT_URL: "http://127.0.0.1:9000",
+			S3_BUCKET: "assets",
+		}))).toBeNull();
+	});
+
+	it("shields process env when the snapshot explicitly clears storage keys", () => {
+		const previous = process.env.TOS_ACCESS_KEY_ID;
+		process.env.TOS_ACCESS_KEY_ID = "process-level-ak";
+		try {
+			expect(() => resolveObjectStorageConfig(createEnv({
+				OBJECT_STORAGE_PROVIDER: "tos",
+				TOS_ACCESS_KEY_ID: "",
+				TOS_SECRET_ACCESS_KEY: "",
+				TOS_ENDPOINT_URL: "",
+				TOS_REGION: "",
+				TOS_BUCKET: "",
+				TOS_PUBLIC_BASE_URL: "",
+			}))).toThrow(/TOS object storage env is incomplete/);
+		} finally {
+			if (previous === undefined) delete process.env.TOS_ACCESS_KEY_ID;
+			else process.env.TOS_ACCESS_KEY_ID = previous;
+		}
 	});
 });
 

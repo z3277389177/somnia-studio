@@ -176,6 +176,8 @@ export function VideoComposeEditorModal({
     const defaults = subtitleModelOptions.filter((option) => videoAnalysisModelHasTag(option, VIDEO_ANALYSIS_DEFAULT_TAG))
     return defaults.length === 1 ? defaults[0] : subtitleModelOptions.length === 1 ? subtitleModelOptions[0] : null
   }, [subtitleModel, subtitleModelOptions])
+  // 模型目录没有可执行的视频理解模型时，隐藏自动字幕转写入口（避免死按钮）。
+  const subtitleFeatureAvailable = subtitleModelOptions.length > 0
 
   const renderingRef = React.useRef(false)
   // Trim undo/redo (stores per-clip trim records)
@@ -950,24 +952,26 @@ export function VideoComposeEditorModal({
           <Text size="sm" fw={500} c="white">{title}</Text>
         </Group>
         <Group gap={4}>
-          <ActionIcon
-            variant={subtitlePanelOpen ? 'filled' : 'subtle'}
-            color={subtitlePanelOpen ? 'blue' : 'gray'}
-            size="sm"
-            onClick={() => setSubtitlePanelOpen((v) => !v)}
-            title="智能字幕"
-            aria-label="智能字幕"
-            className="video-compose-editor__subtitle-toggle"
-          >
-            <IconBadgeCc size={15} />
-          </ActionIcon>
+          {subtitleFeatureAvailable ? (
+            <ActionIcon
+              variant={subtitlePanelOpen ? 'filled' : 'subtle'}
+              color={subtitlePanelOpen ? 'blue' : 'gray'}
+              size="sm"
+              onClick={() => setSubtitlePanelOpen((v) => !v)}
+              title="智能字幕"
+              aria-label="智能字幕"
+              className="video-compose-editor__subtitle-toggle"
+            >
+              <IconBadgeCc size={15} />
+            </ActionIcon>
+          ) : null}
           <ActionIcon className="video-compose-editor__close" aria-label="关闭视频编辑器" variant="subtle" color="gray" size="sm" onClick={handleClose}><IconX size={14} /></ActionIcon>
         </Group>
       </Group>
 
       {/* Panel + Preview */}
       <Box style={{ flex: 1, display: 'flex', minHeight: 0 }}>
-        {subtitlePanelOpen ? (
+        {subtitlePanelOpen && subtitleFeatureAvailable ? (
           <SubtitlePanel
             segments={subtitlePanelSegments}
             selectedSegmentId={selectedSubtitleId}

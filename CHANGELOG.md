@@ -3,6 +3,32 @@
 记录 Somnia Studio 公开仓库 [`z3277389177/somnia-studio`](https://github.com/z3277389177/somnia-studio) `main` 分支各发布批次的内容，按时间倒序排列。每条改动标注对应的 Multica 工单（`CESH-*`）；功能边界与规格见 [`spec.md`](spec.md)，逐项进度见 [`roadmap.md`](roadmap.md)。用户端自 CESH-72 起不再内置更新日志入口，本文件是唯一的版本变更记录。
 
 
+## 2027-01-02 · 增量发布：本地/云端资产双模、生产安全加固、毛刺根治与音色库下线（CESH-162）
+
+`origin/main` 从 `5f0a203` 前进到本次发布提交：合入本地 `dev` 自 `5f0a203` 以来的 18 个提交（179 个文件，+7,694 / −4,131 行，以 `dev@61a833e` 计），另含本次 `/studio` 深链水合修复与文档收口提交。发布前已确认 GitHub 无开放 PR、`origin/main` 仍为 `5f0a203` 且为 `dev` 祖先，`origin/main..dev` 全部 209 个新 blob（含只在中间提交出现、净 diff 不可见的文件）通过敏感信息扫描：无私钥 / API Key / Cookie / JWT / 数据库文件 / 实机截图 / 构建产物 / 二进制，树内仅 5 个 `.env.example` 模板；模式命中均为 compose 变量插值、文档示例连接串、模板占位（`change-me-*`）与测试夹具；`origin/backup/muse2api-cdp`（`3a0969c`）与 `v1.0-cdp-headless`（`e367648`）未变动。本地保护标签 `backup/pre-main-release-5f0a203`（不推送）；在线托管全栈未重启。
+
+### 资产存储与成片链路
+
+- **本地 / 云端资产双模与成片链路打通（CESH-154）**：新增 `asset/asset.io.ts` 双模抽象（`resolveAssetIo`、可读地址与本地文件路径解析）；参考图在无对象存储时直接读 `/assets/local/*`、经代理读取 `/assets/muse/*`，外链图下载落盘后统一内联 `data:` URI；`video-concat` 解除 `allowLocalMediaProcessing` 死闸门，支持本地磁盘读取与本地 / S3 双模输出，`muxAudioOntoVideo` 同步打通；成片 `ffprobe` 探测失败降级为非阻塞告警，不再永久 `running`；本地模式把 `/assets/muse/*` 转存到本地资产目录，`POST /assets/upload` 流式写盘、默认上限 200 MB（`ASSET_UPLOAD_MAX_BYTES` 可配）。
+- **媒体工具本地降级、资产 GC 与号池临期告警（CESH-159）**：小T 的运镜标注、俯视站位图、视频拆解、按时间戳 / 尾帧抽帧、从链接抓取视频、长视频切段、邀请海报与视频封面在免对象存储部署下全部直接落本地盘并返回 `/assets/local` 可读地址；视频理解在本地模式下读盘抽关键帧交视觉模型，一键成片在号池没有可用 TTS 时自动跳过配音轨继续出片。服务端新增资产删盘（删除资产同步清理后端文件，无共享引用才删）、每小时孤儿 GC（默认 24h 宽限）与启动清扫超 1h 的残留任务目录；按 `probeIntervalSeconds` 的号池定时探活与 Cookie 临期（<12h）/ `OPEN` / `ISOLATED` 事件告警（`quietWindowSeconds` 防抖，`email` 渠道配置 `ADMIN_ALERT_EMAIL` 后发信）。请求追踪白名单补齐资产上传、服务端拼接 / 混音与全部管理端写操作；计费预占释放失败不再静默，悬挂冻结 sweep 扩展到全部 reserve 类型（>6h）。
+- **通用 S3 / MinIO / OSS 适配与管理端 G06 真探活（CESH-155）**：存储配置收敛为 `local` / `tos` / `r2` / `s3`，新增通用 `s3`（允许内网 http，`OBJECT_STORAGE_FORCE_PATH_STYLE` 可配并真实透传路径风格），移除 TOS / R2 域名白名单与 `oss` 死分支；管理端发布的存储配置完整同步到运行时环境，切 `local` 时硬屏蔽残留云存储变量；存储「测试连接」改为真实探测（本地目录读写、对象存储 `HeadBucket` 与分区结果）。
+
+### 画布创作链路与用户端
+
+- **`openCanvas` 卡处理中、自称 Muse 与能力门禁根治（CESH-157）**：`openCanvas` 首轮对话不再卡「任务处理中」——非终态 `result` 不提前结束流、持续对账，`finally` 解锁发送态，本机会话作用域统一真源；首页直连与 Agent Harness 不再自称「我是 Muse」（自称拦截与身份问句改写、每轮平台身份强化、Harness 出口清洗，`muse2api` 增量续聊保留首条 system 约束）；无 TTS / 无可用模型时音频、视频分析、智能字幕等死入口按能力位收敛，豆包语音计费修正为 2 积分 / 秒。
+- **前端 P0 踩空修复（CESH-156）**：图片节点 9 处编辑动作（运镜打光、人像质感、角色裂变、擦除重绘、扩图等）不再写死 `gpt-image-2`，改用节点当前图片模型 / 目录首个可用模型，新账号默认偏好改为 `muse-image` / `muse-video` / `720p`；免对象存储部署下视频 / 音频 / 大文件上传在 presign 失败时自动回退服务端流式上传，浏览器合成成片持久化失败时节点内常驻「未持久化 + 重试」；同源 `/assets/(storage|local|muse)/` 不再被当作外站图反复转存；前端 `VITE_OBJECT_STORAGE_PROVIDER` 新增 `local`，零云存储域名即可完成生产构建。
+- **彻底下线用户端音色库（CESH-161）**：删除门户侧栏「音色库」导航与 `/voices` 页面、声音克隆选择器、画布音频节点的豆包音色 / 语速 / 音调 / 响度芯片与「浏览音色库」「克隆我的声音」入口；历史书签访问 `/voices` 回退门户首页并把地址栏落到 `/home`；历史画布 JSON 中的 `doubaoVoiceId` 等字段原样保留，打开不受影响。
+- **`/studio` 深链水合修复（CESH-162）**：新增 `WorkspaceSessionGate`——HttpOnly 会话 Cookie 仍在但本地缓存身份 `localStorage.tap_user` 缺失（清过站点数据、换浏览器）时，直访 `/studio?projectId=…` 先完成一次会话水合，水合通过直接进入目标画布，确认未登录才回首页。此前 `App` 首帧凭 `!auth.user` 直接跳回 `/home`，而唯一触发水合的 `GithubGate` 挂在画布内部永不执行。已缓存身份的正常加载不增加请求。
+
+### 安全与部署
+
+- **公网 Docker 配置与生产安全基线加固（CESH-158）**：全服务 json-file 日志轮转（50 MB × 5）；生产默认 `NODE_ENV=production`、关闭 HTTP 调试日志 / Bridge 调试日志与本地 JS 工作流，Redis 支持 `REDIS_PASSWORD` 鉴权；`nginx.conf` 补 `/canvas-presence/`、`/yjs/` WebSocket 反代、`server_tokens off` 与安全头、`/assets/local/` 共享卷静态直出；弱口令收口——`start.sh` 自动生成随机强管理员口令，生产环境拒绝空值 / `123456` / `change-me-*` / 短口令；HSTS 仅在 https 反代头下开启且无 `includeSubDomains`，生产默认关闭无鉴权 API 文档入口；可信反代头与本地判定边界收紧，阻止伪造 `Host: localhost` 绕过；容器启动前迁移前真实执行 `pg_dump` 备份；工作流调度器续约瞬断连续 3 次重试后再失主。
+- **追踪错误码脱敏收窄（CESH-160）**：`AppError` / 上游响应的错误码 `code` 不再被 `logRedaction` 误打成 `***`，管理端「日志与排障 → 请求追踪」可直接看到 `asset_storage_unconfigured` 等错误码；邮箱验证码 / OAuth 授权码所在的入站请求体 `code` 仍由 HTTP 调试日志单独遮盖。重建重启后的唯一托管全栈上完成参考图生图、服务端视频拼接、上传回退、首页身份与 `openCanvas` 收敛、G06 探活与追踪还原的端到端真实联合验收。
+
+### 文档
+
+- 本文件新增本次发布条目；`roadmap.md` 为 CESH-154 ～ 161 补勾「发布到公开仓库」并新增 CESH-162 收口记录；`spec.md` 新增 CESH-162 规格；`README.md` 补记本批次已随 CESH-162 发布。
+
 ## 2027-01-01 · 增量发布：流水线参数联动、批量生图交付校验、管理端精简与全链路追踪（CESH-149）
 
 `origin/main` 从 `023c03a` 前进到本次发布提交：合入本地 `dev` 自 `023c03a` 以来的 7 个提交（99 个文件，+5,152 / −2,229 行，以 `dev@25d4585` 计），另含本次文档收口提交。发布前已确认 GitHub 无开放 PR、`origin/main` 仍为 `023c03a`，`origin/main..dev` 全部 103 个新 blob（含只在中间提交出现、净 diff 不可见的文件）通过敏感信息扫描：无私钥 / API Key / Cookie / JWT / 数据库文件 / 实机截图 / 临时脚本残留，全部为 ts / tsx / vue / css / md 文本、无二进制，低危命中均为设置项标签文案、存储键名、模型名与测试占位值；`origin/backup/muse2api-cdp` 与 `v1.0-cdp-headless` 未变动。本地保护标签 `backup/pre-main-release-023c03a`（不推送）；在线托管全栈未重启。
